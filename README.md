@@ -1,4 +1,4 @@
-# ResearchSathi — Multi-Lingual Research Assistant
+# ResearchSathi - Multi-Lingual Research Assistant
 
 A modern, component-driven frontend application for **ResearchSathi**, an intelligent multi-lingual academic literature research assistant built with **React 18, TypeScript, and Vite**. 
 
