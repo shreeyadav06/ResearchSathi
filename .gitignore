@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+dist/
+dist-ssr/
+*.local
+
+# System & Agent
+.agent
+.DS_Store
+Thumbs.db
+
+# Reference design assets
+4ac66ac3d88e3a3218f043b0b615b93a.webp
+856f2b02aab2fc53fedffd8dab6b88c6.webp
+1840a56f2a871be93fef497df820c31c.webp
+*.webp
+
+# Log files
+npm-debug.log*
+yarn-debug.log*
+yarn-error.log*
+pnpm-debug.log*
