@@ -65,24 +65,33 @@ Built as a pixel-perfect realization of the Dribbble research dashboard design a
 
 ### Component Hierarchy & Data Flow
 
-```
-                      [ ResearchProvider ]
-                                |
-                           [ AppShell ]
-           _____________________|_____________________
-          |                     |                     |
-      [ TopBar ]          [ MainWorkspace ]       [ AmbientBG ]
-                          /               \
-              [ SidebarRail ]           [ PrimaryCanvas ]
-                    |                    /              \
-        (Navigates multi-pages)  [ ContentTabs ]   [ AssistantPanel ]
-                                 [ DocToolbar ]     ├── [ ReportActionCard ]
-                                 [ Viewport ]:      ├── [ DiscussionFeed ]
-                                 ├── DocViewer      └── [ ChatInputDock ]
-                                 ├── ReportView
-                                 ├── SummaryView
-                                 ├── CorpusSearch
-                                 └── ModelBenchmark
+```mermaid
+graph TD
+    RP["ResearchProvider<br/><i>(Global State, Sessions, Routing)</i>"] --> AS["AppShell"]
+    
+    AS --> TB["TopBar<br/><i>(Logo & Session Tabs)</i>"]
+    AS --> MW["Main Workspace"]
+    AS --> AB["Ambient Peach Horizon"]
+    
+    MW --> SR["Sidebar Rail<br/><i>(Page Navigation)</i>"]
+    MW --> PC["Primary Canvas"]
+    
+    SR -.->|"Routes View"| VP["Dynamic Viewport"]
+    
+    PC --> CT["ContentTabs<br/><i>(Document / Report / Summary)</i>"]
+    PC --> DT["DocumentToolbar<br/><i>(Zoom, Pagination)</i>"]
+    PC --> VP
+    
+    VP --> DV["DocumentViewer<br/><i>(Academic Manuscript)</i>"]
+    VP --> RR["ResearchReport<br/><i>(PRISMA Accordions)</i>"]
+    VP --> SS["SmartSummary<br/><i>(Metric Cards)</i>"]
+    VP --> CS["CorpusSearch<br/><i>(Multi-Lingual Catalog)</i>"]
+    VP --> MB["ModelBenchmark<br/><i>(Cross-Lingual Evaluation)</i>"]
+    
+    PC --> AP["AssistantPanel"]
+    AP --> RAC["ReportActionCard<br/><i>(Download CTA)</i>"]
+    AP --> DF["DiscussionFeed<br/><i>(Dialogue & Citations)</i>"]
+    AP --> CID["ChatInputDock<br/><i>(Model Picker & Input)</i>"]
 ```
 
 ---
