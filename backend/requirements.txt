@@ -1,0 +1,10 @@
+# PyTorch with CUDA (installed via PyTorch index)
+fastapi
+uvicorn[standard]
+pydantic
+transformers
+sentence-transformers
+accelerate
+datasets
+scikit-learn
+numpy
