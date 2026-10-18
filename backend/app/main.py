@@ -146,6 +146,130 @@ PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
                 "content": "A detailed qualitative audit of 500 retrieval failures revealed three recurring failure modes: (1) compound German nominal compounds misaligned with periphrastic English constructions, (2) polysemous technical acronyms across disparate sub-disciplines, and (3) mathematical equation representation drift where LaTeX syntax dominates natural language semantic grounding [6]."
             }
         ]
+    },
+    "doc-102": {
+        "id": "doc-102",
+        "title": "Designing with Generative AI: Co-Creation Dynamics in Multilingual Semantic Retrieval",
+        "author": "By: Marcus Vance, A. Tanaka & P. Moreau",
+        "affiliation": "HCI Laboratory, University of Tokyo & Inria Paris",
+        "languages": ["EN", "JA", "FR"],
+        "totalPages": 14,
+        "currentPage": 1,
+        "doi": "10.1145/3544548.3581234",
+        "abstract": "Investigating interaction patterns when researchers co-create scholarly queries alongside generative retrieval agents in cross-domain environments. Through a controlled user study of 36 researchers analyzing foreign-language papers, we document that integrated cross-lingual synthesis panels reduce cognitive fatigue by 42% while improving extraction accuracy.",
+        "sections": [
+            {
+                "id": "sec-102-intro",
+                "label": "1. CO-CREATIVE SEARCH INTERFACES",
+                "page": 1,
+                "content": "Interactive search requires continuous alignment between the researcher's mental model and the retrieval engine's latent space. We examine how real-time translation previews and structured synthesis cards bridge domain discrepancies in cross-lingual literature discovery."
+            },
+            {
+                "id": "sec-102-method",
+                "label": "2. QUALITATIVE CO-DESIGN STUDY",
+                "page": 3,
+                "content": "We observed 36 senior research fellows conducting comparative literature reviews across English and Japanese proceedings. Participants using generative query scaffolding formulated 3.2x more diverse domain queries with 42% lower cognitive load."
+            },
+            {
+                "id": "sec-102-results",
+                "label": "3. INTERACTION DYNAMICS & CO-ADAPTATION",
+                "page": 7,
+                "content": "Participants demonstrated iterative prompt reformulation, relying on citation anchor previews to verify model claims before synthesis insertion. Verification latency averaged 3.4 seconds per synthesized claim."
+            }
+        ]
+    },
+    "doc-103": {
+        "id": "doc-103",
+        "title": "SPECTER: Document-level Representation Learning using Citation-informed Transformers",
+        "author": "By: Arman Cohan, Sergey Feldman, Iz Beltagy et al.",
+        "affiliation": "Allen Institute for AI & University of Washington",
+        "languages": ["EN"],
+        "totalPages": 12,
+        "currentPage": 1,
+        "doi": "10.18653/v1/2020.acl-main.207",
+        "abstract": "Scientific paper representation learning relies on inter-document citation networks to construct dense topological embeddings for document classification, recommendation, and link prediction without requiring paper full texts during inference.",
+        "sections": [
+            {
+                "id": "sec-103-intro",
+                "label": "1. INTRODUCTION & MOTIVATION",
+                "page": 1,
+                "content": "Scientific documents present unique representation challenges: titles and abstracts contain dense terminology while explicit citation graphs encode expert-curated relatedness. SPECTER pre-trains transformer models using citation graphs as a natural supervision signal."
+            },
+            {
+                "id": "sec-103-method",
+                "label": "2. CITATION-INFORMED TRIPLET OBJECTIVE",
+                "page": 3,
+                "content": "We construct training triplets consisting of a query paper, a cited paper (positive), and a non-cited paper (negative). The transformer is trained with margin triplet loss to project cited papers closer in Euclidean space."
+            },
+            {
+                "id": "sec-103-results",
+                "label": "3. SCIENTIFIC DOWNSTREAM BENCHMARKS",
+                "page": 6,
+                "content": "Across document classification, citation recommendation, and topic clustering on the SciDocs benchmark, SPECTER substantially outperforms SciBERT and RoBERTa baselines by up to 3.4 F1 points on average."
+            }
+        ]
+    },
+    "doc-104": {
+        "id": "doc-104",
+        "title": "SciFact: Automated Verification of Scientific Claims against Scholarly Evidence",
+        "author": "By: David Wadden, Shanchuan Lin, Kyle Lo et al.",
+        "affiliation": "Allen Institute for AI & University of Washington",
+        "languages": ["EN", "DE"],
+        "totalPages": 16,
+        "currentPage": 1,
+        "doi": "10.18653/v1/2020.emnlp-main.256",
+        "abstract": "We introduce the task of scientific claim verification: given an academic hypothesis, systems retrieve relevant rationale abstracts and classify the claim as Supported, Refuted, or Not Enough Info.",
+        "sections": [
+            {
+                "id": "sec-104-task",
+                "label": "1. SCIENTIFIC CLAIM VERIFICATION TASK",
+                "page": 1,
+                "content": "Scientific claim verification evaluates whether an asserted hypothesis is rigorously supported or contradicted by empirical findings in peer-reviewed rationales. The pipeline combines dense abstract retrieval with cross-encoder textual entailment."
+            },
+            {
+                "id": "sec-104-nli",
+                "label": "2. CROSS-ENCODER NLI CLASSIFICATION",
+                "page": 4,
+                "content": "Using DeBERTa-v3 cross-encoders, the model jointly reads hypothesis and evidence premise sentences. Cross-attention layers capture subtle negations, statistical qualifications, and hedge words typical of scholarly discourse."
+            },
+            {
+                "id": "sec-104-results",
+                "label": "3. FACTUAL VERIFICATION ACCURACY",
+                "page": 8,
+                "content": "The DeBERTa-v3 architecture achieves 84.1% F1 on SciFact rationale selection and 79.6% F1 on sentence-level entailment/contradiction classification, outperforming standard bi-encoder baselines by a significant margin."
+            }
+        ]
+    },
+    "doc-105": {
+        "id": "doc-105",
+        "title": "SciCite: Categorizing Citations by Intent in Academic Literature",
+        "author": "By: Arman Cohan, Waleed Ammar, Madeleine van Zuylen et al.",
+        "affiliation": "Allen Institute for AI",
+        "languages": ["EN"],
+        "totalPages": 11,
+        "currentPage": 1,
+        "doi": "10.18653/v1/n19-1099",
+        "abstract": "Citing behavior carries distinct academic intentions. We categorize citation contexts into Method, Background, and Result Comparison using contextualized representations and scientific scaffolding.",
+        "sections": [
+            {
+                "id": "sec-105-intro",
+                "label": "1. CITATION INTENT ONTOLOGY",
+                "page": 1,
+                "content": "Scholarly citation is not uniform: citing an author to adopt their methodology fundamentally differs from citing them as prior background or disputing their findings. We formulate a 3-class intent ontology: Method, Background, and Result Comparison."
+            },
+            {
+                "id": "sec-105-method",
+                "label": "2. INTENT CLASSIFIER ARCHITECTURE",
+                "page": 3,
+                "content": "Contextualized representations of the citing sentence and surrounding paragraph are fed into a classification head with class-weighted cross-entropy to handle class imbalance across scholarly domains."
+            },
+            {
+                "id": "sec-105-results",
+                "label": "3. EMPIRICAL INTENT RECOGNITION",
+                "page": 6,
+                "content": "Evaluation on ACL Anthology and PubMed subsets demonstrates 86.8% macro F1 score in distinguishing Methodological citations from Background context and comparative evaluations."
+            }
+        ]
     }
 }
 
@@ -197,14 +321,17 @@ def get_document_matrix():
     """Serves structured matrix data for all indexed project papers."""
     matrix_list = []
     for doc_id, paper in PAPER_DATABASE.items():
+        secs = paper.get("sections", [])
+        findings = secs[-1]["content"][:160] + "..." if secs else paper.get("abstract", "")[:160] + "..."
+        method = secs[1]["content"][:140] + "..." if len(secs) > 1 else (secs[0]["content"][:140] + "..." if secs else "Empirical study")
         matrix_list.append({
             "id": doc_id,
             "title": paper["title"],
             "authors": paper["author"],
             "year": 2026,
             "doi": paper["doi"],
-            "keyFindings": paper["sections"][3]["content"][:160] + "...",
-            "methodology": paper["sections"][1]["content"][:140] + "...",
+            "keyFindings": findings,
+            "methodology": method,
             "citationSentiment": "Supportive",
             "sentimentScore": 0.94,
             "language": " / ".join(paper.get("languages", ["EN"]))
