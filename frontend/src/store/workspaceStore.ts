@@ -2,9 +2,7 @@ import { create } from 'zustand';
 import { devtools } from 'zustand/middleware';
 import { 
   WorkspaceStoreState, 
-  PaperTabState, 
-  CitationReference, 
-  ClaimVerificationStatus 
+  PaperTabState 
 } from '../types/workspace';
 
 // Pre-seeded academic papers for instant multi-tab demonstration
