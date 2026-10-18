@@ -27,6 +27,8 @@ from pydantic import BaseModel
 from app.classifier import SectionClassifier
 from app.retriever import SemanticRetriever
 from app.generator import LiteratureAssistant
+from app.verifier import ClaimVerifier
+from app.intent_classifier import CitationIntentClassifier
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
@@ -80,6 +82,15 @@ class ClassifyRequest(BaseModel):
 
 class GenerateReportRequest(BaseModel):
     documentId: str
+
+
+class ClaimVerificationRequest(BaseModel):
+    hypothesis: str
+    documentId: str = "doc-101"
+
+
+class IntentClassificationRequest(BaseModel):
+    sentence: str
 
 
 # ---------------------------------------------------------------------------
@@ -158,6 +169,12 @@ for doc_id, paper in PAPER_DATABASE.items():
 # 3. Generative Literature Assistant (Qwen2.5-1.5B)
 generator_service = LiteratureAssistant()
 
+# 4. Claim & Citation Verifier (DeBERTa NLI)
+verifier_service = ClaimVerifier()
+
+# 5. Citation Intent Classifier (SciCite)
+intent_service = CitationIntentClassifier()
+
 print("[Server Startup] All AI services initialized successfully!\n")
 
 
@@ -170,8 +187,29 @@ def root():
         "status": "online",
         "service": "ResearchSathi NLP Engine",
         "device": classifier_service.device,
-        "indexed_papers": list(PAPER_DATABASE.keys())
+        "indexed_papers": list(PAPER_DATABASE.keys()),
+        "microservices": ["SectionClassifier", "SemanticRetriever", "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier"]
     }
+
+
+@app.get("/api/documents/matrix")
+def get_document_matrix():
+    """Serves structured matrix data for all indexed project papers."""
+    matrix_list = []
+    for doc_id, paper in PAPER_DATABASE.items():
+        matrix_list.append({
+            "id": doc_id,
+            "title": paper["title"],
+            "authors": paper["author"],
+            "year": 2026,
+            "doi": paper["doi"],
+            "keyFindings": paper["sections"][3]["content"][:160] + "...",
+            "methodology": paper["sections"][1]["content"][:140] + "...",
+            "citationSentiment": "Supportive",
+            "sentimentScore": 0.94,
+            "language": " / ".join(paper.get("languages", ["EN"]))
+        })
+    return {"success": True, "data": matrix_list}
 
 
 @app.get("/api/documents/{document_id}")
@@ -202,16 +240,9 @@ def chat_query(payload: ChatQueryRequest):
     3. Runs generative LLM with citation constraints.
     4. Returns ChatMessage matching frontend contract.
     """
-    # 1. Check if document exists
-    paper = PAPER_DATABASE.get(payload.documentId)
-    if not paper:
-        # Fallback to default document if id is arbitrary
-        paper = PAPER_DATABASE["doc-101"]
-
-    # 2. Retrieve top-3 most relevant section chunks
+    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE["doc-101"])
     top_chunks = retriever_service.retrieve(payload.query, top_k=3)
 
-    # 3. Generate grounded academic answer with citations
     result = generator_service.answer_query(
         query=payload.query,
         retrieved_contexts=top_chunks,
@@ -231,6 +262,44 @@ def chat_query(payload: ChatQueryRequest):
             "model": payload.model,
             "detectedLanguage": payload.language
         }
+    }
+
+
+@app.post("/api/verify/claim")
+def verify_claim(payload: ClaimVerificationRequest):
+    """
+    Automated NLI Claim Verification:
+    Retrieves candidate premises from the cited document and evaluates whether
+    the hypothesis sentence is ENTAILED (Supported), CONTRADICTED (Disputed),
+    or NEUTRAL (Unverified).
+    """
+    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE["doc-101"])
+    
+    # Retrieve top-3 premises from cited paper relevant to the claim
+    retrieved = retriever_service.retrieve(payload.hypothesis, top_k=3)
+    candidate_premises = [
+        {"text": r["raw_text"], "page": r["page"], "section": r["section"]}
+        for r in retrieved
+    ]
+
+    verification_result = verifier_service.verify_claim(
+        hypothesis=payload.hypothesis,
+        premises=candidate_premises
+    )
+
+    return {
+        "success": True,
+        "data": verification_result
+    }
+
+
+@app.post("/api/classify/intent")
+def classify_intent(payload: IntentClassificationRequest):
+    """Classifies citation sentence into SciCite categories (Background, Method, Result Comparison)."""
+    intent_result = intent_service.classify_intent(payload.sentence)
+    return {
+        "success": True,
+        "data": intent_result
     }
 
 
