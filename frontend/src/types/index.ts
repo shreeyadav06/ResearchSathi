@@ -7,7 +7,7 @@
 
 export type LanguageCode = "EN" | "DE" | "FR" | "ES" | "JA" | "HI" | "ZH";
 
-export type ActivePage = "assistant" | "search" | "benchmark";
+export type ActivePage = "assistant" | "search" | "benchmark" | "workspace";
 
 export type ContentViewMode = "pdf" | "summary" | "report";
 

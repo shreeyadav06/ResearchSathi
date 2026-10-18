@@ -33,6 +33,16 @@ export const Sidebar: React.FC = () => {
 
         <div className="sidebar-divider" />
 
+        {/* Split Academic Workspace Trigger */}
+        <button
+          className={`sidebar-icon-btn ${activePage === "workspace" ? "active" : ""}`}
+          onClick={() => setActivePage("workspace")}
+          title="Split-Screen Academic Workspace & Multi-PDF"
+          aria-label="Split Workspace"
+        >
+          <Columns3 size={20} strokeWidth={1.6} />
+        </button>
+
         {/* Document Assistant Trigger */}
         <button
           className={`sidebar-icon-btn ${activePage === "assistant" ? "active" : ""}`}

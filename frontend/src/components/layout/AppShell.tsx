@@ -9,6 +9,7 @@ import { SmartSummaryView } from "../views/SmartSummary";
 import { CorpusSearchView } from "../views/CorpusSearch";
 import { ModelBenchmarkView } from "../views/ModelBenchmark";
 import { AssistantPanel } from "../assistant/AssistantPanel";
+import { SplitWorkspace } from "../workspace/SplitWorkspace";
 import { useResearch } from "../../context/ResearchContext";
 
 export const AppShell: React.FC = () => {
@@ -54,7 +55,8 @@ export const AppShell: React.FC = () => {
             )}
 
             {/* Scrollable Viewport Canvas */}
-            <div className="document-viewport">
+            <div className="document-viewport" style={{ padding: activePage === "workspace" ? 0 : undefined }}>
+              {activePage === "workspace" && <SplitWorkspace />}
               {activePage === "search" && <CorpusSearchView />}
               {activePage === "benchmark" && <ModelBenchmarkView />}
               {activePage === "assistant" && (
@@ -68,7 +70,7 @@ export const AppShell: React.FC = () => {
           </section>
 
           {/* Right Assistant Panel */}
-          <AssistantPanel />
+          {activePage !== "workspace" && <AssistantPanel />}
         </main>
       </div>
     </div>
