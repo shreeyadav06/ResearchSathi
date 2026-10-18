@@ -1,0 +1,166 @@
+// =============================================================================
+// ResearchSathi - Commercial Academic Database Schema (Prisma ORM)
+// Database: PostgreSQL with pgvector extension enabled for semantic search
+// =============================================================================
+
+datasource db {
+  provider   = "postgresql"
+  url        = env("DATABASE_URL")
+  extensions = [pgvector(map: "vector")]
+}
+
+generator client {
+  provider        = "prisma-client-js"
+  previewFeatures = ["postgresqlExtensions"]
+}
+
+// -----------------------------------------------------------------------------
+// 1. PROJECT & WORKSPACE SCOPE
+// -----------------------------------------------------------------------------
+model Project {
+  id          String   @id @default(uuid())
+  title       String
+  description String?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  documents   Document[]
+  drafts      DraftDocument[]
+
+  @@map("projects")
+}
+
+// -----------------------------------------------------------------------------
+// 2. ACADEMIC DOCUMENTS & CORPUS
+// -----------------------------------------------------------------------------
+model Document {
+  id             String   @id @default(uuid())
+  projectId      String
+  title          String
+  authors        String   // Comma-separated or serialized authors
+  affiliation    String?
+  year           Int
+  doi            String?  @unique
+  journal        String?
+  abstract       String   @db.Text
+  pdfStoragePath String   // Local disk or S3 bucket key
+  totalPages     Int      @default(1)
+  primaryLanguage String  @default("EN") // EN, FR, DE, ZH, ES
+  
+  // Matrix Metadata Summary
+  keyFindings    String?  @db.Text
+  methodology    String?  @db.Text
+  sentiment      String?  // Positive, Neutral, Disputed, Controversial
+
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+
+  // Relationships
+  project        Project          @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  chunks         DocumentChunk[]
+  citations      Citation[]
+
+  @@index([projectId])
+  @@map("documents")
+}
+
+// -----------------------------------------------------------------------------
+// 3. DOCUMENT CHUNKS & DENSE VECTOR EMBEDDINGS (pgvector)
+// -----------------------------------------------------------------------------
+model DocumentChunk {
+  id             String                 @id @default(uuid())
+  documentId     String
+  sectionLabel   String                 // ABSTRACT, METHODOLOGY, RESULTS, etc.
+  pageNumber     Int
+  chunkIndex     Int
+  content        String                 @db.Text
+  
+  // Dense semantic vector representation (384-dim for MiniLM, 768-dim for SPECTER2/BGE)
+  embedding      Unsupported("vector(768)")?
+
+  createdAt      DateTime               @default(now())
+
+  // Relationships
+  document       Document               @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  verifications  ClaimVerification[]
+
+  @@index([documentId])
+  @@map("document_chunks")
+}
+
+// -----------------------------------------------------------------------------
+// 4. AUTHORING DRAFTS (TipTap / ProseMirror)
+// -----------------------------------------------------------------------------
+model DraftDocument {
+  id          String   @id @default(uuid())
+  projectId   String
+  title       String   @default("Untitled Research Manuscript")
+  contentJson Json     // ProseMirror / TipTap node document tree
+  contentHtml String?  @db.Text
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  // Relationships
+  project     Project     @relation(fields: [projectId], references: [id], onDelete: Cascade)
+  citations   Citation[]
+
+  @@index([projectId])
+  @@map("draft_documents")
+}
+
+// -----------------------------------------------------------------------------
+// 5. CITATIONS & NLI CLAIM VERIFICATION
+// -----------------------------------------------------------------------------
+enum CitationIntent {
+  BACKGROUND
+  METHOD
+  RESULT_COMPARISON
+}
+
+enum VerificationStatus {
+  ENTAILED      // Supported by paper evidence
+  CONTRADICTED  // Disputed by paper evidence
+  NEUTRAL       // Not verified / Unmentioned in paper
+  CHECKING      // Async queue processing
+}
+
+model Citation {
+  id              String             @id @default(uuid())
+  draftId         String
+  documentId      String
+  targetPage      Int
+  targetSection   String
+  anchorText      String             // The highlighted phrase or text in the draft
+  intent          CitationIntent     @default(BACKGROUND)
+  
+  createdAt       DateTime           @default(now())
+
+  // Relationships
+  draft           DraftDocument      @relation(fields: [draftId], references: [id], onDelete: Cascade)
+  document        Document           @relation(fields: [documentId], references: [id], onDelete: Cascade)
+  verifications   ClaimVerification[]
+
+  @@index([draftId])
+  @@index([documentId])
+  @@map("citations")
+}
+
+model ClaimVerification {
+  id               String             @id @default(uuid())
+  citationId       String
+  bestChunkId      String?
+  hypothesisText   String             @db.Text // Draft sentence under verification
+  premiseText      String             @db.Text // Relevant excerpt from cited paper
+  status           VerificationStatus @default(CHECKING)
+  confidenceScore  Float              // 0.0 to 1.0 (Softmax probability)
+  nliLogits        Json?              // Raw logits [entailment, neutral, contradiction]
+  verifiedAt       DateTime           @default(now())
+
+  // Relationships
+  citation         Citation           @relation(fields: [citationId], references: [id], onDelete: Cascade)
+  bestChunk        DocumentChunk?     @relation(fields: [bestChunkId], references: [id], onDelete: SetNull)
+
+  @@index([citationId])
+  @@map("claim_verifications")
+}
