@@ -13,6 +13,7 @@ export const SplitWorkspace: React.FC = () => {
 
   const [isDragging, setIsDragging] = useState(false);
   const containerRef = useRef<HTMLDivElement>(null);
+  const rafIdRef = useRef<number | null>(null);
 
   const startDragging = useCallback((e: React.MouseEvent) => {
     e.preventDefault();
@@ -21,15 +22,27 @@ export const SplitWorkspace: React.FC = () => {
 
   const stopDragging = useCallback(() => {
     setIsDragging(false);
+    if (rafIdRef.current !== null) {
+      cancelAnimationFrame(rafIdRef.current);
+      rafIdRef.current = null;
+    }
   }, []);
 
   const handleMouseMove = useCallback(
     (e: MouseEvent) => {
       if (!isDragging || !containerRef.current) return;
-      const rect = containerRef.current.getBoundingClientRect();
-      const currentX = e.clientX - rect.left;
-      const newRatio = (currentX / rect.width) * 100;
-      setEditorPanelRatio(newRatio);
+      if (rafIdRef.current !== null) return; // Batch to display refresh rate (60fps)
+
+      const clientX = e.clientX;
+      rafIdRef.current = requestAnimationFrame(() => {
+        if (containerRef.current) {
+          const rect = containerRef.current.getBoundingClientRect();
+          const currentX = clientX - rect.left;
+          const newRatio = (currentX / rect.width) * 100;
+          setEditorPanelRatio(newRatio);
+        }
+        rafIdRef.current = null;
+      });
     },
     [isDragging, setEditorPanelRatio]
   );
@@ -45,10 +58,18 @@ export const SplitWorkspace: React.FC = () => {
       window.removeEventListener('mouseup', stopDragging);
       document.body.style.cursor = '';
       document.body.style.userSelect = '';
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
     }
     return () => {
       window.removeEventListener('mousemove', handleMouseMove);
       window.removeEventListener('mouseup', stopDragging);
+      if (rafIdRef.current !== null) {
+        cancelAnimationFrame(rafIdRef.current);
+        rafIdRef.current = null;
+      }
     };
   }, [isDragging, handleMouseMove, stopDragging]);
 

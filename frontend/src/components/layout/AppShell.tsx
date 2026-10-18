@@ -1,16 +1,52 @@
-import React from "react";
+import React, { Suspense, lazy } from "react";
 import { FileText, Sparkles } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
 import { DocumentViewer } from "../views/DocumentViewer";
-import { ResearchReportView } from "../views/ResearchReport";
-import { SmartSummaryView } from "../views/SmartSummary";
-import { CorpusSearchView } from "../views/CorpusSearch";
-import { ModelBenchmarkView } from "../views/ModelBenchmark";
 import { AssistantPanel } from "../assistant/AssistantPanel";
-import { SplitWorkspace } from "../workspace/SplitWorkspace";
 import { useResearch } from "../../context/ResearchContext";
+
+// Lazy-loaded views to reduce initial bundle parse time
+const SplitWorkspace = lazy(() =>
+  import("../workspace/SplitWorkspace").then((m) => ({ default: m.SplitWorkspace }))
+);
+const ResearchReportView = lazy(() =>
+  import("../views/ResearchReport").then((m) => ({ default: m.ResearchReportView }))
+);
+const SmartSummaryView = lazy(() =>
+  import("../views/SmartSummary").then((m) => ({ default: m.SmartSummaryView }))
+);
+const CorpusSearchView = lazy(() =>
+  import("../views/CorpusSearch").then((m) => ({ default: m.CorpusSearchView }))
+);
+const ModelBenchmarkView = lazy(() =>
+  import("../views/ModelBenchmark").then((m) => ({ default: m.ModelBenchmarkView }))
+);
+
+const ViewSkeleton: React.FC = () => (
+  <div style={{
+    display: 'flex',
+    flexDirection: 'column',
+    alignItems: 'center',
+    justifyContent: 'center',
+    height: '100%',
+    width: '100%',
+    minHeight: '350px',
+    color: '#64748B',
+    gap: '12px'
+  }}>
+    <div style={{
+      width: '32px',
+      height: '32px',
+      border: '3px solid #E2E8F0',
+      borderTopColor: '#E8432A',
+      borderRadius: '50%',
+      animation: 'spin 0.8s linear infinite'
+    }} />
+    <span style={{ fontSize: '13px', fontWeight: 500 }}>Loading scholarly workspace...</span>
+  </div>
+);
 
 export const AppShell: React.FC = () => {
   const { activePage, contentView, setContentView } = useResearch();
@@ -56,16 +92,18 @@ export const AppShell: React.FC = () => {
 
             {/* Scrollable Viewport Canvas */}
             <div className="document-viewport" style={{ padding: activePage === "workspace" ? 0 : undefined }}>
-              {activePage === "workspace" && <SplitWorkspace />}
-              {activePage === "search" && <CorpusSearchView />}
-              {activePage === "benchmark" && <ModelBenchmarkView />}
-              {activePage === "assistant" && (
-                <>
-                  {contentView === "pdf" && <DocumentViewer />}
-                  {contentView === "report" && <ResearchReportView />}
-                  {contentView === "summary" && <SmartSummaryView />}
-                </>
-              )}
+              <Suspense fallback={<ViewSkeleton />}>
+                {activePage === "workspace" && <SplitWorkspace />}
+                {activePage === "search" && <CorpusSearchView />}
+                {activePage === "benchmark" && <ModelBenchmarkView />}
+                {activePage === "assistant" && (
+                  <>
+                    {contentView === "pdf" && <DocumentViewer />}
+                    {contentView === "report" && <ResearchReportView />}
+                    {contentView === "summary" && <SmartSummaryView />}
+                  </>
+                )}
+              </Suspense>
             </div>
           </section>
 

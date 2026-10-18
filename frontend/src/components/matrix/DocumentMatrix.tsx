@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useMemo } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DocumentMatrixItem } from '../../types/workspace';
 import { 
@@ -69,15 +69,17 @@ export const DocumentMatrix: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState('');
   const [sentimentFilter, setSentimentFilter] = useState<string>('ALL');
 
-  const filteredData = mockMatrixData.filter(item => {
-    const matchesSearch = 
-      item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.authors.toLowerCase().includes(searchTerm.toLowerCase()) ||
-      item.keyFindings.toLowerCase().includes(searchTerm.toLowerCase());
-    
-    const matchesFilter = sentimentFilter === 'ALL' || item.citationSentiment === sentimentFilter;
-    return matchesSearch && matchesFilter;
-  });
+  const filteredData = useMemo(() => {
+    return mockMatrixData.filter(item => {
+      const matchesSearch = 
+        item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.authors.toLowerCase().includes(searchTerm.toLowerCase()) ||
+        item.keyFindings.toLowerCase().includes(searchTerm.toLowerCase());
+      
+      const matchesFilter = sentimentFilter === 'ALL' || item.citationSentiment === sentimentFilter;
+      return matchesSearch && matchesFilter;
+    });
+  }, [searchTerm, sentimentFilter]);
 
   const getSentimentBadge = (sentiment: DocumentMatrixItem['citationSentiment']) => {
     switch (sentiment) {

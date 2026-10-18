@@ -1346,3 +1346,31 @@ input, textarea {
     transition-duration: 0.001ms !important;
   }
 }
+
+/* --- Performance Optimizations: Containment & GPU Acceleration --- */
+.document-viewport {
+  contain: layout style;
+}
+
+.split-workspace-container {
+  contain: layout size;
+  transform: translateZ(0);
+}
+
+.split-gutter {
+  will-change: background-color;
+  user-select: none;
+}
+
+.tabbed-pdf-viewer, .editor-panel-wrapper {
+  contain: layout style;
+}
+
+@keyframes spin {
+  from {
+    transform: rotate(0deg);
+  }
+  to {
+    transform: rotate(360deg);
+  }
+}
