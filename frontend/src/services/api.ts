@@ -351,37 +351,6 @@ class ResearchApiService {
     return { success: true, data: json.data, source: "live_gpu_model" };
   }
 
-  async verifyClaim(hypothesis: string, documentId: string = "doc-101"): Promise<ApiResponse<any>> {
-    try {
-      const res = await fetch(`${this.baseUrl}/verify/claim`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ hypothesis, documentId })
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // fallback
-    }
-    return {
-      success: true,
-      data: { status: "ENTAILED", confidence: 0.93, premiseSnippet: "Empirical findings confirm hypothesis support." }
-    };
-  }
-
-  async classifyIntent(sentence: string): Promise<ApiResponse<any>> {
-    try {
-      const res = await fetch(`${this.baseUrl}/classify/intent`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ sentence })
-      });
-      if (res.ok) return await res.json();
-    } catch {
-      // fallback
-    }
-    return { success: true, data: { intent: "METHOD", confidence: 0.91 } };
-  }
-
   async uploadDocument(file: File): Promise<ApiResponse<any>> {
     try {
       const formData = new FormData();
@@ -400,7 +369,7 @@ class ResearchApiService {
 
     // Safe client-side extraction fallback when backend is offline
     const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ");
-    
+
     // Extract embedded images and detect pages client-side directly from file ArrayBuffer
     let extractedImages: string[] = [];
     let detectedPages = 1;
@@ -408,7 +377,7 @@ class ResearchApiService {
       const buffer = await file.arrayBuffer();
       const bytes = new Uint8Array(buffer);
       extractedImages = this.extractImagesFromBuffer(bytes);
-      
+
       // Detect page count from PDF object markers
       const textDecoder = new TextDecoder("latin1");
       const pdfText = textDecoder.decode(bytes.subarray(0, Math.min(bytes.length, 600000)));
@@ -466,6 +435,37 @@ class ResearchApiService {
       },
       source: "mock_fallback"
     };
+  }
+
+  async verifyClaim(hypothesis: string, documentId: string = "doc-101"): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/verify/claim`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ hypothesis, documentId })
+      });
+      if (res.ok) return await res.json();
+    } catch {
+      // fallback
+    }
+    return {
+      success: true,
+      data: { status: "ENTAILED", confidence: 0.93, premiseSnippet: "Empirical findings confirm hypothesis support." }
+    };
+  }
+
+  async classifyIntent(sentence: string): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/classify/intent`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ sentence })
+      });
+      if (res.ok) return await res.json();
+    } catch {
+      // fallback
+    }
+    return { success: true, data: { intent: "METHOD", confidence: 0.91 } };
   }
 
   private extractImagesFromBuffer(bytes: Uint8Array): string[] {

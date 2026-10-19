@@ -57,6 +57,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [messages, setMessages] = useState<ChatMessage[]>(initialChatHistory);
   const [isProcessingQuery, setIsProcessingQuery] = useState<boolean>(false);
 
+  // Sync activeSessionId with localStorage
+  useEffect(() => {
+    if (activeSessionId) {
+      localStorage.setItem("researchsathi_active_session", activeSessionId);
+    }
+  }, [activeSessionId]);
+
   const uploadPaper = async (file: File) => {
     try {
       const res = await apiService.uploadDocument(file);
@@ -96,13 +103,6 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       console.error("[ResearchContext] Error uploading paper:", err);
     }
   };
-
-  // Sync activeSessionId with localStorage
-  useEffect(() => {
-    if (activeSessionId) {
-      localStorage.setItem("researchsathi_active_session", activeSessionId);
-    }
-  }, [activeSessionId]);
 
   // Initial load: Fetch sessions from SQLite backend
   const refreshSessions = async () => {
@@ -147,7 +147,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || initialSessions[0];
-  const activeDocument = (activeSession?.documentId && customDocuments[activeSession.documentId])
+  const activeDocument = customDocuments[activeSession?.documentId || ""] 
     || mockDocuments[activeSession?.documentId || "doc-101"] 
     || mockDocuments["doc-101"];
   const totalPages = activeDocument.totalPages || 1;
@@ -270,9 +270,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         switchSession,
         closeSession,
         createSession,
-        uploadPaper,
         chatMode,
         setChatMode,
+        uploadPaper,
         activeDocument,
         activePage,
         setActivePage,

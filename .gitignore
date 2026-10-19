@@ -47,4 +47,5 @@ backend/saved_classifier/
 # Local Test PDFs
 Histogram Assignment.pdf
 *.pdf
+!backend/data/papers/*.pdf
 
