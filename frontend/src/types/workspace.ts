@@ -10,6 +10,7 @@ export interface DocumentSectionOutline {
   id: string;
   label: string;
   page: number;
+  content?: string;
 }
 
 export interface CitationReference {

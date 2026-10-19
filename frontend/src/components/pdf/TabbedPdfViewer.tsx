@@ -9,14 +9,17 @@ import {
   List, 
   Quote, 
   FileCode,
-  BookOpen
+  BookOpen,
+  Upload
 } from 'lucide-react';
+import { apiService } from '../../services/api';
 
 export const TabbedPdfViewer: React.FC = () => {
   const { 
     openTabs, 
     activeTabId, 
     setActiveTab, 
+    openPaperInTab,
     closeTab, 
     updateTabViewport,
     isOutlineDrawerOpen,
@@ -36,7 +39,41 @@ export const TabbedPdfViewer: React.FC = () => {
   }>({ visible: false, x: 0, y: 0, selectedText: '' });
 
   const [copiedBibtex, setCopiedBibtex] = useState(false);
+  const [isUploading, setIsUploading] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+
+  // File Upload Handler (Parses PDF cleanly on CPU without model requirements)
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    try {
+      setIsUploading(true);
+      const res = await apiService.uploadDocument(file);
+      if (res.success && res.data) {
+        const d = res.data;
+        openPaperInTab({
+          documentId: d.id,
+          title: d.title,
+          authors: d.author || 'Uploaded Reference Document',
+          year: new Date().getFullYear(),
+          doi: d.doi,
+          totalPages: d.totalPages || 1,
+          sections: (d.sections && d.sections.length > 0) ? d.sections : [
+            { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
+          ],
+          abstract: d.abstract,
+          languages: d.languages || ['EN']
+        });
+      }
+    } catch (err) {
+      console.error('[Upload] Error uploading document:', err);
+    } finally {
+      setIsUploading(false);
+      if (fileInputRef.current) fileInputRef.current.value = '';
+    }
+  };
 
   // Monitor text selection across document canvas
   const handleMouseUp = useCallback(() => {
@@ -204,6 +241,40 @@ export const TabbedPdfViewer: React.FC = () => {
             </div>
           );
         })}
+
+        {/* Upload Reference PDF Trigger */}
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading}
+          title="Upload Academic Reference Document (PDF)"
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: 6,
+            padding: '5px 11px',
+            borderRadius: 6,
+            background: isUploading ? '#F8FAFC' : '#FFFFFF',
+            border: '1px dashed #CBD5E1',
+            color: '#334155',
+            fontSize: 11.5,
+            fontWeight: 600,
+            cursor: isUploading ? 'not-allowed' : 'pointer',
+            whiteSpace: 'nowrap',
+            marginLeft: 4,
+            transition: 'all 0.15s ease'
+          }}
+        >
+          <Upload size={12} color="#E8432A" />
+          <span>{isUploading ? 'Extracting Text...' : '+ Upload Paper'}</span>
+        </button>
+
+        <input
+          type="file"
+          ref={fileInputRef}
+          onChange={handleFileUpload}
+          accept=".pdf"
+          style={{ display: 'none' }}
+        />
       </div>
 
       {/* 2. PDF Viewer Sub-Toolbar */}
@@ -383,18 +454,40 @@ export const TabbedPdfViewer: React.FC = () => {
 
             {/* Page Sections */}
             <div>
-              <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 10, letterSpacing: '0.02em' }}>
-                {activeTab.sections[activeTab.currentPage % activeTab.sections.length]?.label || 'EMPIRICAL FINDINGS'}
-              </h3>
-              <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                We formulated a contrastive dual-encoder architecture with language-invariant topological mapping. Instead of machine translating foreign texts, sentence vectors are anchored in a shared multilingual semantic manifold using multi-task bidirectional InfoNCE loss across 4.2 million peer-reviewed scientific publications.
-              </p>
-              <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences). However, extreme 4-bit quantization triggered severe topological distortion in non-English sub-clusters.
-              </p>
-              <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                A detailed qualitative audit revealed that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot transfer.
-              </p>
+              {(() => {
+                // Find matching section for current page or fallback
+                const currentSection = activeTab.sections.find(s => s.page === activeTab.currentPage)
+                  || activeTab.sections[(activeTab.currentPage - 1) % activeTab.sections.length];
+
+                const sectionContent = currentSection?.content;
+
+                return (
+                  <div>
+                    <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
+                      {currentSection?.label || `PAGE ${activeTab.currentPage} EMPIRICAL FINDINGS`}
+                    </h3>
+                    {sectionContent ? (
+                      sectionContent.split(/\n\n+/).map((para, pIdx) => (
+                        <p key={pIdx} style={{ fontSize: 14.5, color: '#334155', marginBottom: 14, lineHeight: 1.7, whiteSpace: 'pre-line' }}>
+                          {para}
+                        </p>
+                      ))
+                    ) : (
+                      <>
+                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
+                          We formulated a contrastive dual-encoder architecture with language-invariant topological mapping. Instead of machine translating foreign texts, sentence vectors are anchored in a shared multilingual semantic manifold using multi-task bidirectional InfoNCE loss across 4.2 million peer-reviewed scientific publications.
+                        </p>
+                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
+                          When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences). However, extreme 4-bit quantization triggered severe topological distortion in non-English sub-clusters.
+                        </p>
+                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
+                          A detailed qualitative audit revealed that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot transfer.
+                        </p>
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
             </div>
           </div>
         </div>
