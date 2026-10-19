@@ -78,6 +78,7 @@ export interface WorkspaceStoreState {
   // Active Citations in Current Draft Document
   citationsInDraft: Record<string, CitationReference>;
   registerDraftCitation: (citation: CitationReference) => void;
+  removeDraftCitation: (citationId: string) => void;
   updateVerificationResult: (citationId: string, status: ClaimVerificationStatus, confidence: number) => void;
 
   // Document Outline Drawer

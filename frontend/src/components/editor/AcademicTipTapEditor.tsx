@@ -1,8 +1,9 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CitationNode } from './extensions/CitationNode';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { CitationReference } from '../../types/workspace';
 import { 
   Bold, 
   Italic, 
@@ -14,7 +15,9 @@ import {
   AtSign, 
   CheckCircle2, 
   Sparkles,
-  Table
+  Table,
+  Plus,
+  X
 } from 'lucide-react';
 
 const INITIAL_CONTENT = `
@@ -41,6 +44,7 @@ export const AcademicTipTapEditor: React.FC = () => {
     jumpToCitation, 
     citationsInDraft, 
     registerDraftCitation,
+    removeDraftCitation,
     setWorkspaceMode 
   } = useWorkspaceStore();
 
@@ -66,6 +70,37 @@ export const AcademicTipTapEditor: React.FC = () => {
       },
     },
   });
+
+  const handleInsertCitation = (cit: CitationReference) => {
+    if (!editor) return;
+    const authorShort = cit.authors.split('&')[0].trim();
+    editor
+      .chain()
+      .focus()
+      .insertContent(` [${authorShort} et al., ${cit.year}] `)
+      .run();
+  };
+
+  const handleInsertEvidenceQuote = (cit: CitationReference) => {
+    if (!editor) return;
+    const authorShort = cit.authors.split('&')[0].trim();
+    const cleanSnippet = (cit.snippetText || '').replace(/^["']|["']$/g, '').trim();
+    editor
+      .chain()
+      .focus()
+      .insertContent(` "${cleanSnippet}" [${authorShort} et al., ${cit.year}, p.${cit.targetPage}] `)
+      .run();
+  };
+
+  useEffect(() => {
+    const handleInsertEvidence = (e: any) => {
+      if (e.detail && editor) {
+        handleInsertEvidenceQuote(e.detail);
+      }
+    };
+    window.addEventListener('insert-evidence-to-editor', handleInsertEvidence);
+    return () => window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
+  }, [editor]);
 
   const handleSelectPaper = (paperId: string) => {
     const targetPaper = openTabs.find(p => p.documentId === paperId) || openTabs[0];
@@ -295,32 +330,107 @@ ${editor.getText().slice(300, 1200)}
             fontSize: 11.5
           }}
         >
-          <span style={{ color: '#64748B', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4 }}>
+          <span style={{ color: '#64748B', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
             <Sparkles size={12} color="#E8432A" /> Verified Claims:
           </span>
           {Object.values(citationsInDraft).map((cit) => (
             <div
               key={cit.id}
-              onClick={() => jumpToCitation(cit)}
-              title={`Click to jump to ${cit.paperTitle} (Page ${cit.targetPage})\nNLI Verification: ${cit.verificationStatus} (${(cit.verificationConfidence * 100).toFixed(0)}%)`}
               style={{
                 display: 'inline-flex',
                 alignItems: 'center',
-                gap: 5,
-                padding: '3px 8px',
-                borderRadius: 12,
+                gap: 6,
+                padding: '2px 8px',
+                borderRadius: 14,
                 background: cit.verificationStatus === 'ENTAILED' ? '#DCFCE7' : '#FEF3C7',
                 color: cit.verificationStatus === 'ENTAILED' ? '#166534' : '#92400E',
                 border: '1px solid',
                 borderColor: cit.verificationStatus === 'ENTAILED' ? '#BBF7D0' : '#FDE68A',
-                cursor: 'pointer',
                 fontWeight: 600,
-                whiteSpace: 'nowrap'
+                whiteSpace: 'nowrap',
+                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
               }}
             >
-              <CheckCircle2 size={11} />
-              <span>{cit.authors.split('&')[0]} ({cit.year})</span>
-              <span style={{ fontSize: 9.5, opacity: 0.8 }}>p.{cit.targetPage}</span>
+              {/* Click to Jump to PDF */}
+              <span 
+                onClick={() => jumpToCitation(cit)}
+                title={`Click to jump to ${cit.paperTitle} (Page ${cit.targetPage})\n"${cit.snippetText}"`}
+                style={{ cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 4 }}
+              >
+                <CheckCircle2 size={11} />
+                <span>{cit.authors.split('&')[0]} ({cit.year})</span>
+                <span style={{ fontSize: 9.5, opacity: 0.8 }}>p.{cit.targetPage}</span>
+              </span>
+
+              {/* Action: Insert Quote */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleInsertEvidenceQuote(cit);
+                }}
+                title="Insert extracted evidence quote + citation into document at cursor"
+                style={{
+                  background: '#FFFFFF',
+                  border: '1px solid #CBD5E1',
+                  borderRadius: 10,
+                  padding: '1px 6px',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#0F172A',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2
+                }}
+              >
+                <Quote size={9} />
+                Quote
+              </button>
+
+              {/* Action: Insert Citation Tag */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  handleInsertCitation(cit);
+                }}
+                title="Insert citation tag [Author, Year] into document at cursor"
+                style={{
+                  background: '#E8432A',
+                  border: 'none',
+                  borderRadius: 10,
+                  padding: '1px 6px',
+                  fontSize: 10,
+                  fontWeight: 700,
+                  color: '#FFFFFF',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 2
+                }}
+              >
+                <Plus size={9} />
+                Cite
+              </button>
+
+              {/* Dismiss Citation */}
+              <button
+                onClick={(e) => {
+                  e.stopPropagation();
+                  removeDraftCitation(cit.id);
+                }}
+                title="Remove citation from shelf"
+                style={{
+                  background: 'transparent',
+                  border: 'none',
+                  padding: 1,
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  opacity: 0.6
+                }}
+              >
+                <X size={10} />
+              </button>
             </div>
           ))}
         </div>
@@ -349,7 +459,7 @@ ${editor.getText().slice(300, 1200)}
             position: 'absolute',
             left: 60,
             top: 70,
-            width: 320,
+            width: 340,
             background: '#FFFFFF',
             border: '1px solid #CBD5E1',
             borderRadius: 8,
@@ -358,10 +468,46 @@ ${editor.getText().slice(300, 1200)}
             overflow: 'hidden'
           }}
         >
-          <div style={{ padding: '8px 12px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', fontSize: 11.5, fontWeight: 700, color: '#64748B' }}>
-            SELECT CITED PAPER FROM WORKSPACE
+          {/* Section A: Extracted Evidence & Claims */}
+          {Object.keys(citationsInDraft).length > 0 && (
+            <div>
+              <div style={{ padding: '7px 12px', background: '#FFF5F3', borderBottom: '1px solid #FCD9D4', fontSize: 11, fontWeight: 700, color: '#E8432A', display: 'flex', alignItems: 'center', gap: 5 }}>
+                <Quote size={12} /> EXTRACTED EVIDENCE & CLAIMS
+              </div>
+              <div style={{ maxHeight: 150, overflowY: 'auto' }}>
+                {Object.values(citationsInDraft).map((cit) => (
+                  <div
+                    key={cit.id}
+                    onClick={() => {
+                      handleInsertEvidenceQuote(cit);
+                      setIsMentionOpen(false);
+                    }}
+                    style={{
+                      padding: '8px 12px',
+                      borderBottom: '1px solid #F1F5F9',
+                      cursor: 'pointer',
+                      transition: 'background 0.15s ease'
+                    }}
+                    onMouseEnter={(e) => (e.currentTarget.style.background = '#FFF5F3')}
+                    onMouseLeave={(e) => (e.currentTarget.style.background = '#FFFFFF')}
+                  >
+                    <div style={{ fontSize: 12, color: '#1E293B', fontStyle: 'italic', marginBottom: 2 }}>
+                      "{cit.snippetText.slice(0, 90)}..."
+                    </div>
+                    <div style={{ fontSize: 10.5, fontWeight: 600, color: '#E8432A' }}>
+                      {cit.authors.split('&')[0]} ({cit.year}) | Page {cit.targetPage} ({cit.intent})
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
+          {/* Section B: All Workspace Papers */}
+          <div style={{ padding: '7px 12px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', borderTop: Object.keys(citationsInDraft).length > 0 ? '1px solid #E2E8F0' : 'none', fontSize: 11, fontWeight: 700, color: '#64748B' }}>
+            ALL WORKSPACE PAPERS
           </div>
-          <div style={{ maxHeight: 220, overflowY: 'auto' }}>
+          <div style={{ maxHeight: 180, overflowY: 'auto' }}>
             {openTabs.map(tab => (
               <div
                 key={tab.documentId}

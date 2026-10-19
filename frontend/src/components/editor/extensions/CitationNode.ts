@@ -50,7 +50,18 @@ export const CitationNode = Node.create({
   },
 
   renderHTML({ HTMLAttributes }) {
-    return ['span', mergeAttributes(HTMLAttributes, { 'data-citation-node': '' })];
+    const authorShort = (HTMLAttributes.authors || 'Reference').split('&')[0].trim();
+    const label = ` [${authorShort} et al., ${HTMLAttributes.year || '2026'}] `;
+    return [
+      'span',
+      mergeAttributes(HTMLAttributes, {
+        'data-citation-node': '',
+        'class': `academic-citation-pill ${HTMLAttributes.verificationStatus || 'ENTAILED'}`,
+        'style': 'display: inline-flex; align-items: center; gap: 4px; padding: 1px 7px; border-radius: 8px; background: #FFF5F3; color: #E8432A; font-weight: 600; font-size: 12px; cursor: pointer; border: 1px solid #FCD9D4; user-select: none; margin: 0 2px;',
+        'title': `${HTMLAttributes.paperTitle || ''} (Page ${HTMLAttributes.targetPage || 1}) - NLI: ${HTMLAttributes.verificationStatus || 'ENTAILED'}`
+      }),
+      label
+    ];
   },
 
   addCommands() {

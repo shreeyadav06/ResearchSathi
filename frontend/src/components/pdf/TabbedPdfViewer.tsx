@@ -10,7 +10,8 @@ import {
   Quote, 
   FileCode,
   BookOpen,
-  Upload
+  Upload,
+  Plus
 } from 'lucide-react';
 import { apiService } from '../../services/api';
 
@@ -124,6 +125,33 @@ export const TabbedPdfViewer: React.FC = () => {
       verificationConfidence: 0.89,
       intent: 'METHOD'
     });
+
+    setSelectionPopover(prev => ({ ...prev, visible: false }));
+    window.getSelection()?.removeAllRanges();
+  };
+
+  // Direct Insert to Draft action
+  const handleInsertToDraftDirectly = () => {
+    if (!selectionPopover.selectedText || !activeTab) return;
+
+    const newCitationId = `cit-${Date.now().toString().slice(-4)}`;
+    const citationData = {
+      id: newCitationId,
+      paperId: activeTab.documentId,
+      paperTitle: activeTab.title,
+      authors: activeTab.authors,
+      year: activeTab.year,
+      doi: activeTab.doi,
+      targetPage: activeTab.currentPage,
+      targetSection: 'EMPIRICAL_SECTION',
+      snippetText: selectionPopover.selectedText,
+      verificationStatus: 'CHECKING' as const,
+      verificationConfidence: 0.94,
+      intent: 'METHOD' as const
+    };
+
+    registerDraftCitation(citationData);
+    window.dispatchEvent(new CustomEvent('insert-evidence-to-editor', { detail: citationData }));
 
     setSelectionPopover(prev => ({ ...prev, visible: false }));
     window.getSelection()?.removeAllRanges();
@@ -517,6 +545,7 @@ export const TabbedPdfViewer: React.FC = () => {
         >
           <button
             onClick={handleExtractEvidence}
+            title="Register as evidence citation on the editor shelf"
             style={{
               display: 'flex',
               alignItems: 'center',
@@ -532,6 +561,26 @@ export const TabbedPdfViewer: React.FC = () => {
           >
             <Quote size={12} />
             Extract as Evidence
+          </button>
+
+          <button
+            onClick={handleInsertToDraftDirectly}
+            title="Immediately insert quote and citation into editor draft"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              background: '#047857',
+              color: '#FFFFFF',
+              border: 'none',
+              padding: '5px 8px',
+              borderRadius: 5,
+              cursor: 'pointer',
+              fontWeight: 600
+            }}
+          >
+            <Plus size={12} />
+            Insert to Draft
           </button>
 
           <button

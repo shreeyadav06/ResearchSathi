@@ -206,6 +206,14 @@ export const useWorkspaceStore = create<WorkspaceStoreState>()(
         }));
       },
 
+      removeDraftCitation: (citationId) => {
+        set((state) => {
+          const updated = { ...state.citationsInDraft };
+          delete updated[citationId];
+          return { citationsInDraft: updated };
+        });
+      },
+
       updateVerificationResult: (citationId, status, confidence) => {
         set((state) => {
           const current = state.citationsInDraft[citationId];
