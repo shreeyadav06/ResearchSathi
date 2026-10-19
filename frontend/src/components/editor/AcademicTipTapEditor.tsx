@@ -3,6 +3,7 @@ import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CitationNode } from './extensions/CitationNode';
 import { useWorkspaceStore } from '../../store/workspaceStore';
+import { apiService } from '../../services/api';
 import { CitationReference } from '../../types/workspace';
 import { 
   Bold, 
@@ -50,7 +51,8 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const [isMentionOpen, setIsMentionOpen] = useState(false);
   const [activeExportModal, setActiveExportModal] = useState<boolean>(false);
-  const [exportFormat, setExportFormat] = useState<'latex' | 'markdown' | 'bibtex'>('latex');
+  const [exportFormat, setExportFormat] = useState<'docx' | 'latex' | 'markdown' | 'bibtex'>('docx');
+  const [exportStyle, setExportStyle] = useState<'ieee' | 'acm' | 'springer'>('ieee');
 
   const editor = useEditor({
     extensions: [
@@ -174,14 +176,35 @@ ${editor.getText().slice(300, 1200)}
 \\end{document}`;
   };
 
-  const handleDownloadFile = () => {
+  const handleDownloadFile = async () => {
+    if (exportFormat === 'docx') {
+      try {
+        const blobOrText = await apiService.exportPaper({
+          title: "Multilingual Scholarly Literature Synthesis",
+          abstract: editor?.getText().slice(0, 300) || "Academic literature synthesis abstract.",
+          style: exportStyle,
+          format: "docx"
+        });
+        const url = URL.createObjectURL(blobOrText as Blob);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = `manuscript_${exportStyle}.docx`;
+        link.click();
+        URL.revokeObjectURL(url);
+        setActiveExportModal(false);
+        return;
+      } catch (err) {
+        console.error("DOCX export error:", err);
+      }
+    }
+
     const content = generateExportContent();
     const ext = exportFormat === 'latex' ? 'tex' : exportFormat === 'bibtex' ? 'bib' : 'md';
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
-    link.download = `manuscript_export.${ext}`;
+    link.download = `manuscript_${exportStyle}.${ext}`;
     link.click();
     URL.revokeObjectURL(url);
     setActiveExportModal(false);
@@ -571,26 +594,54 @@ ${editor.getText().slice(300, 1200)}
               Select target academic format with compile-ready citations:
             </p>
 
-            <div style={{ display: 'flex', gap: 8, marginBottom: 16 }}>
-              {(['latex', 'markdown', 'bibtex'] as const).map(fmt => (
-                <button
-                  key={fmt}
-                  onClick={() => setExportFormat(fmt)}
-                  style={{
-                    padding: '8px 14px',
-                    borderRadius: 6,
-                    border: '1px solid',
-                    borderColor: exportFormat === fmt ? '#E8432A' : '#E2E8F0',
-                    background: exportFormat === fmt ? '#FFF5F3' : '#FFFFFF',
-                    color: exportFormat === fmt ? '#E8432A' : '#475569',
-                    fontSize: 12.5,
-                    fontWeight: 600,
-                    cursor: 'pointer'
-                  }}
-                >
-                  {fmt === 'latex' ? 'LaTeX (.tex)' : fmt === 'bibtex' ? 'BibTeX (.bib)' : 'Markdown (.md)'}
-                </button>
-              ))}
+            <div style={{ marginBottom: 12 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 6 }}>DOCUMENT FORMAT</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {(['docx', 'latex', 'markdown', 'bibtex'] as const).map(fmt => (
+                  <button
+                    key={fmt}
+                    onClick={() => setExportFormat(fmt)}
+                    style={{
+                      padding: '7px 12px',
+                      borderRadius: 6,
+                      border: '1px solid',
+                      borderColor: exportFormat === fmt ? '#E8432A' : '#E2E8F0',
+                      background: exportFormat === fmt ? '#FFF5F3' : '#FFFFFF',
+                      color: exportFormat === fmt ? '#E8432A' : '#475569',
+                      fontSize: 12,
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {fmt === 'docx' ? 'Word (.docx)' : fmt === 'latex' ? 'LaTeX (.tex)' : fmt === 'bibtex' ? 'BibTeX (.bib)' : 'Markdown (.md)'}
+                  </button>
+                ))}
+              </div>
+            </div>
+
+            <div style={{ marginBottom: 16 }}>
+              <div style={{ fontSize: 11, fontWeight: 700, color: '#475569', marginBottom: 6 }}>CITATION TEMPLATE STYLE</div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                {(['ieee', 'acm', 'springer'] as const).map(sty => (
+                  <button
+                    key={sty}
+                    onClick={() => setExportStyle(sty)}
+                    style={{
+                      padding: '6px 12px',
+                      borderRadius: 6,
+                      border: '1px solid',
+                      borderColor: exportStyle === sty ? '#2563EB' : '#E2E8F0',
+                      background: exportStyle === sty ? '#EFF6FF' : '#FFFFFF',
+                      color: exportStyle === sty ? '#2563EB' : '#64748B',
+                      fontSize: 11.5,
+                      fontWeight: 600,
+                      cursor: 'pointer'
+                    }}
+                  >
+                    {sty.toUpperCase()} Standard
+                  </button>
+                ))}
+              </div>
             </div>
 
             <pre
