@@ -92,3 +92,43 @@ export interface ModelBenchmarkResult {
   latencyMs: number;
   supportedLanguages: number;
 }
+
+export interface PersistentSession {
+  id: string;
+  title: string;
+  activeDocumentId: string;
+  mode: "qa" | "authoring";
+  createdAt: string;
+  updatedAt: string;
+  messageCount?: number;
+  lastMessagePreview?: string;
+  messages?: ChatMessage[];
+}
+
+export interface WebVerifyResult {
+  claim: string;
+  verified: boolean;
+  source: string;
+  details?: any;
+  confidence: number;
+  scholarlyHits?: Array<{
+    doi: string;
+    title: string;
+    authors: string[];
+    venue: string;
+    year: number;
+    verified: boolean;
+    source: string;
+  }>;
+}
+
+export interface PaperExportPayload {
+  title: string;
+  abstract: string;
+  sections?: Array<{ id: string; title: string; content: string }>;
+  keywords?: string[];
+  authors?: string;
+  citations?: any[];
+  style: "ieee" | "acm" | "springer";
+  format: "docx" | "latex" | "markdown";
+}

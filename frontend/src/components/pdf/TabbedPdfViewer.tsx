@@ -61,7 +61,12 @@ export const TabbedPdfViewer: React.FC = () => {
           year: new Date().getFullYear(),
           doi: d.doi,
           totalPages: d.totalPages || 1,
-          sections: (d.sections && d.sections.length > 0) ? d.sections : [
+          sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
+            id: s.id || `sec-${idx + 1}`,
+            label: s.label || `Section ${idx + 1}`,
+            page: s.page || 1,
+            content: s.content
+          })) : [
             { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
           ],
           abstract: d.abstract,

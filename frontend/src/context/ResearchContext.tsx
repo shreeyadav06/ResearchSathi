@@ -1,4 +1,4 @@
-import React, { createContext, useContext, useState } from "react";
+import React, { createContext, useContext, useState, useEffect } from "react";
 import { 
   AcademicPaper, 
   ResearchSession, 
@@ -18,8 +18,10 @@ interface ResearchContextType {
   sessions: ResearchSession[];
   switchSession: (sessionId: string) => void;
   closeSession: (sessionId: string) => void;
-  createSession: () => void;
+  createSession: (title?: string, mode?: "qa" | "authoring") => Promise<void>;
   uploadPaper: (file: File) => Promise<void>;
+  chatMode: "qa" | "authoring";
+  setChatMode: (mode: "qa" | "authoring") => void;
   activeDocument: AcademicPaper;
   activePage: ActivePage;
   setActivePage: (page: ActivePage) => void;
@@ -36,6 +38,7 @@ interface ResearchContextType {
   sendMessage: (text: string) => Promise<void>;
   deleteMessage: (id: string) => void;
   isProcessingQuery: boolean;
+  refreshSessions: () => Promise<void>;
 }
 
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
@@ -43,19 +46,16 @@ const ResearchContext = createContext<ResearchContextType | undefined>(undefined
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
   const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>({});
-  const [activeSessionId, setActiveSessionId] = useState<string>("session-1");
+  const [activeSessionId, setActiveSessionId] = useState<string>(() => {
+    return localStorage.getItem("researchsathi_active_session") || "session-1";
+  });
+  const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
   const [activePage, setActivePage] = useState<ActivePage>("assistant");
   const [contentView, setContentView] = useState<ContentViewMode>("pdf");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [messages, setMessages] = useState<ChatMessage[]>(initialChatHistory);
   const [isProcessingQuery, setIsProcessingQuery] = useState<boolean>(false);
-
-  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
-  const activeDocument = customDocuments[activeSession.documentId]
-    || mockDocuments[activeSession.documentId] 
-    || mockDocuments["doc-101"];
-  const totalPages = activeDocument.totalPages || 1;
 
   const uploadPaper = async (file: File) => {
     try {
@@ -97,35 +97,118 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  const switchSession = (sessionId: string) => {
-    setActiveSessionId(sessionId);
-    const target = sessions.find(s => s.id === sessionId);
-    if (target) {
-      setCurrentPage(1);
-      setContentView("pdf");
+  // Sync activeSessionId with localStorage
+  useEffect(() => {
+    if (activeSessionId) {
+      localStorage.setItem("researchsathi_active_session", activeSessionId);
+    }
+  }, [activeSessionId]);
+
+  // Initial load: Fetch sessions from SQLite backend
+  const refreshSessions = async () => {
+    try {
+      const res = await apiService.getSessions();
+      if (res.success && res.data && res.data.length > 0) {
+        const mappedSessions: ResearchSession[] = res.data.map(s => ({
+          id: s.id,
+          title: s.title,
+          fullTitle: s.title,
+          status: "active",
+          documentId: s.activeDocumentId || "doc-101"
+        }));
+        setSessions(mappedSessions);
+
+        // If current active session is in backend, load its messages
+        const targetId = mappedSessions.some(s => s.id === activeSessionId)
+          ? activeSessionId
+          : mappedSessions[0].id;
+        
+        setActiveSessionId(targetId);
+        loadSessionMessages(targetId);
+      }
+    } catch (err) {
+      console.info("[ResearchContext] Loaded initial local session state.");
     }
   };
 
-  const closeSession = (sessionId: string) => {
+  const loadSessionMessages = async (sessId: string) => {
+    try {
+      const res = await apiService.getSessionHistory(sessId);
+      if (res.success && res.data && res.data.messages && res.data.messages.length > 0) {
+        setMessages(res.data.messages);
+      }
+    } catch (err) {
+      console.info(`[ResearchContext] Using cached messages for ${sessId}`);
+    }
+  };
+
+  useEffect(() => {
+    refreshSessions();
+  }, []);
+
+  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || initialSessions[0];
+  const activeDocument = (activeSession?.documentId && customDocuments[activeSession.documentId])
+    || mockDocuments[activeSession?.documentId || "doc-101"] 
+    || mockDocuments["doc-101"];
+  const totalPages = activeDocument.totalPages || 1;
+
+  const switchSession = async (sessionId: string) => {
+    setActiveSessionId(sessionId);
+    setCurrentPage(1);
+    setContentView("pdf");
+    await loadSessionMessages(sessionId);
+  };
+
+  const closeSession = async (sessionId: string) => {
     if (sessions.length <= 1) return;
     const remaining = sessions.filter(s => s.id !== sessionId);
     setSessions(remaining);
+    try {
+      await apiService.deleteSession(sessionId);
+    } catch {
+      // offline
+    }
     if (activeSessionId === sessionId) {
-      setActiveSessionId(remaining[0].id);
+      const nextId = remaining[0].id;
+      setActiveSessionId(nextId);
+      await loadSessionMessages(nextId);
     }
   };
 
-  const createSession = () => {
+  const createSession = async (title?: string, mode: "qa" | "authoring" = "qa") => {
+    const sessTitle = title || "New Research Discussion";
+    try {
+      const res = await apiService.createSession(sessTitle, activeDocument.id, mode);
+      if (res.success && res.data) {
+        const newSession: ResearchSession = {
+          id: res.data.id,
+          title: res.data.title,
+          fullTitle: res.data.title,
+          status: "active",
+          documentId: res.data.activeDocumentId || activeDocument.id
+        };
+        setSessions(prev => [newSession, ...prev]);
+        setActiveSessionId(newSession.id);
+        setMessages([]);
+        setChatMode(mode);
+        return;
+      }
+    } catch {
+      // fallback
+    }
+
     const newId = `session-${Date.now()}`;
-    const newSession: ResearchSession = {
+    const localSession: ResearchSession = {
       id: newId,
-      title: "New Research Session...",
-      fullTitle: "New Multi-Lingual Literature Exploration Session",
+      title: sessTitle,
+      fullTitle: sessTitle,
       status: "active",
-      documentId: "doc-101"
+      documentId: activeDocument.id
     };
-    setSessions([...sessions, newSession]);
+    setSessions(prev => [localSession, ...prev]);
     setActiveSessionId(newId);
+    setMessages([]);
+    setChatMode(mode);
   };
 
   const nextPage = () => {
@@ -158,8 +241,14 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsProcessingQuery(true);
 
     try {
-      const res = await apiService.askQuestion(text.trim(), activeDocument.id, "arc-1a");
-      if (res.success) {
+      const res = await apiService.askQuestion(
+        text.trim(), 
+        activeDocument.id, 
+        "arc-1a", 
+        activeSession.id, 
+        chatMode
+      );
+      if (res.success && res.data) {
         setMessages(prev => [...prev, res.data]);
       }
     } catch (err) {
@@ -182,6 +271,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         closeSession,
         createSession,
         uploadPaper,
+        chatMode,
+        setChatMode,
         activeDocument,
         activePage,
         setActivePage,
@@ -197,7 +288,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         messages,
         sendMessage,
         deleteMessage,
-        isProcessingQuery
+        isProcessingQuery,
+        refreshSessions
       }}
     >
       {children}

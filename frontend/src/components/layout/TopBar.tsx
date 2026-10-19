@@ -52,7 +52,7 @@ export const TopBar: React.FC = () => {
         {/* Add Session Trigger */}
         <button
           className="tab-add-btn"
-          onClick={createSession}
+          onClick={() => createSession()}
           title="Create New Research Session"
           aria-label="Create New Session"
         >

@@ -1,0 +1,406 @@
+"""
+=============================================================================
+ResearchSathi - Persistent Relational & Conversation Vector Database
+=============================================================================
+Storage implementation using SQLite with binary embedding serialization
+for full conversation history persistence and semantic turn retrieval.
+"""
+
+import os
+import json
+import sqlite3
+import numpy as np
+from datetime import datetime
+from typing import List, Dict, Any, Optional
+
+DB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
+DB_PATH = os.path.join(DB_DIR, "researchsathi.db")
+
+
+def get_db_connection() -> sqlite3.Connection:
+    """Provides a thread-safe connection with dictionary row factory."""
+    os.makedirs(DB_DIR, exist_ok=True)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn.row_factory = sqlite3.Row
+    return conn
+
+
+def init_db():
+    """Initializes tables for sessions, messages, and vector representations."""
+    conn = get_db_connection()
+    cursor = conn.cursor()
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS sessions (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        active_document_id TEXT NOT NULL,
+        mode TEXT NOT NULL DEFAULT 'qa',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS messages (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        text TEXT NOT NULL,
+        citations_json TEXT DEFAULT '[]',
+        model TEXT DEFAULT 'arc-1a',
+        detected_language TEXT DEFAULT 'auto',
+        timestamp TEXT NOT NULL,
+        metadata_json TEXT DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (session_id) REFERENCES sessions (id) ON DELETE CASCADE
+    )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS conversation_vectors (
+        id TEXT PRIMARY KEY,
+        session_id TEXT NOT NULL,
+        message_id TEXT NOT NULL,
+        sender TEXT NOT NULL,
+        turn_index INTEGER NOT NULL,
+        text_chunk TEXT NOT NULL,
+        embedding BLOB NOT NULL,
+        timestamp TEXT NOT NULL,
+        created_at TEXT NOT NULL,
+        FOREIGN KEY (session_id) REFERENCES sessions (id) ON DELETE CASCADE,
+        FOREIGN KEY (message_id) REFERENCES messages (id) ON DELETE CASCADE
+    )
+    """)
+
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_vectors_session ON conversation_vectors(session_id)")
+
+    conn.commit()
+    conn.close()
+
+
+# Ensure database is prepared at module import
+init_db()
+
+
+# ---------------------------------------------------------------------------
+# SESSION CRUD OPERATIONS
+# ---------------------------------------------------------------------------
+
+def create_session(
+    session_id: str,
+    title: str,
+    active_document_id: str,
+    mode: str = "qa"
+) -> Dict[str, Any]:
+    now = datetime.utcnow().isoformat()
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """
+            INSERT INTO sessions (id, title, active_document_id, mode, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?)
+            """,
+            (session_id, title, active_document_id, mode, now, now)
+        )
+        conn.commit()
+        return {
+            "id": session_id,
+            "title": title,
+            "activeDocumentId": active_document_id,
+            "mode": mode,
+            "createdAt": now,
+            "updatedAt": now,
+            "messageCount": 0
+        }
+    finally:
+        conn.close()
+
+
+def list_sessions() -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("""
+            SELECT s.*, 
+                   (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
+                   (SELECT text FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS last_message
+            FROM sessions s
+            ORDER BY s.updated_at DESC
+        """)
+        rows = cursor.fetchall()
+        result = []
+        for r in rows:
+            result.append({
+                "id": r["id"],
+                "title": r["title"],
+                "activeDocumentId": r["active_document_id"],
+                "mode": r["mode"],
+                "createdAt": r["created_at"],
+                "updatedAt": r["updated_at"],
+                "messageCount": r["message_count"],
+                "lastMessagePreview": (r["last_message"][:80] + "...") if r["last_message"] else None
+            })
+        return result
+    finally:
+        conn.close()
+
+
+def get_session(session_id: str) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute("SELECT * FROM sessions WHERE id = ?", (session_id,))
+        row = cursor.fetchone()
+        if not row:
+            return None
+        return {
+            "id": row["id"],
+            "title": row["title"],
+            "activeDocumentId": row["active_document_id"],
+            "mode": row["mode"],
+            "createdAt": row["created_at"],
+            "updatedAt": row["updated_at"]
+        }
+    finally:
+        conn.close()
+
+
+def update_session(
+    session_id: str,
+    title: Optional[str] = None,
+    active_document_id: Optional[str] = None,
+    mode: Optional[str] = None
+) -> Optional[Dict[str, Any]]:
+    conn = get_db_connection()
+    try:
+        now = datetime.utcnow().isoformat()
+        current = get_session(session_id)
+        if not current:
+            return None
+
+        new_title = title if title is not None else current["title"]
+        new_doc = active_document_id if active_document_id is not None else current["activeDocumentId"]
+        new_mode = mode if mode is not None else current["mode"]
+
+        conn.execute(
+            """
+            UPDATE sessions 
+            SET title = ?, active_document_id = ?, mode = ?, updated_at = ?
+            WHERE id = ?
+            """,
+            (new_title, new_doc, new_mode, now, session_id)
+        )
+        conn.commit()
+        return {
+            "id": session_id,
+            "title": new_title,
+            "activeDocumentId": new_doc,
+            "mode": new_mode,
+            "updatedAt": now
+        }
+    finally:
+        conn.close()
+
+
+def delete_session(session_id: str) -> bool:
+    conn = get_db_connection()
+    try:
+        conn.execute("DELETE FROM conversation_vectors WHERE session_id = ?", (session_id,))
+        conn.execute("DELETE FROM messages WHERE session_id = ?", (session_id,))
+        cursor = conn.execute("DELETE FROM sessions WHERE id = ?", (session_id,))
+        conn.commit()
+        return cursor.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# MESSAGE CRUD & VECTOR PERSISTENCE
+# ---------------------------------------------------------------------------
+
+def add_message(
+    session_id: str,
+    message_id: str,
+    sender: str,
+    text: str,
+    citations: List[Dict[str, Any]],
+    model: str = "arc-1a",
+    detected_language: str = "auto",
+    timestamp: Optional[str] = None,
+    metadata: Optional[Dict[str, Any]] = None
+) -> Dict[str, Any]:
+    now = datetime.utcnow().isoformat()
+    ts = timestamp or datetime.now().strftime("%I:%M %p").lstrip("0")
+    conn = get_db_connection()
+    try:
+        # Auto-create session if not present
+        cursor = conn.cursor()
+        cursor.execute("SELECT id FROM sessions WHERE id = ?", (session_id,))
+        if not cursor.fetchone():
+            first_title = text[:40] + ("..." if len(text) > 40 else "")
+            conn.execute(
+                """
+                INSERT INTO sessions (id, title, active_document_id, mode, created_at, updated_at)
+                VALUES (?, ?, ?, 'qa', ?, ?)
+                """,
+                (session_id, first_title or "Research Discussion", "doc-101", now, now)
+            )
+
+        citations_str = json.dumps(citations or [])
+        metadata_str = json.dumps(metadata or {})
+
+        conn.execute(
+            """
+            INSERT INTO messages (id, session_id, sender, text, citations_json, model, detected_language, timestamp, metadata_json, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (message_id, session_id, sender, text, citations_str, model, detected_language, ts, metadata_str, now)
+        )
+        conn.execute("UPDATE sessions SET updated_at = ? WHERE id = ?", (now, session_id))
+        conn.commit()
+
+        return {
+            "id": message_id,
+            "sessionId": session_id,
+            "sender": sender,
+            "text": text,
+            "citations": citations or [],
+            "model": model,
+            "detectedLanguage": detected_language,
+            "timestamp": ts,
+            "metadata": metadata or {},
+            "createdAt": now
+        }
+    finally:
+        conn.close()
+
+
+def get_messages(session_id: str, limit: int = 100) -> List[Dict[str, Any]]:
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT * FROM messages 
+            WHERE session_id = ?
+            ORDER BY created_at ASC
+            LIMIT ?
+            """,
+            (session_id, limit)
+        )
+        rows = cursor.fetchall()
+        result = []
+        for r in rows:
+            try:
+                cits = json.loads(r["citations_json"] or "[]")
+            except Exception:
+                cits = []
+            try:
+                meta = json.loads(r["metadata_json"] or "{}")
+            except Exception:
+                meta = {}
+
+            result.append({
+                "id": r["id"],
+                "sessionId": r["session_id"],
+                "sender": r["sender"],
+                "text": r["text"],
+                "citations": cits,
+                "model": r["model"],
+                "detectedLanguage": r["detected_language"],
+                "timestamp": r["timestamp"],
+                "metadata": meta,
+                "createdAt": r["created_at"]
+            })
+        return result
+    finally:
+        conn.close()
+
+
+def save_message_vector(
+    vector_id: str,
+    session_id: str,
+    message_id: str,
+    sender: str,
+    turn_index: int,
+    text_chunk: str,
+    embedding: np.ndarray,
+    timestamp: str
+):
+    now = datetime.utcnow().isoformat()
+    emb_bytes = embedding.astype(np.float32).tobytes()
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO conversation_vectors 
+            (id, session_id, message_id, sender, turn_index, text_chunk, embedding, timestamp, created_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (vector_id, session_id, message_id, sender, turn_index, text_chunk, emb_bytes, timestamp, now)
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def search_conversation_vectors(
+    session_id: str,
+    query_embedding: np.ndarray,
+    top_k: int = 3,
+    threshold: float = 0.30,
+    exclude_message_ids: Optional[List[str]] = None
+) -> List[Dict[str, Any]]:
+    """
+    Computes cosine similarity over conversation memory vectors stored in SQLite.
+    Returns the most semantically relevant historical conversation turns.
+    """
+    conn = get_db_connection()
+    try:
+        cursor = conn.cursor()
+        cursor.execute(
+            """
+            SELECT id, session_id, message_id, sender, turn_index, text_chunk, embedding, timestamp 
+            FROM conversation_vectors 
+            WHERE session_id = ?
+            """,
+            (session_id,)
+        )
+        rows = cursor.fetchall()
+        if not rows:
+            return []
+
+        exclude_set = set(exclude_message_ids or [])
+        q_norm = np.linalg.norm(query_embedding)
+        if q_norm == 0:
+            return []
+
+        scored_results = []
+        for r in rows:
+            if r["message_id"] in exclude_set:
+                continue
+
+            v_bytes = r["embedding"]
+            v_vec = np.frombuffer(v_bytes, dtype=np.float32)
+            v_norm = np.linalg.norm(v_vec)
+            if v_norm == 0:
+                continue
+
+            cos_sim = float(np.dot(query_embedding, v_vec) / (q_norm * v_norm))
+            if cos_sim >= threshold:
+                scored_results.append({
+                    "id": r["id"],
+                    "messageId": r["message_id"],
+                    "sender": r["sender"],
+                    "turnIndex": r["turn_index"],
+                    "text": r["text_chunk"],
+                    "timestamp": r["timestamp"],
+                    "score": round(cos_sim, 4)
+                })
+
+        scored_results.sort(key=lambda x: x["score"], reverse=True)
+        return scored_results[:top_k]
+    finally:
+        conn.close()

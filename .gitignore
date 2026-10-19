@@ -37,6 +37,14 @@ backend/saved_classifier/
 *.bin
 *.pt
 *.pth
+*.onnx
+
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
 # Local Test PDFs
 Histogram Assignment.pdf
 *.pdf
+

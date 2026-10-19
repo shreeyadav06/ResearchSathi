@@ -58,13 +58,16 @@ class LiteratureAssistant:
         self,
         query: str,
         retrieved_contexts: List[Dict[str, Any]],
+        conversation_memory_text: Optional[str] = None,
         model_name: str = "arc-1a"
     ) -> Dict[str, Any]:
         """
-        Generates an evidence-grounded academic response with bracketed citations.
+        Generates an evidence-grounded academic response with bracketed citations,
+        integrating sliding window dialogue history and semantic conversation memory.
 
         :param query: The researcher's question (in English, French, German, Chinese, or Spanish).
         :param retrieved_contexts: Top-k chunks returned by SemanticRetriever.
+        :param conversation_memory_text: Formatted sliding window dialogue & recalled past turns.
         :param model_name: Identifier to return in ChatMessage contract.
         :return: Dict matching the frontend ChatMessage schema.
         """
@@ -90,13 +93,16 @@ class LiteratureAssistant:
             "You are ResearchSathi, an expert academic literature research assistant.\n"
             "Your objective is to provide rigorous, concise, and evidence-grounded answers.\n"
             "RULES:\n"
-            "1. Rely strictly on the numbered context snippets provided below.\n"
+            "1. Rely strictly on the numbered context snippets and conversation dialogue history.\n"
             "2. Whenever making a factual claim, cite the corresponding snippet using bracketed numbers like [1] or [2].\n"
-            "3. Maintain an academic, professional tone. Do not use emojis.\n"
-            "4. Respond in the same language as the user's question."
+            "3. If the user refers to earlier discussion (e.g. methods, equations, prior turns), incorporate the dialogue history.\n"
+            "4. Maintain an academic, professional tone. Do not use emojis.\n"
+            "5. Respond in the same language as the user's question."
         )
 
+        memory_block = f"{conversation_memory_text}\n\n" if conversation_memory_text else ""
         user_content = (
+            f"{memory_block}"
             f"EVIDENCE CONTEXT:\n{context_text}\n"
             f"QUESTION:\n{query}\n\n"
             f"Provide an evidence-grounded academic answer citing the context numbers [1], [2]:"
