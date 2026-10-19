@@ -48,21 +48,65 @@ export const DocumentViewer: React.FC = () => {
       </div>
 
       {/* Main Document Sections */}
-      {activeDocument.sections.map(sec => (
-        <div key={sec.id} className="paper-section" id={sec.id}>
-          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-            <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
-            {sec.page && (
-              <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
-                Page {sec.page}
-              </span>
+      {activeDocument.sections.map(sec => {
+        const secImages = sec.images 
+          || (sec.page && activeDocument.pageImages && (activeDocument.pageImages[sec.page] || (activeDocument.pageImages as any)[String(sec.page)]))
+          || [];
+
+        return (
+          <div key={sec.id} className="paper-section" id={sec.id}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+              <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
+              {sec.page && (
+                <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
+                  Page {sec.page}
+                </span>
+              )}
+            </div>
+
+            {/* Render figure/image if present in section */}
+            {secImages && secImages.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: "14px 0 18px 0" }}>
+                {secImages.map((imgSrc, iIdx) => (
+                  <figure 
+                    key={iIdx} 
+                    style={{ 
+                      margin: 0, 
+                      padding: 10, 
+                      background: "#F8FAFC", 
+                      border: "1px solid #E2E8F0", 
+                      borderRadius: 8, 
+                      display: "flex", 
+                      flexDirection: "column", 
+                      alignItems: "center",
+                      boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
+                    }}
+                  >
+                    <img 
+                      src={imgSrc} 
+                      alt={`Figure ${iIdx + 1} - ${sec.label}`} 
+                      style={{ 
+                        maxWidth: "100%", 
+                        maxHeight: 460, 
+                        objectFit: "contain", 
+                        borderRadius: 6, 
+                        background: "#FFFFFF" 
+                      }} 
+                    />
+                    <figcaption style={{ marginTop: 8, fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", textAlign: "center" }}>
+                      Figure {iIdx + 1}: Extracted visual asset from {sec.label}
+                    </figcaption>
+                  </figure>
+                ))}
+              </div>
             )}
+
+            <p className="paper-paragraph">
+              {renderWithCitations(sec.content)}
+            </p>
           </div>
-          <p className="paper-paragraph">
-            {renderWithCitations(sec.content)}
-          </p>
-        </div>
-      ))}
+        );
+      })}
 
       {/* Academic References Section */}
       {activeDocument.references && activeDocument.references.length > 0 && (

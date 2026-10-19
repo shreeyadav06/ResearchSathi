@@ -19,6 +19,7 @@ interface ResearchContextType {
   switchSession: (sessionId: string) => void;
   closeSession: (sessionId: string) => void;
   createSession: () => void;
+  uploadPaper: (file: File) => Promise<void>;
   activeDocument: AcademicPaper;
   activePage: ActivePage;
   setActivePage: (page: ActivePage) => void;
@@ -41,6 +42,7 @@ const ResearchContext = createContext<ResearchContextType | undefined>(undefined
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
+  const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>({});
   const [activeSessionId, setActiveSessionId] = useState<string>("session-1");
   const [activePage, setActivePage] = useState<ActivePage>("assistant");
   const [contentView, setContentView] = useState<ContentViewMode>("pdf");
@@ -50,8 +52,50 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [isProcessingQuery, setIsProcessingQuery] = useState<boolean>(false);
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0];
-  const activeDocument = mockDocuments[activeSession.documentId] || mockDocuments["doc-101"];
-  const totalPages = activeDocument.totalPages || 122;
+  const activeDocument = customDocuments[activeSession.documentId]
+    || mockDocuments[activeSession.documentId] 
+    || mockDocuments["doc-101"];
+  const totalPages = activeDocument.totalPages || 1;
+
+  const uploadPaper = async (file: File) => {
+    try {
+      const res = await apiService.uploadDocument(file);
+      if (res.success && res.data) {
+        const d = res.data;
+        const newPaper: AcademicPaper = {
+          id: d.id,
+          title: d.title,
+          author: d.author || "Uploaded Reference Document",
+          affiliation: d.affiliation || "Local Academic Ingestion",
+          languages: (d.languages || ["EN"]) as any,
+          totalPages: d.totalPages || 1,
+          currentPage: 1,
+          doi: d.doi,
+          abstract: d.abstract,
+          sections: d.sections || [],
+          pageImages: d.pageImages || {}
+        };
+
+        setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+
+        const newSessionId = `session-${Date.now()}`;
+        const newSession: ResearchSession = {
+          id: newSessionId,
+          title: d.title.length > 25 ? d.title.slice(0, 24) + "..." : d.title,
+          fullTitle: d.title,
+          status: "active",
+          documentId: d.id
+        };
+
+        setSessions(prev => [newSession, ...prev]);
+        setActiveSessionId(newSessionId);
+        setCurrentPage(1);
+        setContentView("pdf");
+      }
+    } catch (err) {
+      console.error("[ResearchContext] Error uploading paper:", err);
+    }
+  };
 
   const switchSession = (sessionId: string) => {
     setActiveSessionId(sessionId);
@@ -137,6 +181,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         switchSession,
         closeSession,
         createSession,
+        uploadPaper,
         activeDocument,
         activePage,
         setActivePage,
