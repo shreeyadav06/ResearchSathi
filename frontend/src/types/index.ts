@@ -23,6 +23,7 @@ export interface PaperSection {
   label: string;
   content: string;
   page?: number;
+  images?: string[];
 }
 
 export interface AcademicPaper {
@@ -37,6 +38,7 @@ export interface AcademicPaper {
   abstract: string;
   sections: PaperSection[];
   references?: string[];
+  pageImages?: Record<number, string[]>;
 }
 
 export interface ReportSubSection {

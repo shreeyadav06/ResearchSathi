@@ -11,6 +11,7 @@ export interface DocumentSectionOutline {
   label: string;
   page: number;
   content?: string;
+  images?: string[];
 }
 
 export interface CitationReference {
@@ -43,6 +44,7 @@ export interface PaperTabState {
   sections: DocumentSectionOutline[];
   abstract?: string;
   languages?: string[];
+  pageImages?: Record<number, string[]>;
 }
 
 export interface DocumentMatrixItem {
