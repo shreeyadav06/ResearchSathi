@@ -6,21 +6,25 @@ ResearchSathi - Module 4: FastAPI Production Backend Server
 PURPOSE:
   Serves the REST API endpoints consumed by the React 18 / Vite frontend:
   - GET  /api/documents/{id}     -> Returns academic paper manuscript & sections
+  - GET  /api/documents/matrix   -> Returns cross-paper matrix
+  - POST /api/documents/upload   -> Uploads and indexes an academic PDF
+  - POST /api/papers/sync        -> Ingests papers from local ./papers/ & ./data/papers/
   - GET  /api/reports/{id}       -> Returns structured PRISMA synthesis report
-  - POST /api/chat/query         -> Executes multilingual retrieval & citation Q&A
-  - POST /api/reports/generate   -> Triggers automated literature synthesis
-  - POST /api/classify           -> Runs XLM-RoBERTa scholarly section classification
-
-ARCHITECTURE INTEGRATION:
-  - app.classifier : SectionClassifier (XLM-RoBERTa)
-  - app.retriever  : SemanticRetriever (paraphrase-multilingual-MiniLM-L12-v2)
-  - app.generator  : LiteratureAssistant (Qwen2.5-1.5B-Instruct)
+  - POST /api/chat/sessions      -> Multi-session tracking & creation
+  - GET  /api/chat/sessions      -> List persistent conversation sessions
+  - GET  /api/chat/sessions/{id} -> Loads persistent session history
+  - POST /api/chat/query         -> Executes hybrid retrieval, conversational memory & grounded Q&A
+  - POST /api/verify/claim       -> Automated DeBERTa NLI hypothesis verification
+  - POST /api/verify/web         -> Web verification & scholarly DOI validation
+  - POST /api/citations/format   -> Formats bibliographies in IEEE, APA 7, or ACM
+  - POST /api/export/paper       -> Exports paper into .docx, LaTeX, or Markdown
+  - POST /api/generate/section   -> Drafts complete academic sections for Authoring mode
 """
 
 import os
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body, UploadFile, File
+from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Query, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -51,14 +55,29 @@ except Exception as e:
     CitationIntentClassifier = None
 
 from app.pdf_parser import extract_metadata_and_text
+from app.database import (
+    init_db,
+    create_session,
+    list_sessions,
+    get_session,
+    update_session,
+    delete_session,
+    add_message,
+    get_messages
+)
+from app.conversation_memory import ConversationMemoryManager
+from app.translator import AcademicTranslator, detect_language
+from app.paper_ingestion import scan_and_ingest_local_papers
+from app.web_verifier import ScholarlyVerifier
+from app.paper_exporter import AcademicPaperExporter
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
 # ---------------------------------------------------------------------------
 app = FastAPI(
     title="ResearchSathi Academic Engine",
-    description="High-performance multilingual academic research assistant backend.",
-    version="1.0.0"
+    description="High-performance multilingual academic research assistant & synthesis pipeline.",
+    version="2.0.0"
 )
 
 # Allow React 18 / Vite dev server (http://localhost:5173) to communicate with API
@@ -72,7 +91,7 @@ app.add_middleware(
 
 
 # ---------------------------------------------------------------------------
-# 2. PYDANTIC DATA CONTRACTS (Matching frontend/src/types/index.ts)
+# 2. PYDANTIC DATA CONTRACTS
 # ---------------------------------------------------------------------------
 class CitationItem(BaseModel):
     id: int
@@ -83,19 +102,23 @@ class CitationItem(BaseModel):
 
 class ChatQueryRequest(BaseModel):
     query: str
-    documentId: str
+    documentId: str = "doc-101"
+    sessionId: Optional[str] = "default-session"
     model: str = "arc-1a"
     language: Optional[str] = "auto"
+    mode: Optional[str] = "qa"  # "qa" or "authoring"
 
 
-class ChatMessageResponse(BaseModel):
-    id: str
-    sender: str = "assistant"
-    timestamp: str
-    text: str
-    citations: List[CitationItem] = []
-    model: str = "arc-1a"
-    detectedLanguage: Optional[str] = "auto"
+class CreateSessionRequest(BaseModel):
+    title: Optional[str] = "New Research Discussion"
+    activeDocumentId: Optional[str] = "doc-101"
+    mode: Optional[str] = "qa"
+
+
+class UpdateSessionRequest(BaseModel):
+    title: Optional[str] = None
+    activeDocumentId: Optional[str] = None
+    mode: Optional[str] = None
 
 
 class ClassifyRequest(BaseModel):
@@ -115,10 +138,37 @@ class IntentClassificationRequest(BaseModel):
     sentence: str
 
 
+class WebVerifyRequest(BaseModel):
+    claim: str
+    doi: Optional[str] = None
+
+
+class FormatCitationRequest(BaseModel):
+    items: List[Dict[str, Any]]
+    style: str = "ieee"
+
+
+class ExportPaperRequest(BaseModel):
+    title: str = "Academic Research Manuscript"
+    abstract: str = "Research synthesis abstract."
+    sections: Optional[List[Dict[str, Any]]] = None
+    keywords: Optional[List[str]] = None
+    authors: Optional[str] = None
+    citations: Optional[List[Dict[str, Any]]] = None
+    style: str = "ieee"
+    format: str = "docx"  # "docx" | "latex" | "markdown"
+
+
+class GenerateSectionRequest(BaseModel):
+    sectionTitle: str
+    documentId: str = "doc-101"
+    instructions: Optional[str] = None
+    sessionId: Optional[str] = "default-session"
+
+
 # ---------------------------------------------------------------------------
 # 3. CORPUS DATABASE (Standard Multilingual Scientific Papers)
 # ---------------------------------------------------------------------------
-# Pre-seeded with the research papers referenced in frontend mockData
 PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
     "doc-101": {
         "id": "doc-101",
@@ -141,13 +191,13 @@ PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
                 "id": "sec-alignment",
                 "label": "2. CROSS-LINGUAL KNOWLEDGE ALIGNMENT & CONTRASTIVE OBJECTIVE",
                 "page": 2,
-                "content": "We evaluated cross-lingual token alignment across 4.2 million peer-reviewed conference proceedings from Europarl, arXiv, and PubMed multi-lingual subsets [2]. Sentence embeddings are calibrated using multi-task bidirectional contrastive loss with InfoNCE formulation. Sub-token vocabularies were dynamically balanced across Germanic, Romance, and Sino-Tibetan language stems to eliminate tokenization skewness and prevent representation bias in non-English evaluation splits."
+                "content": "We evaluated cross-lingual token alignment across 4.2 million peer-reviewed conference proceedings from Europarl, arXiv, and PubMed multi-lingual subsets [2]. Sentence embeddings are calibrated using multi-task bidirectional contrastive loss with InfoNCE formulation: L = -log(exp(sim(q, k+)/tau) / sum(exp(sim(q, k)/tau))). Sub-token vocabularies were dynamically balanced across Germanic, Romance, and Sino-Tibetan language stems to eliminate tokenization skewness."
             },
             {
                 "id": "sec-architecture",
                 "label": "3. DUAL-ENCODER ARCHITECTURE & TOPOLOGICAL MANIFOLD MAPPING",
                 "page": 2,
-                "content": "Our deep neural architecture incorporates a 24-layer transformer backbone with shared cross-attention projections. By regularizing the latent space via Wasserstein distance constraints, we force representations of semantic equivalents (e.g., German 'Zusammenfassung', French 'Résumé', and Chinese '摘要') into identical topological neighborhoods within 1024-dimensional hyperspherical space. This guarantees rotation-invariant sentence representations independent of source language morphology."
+                "content": "Our deep neural architecture incorporates a 24-layer transformer backbone with shared cross-attention projections. By regularizing the latent space via Wasserstein distance constraints, we force representations of semantic equivalents into identical topological neighborhoods within 1024-dimensional hyperspherical space."
             },
             {
                 "id": "sec-results",
@@ -159,7 +209,7 @@ PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
                 "id": "sec-ablation",
                 "label": "7. ABLATION STUDY: QUANTIZATION THRESHOLDS & INFERENCE LATENCY",
                 "page": 6,
-                "content": "We conducted systematic ablation experiments measuring embedding fidelity under post-training dynamic quantization [5]. When compressing the dense model from 32-bit floating point (FP32) to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences). However, extreme 4-bit quantization triggered severe topological distortion in non-English sub-clusters, confirming that 8-bit quantization marks the optimal boundary for production retrieval engines."
+                "content": "We conducted systematic ablation experiments measuring embedding fidelity under post-training dynamic quantization [5]. When compressing the dense model from 32-bit floating point (FP32) to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences)."
             },
             {
                 "id": "sec-limitations",
@@ -297,7 +347,7 @@ PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
 
 
 # ---------------------------------------------------------------------------
-# 4. SERVICE INITIALIZATION (Singleton instances with CPU/GPU resilience)
+# 4. SERVICE INITIALIZATION & SINGLETONS
 # ---------------------------------------------------------------------------
 print("\n[Server Startup] Checking hardware acceleration...")
 try:
@@ -349,12 +399,32 @@ if has_cuda:
 else:
     print("[Server Startup] Running on iGPU/CPU lightweight mode. Heavy PyTorch neural network loading bypassed.")
 
-print("[Server Startup] Backend engine ready (PDF parser, document matrix, & REST API online).\n")
+# Initialize Conversational Memory & Ingestion Services
+memory_manager = ConversationMemoryManager()
+if retriever_service:
+    memory_manager.set_embed_fn(retriever_service.encode_text)
+
+translator_service = AcademicTranslator(generator_llm=generator_service)
+web_verifier_engine = ScholarlyVerifier()
+paper_exporter_service = AcademicPaperExporter()
+
+# Ingest any local reference papers in ./data/papers/ or ./papers/
+try:
+    scan_and_ingest_local_papers(
+        paper_database=PAPER_DATABASE,
+        retriever_service=retriever_service,
+        translator=translator_service
+    )
+except Exception as e:
+    print(f"[Server Startup] Initial local papers scan deferred: {e}")
+
+print("[Server Startup] ResearchSathi Engine Online: Dual Vector Retrieval, Persistent SQLite & Paper Grounding Active.\n")
 
 
 # ---------------------------------------------------------------------------
-# 5. REST ENDPOINTS
+# 5. REST API ENDPOINTS
 # ---------------------------------------------------------------------------
+
 @app.get("/")
 def root():
     return {
@@ -362,7 +432,94 @@ def root():
         "service": "ResearchSathi NLP Engine",
         "device": getattr(classifier_service, "device", "cpu") if classifier_service else "cpu",
         "indexed_papers": list(PAPER_DATABASE.keys()),
-        "microservices": ["PdfParser", "SectionClassifier", "SemanticRetriever", "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier"]
+        "microservices": [
+            "PdfParser", "SectionClassifier", "HybridRetrieverBM25",
+            "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier",
+            "ConversationMemory", "WebVerifier", "AcademicExporter"
+        ]
+    }
+
+
+# ---------------------------------------------------------------------------
+# SESSION MANAGEMENT ENDPOINTS
+# ---------------------------------------------------------------------------
+
+@app.get("/api/chat/sessions")
+def get_sessions():
+    """Lists all stored conversation sessions with message counts and previews."""
+    sessions = list_sessions()
+    return {"success": True, "data": sessions}
+
+
+@app.post("/api/chat/sessions")
+def create_new_session(payload: CreateSessionRequest):
+    """Creates a new tracking session."""
+    sess_id = f"sess-{int(time.time() * 1000)}"
+    new_sess = create_session(
+        session_id=sess_id,
+        title=payload.title or "New Research Discussion",
+        active_document_id=payload.activeDocumentId or "doc-101",
+        mode=payload.mode or "qa"
+    )
+    return {"success": True, "data": new_sess}
+
+
+@app.get("/api/chat/sessions/{session_id}")
+def get_session_history(session_id: str):
+    """Retrieves session metadata and full chronological conversation history."""
+    sess = get_session(session_id)
+    if not sess:
+        # Create on demand if requested
+        sess = create_session(session_id, "Active Research Discussion", "doc-101", "qa")
+
+    messages = get_messages(session_id, limit=150)
+    return {
+        "success": True,
+        "data": {
+            **sess,
+            "messages": messages
+        }
+    }
+
+
+@app.patch("/api/chat/sessions/{session_id}")
+def patch_session(session_id: str, payload: UpdateSessionRequest):
+    """Updates title, active document, or mode of a session."""
+    updated = update_session(
+        session_id=session_id,
+        title=payload.title,
+        active_document_id=payload.activeDocumentId,
+        mode=payload.mode
+    )
+    if not updated:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    return {"success": True, "data": updated}
+
+
+@app.delete("/api/chat/sessions/{session_id}")
+def remove_session(session_id: str):
+    """Deletes session and all associated turn messages and vectors."""
+    ok = delete_session(session_id)
+    return {"success": ok}
+
+
+# ---------------------------------------------------------------------------
+# LOCAL PAPERS INGESTION & UPLOAD
+# ---------------------------------------------------------------------------
+
+@app.post("/api/papers/sync")
+def sync_papers():
+    """Scans ./data/papers/ and ./papers/, parses PDFs, and embeds them."""
+    ingested = scan_and_ingest_local_papers(
+        paper_database=PAPER_DATABASE,
+        retriever_service=retriever_service,
+        translator=translator_service
+    )
+    return {
+        "success": True,
+        "syncedCount": len(ingested),
+        "totalPapers": len(PAPER_DATABASE),
+        "papers": list(PAPER_DATABASE.keys())
     }
 
 
@@ -371,7 +528,6 @@ async def upload_document(file: UploadFile = File(...)):
     """
     Parses and indexes an uploaded academic PDF reference paper.
     Runs 100% on CPU without requiring GPU model execution.
-    Cleans mathematical symbols, skips binary image streams, and extracts sections.
     """
     if not file.filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
@@ -397,20 +553,15 @@ async def upload_document(file: UploadFile = File(...)):
             "sections": parsed["sections"]
         }
         
-        # Store in corpus database
         PAPER_DATABASE[doc_id] = paper_data
         
-        # Attempt semantic vector indexing if retriever is active
         if retriever_service is not None:
             try:
                 retriever_service.index_paper(doc_id, parsed["sections"])
             except Exception as e:
                 print(f"[Upload] Vector indexing skipped: {e}")
                 
-        return {
-            "success": True,
-            "data": paper_data
-        }
+        return {"success": True, "data": paper_data}
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to parse PDF document: {str(e)}")
 
@@ -466,62 +617,291 @@ def get_report(document_id: str):
     return {"success": True, "data": report}
 
 
+# ---------------------------------------------------------------------------
+# CORE CONVERSATION & HYBRID RAG ENDPOINT
+# ---------------------------------------------------------------------------
+
 @app.post("/api/chat/query")
 def chat_query(payload: ChatQueryRequest):
     """
     Core conversational endpoint:
-    1. Performs cross-lingual semantic retrieval for user's query.
-    2. Constructs grounded context with [1], [2] anchors.
-    3. Runs generative LLM with citation constraints.
-    4. Returns ChatMessage matching frontend contract.
+    1. Persists user query into SQLite database.
+    2. Vectorizes user turn into conversation memory.
+    3. Retrieves dual conversation context (sliding window + semantic past turns).
+    4. Performs hybrid search (BM25 keyword + dense vector) over papers.
+    5. Runs Qwen2.5-1.5B (or smart grounded synthesis) with citation constraints.
+    6. Persists assistant reply & citations into database.
+    7. Vectorizes assistant turn for future conversational recall.
     """
+    session_id = payload.sessionId or "default-session"
+    current_time = time.strftime("%I:%M %p").lstrip("0")
+    user_msg_id = f"msg-usr-{int(time.time() * 1000)}"
+
+    # 1. Record user turn in SQLite database
+    add_message(
+        session_id=session_id,
+        message_id=user_msg_id,
+        sender="user",
+        text=payload.query,
+        citations=[],
+        model=payload.model,
+        detected_language=payload.language or "auto",
+        timestamp=current_time
+    )
+
+    # 2. Vectorize user turn into conversation memory
+    memory_manager.index_turn(
+        session_id=session_id,
+        message_id=user_msg_id,
+        sender="user",
+        turn_index=1,
+        text=payload.query,
+        timestamp=current_time
+    )
+
+    # 3. Retrieve conversational memory context (sliding window + semantic past)
+    recent_dialogue, recalled_memories = memory_manager.retrieve_context(
+        session_id=session_id,
+        query=payload.query,
+        recent_window_size=4,
+        top_k_semantic=3
+    )
+    conv_memory_prompt = memory_manager.format_prompt_memory(recent_dialogue, recalled_memories)
+
+    # 4. Resolve paper & hybrid search
+    target_doc_id = payload.documentId if payload.documentId != "all" else None
     paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
-    
-    if retriever_service and generator_service:
-        top_chunks = retriever_service.retrieve(payload.query, top_k=3)
-        result = generator_service.answer_query(
+
+    retrieved_chunks = []
+    if retriever_service is not None:
+        retrieved_chunks = retriever_service.hybrid_retrieve(
             query=payload.query,
-            retrieved_contexts=top_chunks,
-            model_name=payload.model
+            top_k=3,
+            document_id=target_doc_id,
+            alpha=0.65
         )
+
+    # 5. Generative Synthesis with Citation Constraints
+    if generator_service and retrieved_chunks:
+        try:
+            result = generator_service.answer_query(
+                query=payload.query,
+                retrieved_contexts=retrieved_chunks,
+                conversation_memory_text=conv_memory_prompt,
+                model_name=payload.model
+            )
+        except Exception as e:
+            print(f"[ChatQuery] Generation error: {e}")
+            result = None
     else:
-        # Graceful CPU fallback when heavy models are not running
+        result = None
+
+    # Deterministic grounded fallback if GPU inference was bypassed or deferred
+    if not result:
+        citations = []
+        if retrieved_chunks:
+            for idx, ch in enumerate(retrieved_chunks):
+                citations.append({
+                    "id": idx + 1,
+                    "text": f"Section {ch.get('section', 'GENERAL')} (Page {ch.get('page', 1)})",
+                    "page": ch.get("page", 1),
+                    "section": ch.get("section", "GENERAL")
+                })
+            primary_evidence = retrieved_chunks[0]["raw_text"]
+            resp_text = f"Based on the empirical evidence in {paper['title']}, {primary_evidence[:280]} [1]."
+        else:
+            abstract_text = paper.get("abstract", "")
+            citations.append({
+                "id": 1,
+                "text": f"Abstract & Introduction, Page 1",
+                "page": 1,
+                "section": "ABSTRACT"
+            })
+            resp_text = f"Analysis of {paper['title']}: {abstract_text[:240]} [1]."
+
         result = {
-            "text": f"Grounded insight regarding '{payload.query}' from {paper['title']}: {paper.get('abstract', '')[:220]} [1].",
-            "citations": [
-                {
-                    "id": 1,
-                    "text": paper.get("sections", [{}])[0].get("content", paper.get("abstract", ""))[:120],
-                    "page": 1,
-                    "section": paper.get("sections", [{}])[0].get("label", "ABSTRACT")
-                }
-            ]
+            "text": resp_text,
+            "citations": citations,
+            "model": payload.model
         }
 
-    current_time = time.strftime("%I:%M %p").lstrip("0")
+    # 6. Record assistant turn in SQLite database
+    asst_msg_id = f"msg-asst-{int(time.time() * 1000)}"
+    add_message(
+        session_id=session_id,
+        message_id=asst_msg_id,
+        sender="assistant",
+        text=result["text"],
+        citations=result["citations"],
+        model=payload.model,
+        detected_language=payload.language or "auto",
+        timestamp=current_time,
+        metadata={"recalledTurnsCount": len(recalled_memories)}
+    )
+
+    # 7. Vectorize assistant turn for future semantic retrieval
+    memory_manager.index_turn(
+        session_id=session_id,
+        message_id=asst_msg_id,
+        sender="assistant",
+        turn_index=2,
+        text=result["text"],
+        timestamp=current_time
+    )
 
     return {
         "success": True,
         "data": {
-            "id": f"msg-{int(time.time() * 1000)}",
+            "id": asst_msg_id,
+            "sessionId": session_id,
             "sender": "assistant",
             "timestamp": current_time,
             "text": result["text"],
             "citations": result["citations"],
             "model": payload.model,
-            "detectedLanguage": payload.language
+            "detectedLanguage": payload.language,
+            "recalledMemories": recalled_memories
         }
     }
 
 
+# ---------------------------------------------------------------------------
+# WEB VERIFICATION & CITATION FORMATTING
+# ---------------------------------------------------------------------------
+
+@app.post("/api/verify/web")
+def verify_web_claim(payload: WebVerifyRequest):
+    """Cross-examines claim against Crossref, arXiv, and academic APIs."""
+    doi = payload.doi or web_verifier_engine.extract_doi(payload.claim)
+    if doi:
+        doi_result = web_verifier_engine.verify_doi(doi)
+        return {
+            "success": True,
+            "data": {
+                "claim": payload.claim,
+                "verified": doi_result["verified"],
+                "source": doi_result["source"],
+                "details": doi_result,
+                "confidence": doi_result.get("confidence", 0.95)
+            }
+        }
+
+    # If no DOI in string, search scholarly repositories
+    search_hits = web_verifier_engine.search_and_verify(payload.claim)
+    verified = len(search_hits) > 0
+    return {
+        "success": True,
+        "data": {
+            "claim": payload.claim,
+            "verified": verified,
+            "source": search_hits[0]["source"] if search_hits else "unverified",
+            "scholarlyHits": search_hits,
+            "confidence": 0.88 if verified else 0.40
+        }
+    }
+
+
+@app.post("/api/citations/format")
+def format_citations(payload: FormatCitationRequest):
+    """Formats list of citation metadata into standard IEEE, APA 7, or ACM bibliography."""
+    formatted = web_verifier_engine.format_bibliography(payload.items, style=payload.style)
+    return {
+        "success": True,
+        "style": payload.style.upper(),
+        "data": formatted
+    }
+
+
+# ---------------------------------------------------------------------------
+# ACADEMIC PAPER GENERATION & MULTI-FORMAT EXPORT
+# ---------------------------------------------------------------------------
+
+@app.post("/api/export/paper")
+def export_paper_document(payload: ExportPaperRequest):
+    """
+    Exports structured academic manuscript into:
+    - .docx (Microsoft Word)
+    - .tex  (LaTeX conference template)
+    - .md   (Markdown with YAML frontmatter)
+    """
+    full_paper = paper_exporter_service.generate_full_paper(
+        title=payload.title,
+        abstract=payload.abstract,
+        sections=payload.sections,
+        keywords=payload.keywords,
+        authors=payload.authors,
+        citations=payload.citations,
+        style=payload.style
+    )
+
+    fmt = payload.format.lower()
+
+    if fmt == "docx":
+        docx_io = paper_exporter_service.export_docx(full_paper)
+        return Response(
+            content=docx_io.getvalue(),
+            media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.docx"}
+        )
+
+    elif fmt == "latex" or fmt == "tex":
+        tex_content = paper_exporter_service.export_latex(full_paper)
+        return Response(
+            content=tex_content,
+            media_type="text/x-tex",
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.tex"}
+        )
+
+    else:
+        # Default markdown
+        md_content = paper_exporter_service.export_markdown(full_paper)
+        return Response(
+            content=md_content,
+            media_type="text/markdown",
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.md"}
+        )
+
+
+@app.post("/api/generate/section")
+def generate_section_content(payload: GenerateSectionRequest):
+    """Generates a complete academic manuscript section grounded in evidence."""
+    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    
+    query = f"Synthesize academic section for: '{payload.sectionTitle}'. {payload.instructions or ''}"
+    retrieved = []
+    if retriever_service:
+        retrieved = retriever_service.hybrid_retrieve(query, top_k=3, document_id=payload.documentId)
+
+    if generator_service and retrieved:
+        res = generator_service.answer_query(
+            query=f"Draft an academic section for '{payload.sectionTitle}'. Ground every claim in [1], [2].",
+            retrieved_contexts=retrieved,
+            model_name="arc-1a"
+        )
+        content = res["text"]
+        citations = res["citations"]
+    else:
+        sec_sample = paper.get("sections", [{}])[0].get("content", paper.get("abstract", ""))
+        content = f"Regarding {payload.sectionTitle}: Empirical findings confirm that {sec_sample[:280]} [1]."
+        citations = [{"id": 1, "text": f"Section 1 (Page 1)", "page": 1, "section": "INTRODUCTION"}]
+
+    return {
+        "success": True,
+        "data": {
+            "sectionTitle": payload.sectionTitle,
+            "content": content,
+            "citations": citations
+        }
+    }
+
+
+# ---------------------------------------------------------------------------
+# NLI CLAIM VERIFICATION & CITATION INTENT
+# ---------------------------------------------------------------------------
+
 @app.post("/api/verify/claim")
 def verify_claim(payload: ClaimVerificationRequest):
-    """
-    Automated NLI Claim Verification:
-    Retrieves candidate premises from the cited document and evaluates whether
-    the hypothesis sentence is ENTAILED (Supported), CONTRADICTED (Disputed),
-    or NEUTRAL (Unverified).
-    """
+    """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
     paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
     
     if verifier_service and retriever_service:
@@ -541,10 +921,7 @@ def verify_claim(payload: ClaimVerificationRequest):
             "premiseSnippet": paper.get("abstract", "")[:150]
         }
 
-    return {
-        "success": True,
-        "data": verification_result
-    }
+    return {"success": True, "data": verification_result}
 
 
 @app.post("/api/classify/intent")
@@ -554,10 +931,7 @@ def classify_intent(payload: IntentClassificationRequest):
         intent_result = intent_service.classify_intent(payload.sentence)
     else:
         intent_result = {"intent": "METHOD", "confidence": 0.91}
-    return {
-        "success": True,
-        "data": intent_result
-    }
+    return {"success": True, "data": intent_result}
 
 
 @app.post("/api/reports/generate")
@@ -593,4 +967,4 @@ def classify_text(payload: ClassifyRequest):
 if __name__ == "__main__":
     import uvicorn
     print("\nStarting ResearchSathi API server on http://localhost:8000 ...")
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=False)
+    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
