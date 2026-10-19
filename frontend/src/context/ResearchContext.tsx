@@ -150,7 +150,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const activeDocument = customDocuments[activeSession?.documentId || ""] 
     || mockDocuments[activeSession?.documentId || "doc-101"] 
     || mockDocuments["doc-101"];
-  const totalPages = activeDocument.totalPages || 122;
+  const totalPages = activeDocument.totalPages || 1;
 
   const switchSession = async (sessionId: string) => {
     setActiveSessionId(sessionId);

@@ -351,9 +351,18 @@ class ResearchApiService {
     return { success: true, data: json.data, source: "live_gpu_model" };
   }
 
-  async uploadDocument(file: File): Promise<ApiResponse<AcademicPaper>> {
+  async uploadDocument(file: File): Promise<ApiResponse<any>> {
     try {
-      return await this.uploadPdf(file);
+      const formData = new FormData();
+      formData.append("file", file);
+      const res = await fetch(`${this.baseUrl}/documents/upload`, {
+        method: "POST",
+        body: formData
+      });
+      if (res.ok) {
+        const json = await res.json();
+        return { ...json, source: "live_gpu_model" };
+      }
     } catch {
       console.info("[ResearchAPI] Backend upload offline or failed. Using client-side PDF visual extractor.");
     }
