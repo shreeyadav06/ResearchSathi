@@ -394,7 +394,8 @@ async def upload_document(file: UploadFile = File(...)):
             "currentPage": 1,
             "doi": parsed["doi"],
             "abstract": parsed["abstract"],
-            "sections": parsed["sections"]
+            "sections": parsed["sections"],
+            "pageImages": parsed.get("pageImages", {})
         }
         
         # Store in corpus database

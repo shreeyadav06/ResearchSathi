@@ -65,7 +65,8 @@ export const TabbedPdfViewer: React.FC = () => {
             { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
           ],
           abstract: d.abstract,
-          languages: d.languages || ['EN']
+          languages: d.languages || ['EN'],
+          pageImages: d.pageImages || {}
         });
       }
     } catch (err) {
@@ -480,28 +481,97 @@ export const TabbedPdfViewer: React.FC = () => {
               </div>
             )}
 
-            {/* Page Sections */}
+            {/* Page Sections & Visual Assets */}
             <div>
               {(() => {
-                // Find matching section for current page or fallback
+                // Find matching sections for current page, or fallback
+                const pageSections = activeTab.sections.filter(s => s.page === activeTab.currentPage);
                 const currentSection = activeTab.sections.find(s => s.page === activeTab.currentPage)
                   || activeTab.sections[(activeTab.currentPage - 1) % activeTab.sections.length];
 
-                const sectionContent = currentSection?.content;
+                const sectionsToRender = pageSections.length > 0 ? pageSections : (currentSection ? [currentSection] : []);
+
+                // Page-level or section-level images for the current active page
+                const activePageImages = (activeTab.pageImages && (activeTab.pageImages[activeTab.currentPage] || (activeTab.pageImages as any)[String(activeTab.currentPage)]))
+                  || (currentSection?.images && currentSection.images.length > 0 ? currentSection.images : [])
+                  || [];
 
                 return (
                   <div>
-                    <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
-                      {currentSection?.label || `PAGE ${activeTab.currentPage} EMPIRICAL FINDINGS`}
-                    </h3>
-                    {sectionContent ? (
-                      sectionContent.split(/\n\n+/).map((para, pIdx) => (
-                        <p key={pIdx} style={{ fontSize: 14.5, color: '#334155', marginBottom: 14, lineHeight: 1.7, whiteSpace: 'pre-line' }}>
-                          {para}
-                        </p>
+                    {/* Render visual figures for current page if available */}
+                    {activePageImages && activePageImages.length > 0 && (
+                      <div className="pdf-page-visuals" style={{ marginBottom: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
+                        {activePageImages.map((imgSrc, imgIdx) => (
+                          <figure 
+                            key={imgIdx} 
+                            style={{ 
+                              margin: 0, 
+                              background: '#F8FAFC', 
+                              border: '1px solid #E2E8F0', 
+                              borderRadius: 10, 
+                              overflow: 'hidden',
+                              padding: 12,
+                              display: 'flex',
+                              flexDirection: 'column',
+                              alignItems: 'center',
+                              boxShadow: '0 4px 14px rgba(0,0,0,0.05)',
+                              transition: 'transform 0.2s ease, box-shadow 0.2s ease'
+                            }}
+                          >
+                            <img 
+                              src={imgSrc} 
+                              alt={`Document Figure ${imgIdx + 1} (Page ${activeTab.currentPage})`}
+                              style={{ 
+                                maxWidth: '100%', 
+                                maxHeight: 480, 
+                                objectFit: 'contain', 
+                                borderRadius: 6,
+                                display: 'block',
+                                background: '#FFFFFF'
+                              }} 
+                            />
+                            <figcaption style={{ 
+                              marginTop: 10, 
+                              fontSize: 12.5, 
+                              color: '#64748B', 
+                              fontStyle: 'italic',
+                              textAlign: 'center',
+                              display: 'flex',
+                              alignItems: 'center',
+                              gap: 6
+                            }}>
+                              <span style={{ fontWeight: 600, color: '#334155' }}>Figure {imgIdx + 1}:</span>
+                              <span>Extracted visual reference from Page {activeTab.currentPage}</span>
+                            </figcaption>
+                          </figure>
+                        ))}
+                      </div>
+                    )}
+
+                    {sectionsToRender.length > 0 ? (
+                      sectionsToRender.map(sec => (
+                        <div key={sec.id} style={{ marginBottom: 24 }}>
+                          <h3 style={{ fontSize: 15.5, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
+                            {sec.label}
+                          </h3>
+                          {sec.content ? (
+                            sec.content.split(/\n\n+/).map((para, pIdx) => (
+                              <p key={pIdx} style={{ fontSize: 14.5, color: '#334155', marginBottom: 14, lineHeight: 1.7, whiteSpace: 'pre-line' }}>
+                                {para}
+                              </p>
+                            ))
+                          ) : (
+                            <p style={{ fontSize: 14, color: '#94A3B8', fontStyle: 'italic' }}>
+                              Visual figure page with no textual body paragraph.
+                            </p>
+                          )}
+                        </div>
                       ))
                     ) : (
-                      <>
+                      <div>
+                        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
+                          PAGE {activeTab.currentPage} EMPIRICAL FINDINGS
+                        </h3>
                         <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
                           We formulated a contrastive dual-encoder architecture with language-invariant topological mapping. Instead of machine translating foreign texts, sentence vectors are anchored in a shared multilingual semantic manifold using multi-task bidirectional InfoNCE loss across 4.2 million peer-reviewed scientific publications.
                         </p>
@@ -511,7 +581,7 @@ export const TabbedPdfViewer: React.FC = () => {
                         <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
                           A detailed qualitative audit revealed that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot transfer.
                         </p>
-                      </>
+                      </div>
                     )}
                   </div>
                 );

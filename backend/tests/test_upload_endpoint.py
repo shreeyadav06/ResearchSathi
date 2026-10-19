@@ -15,14 +15,20 @@ def test_root():
 
 def test_upload_pdf():
     # Test uploading a real PDF if available
-    pdf_path = r"C:\Users\shree\Downloads\Agile_LabRecord_1RUA24CSE0433.pdf"
-    if os.path.exists(pdf_path):
+    candidates = [
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "Histogram Assignment.pdf")),
+        "Histogram Assignment.pdf",
+        r"C:\Users\shree\Downloads\Agile_LabRecord_1RUA24CSE0433.pdf",
+    ]
+    pdf_path = next((p for p in candidates if os.path.exists(p)), None)
+    if pdf_path:
         with open(pdf_path, "rb") as f:
             pdf_bytes = f.read()
         
+        filename = os.path.basename(pdf_path)
         response = client.post(
             "/api/documents/upload",
-            files={"file": ("Agile_LabRecord_1RUA24CSE0433.pdf", pdf_bytes, "application/pdf")}
+            files={"file": (filename, pdf_bytes, "application/pdf")}
         )
         assert response.status_code == 200, f"Upload failed: {response.text}"
         data = response.json()["data"]

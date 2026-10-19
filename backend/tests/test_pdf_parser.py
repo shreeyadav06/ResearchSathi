@@ -27,6 +27,8 @@ def test_hyphen_restoration():
 
 def test_real_pdf_if_available():
     candidate_paths = [
+        os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "Histogram Assignment.pdf")),
+        "Histogram Assignment.pdf",
         r"C:\Users\shree\Downloads\Agile_LabRecord_1RUA24CSE0433.pdf",
     ]
     for p in candidate_paths:
@@ -41,12 +43,21 @@ def test_real_pdf_if_available():
             print("Extracted Total Pages:", result["totalPages"])
             print("Extracted Abstract (first 100 chars):", result["abstract"][:100])
             print(f"Extracted Sections count: {len(result['sections'])}")
+            print("Extracted pageImages count:", len(result.get("pageImages", {})))
             
-            # Assertions to ensure no issue #1 corruption
+            # Assertions to ensure no corruption
             assert not result["title"].startswith("%PDF"), "Title must not be %PDF"
             assert not result["abstract"].startswith("%"), "Abstract must not start with %"
             assert "obj <</Type" not in result["abstract"], "Abstract must not be raw PDF obj"
-            print("[PASS] Real PDF extraction passed without formatting corruption!")
+            assert "pageImages" in result, "Result must contain pageImages"
+
+            if "Histogram" in os.path.basename(p):
+                assert result["totalPages"] == 3
+                assert len(result["pageImages"]) == 3
+                assert all(len(imgs) >= 1 for imgs in result["pageImages"].values()), "Each page in Histogram Assignment must have an extracted image!"
+                assert result["title"] == "Histogram Assignment"
+
+            print("[PASS] Real PDF extraction passed with images and clean formatting!")
             return
 
     print("[INFO] No external PDF found; building synthetic PDF test.")

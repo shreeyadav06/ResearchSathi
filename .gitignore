@@ -37,5 +37,6 @@ backend/saved_classifier/
 *.bin
 *.pt
 *.pth
-*.onnx
-
+# Local Test PDFs
+Histogram Assignment.pdf
+*.pdf
