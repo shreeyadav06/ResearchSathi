@@ -39,3 +39,9 @@ backend/saved_classifier/
 *.pth
 *.onnx
 
+# Databases
+*.db
+*.sqlite
+*.sqlite3
+
+
