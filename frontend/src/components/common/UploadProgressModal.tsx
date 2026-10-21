@@ -1,9 +1,9 @@
 import React from "react";
 import { 
   FileText, 
+  FileUp,
   CheckCircle2, 
   Loader2, 
-  Sparkles, 
   BookOpen, 
   Layers, 
   Network
@@ -80,7 +80,7 @@ export const UploadProgressModal: React.FC = () => {
           gap: "20px"
         }}
       >
-        {/* Header Icon + Title */}
+        {/* Header SVG Icon + Title */}
         <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
           <div style={{
             width: "48px",
@@ -94,7 +94,7 @@ export const UploadProgressModal: React.FC = () => {
             color: "var(--brand-primary, #E8432A)",
             flexShrink: 0
           }}>
-            <Sparkles size={24} strokeWidth={2} />
+            <FileUp size={24} strokeWidth={2} />
           </div>
 
           <div style={{ flex: 1, minWidth: 0 }}>
