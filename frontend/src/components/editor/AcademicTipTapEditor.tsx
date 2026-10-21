@@ -297,45 +297,56 @@ ${editor.getText().slice(300, 1200)}
       >
         <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBold().run()}
             className={`editor-tool-btn ${editor?.isActive('bold') ? 'active' : ''}`}
             title="Bold (Ctrl+B)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('bold') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            aria-label="Bold"
           >
             <Bold size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleItalic().run()}
+            className={`editor-tool-btn ${editor?.isActive('italic') ? 'active' : ''}`}
             title="Italic (Ctrl+I)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('italic') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            aria-label="Italic"
           >
             <Italic size={13} />
           </button>
           <button
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-            title="Section Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('heading', { level: 2 }) ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+            className={`editor-tool-btn ${editor?.isActive('heading', { level: 1 }) ? 'active' : ''}`}
+            title="Heading 1 (Main Title)"
+            aria-label="Heading 1"
           >
             <Heading1 size={13} />
           </button>
           <button
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-            title="Subsection Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('heading', { level: 3 }) ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+            className={`editor-tool-btn ${editor?.isActive('heading', { level: 2 }) ? 'active' : ''}`}
+            title="Heading 2 (Section Title)"
+            aria-label="Heading 2"
           >
             <Heading2 size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            className={`editor-tool-btn ${editor?.isActive('bulletList') ? 'active' : ''}`}
             title="Bullet List"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('bulletList') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            aria-label="Bullet List"
           >
             <List size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+            className={`editor-tool-btn ${editor?.isActive('blockquote') ? 'active' : ''}`}
             title="Blockquote"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('blockquote') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
+            aria-label="Blockquote"
           >
             <Quote size={13} />
           </button>
