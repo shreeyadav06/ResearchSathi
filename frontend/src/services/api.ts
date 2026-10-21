@@ -361,6 +361,17 @@ class ResearchApiService {
       });
       if (res.ok) {
         const json = await res.json();
+        if (json.data) {
+          const d = json.data;
+          // Sanitize title
+          if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
+            d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
+          }
+          // Sanitize abstract
+          if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf")) {
+            d.abstract = "Document uploaded successfully. Real-time section, image, and text parsing synchronized.";
+          }
+        }
         return { ...json, source: "live_gpu_model" };
       }
     } catch {

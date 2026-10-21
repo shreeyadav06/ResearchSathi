@@ -23,6 +23,12 @@ const CorpusSearchView = lazy(() =>
 const ModelBenchmarkView = lazy(() =>
   import("../views/ModelBenchmark").then((m) => ({ default: m.ModelBenchmarkView }))
 );
+const PrismaTasksView = lazy(() =>
+  import("../views/PrismaTasksView").then((m) => ({ default: m.PrismaTasksView }))
+);
+const SessionHistoryView = lazy(() =>
+  import("../views/SessionHistoryView").then((m) => ({ default: m.SessionHistoryView }))
+);
 
 const ViewSkeleton: React.FC = () => (
   <div style={{
@@ -91,11 +97,18 @@ export const AppShell: React.FC = () => {
             )}
 
             {/* Scrollable Viewport Canvas */}
-            <div className="document-viewport" style={{ padding: activePage === "workspace" ? 0 : undefined }}>
+            <div 
+              className="document-viewport" 
+              style={{ 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history") ? 0 : undefined 
+              }}
+            >
               <Suspense fallback={<ViewSkeleton />}>
                 {activePage === "workspace" && <SplitWorkspace />}
                 {activePage === "search" && <CorpusSearchView />}
                 {activePage === "benchmark" && <ModelBenchmarkView />}
+                {activePage === "tasks" && <PrismaTasksView />}
+                {activePage === "history" && <SessionHistoryView />}
                 {activePage === "assistant" && (
                   <>
                     {contentView === "pdf" && <DocumentViewer />}
@@ -107,8 +120,8 @@ export const AppShell: React.FC = () => {
             </div>
           </section>
 
-          {/* Right Assistant Panel */}
-          {activePage !== "workspace" && <AssistantPanel />}
+          {/* Right Assistant Panel (Docked for Active Document Assistant) */}
+          {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>
     </div>

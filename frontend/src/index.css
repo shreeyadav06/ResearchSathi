@@ -383,6 +383,10 @@ input, textarea {
   border-radius: 12px;
   color: var(--icon-inactive);
   position: relative;
+  text-decoration: none;
+  cursor: pointer;
+  border: none;
+  background: transparent;
   transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
 }
 

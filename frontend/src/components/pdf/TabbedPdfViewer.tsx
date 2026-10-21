@@ -73,6 +73,9 @@ export const TabbedPdfViewer: React.FC = () => {
           languages: d.languages || ['EN'],
           pageImages: d.pageImages || {}
         });
+
+        // Notify ResearchContext to sync document into active assistant
+        window.dispatchEvent(new CustomEvent('academic-paper-uploaded', { detail: d }));
       }
     } catch (err) {
       console.error('[Upload] Error uploading document:', err);
@@ -80,6 +83,20 @@ export const TabbedPdfViewer: React.FC = () => {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const renderWithCitations = (text: string) => {
+    if (!text) return null;
+    return text.split(/(\[\d+\])/g).map((part, idx) => {
+      if (/^\[\d+\]$/.test(part)) {
+        return (
+          <span key={idx} className="citation-tag" title="Scholarly Citation Reference">
+            {part}
+          </span>
+        );
+      }
+      return part;
+    });
   };
 
   // Monitor text selection across document canvas
@@ -194,9 +211,20 @@ export const TabbedPdfViewer: React.FC = () => {
     updateTabViewport(activeTab.documentId, { currentPage: activeTab.currentPage - 1 });
   };
 
-  const handleJumpToSection = (page: number) => {
+  const handleJumpToSection = (page: number, secId?: string) => {
     if (!activeTab) return;
     updateTabViewport(activeTab.documentId, { currentPage: page });
+    if (secId) {
+      const el = document.getElementById(secId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    const pageEl = document.querySelector(`[data-page="${page}"]`);
+    if (pageEl) {
+      pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   if (!activeTab) {
@@ -409,7 +437,7 @@ export const TabbedPdfViewer: React.FC = () => {
             {activeTab.sections.map(sec => (
               <div
                 key={sec.id}
-                onClick={() => handleJumpToSection(sec.page)}
+                onClick={() => handleJumpToSection(sec.page, sec.id)}
                 style={{
                   display: 'flex',
                   justifyContent: 'space-between',
@@ -438,161 +466,114 @@ export const TabbedPdfViewer: React.FC = () => {
           style={{
             flex: 1,
             overflowY: 'auto',
-            background: '#F1F5F9',
+            background: 'var(--canvas-bg, #F8FAFC)',
             display: 'flex',
             justifyContent: 'center',
-            padding: '24px 16px'
+            padding: '24px 20px',
+            scrollBehavior: 'smooth'
           }}
         >
-          <div
-            className="academic-manuscript-sheet"
-            style={{
-              width: '100%',
-              maxWidth: 720,
-              background: '#FFFFFF',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.03)',
-              borderRadius: 4,
-              padding: '48px 54px',
-              transform: `scale(${activeTab.zoomLevel / 100})`,
-              transformOrigin: 'top center',
-              fontFamily: "'Newsreader', 'Georgia', serif",
-              lineHeight: 1.7,
-              color: '#1E293B',
-              minHeight: 900
+          <article 
+            className="academic-paper-card" 
+            style={{ 
+              transform: `scale(${activeTab.zoomLevel / 100})`, 
+              transformOrigin: "top center",
+              margin: '0 auto 48px auto'
             }}
           >
-            {/* Header Metadata */}
-            <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: 16, marginBottom: 24 }}>
-              <div style={{ fontSize: 11.5, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {activeTab.authors} ({activeTab.year})
-              </div>
-              <h1 style={{ fontSize: 21, fontWeight: 700, margin: '8px 0', lineHeight: 1.3, color: '#0F172A' }}>
-                {activeTab.title}
-              </h1>
-              <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                DOI: {activeTab.doi} | Page {activeTab.currentPage} of {activeTab.totalPages}
-              </div>
+            {/* Paper Top Metadata */}
+            <div className="paper-meta-top">
+              <span className="paper-author">{activeTab.authors}</span>
+              <span className="paper-lang-badge">
+                {(activeTab.languages || ["EN"]).join(" / ")}
+              </span>
+            </div>
+
+            <h1 className="paper-title">{activeTab.title}</h1>
+
+            <div className="paper-affiliation">
+              {activeTab.doi ? `DOI: ${activeTab.doi}` : 'Uploaded Reference Document'} | Page {activeTab.currentPage} of {activeTab.totalPages}
             </div>
 
             {/* Abstract */}
             {activeTab.abstract && (
-              <div style={{ background: '#F8FAFC', padding: '16px 20px', borderRadius: 6, marginBottom: 24, borderLeft: '3px solid #E8432A' }}>
-                <h4 style={{ margin: '0 0 6px 0', fontSize: 12, fontWeight: 700, color: '#E8432A', letterSpacing: '0.04em' }}>
-                  ABSTRACT
-                </h4>
-                <p style={{ margin: 0, fontSize: 13.5, color: '#334155', fontStyle: 'italic' }}>
-                  {activeTab.abstract}
+              <div className="paper-section">
+                <h4 className="section-label">ABSTRACT</h4>
+                <p className="paper-paragraph">
+                  {renderWithCitations(activeTab.abstract)}
                 </p>
               </div>
             )}
 
-            {/* Page Sections & Visual Assets */}
-            <div>
-              {(() => {
-                // Find matching sections for current page, or fallback
-                const pageSections = activeTab.sections.filter(s => s.page === activeTab.currentPage);
-                const currentSection = activeTab.sections.find(s => s.page === activeTab.currentPage)
-                  || activeTab.sections[(activeTab.currentPage - 1) % activeTab.sections.length];
-
-                const sectionsToRender = pageSections.length > 0 ? pageSections : (currentSection ? [currentSection] : []);
-
-                // Page-level or section-level images for the current active page
-                const activePageImages = (activeTab.pageImages && (activeTab.pageImages[activeTab.currentPage] || (activeTab.pageImages as any)[String(activeTab.currentPage)]))
-                  || (currentSection?.images && currentSection.images.length > 0 ? currentSection.images : [])
+            {/* Main Document Sections */}
+            {activeTab.sections && activeTab.sections.length > 0 ? (
+              activeTab.sections.map((sec, sIdx) => {
+                const secImages = (sec as any).images 
+                  || (sec.page && activeTab.pageImages && (activeTab.pageImages[sec.page] || (activeTab.pageImages as any)[String(sec.page)]))
                   || [];
 
                 return (
-                  <div>
-                    {/* Render visual figures for current page if available */}
-                    {activePageImages && activePageImages.length > 0 && (
-                      <div className="pdf-page-visuals" style={{ marginBottom: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
-                        {activePageImages.map((imgSrc, imgIdx) => (
+                  <div key={sec.id || `sec-${sIdx}`} className="paper-section" id={sec.id} data-page={sec.page || 1}>
+                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                      <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
+                      {sec.page && (
+                        <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
+                          Page {sec.page}
+                        </span>
+                      )}
+                    </div>
+
+                    {/* Render figure/image if present in section */}
+                    {secImages && secImages.length > 0 && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: "14px 0 18px 0" }}>
+                        {secImages.map((imgSrc: string, iIdx: number) => (
                           <figure 
-                            key={imgIdx} 
+                            key={iIdx} 
                             style={{ 
                               margin: 0, 
-                              background: '#F8FAFC', 
-                              border: '1px solid #E2E8F0', 
-                              borderRadius: 10, 
-                              overflow: 'hidden',
-                              padding: 12,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              boxShadow: '0 4px 14px rgba(0,0,0,0.05)',
-                              transition: 'transform 0.2s ease, box-shadow 0.2s ease'
+                              padding: 10, 
+                              background: "#F8FAFC", 
+                              border: "1px solid #E2E8F0", 
+                              borderRadius: 8, 
+                              display: "flex", 
+                              flexDirection: "column", 
+                              alignItems: "center",
+                              boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
                             }}
                           >
                             <img 
                               src={imgSrc} 
-                              alt={`Document Figure ${imgIdx + 1} (Page ${activeTab.currentPage})`}
+                              alt={`Figure ${iIdx + 1} - ${sec.label}`} 
                               style={{ 
-                                maxWidth: '100%', 
-                                maxHeight: 480, 
-                                objectFit: 'contain', 
-                                borderRadius: 6,
-                                display: 'block',
-                                background: '#FFFFFF'
+                                maxWidth: "100%", 
+                                maxHeight: 460, 
+                                objectFit: "contain", 
+                                borderRadius: 6, 
+                                background: "#FFFFFF" 
                               }} 
                             />
-                            <figcaption style={{ 
-                              marginTop: 10, 
-                              fontSize: 12.5, 
-                              color: '#64748B', 
-                              fontStyle: 'italic',
-                              textAlign: 'center',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6
-                            }}>
-                              <span style={{ fontWeight: 600, color: '#334155' }}>Figure {imgIdx + 1}:</span>
-                              <span>Extracted visual reference from Page {activeTab.currentPage}</span>
+                            <figcaption style={{ marginTop: 8, fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", textAlign: "center" }}>
+                              Figure {iIdx + 1}: Extracted visual asset from {sec.label}
                             </figcaption>
                           </figure>
                         ))}
                       </div>
                     )}
 
-                    {sectionsToRender.length > 0 ? (
-                      sectionsToRender.map(sec => (
-                        <div key={sec.id} style={{ marginBottom: 24 }}>
-                          <h3 style={{ fontSize: 15.5, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
-                            {sec.label}
-                          </h3>
-                          {sec.content ? (
-                            sec.content.split(/\n\n+/).map((para, pIdx) => (
-                              <p key={pIdx} style={{ fontSize: 14.5, color: '#334155', marginBottom: 14, lineHeight: 1.7, whiteSpace: 'pre-line' }}>
-                                {para}
-                              </p>
-                            ))
-                          ) : (
-                            <p style={{ fontSize: 14, color: '#94A3B8', fontStyle: 'italic' }}>
-                              Visual figure page with no textual body paragraph.
-                            </p>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <div>
-                        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
-                          PAGE {activeTab.currentPage} EMPIRICAL FINDINGS
-                        </h3>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          We formulated a contrastive dual-encoder architecture with language-invariant topological mapping. Instead of machine translating foreign texts, sentence vectors are anchored in a shared multilingual semantic manifold using multi-task bidirectional InfoNCE loss across 4.2 million peer-reviewed scientific publications.
-                        </p>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences). However, extreme 4-bit quantization triggered severe topological distortion in non-English sub-clusters.
-                        </p>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          A detailed qualitative audit revealed that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot transfer.
-                        </p>
-                      </div>
-                    )}
+                    <p className="paper-paragraph" style={{ whiteSpace: "pre-line" }}>
+                      {renderWithCitations(sec.content || '')}
+                    </p>
                   </div>
                 );
-              })()}
+              })
+            ) : null}
+
+            {/* Document Footer Marker */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, paddingTop: 16, borderTop: "1px dashed var(--border-light)", fontSize: "12px", color: "var(--text-muted)" }}>
+              <span>ResearchSathi Academic Literature Repository</span>
+              <span>Viewing Page {activeTab.currentPage} of {activeTab.totalPages}</span>
             </div>
-          </div>
+          </article>
         </div>
       </div>
 

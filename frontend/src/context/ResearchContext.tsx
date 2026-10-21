@@ -12,6 +12,7 @@ import {
   initialChatHistory 
 } from "../services/mockData";
 import { apiService } from "../services/api";
+import { useWorkspaceStore } from "../store/workspaceStore";
 
 interface ResearchContextType {
   activeSession: ResearchSession;
@@ -41,6 +42,29 @@ interface ResearchContextType {
   refreshSessions: () => Promise<void>;
 }
 
+export const PAGE_ROUTES: Record<ActivePage, string> = {
+  assistant: "/active-document-assistant",
+  workspace: "/split-academic-workspace",
+  benchmark: "/cross-lingual-model-evaluation",
+  tasks: "/extracted-prisma-tasks",
+  history: "/session-history",
+  search: "/corpus-search",
+};
+
+export const ROUTE_PAGES: Record<string, ActivePage> = {
+  "/active-document-assistant": "assistant",
+  "/split-academic-workspace": "workspace",
+  "/cross-lingual-model-evaluation": "benchmark",
+  "/extracted-prisma-tasks": "tasks",
+  "/session-history": "history",
+  "/corpus-search": "search",
+};
+
+export const getPageFromPath = (path: string): ActivePage => {
+  const clean = path.replace(/\/$/, "");
+  return ROUTE_PAGES[clean] || "assistant";
+};
+
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
@@ -50,7 +74,40 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return localStorage.getItem("researchsathi_active_session") || "session-1";
   });
   const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
-  const [activePage, setActivePage] = useState<ActivePage>("assistant");
+  const [activePage, setActivePageState] = useState<ActivePage>(() => {
+    if (typeof window !== "undefined") {
+      return getPageFromPath(window.location.pathname);
+    }
+    return "assistant";
+  });
+
+  const setActivePage = (page: ActivePage) => {
+    setActivePageState(page);
+    if (typeof window !== "undefined") {
+      const targetPath = PAGE_ROUTES[page] || "/active-document-assistant";
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ page }, "", targetPath);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    // Normalizing URL on root or initial visit
+    if (window.location.pathname === "/" || window.location.pathname === "") {
+      window.history.replaceState({ page: "assistant" }, "", "/active-document-assistant");
+    }
+
+    const handlePopState = () => {
+      const page = getPageFromPath(window.location.pathname);
+      setActivePageState(page);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
   const [contentView, setContentView] = useState<ContentViewMode>("pdf");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
@@ -84,6 +141,31 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         };
 
         setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+
+        // Bidirectional sync: Immediately open uploaded paper in Split Workspace tabs
+        try {
+          useWorkspaceStore.getState().openPaperInTab({
+            documentId: d.id,
+            title: d.title,
+            authors: d.author || "Uploaded Reference Document",
+            year: new Date().getFullYear(),
+            doi: d.doi,
+            totalPages: d.totalPages || 1,
+            sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
+              id: s.id || `sec-${idx + 1}`,
+              label: s.label || `Section ${idx + 1}`,
+              page: s.page || 1,
+              content: s.content
+            })) : [
+              { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
+            ],
+            abstract: d.abstract,
+            languages: d.languages || ['EN'],
+            pageImages: d.pageImages || {}
+          });
+        } catch (syncErr) {
+          console.warn("[ResearchContext] Error syncing with workspace store:", syncErr);
+        }
 
         const newSessionId = `session-${Date.now()}`;
         const newSession: ResearchSession = {
@@ -144,6 +226,41 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     refreshSessions();
+
+    const handleUploadedSync = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const d = customEvent.detail;
+      if (!d || !d.id) return;
+      const newPaper: AcademicPaper = {
+        id: d.id,
+        title: d.title,
+        author: d.author || "Uploaded Reference Document",
+        affiliation: d.affiliation || "Local Academic Ingestion",
+        languages: (d.languages || ["EN"]) as any,
+        totalPages: d.totalPages || 1,
+        currentPage: 1,
+        doi: d.doi,
+        abstract: d.abstract,
+        sections: d.sections || [],
+        pageImages: d.pageImages || {}
+      };
+      setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+      const newSessionId = `session-${Date.now()}`;
+      const newSession: ResearchSession = {
+        id: newSessionId,
+        title: d.title.length > 25 ? d.title.slice(0, 24) + "..." : d.title,
+        fullTitle: d.title,
+        status: "active",
+        documentId: d.id
+      };
+      setSessions(prev => [newSession, ...prev]);
+      setActiveSessionId(newSessionId);
+    };
+
+    window.addEventListener('academic-paper-uploaded', handleUploadedSync);
+    return () => {
+      window.removeEventListener('academic-paper-uploaded', handleUploadedSync);
+    };
   }, []);
 
   const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || initialSessions[0];
@@ -156,6 +273,10 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setActiveSessionId(sessionId);
     setCurrentPage(1);
     setContentView("pdf");
+    const target = sessions.find(s => s.id === sessionId);
+    if (target?.documentId) {
+      useWorkspaceStore.getState().setActiveTab(target.documentId);
+    }
     await loadSessionMessages(sessionId);
   };
 
