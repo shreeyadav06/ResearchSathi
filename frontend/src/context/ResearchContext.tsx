@@ -4,7 +4,9 @@ import {
   ResearchSession, 
   ChatMessage, 
   ActivePage, 
-  ContentViewMode 
+  ContentViewMode,
+  PAGE_ROUTES,
+  getPageFromPath
 } from "../types";
 import { 
   initialSessions, 
@@ -43,29 +45,6 @@ interface ResearchContextType {
   allPapers: AcademicPaper[];
   openPaperInAssistant: (paperId: string) => void;
 }
-
-export const PAGE_ROUTES: Record<ActivePage, string> = {
-  assistant: "/active-document-assistant",
-  workspace: "/split-academic-workspace",
-  benchmark: "/cross-lingual-model-evaluation",
-  tasks: "/extracted-prisma-tasks",
-  history: "/session-history",
-  search: "/corpus-search",
-};
-
-export const ROUTE_PAGES: Record<string, ActivePage> = {
-  "/active-document-assistant": "assistant",
-  "/split-academic-workspace": "workspace",
-  "/cross-lingual-model-evaluation": "benchmark",
-  "/extracted-prisma-tasks": "tasks",
-  "/session-history": "history",
-  "/corpus-search": "search",
-};
-
-export const getPageFromPath = (path: string): ActivePage => {
-  const clean = path.replace(/\/$/, "");
-  return ROUTE_PAGES[clean] || "assistant";
-};
 
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
 
