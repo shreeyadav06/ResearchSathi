@@ -63,6 +63,50 @@
   --topbar-height: 54px;
 }
 
+/* --- Dark Mode Tokens (Deep Space / Cosmic Dark Architecture) --- */
+[data-theme="dark"], body.dark {
+  /* Brand Accents */
+  --brand-primary: #FF5A42;
+  --brand-primary-dark: #E8432A;
+  --brand-primary-light: #FF7560;
+  --brand-primary-subtle: rgba(255, 90, 66, 0.12);
+  --brand-primary-glow: rgba(255, 90, 66, 0.35);
+
+  /* Page Ambient Background (Deep space night with cosmic violet/red undertones) */
+  --bg-page-gradient: linear-gradient(135deg, #07090E 0%, #0D131F 50%, #150F1E 100%);
+  --bg-app-shell: rgba(15, 23, 42, 0.94);
+  --bg-surface: #0F172A;
+  --bg-content-area: #080D1A;
+  --bg-card-subtle: #1E293B;
+
+  /* Glassmorphism Dark Specification */
+  --glass-shell-bg: rgba(15, 23, 42, 0.90);
+  --glass-panel-bg: rgba(24, 34, 53, 0.88);
+  --glass-card-bg: rgba(30, 41, 59, 0.78);
+  --glass-input-bg: rgba(15, 23, 42, 0.88);
+  --glass-border-specular: 1px solid rgba(255, 255, 255, 0.08);
+  --glass-border-subtle: 1px solid rgba(51, 65, 85, 0.65);
+  --glass-shadow: 0 24px 64px -12px rgba(0, 0, 0, 0.7), 0 8px 24px -4px rgba(0, 0, 0, 0.5);
+  --glass-card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.4), 0 2px 6px rgba(0, 0, 0, 0.25);
+
+  /* Typography Colors */
+  --text-primary: #F8FAFC;
+  --text-secondary: #94A3B8;
+  --text-muted: #64748B;
+  --text-inverse: #0F172A;
+
+  /* UI Accents & Status */
+  --border-light: #334155;
+  --border-dotted: #475569;
+  --citation-red: #FF5A42;
+  --status-active-red: #FF5A42;
+  --status-inactive-dark: #64748B;
+  --icon-inactive: #64748B;
+  --icon-active: #FF5A42;
+  --btn-dark-bg: #E8432A;
+  --btn-dark-hover: #FF5A42;
+}
+
 /* --- Base Reset & Typography --- */
 *, *::before, *::after {
   box-sizing: border-box;
@@ -1515,4 +1559,313 @@ input, textarea {
   transform: translateY(-1px);
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
 }
+
+/* ==========================================================================
+   Theme Toggle Button & Dark Mode Component Overrides
+   ========================================================================== */
+
+/* --- Theme Toggle Button --- */
+.theme-toggle-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 12px;
+  border-radius: 20px;
+  font-size: 11.5px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  background: rgba(255, 255, 255, 0.75);
+  color: var(--text-primary);
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.theme-toggle-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  transform: translateY(-1px);
+  box-shadow: 0 3px 8px rgba(0, 0, 0, 0.08);
+  border-color: var(--brand-primary);
+}
+
+/* --- Dark Mode Component Overrides --- */
+[data-theme="dark"], body.dark {
+  color-scheme: dark;
+}
+
+[data-theme="dark"] .theme-toggle-btn,
+body.dark .theme-toggle-btn {
+  background: rgba(30, 41, 59, 0.85);
+  border-color: rgba(71, 85, 105, 0.7);
+  color: #F8FAFC;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .theme-toggle-btn:hover,
+body.dark .theme-toggle-btn:hover {
+  background: rgba(51, 65, 85, 0.9);
+  border-color: #FF5A42;
+  box-shadow: 0 0 12px rgba(255, 90, 66, 0.3);
+}
+
+/* Shell & Canvas in Dark Mode */
+[data-theme="dark"] .app-shell,
+body.dark .app-shell {
+  background: var(--glass-shell-bg);
+  border-color: var(--glass-border-specular);
+  box-shadow: var(--glass-shadow);
+}
+
+[data-theme="dark"] .top-bar,
+body.dark .top-bar {
+  background: rgba(15, 23, 42, 0.75);
+  border-bottom-color: rgba(51, 65, 85, 0.65);
+}
+
+[data-theme="dark"] .brand-logo,
+body.dark .brand-logo {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .tab-item,
+body.dark .tab-item {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .tab-item:hover,
+body.dark .tab-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .tab-item.active,
+body.dark .tab-item.active {
+  background: #1E293B;
+  color: #F8FAFC;
+  border-color: rgba(71, 85, 105, 0.8);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .tab-add-btn,
+body.dark .tab-add-btn {
+  background: rgba(255, 255, 255, 0.04);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .tab-add-btn:hover,
+body.dark .tab-add-btn:hover {
+  background: rgba(255, 255, 255, 0.1);
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .sidebar-rail,
+body.dark .sidebar-rail {
+  background: rgba(15, 23, 42, 0.75);
+  border-right-color: rgba(51, 65, 85, 0.65);
+}
+
+[data-theme="dark"] .sidebar-icon-btn,
+body.dark .sidebar-icon-btn {
+  color: #64748B;
+}
+
+[data-theme="dark"] .sidebar-icon-btn:hover,
+body.dark .sidebar-icon-btn:hover {
+  color: #F8FAFC;
+  background: rgba(255, 255, 255, 0.06);
+}
+
+[data-theme="dark"] .sidebar-icon-btn.active,
+body.dark .sidebar-icon-btn.active {
+  color: #FF5A42;
+  background: rgba(255, 90, 66, 0.15);
+}
+
+[data-theme="dark"] .primary-canvas,
+body.dark .primary-canvas {
+  background: #0B1120;
+}
+
+[data-theme="dark"] .content-tab-bar,
+body.dark .content-tab-bar {
+  background: #131C2E;
+  border-bottom-color: #1E293B;
+}
+
+[data-theme="dark"] .content-tab-btn,
+body.dark .content-tab-btn {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .content-tab-btn.active,
+body.dark .content-tab-btn.active {
+  color: #F8FAFC;
+  border-bottom-color: #FF5A42;
+}
+
+[data-theme="dark"] .document-toolbar,
+body.dark .document-toolbar {
+  background: #131C2E;
+  border-bottom-color: #1E293B;
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .document-viewport,
+body.dark .document-viewport {
+  background: #080D1A;
+}
+
+/* Academic Paper Card in Dark Mode */
+[data-theme="dark"] .academic-paper-card,
+body.dark .academic-paper-card {
+  background: #151F32;
+  border: 1px solid #1E293B;
+  box-shadow: 0 4px 28px rgba(0, 0, 0, 0.4);
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .paper-title,
+body.dark .paper-title {
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .paper-paragraph,
+body.dark .paper-paragraph {
+  color: #CBD5E1;
+}
+
+[data-theme="dark"] .paper-affiliation,
+body.dark .paper-affiliation {
+  color: #64748B;
+}
+
+[data-theme="dark"] .paper-section,
+body.dark .paper-section {
+  border-top-color: #1E293B;
+}
+
+[data-theme="dark"] .section-label,
+body.dark .section-label {
+  color: #FF5A42;
+}
+
+/* Split Workspace in Dark Mode */
+[data-theme="dark"] .split-workspace-container,
+body.dark .split-workspace-container {
+  background: #0F172A !important;
+}
+
+[data-theme="dark"] .editor-panel-wrapper,
+body.dark .editor-panel-wrapper {
+  background: #0F172A !important;
+  border-right-color: #1E293B !important;
+}
+
+[data-theme="dark"] .academic-editor-container,
+body.dark .academic-editor-container {
+  background: #0F172A !important;
+}
+
+[data-theme="dark"] .academic-editor-container > div:first-child,
+body.dark .academic-editor-container > div:first-child {
+  background: #131C2E !important;
+  border-bottom-color: #1E293B !important;
+}
+
+[data-theme="dark"] .academic-prose-editor,
+body.dark .academic-prose-editor {
+  color: #F8FAFC !important;
+}
+
+[data-theme="dark"] .pdf-panel-wrapper,
+body.dark .pdf-panel-wrapper {
+  background: #080D1A !important;
+}
+
+[data-theme="dark"] .tabbed-pdf-viewer,
+body.dark .tabbed-pdf-viewer {
+  background: #080D1A;
+}
+
+[data-theme="dark"] .pdf-multi-tab-bar,
+body.dark .pdf-multi-tab-bar {
+  background: #131C2E !important;
+  border-bottom-color: #1E293B !important;
+}
+
+[data-theme="dark"] .split-gutter,
+body.dark .split-gutter {
+  background-color: #1E293B !important;
+}
+
+[data-theme="dark"] .split-gutter.dragging,
+body.dark .split-gutter.dragging {
+  background-color: #FF5A42 !important;
+}
+
+/* Figures in Dark Mode */
+[data-theme="dark"] .manuscript-figure-card,
+body.dark .manuscript-figure-card {
+  background: #151F32 !important;
+  border-color: #1E293B !important;
+  box-shadow: 0 2px 10px rgba(0, 0, 0, 0.3) !important;
+}
+
+[data-theme="dark"] .academic-draft-figure,
+body.dark .academic-draft-figure {
+  background: #151F32;
+  border-color: #1E293B;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.4);
+}
+
+[data-theme="dark"] .academic-draft-figure-img-box,
+body.dark .academic-draft-figure-img-box {
+  background: #0B1120;
+  border-bottom-color: #1E293B;
+}
+
+[data-theme="dark"] .academic-draft-figure-caption,
+body.dark .academic-draft-figure-caption {
+  color: #94A3B8;
+}
+
+/* Chat Assistant Panel in Dark Mode */
+[data-theme="dark"] .assistant-panel,
+body.dark .assistant-panel {
+  background: rgba(15, 23, 42, 0.88);
+  border-left-color: rgba(51, 65, 85, 0.65);
+}
+
+[data-theme="dark"] .chat-bubble.assistant,
+body.dark .chat-bubble.assistant {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .chat-bubble.user,
+body.dark .chat-bubble.user {
+  background: #E8432A;
+  color: #FFFFFF;
+}
+
+[data-theme="dark"] .chat-dock,
+body.dark .chat-dock {
+  background: rgba(15, 23, 42, 0.9);
+  border-top-color: #334155;
+}
+
+[data-theme="dark"] .chat-input-wrapper,
+body.dark .chat-input-wrapper {
+  background: #1E293B;
+  border-color: #334155;
+  color: #F8FAFC;
+}
+
+[data-theme="dark"] .chat-input,
+body.dark .chat-input {
+  color: #F8FAFC;
+}
+
 

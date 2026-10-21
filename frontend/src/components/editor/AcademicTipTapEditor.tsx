@@ -282,7 +282,7 @@ ${editor.getText().slice(300, 1200)}
   };
 
   return (
-    <div className="academic-editor-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#FFFFFF', position: 'relative' }}>
+    <div className="academic-editor-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-surface)', color: 'var(--text-primary)', position: 'relative' }}>
       {/* 1. Academic Formatting Toolbar */}
       <div 
         style={{
@@ -290,8 +290,8 @@ ${editor.getText().slice(300, 1200)}
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '8px 16px',
-          borderBottom: '1px solid #E2E8F0',
-          background: '#FAFAFA',
+          borderBottom: '1px solid var(--border-light)',
+          background: 'var(--bg-card-subtle)',
           gap: 4
         }}
       >
@@ -300,47 +300,47 @@ ${editor.getText().slice(300, 1200)}
             onClick={() => editor?.chain().focus().toggleBold().run()}
             className={`editor-tool-btn ${editor?.isActive('bold') ? 'active' : ''}`}
             title="Bold (Ctrl+B)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('bold') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('bold') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <Bold size={13} />
           </button>
           <button
             onClick={() => editor?.chain().focus().toggleItalic().run()}
             title="Italic (Ctrl+I)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('italic') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('italic') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <Italic size={13} />
           </button>
           <button
             onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
             title="Section Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('heading', { level: 2 }) ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('heading', { level: 2 }) ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <Heading1 size={13} />
           </button>
           <button
             onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
             title="Subsection Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('heading', { level: 3 }) ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('heading', { level: 3 }) ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <Heading2 size={13} />
           </button>
           <button
             onClick={() => editor?.chain().focus().toggleBulletList().run()}
             title="Bullet List"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('bulletList') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('bulletList') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <List size={13} />
           </button>
           <button
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
             title="Blockquote"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('blockquote') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid var(--border-light)', background: editor?.isActive('blockquote') ? 'var(--border-light)' : 'var(--bg-surface)', color: 'var(--text-primary)', cursor: 'pointer' }}
           >
             <Quote size={13} />
           </button>
 
-          <span style={{ color: '#CBD5E1', margin: '0 4px' }}>|</span>
+          <span style={{ color: 'var(--border-dotted)', margin: '0 4px' }}>|</span>
 
           {/* Reference Mention Trigger */}
           <button
@@ -564,11 +564,11 @@ ${editor.getText().slice(300, 1200)}
           flex: 1,
           overflowY: 'auto',
           padding: '36px 48px',
-          background: '#FFFFFF',
+          background: 'var(--bg-surface)',
           fontFamily: "'Newsreader', 'Georgia', serif",
           fontSize: '15px',
           lineHeight: '1.7',
-          color: '#1E293B'
+          color: 'var(--text-primary)'
         }}
       >
         <EditorContent editor={editor} />

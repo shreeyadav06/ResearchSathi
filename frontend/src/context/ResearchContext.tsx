@@ -46,12 +46,38 @@ interface ResearchContextType {
   refreshSessions: () => Promise<void>;
   allPapers: AcademicPaper[];
   openPaperInAssistant: (paperId: string) => void;
+  theme: "light" | "dark";
+  toggleTheme: () => void;
 }
 
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("researchsathi_theme");
+      if (saved === "dark" || saved === "light") return saved;
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    }
+    return "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    if (theme === "dark") {
+      document.body.classList.add("dark");
+    } else {
+      document.body.classList.remove("dark");
+    }
+    localStorage.setItem("researchsathi_theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(prev => (prev === "light" ? "dark" : "light"));
+  };
   const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -544,7 +570,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         refreshSessions,
         allPapers,
         openPaperInAssistant,
-        uploadProgress
+        uploadProgress,
+        theme,
+        toggleTheme
       }}
     >
       {children}

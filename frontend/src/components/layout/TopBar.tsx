@@ -1,9 +1,17 @@
 import React from "react";
-import { Plus, X, MoreVertical } from "lucide-react";
+import { Plus, X, MoreVertical, Sun, Moon } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 
 export const TopBar: React.FC = () => {
-  const { sessions, activeSession, switchSession, closeSession, createSession } = useResearch();
+  const { 
+    sessions, 
+    activeSession, 
+    switchSession, 
+    closeSession, 
+    createSession,
+    theme,
+    toggleTheme 
+  } = useResearch();
 
   return (
     <header className="top-bar">
@@ -61,6 +69,26 @@ export const TopBar: React.FC = () => {
       </div>
 
       <div className="top-bar-right">
+        {/* Light / Dark Mode Toggle */}
+        <button
+          className="theme-toggle-btn"
+          onClick={toggleTheme}
+          title={theme === "light" ? "Switch to Dark Mode (Dark)" : "Switch to Light Mode (Light)"}
+          aria-label="Toggle Theme"
+        >
+          {theme === "light" ? (
+            <>
+              <Moon size={14} strokeWidth={2} />
+              <span className="theme-toggle-label">Dark Mode</span>
+            </>
+          ) : (
+            <>
+              <Sun size={14} strokeWidth={2} />
+              <span className="theme-toggle-label">Light Mode</span>
+            </>
+          )}
+        </button>
+
         <button className="icon-btn-subtle" title="Session Options" aria-label="Session Options">
           <MoreVertical size={16} strokeWidth={2} />
         </button>

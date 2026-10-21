@@ -384,13 +384,14 @@ export const TabbedPdfViewer: React.FC = () => {
 
       {/* 2. PDF Viewer Sub-Toolbar */}
       <div 
+        className="pdf-subtoolbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '6px 16px',
-          background: '#FFFFFF',
-          borderBottom: '1px solid #E2E8F0',
+          background: 'var(--bg-surface)',
+          borderBottom: '1px solid var(--border-light)',
           fontSize: 12
         }}
       >
