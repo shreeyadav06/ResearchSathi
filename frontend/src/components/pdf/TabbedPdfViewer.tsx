@@ -11,7 +11,10 @@ import {
   FileCode,
   BookOpen,
   Upload,
-  Plus
+  Plus,
+  ImagePlus,
+  Image,
+  Check
 } from 'lucide-react';
 import { useResearch } from '../../context/ResearchContext';
 
@@ -31,14 +34,17 @@ export const TabbedPdfViewer: React.FC = () => {
 
   const activeTab = openTabs.find(t => t.documentId === activeTabId) || openTabs[0];
 
-  // Floating text selection popover state
+  // Floating text selection popover state with section figure awareness
   const [selectionPopover, setSelectionPopover] = useState<{
     visible: boolean;
     x: number;
     y: number;
     selectedText: string;
+    sectionImage?: string;
+    sectionLabel?: string;
   }>({ visible: false, x: 0, y: 0, selectedText: '' });
 
+  const [justInsertedFigure, setJustInsertedFigure] = useState<string | null>(null);
   const [copiedBibtex, setCopiedBibtex] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -89,17 +95,45 @@ export const TabbedPdfViewer: React.FC = () => {
     const rect = range.getBoundingClientRect();
     const containerRect = containerRef.current?.getBoundingClientRect() || { left: 0, top: 0 };
 
+    // Detect if selection is inside a section with image
+    let foundImg: string | undefined;
+    let sectionLabel: string | undefined;
+
+    const node = range.commonAncestorContainer;
+    const element = (node.nodeType === 1 ? node : node.parentElement) as HTMLElement | null;
+    const sectionEl = element?.closest('.paper-section');
+    if (sectionEl) {
+      const imgEl = sectionEl.querySelector('img');
+      if (imgEl) {
+        foundImg = imgEl.getAttribute('src') || undefined;
+      }
+      const labelEl = sectionEl.querySelector('.section-label');
+      if (labelEl) {
+        sectionLabel = labelEl.textContent?.trim() || undefined;
+      }
+    }
+
+    // Fallback: if activeTab has pageImages for current page
+    if (!foundImg && activeTab?.pageImages && activeTab.currentPage) {
+      const imgsForPage = activeTab.pageImages[activeTab.currentPage] || (activeTab.pageImages as any)[String(activeTab.currentPage)];
+      if (imgsForPage && imgsForPage.length > 0) {
+        foundImg = imgsForPage[0];
+      }
+    }
+
     setSelectionPopover({
       visible: true,
       x: rect.left - containerRect.left + rect.width / 2,
       y: rect.top - containerRect.top - 44,
-      selectedText: text
+      selectedText: text,
+      sectionImage: foundImg,
+      sectionLabel: sectionLabel || 'Empirical Analysis'
     });
 
     setSelectedPdfText({
       text,
       page: activeTab?.currentPage || 1,
-      section: 'SELECTED_TEXT',
+      section: sectionLabel || 'SELECTED_TEXT',
       documentId: activeTab?.documentId || 'doc-101'
     });
   }, [activeTab, setSelectedPdfText]);
@@ -117,7 +151,7 @@ export const TabbedPdfViewer: React.FC = () => {
       year: activeTab.year,
       doi: activeTab.doi,
       targetPage: activeTab.currentPage,
-      targetSection: 'EMPIRICAL_SECTION',
+      targetSection: selectionPopover.sectionLabel || 'EMPIRICAL_SECTION',
       snippetText: selectionPopover.selectedText,
       verificationStatus: 'CHECKING',
       verificationConfidence: 0.89,
@@ -141,7 +175,7 @@ export const TabbedPdfViewer: React.FC = () => {
       year: activeTab.year,
       doi: activeTab.doi,
       targetPage: activeTab.currentPage,
-      targetSection: 'EMPIRICAL_SECTION',
+      targetSection: selectionPopover.sectionLabel || 'EMPIRICAL_SECTION',
       snippetText: selectionPopover.selectedText,
       verificationStatus: 'CHECKING' as const,
       verificationConfidence: 0.94,
@@ -153,6 +187,40 @@ export const TabbedPdfViewer: React.FC = () => {
 
     setSelectionPopover(prev => ({ ...prev, visible: false }));
     window.getSelection()?.removeAllRanges();
+  };
+
+  // Direct Insert Figure to Draft action
+  const handleInsertFigureDirectly = (imgSrc: string, caption?: string, sectionLabel?: string) => {
+    if (!activeTab) return;
+    const figureData = {
+      src: imgSrc,
+      caption: caption || `Figure: Extracted visual asset from ${sectionLabel || 'Reference Paper'}`,
+      paperTitle: activeTab.title,
+      sourceSection: sectionLabel || 'Visual Asset'
+    };
+    window.dispatchEvent(new CustomEvent('insert-figure-to-editor', { detail: figureData }));
+    setJustInsertedFigure(imgSrc);
+    setTimeout(() => setJustInsertedFigure(null), 2500);
+    setSelectionPopover(prev => ({ ...prev, visible: false }));
+  };
+
+  // Insert both text evidence quote AND section figure into draft
+  const handleInsertWithFigure = () => {
+    if (!selectionPopover.selectedText || !activeTab) return;
+    const imgSrc = selectionPopover.sectionImage;
+    const secLabel = selectionPopover.sectionLabel;
+
+    handleInsertToDraftDirectly();
+
+    if (imgSrc) {
+      setTimeout(() => {
+        handleInsertFigureDirectly(
+          imgSrc,
+          `Figure: Extracted visual asset from ${secLabel || 'Reference'} (${activeTab.title})`,
+          secLabel
+        );
+      }, 80);
+    }
   };
 
   // Generate BibTeX Citation action
@@ -499,39 +567,94 @@ export const TabbedPdfViewer: React.FC = () => {
                     </div>
 
                     {/* Render figure/image if present in section */}
+                    {/* Render figure/image if present in section */}
                     {secImages && secImages.length > 0 && (
                       <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: "14px 0 18px 0" }}>
-                        {secImages.map((imgSrc: string, iIdx: number) => (
-                          <figure 
-                            key={iIdx} 
-                            style={{ 
-                              margin: 0, 
-                              padding: 10, 
-                              background: "#F8FAFC", 
-                              border: "1px solid #E2E8F0", 
-                              borderRadius: 8, 
-                              display: "flex", 
-                              flexDirection: "column", 
-                              alignItems: "center",
-                              boxShadow: "0 2px 8px rgba(0,0,0,0.04)"
-                            }}
-                          >
-                            <img 
-                              src={imgSrc} 
-                              alt={`Figure ${iIdx + 1} - ${sec.label}`} 
+                        {secImages.map((imgSrc: string, iIdx: number) => {
+                          const isInserted = justInsertedFigure === imgSrc;
+                          return (
+                            <figure 
+                              key={iIdx} 
+                              className="manuscript-figure-card"
                               style={{ 
-                                maxWidth: "100%", 
-                                maxHeight: 460, 
-                                objectFit: "contain", 
-                                borderRadius: 6, 
-                                background: "#FFFFFF" 
-                              }} 
-                            />
-                            <figcaption style={{ marginTop: 8, fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", textAlign: "center" }}>
-                              Figure {iIdx + 1}: Extracted visual asset from {sec.label}
-                            </figcaption>
-                          </figure>
-                        ))}
+                                margin: 0, 
+                                padding: 12, 
+                                background: "#F8FAFC", 
+                                border: "1px solid #E2E8F0", 
+                                borderRadius: 8, 
+                                display: "flex", 
+                                flexDirection: "column", 
+                                alignItems: "center",
+                                boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                                position: "relative"
+                              }}
+                            >
+                              <img 
+                                src={imgSrc} 
+                                alt={`Figure ${iIdx + 1} - ${sec.label}`} 
+                                style={{ 
+                                  maxWidth: "100%", 
+                                  maxHeight: 460, 
+                                  objectFit: "contain", 
+                                  borderRadius: 6, 
+                                  background: "#FFFFFF" 
+                                }} 
+                              />
+                              <div 
+                                style={{ 
+                                  display: "flex", 
+                                  justifyContent: "space-between", 
+                                  alignItems: "center", 
+                                  width: "100%", 
+                                  marginTop: 10,
+                                  paddingTop: 8,
+                                  borderTop: "1px solid #E2E8F0",
+                                  gap: 10,
+                                  flexWrap: "wrap"
+                                }}
+                              >
+                                <figcaption style={{ fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", flex: 1, minWidth: 200 }}>
+                                  Figure {iIdx + 1}: Extracted visual asset from {sec.label}
+                                </figcaption>
+                                <button
+                                  onClick={() => handleInsertFigureDirectly(
+                                    imgSrc,
+                                    `Figure ${iIdx + 1}: Extracted visual asset from ${sec.label}`,
+                                    sec.label
+                                  )}
+                                  title="Insert this figure directly into the drafted manuscript on the left"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    background: isInserted ? "#16A34A" : "#E8432A",
+                                    color: "#FFFFFF",
+                                    border: "none",
+                                    padding: "5px 12px",
+                                    borderRadius: 6,
+                                    fontSize: 11.5,
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    boxShadow: isInserted ? "0 2px 6px rgba(22, 163, 74, 0.3)" : "0 2px 6px rgba(232, 67, 42, 0.25)",
+                                    transition: "all 0.15s ease"
+                                  }}
+                                >
+                                  {isInserted ? (
+                                    <>
+                                      <Check size={13} />
+                                      <span>Added to Draft!</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ImagePlus size={13} />
+                                      <span>+ Insert Figure to Draft</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </figure>
+                          );
+                        })}
                       </div>
                     )}
 
@@ -613,6 +736,55 @@ export const TabbedPdfViewer: React.FC = () => {
             <Plus size={12} />
             Insert to Draft
           </button>
+
+          {/* If the current section has an extracted figure */}
+          {selectionPopover.sectionImage && (
+            <button
+              onClick={handleInsertWithFigure}
+              title="Insert quote citation AND section figure together into editor draft"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#2563EB',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '5px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              <ImagePlus size={12} />
+              + Insert with Figure
+            </button>
+          )}
+
+          {selectionPopover.sectionImage && (
+            <button
+              onClick={() => handleInsertFigureDirectly(
+                selectionPopover.sectionImage!,
+                `Figure: Extracted visual asset from ${selectionPopover.sectionLabel || 'Reference'}`,
+                selectionPopover.sectionLabel
+              )}
+              title="Insert only the section figure into editor draft"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#334155',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '5px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              <Image size={12} />
+              Figure
+            </button>
+          )}
 
           <button
             onClick={handleGenerateBibtex}

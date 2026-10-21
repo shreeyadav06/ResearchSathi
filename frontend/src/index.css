@@ -1436,3 +1436,83 @@ input, textarea {
     box-shadow: 0 0 0 0 rgba(220, 38, 38, 0);
   }
 }
+
+/* --- Academic TipTap Draft Figure Node Styles --- */
+.academic-draft-figure {
+  margin: 24px auto;
+  max-width: 100%;
+  width: fit-content;
+  min-width: 280px;
+  background: #F8FAFC;
+  border: 1px solid #E2E8F0;
+  border-radius: 10px;
+  overflow: hidden;
+  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.05);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  transition: all 0.2s ease;
+  user-select: none;
+}
+
+.academic-draft-figure.ProseMirror-selectednode {
+  outline: 2px solid var(--brand-primary);
+  outline-offset: 3px;
+  box-shadow: 0 0 0 4px rgba(232, 67, 42, 0.15);
+}
+
+.academic-draft-figure-img-box {
+  width: 100%;
+  padding: 16px;
+  background: #FFFFFF;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-bottom: 1px solid #F1F5F9;
+}
+
+.academic-draft-figure-img {
+  max-width: 100%;
+  max-height: 420px;
+  object-fit: contain;
+  border-radius: 6px;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.06);
+}
+
+.academic-draft-figure-caption {
+  width: 100%;
+  padding: 10px 16px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  color: #475569;
+  font-style: italic;
+  text-align: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  flex-wrap: wrap;
+}
+
+.academic-draft-figure-source-badge {
+  font-style: normal;
+  font-weight: 600;
+  font-size: 11px;
+  background: #FFF5F3;
+  color: #E8432A;
+  border: 1px solid #FCD9D4;
+  padding: 2px 8px;
+  border-radius: 12px;
+  letter-spacing: -0.1px;
+}
+
+/* Figure card hover effects in reader */
+.manuscript-figure-card {
+  transition: transform 0.15s ease, box-shadow 0.15s ease;
+}
+
+.manuscript-figure-card:hover {
+  transform: translateY(-1px);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
+}
+

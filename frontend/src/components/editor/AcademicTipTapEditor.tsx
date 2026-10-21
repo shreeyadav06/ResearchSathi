@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CitationNode } from './extensions/CitationNode';
+import { FigureNode } from './extensions/FigureNode';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { apiService } from '../../services/api';
 import { CitationReference } from '../../types/workspace';
@@ -18,6 +19,7 @@ import {
   Sparkles,
   Table,
   Plus,
+  ImagePlus,
   X
 } from 'lucide-react';
 
@@ -53,11 +55,13 @@ export const AcademicTipTapEditor: React.FC = () => {
   const [activeExportModal, setActiveExportModal] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<'docx' | 'latex' | 'markdown' | 'bibtex'>('docx');
   const [exportStyle, setExportStyle] = useState<'ieee' | 'acm' | 'springer'>('ieee');
+  const imageInputRef = useRef<HTMLInputElement>(null);
 
   const editor = useEditor({
     extensions: [
       StarterKit,
       CitationNode,
+      FigureNode,
     ],
     content: INITIAL_CONTENT,
     editorProps: {
@@ -94,14 +98,81 @@ export const AcademicTipTapEditor: React.FC = () => {
       .run();
   };
 
+  const handleInsertFigure = (figureData: {
+    src: string;
+    caption?: string;
+    paperTitle?: string;
+    sourceSection?: string;
+  }) => {
+    if (!editor) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'figureNode',
+        attrs: {
+          src: figureData.src,
+          caption: figureData.caption || 'Figure: Extracted visual asset',
+          paperTitle: figureData.paperTitle || '',
+          sourceSection: figureData.sourceSection || '',
+        },
+      })
+      .run();
+  };
+
+  const handlePromptInsertFigure = () => {
+    const choice = window.confirm("Click OK to upload a figure from your computer, or Cancel to enter an image URL.");
+    if (choice) {
+      imageInputRef.current?.click();
+    } else {
+      const url = window.prompt("Enter Image URL for manuscript figure:");
+      if (!url) return;
+      const caption = window.prompt("Enter Figure caption:", "Figure: Visual empirical findings") || "Figure: Visual asset";
+      handleInsertFigure({
+        src: url,
+        caption,
+        paperTitle: 'Manual Entry',
+        sourceSection: 'Manuscript Draft'
+      });
+    }
+  };
+
+  const handleLocalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editor) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const src = event.target?.result as string;
+      if (src) {
+        handleInsertFigure({
+          src,
+          caption: `Figure: ${file.name.replace(/\.[^/.]+$/, "")}`,
+          paperTitle: 'Local Upload',
+          sourceSection: 'Manuscript Figure'
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   useEffect(() => {
     const handleInsertEvidence = (e: any) => {
       if (e.detail && editor) {
         handleInsertEvidenceQuote(e.detail);
       }
     };
+    const handleInsertFigEvent = (e: any) => {
+      if (e.detail && editor) {
+        handleInsertFigure(e.detail);
+      }
+    };
     window.addEventListener('insert-evidence-to-editor', handleInsertEvidence);
-    return () => window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
+    window.addEventListener('insert-figure-to-editor', handleInsertFigEvent);
+    return () => {
+      window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
+      window.removeEventListener('insert-figure-to-editor', handleInsertFigEvent);
+    };
   }, [editor]);
 
   const handleSelectPaper = (paperId: string) => {
@@ -313,6 +384,34 @@ ${editor.getText().slice(300, 1200)}
             <Table size={12} />
             <span>Matrix</span>
           </button>
+
+          <button
+            onClick={handlePromptInsertFigure}
+            title="Insert Figure / Image into Draft"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '4px 8px',
+              borderRadius: 6,
+              border: '1px solid #E2E8F0',
+              background: '#FFFFFF',
+              color: '#475569',
+              fontSize: 11.5,
+              fontWeight: 500,
+              cursor: 'pointer'
+            }}
+          >
+            <ImagePlus size={12} color="#E8432A" />
+            <span>+ Figure</span>
+          </button>
+          <input
+            type="file"
+            ref={imageInputRef}
+            onChange={handleLocalImageUpload}
+            accept="image/*"
+            style={{ display: 'none' }}
+          />
         </div>
 
         {/* Right: Export Engine Button */}
