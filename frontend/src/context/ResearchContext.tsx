@@ -40,6 +40,8 @@ interface ResearchContextType {
   deleteMessage: (id: string) => void;
   isProcessingQuery: boolean;
   refreshSessions: () => Promise<void>;
+  allPapers: AcademicPaper[];
+  openPaperInAssistant: (paperId: string) => void;
 }
 
 export const PAGE_ROUTES: Record<ActivePage, string> = {
@@ -69,7 +71,63 @@ const ResearchContext = createContext<ResearchContextType | undefined>(undefined
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
-  const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>({});
+  const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("researchsathi_custom_documents");
+        if (saved) {
+          return JSON.parse(saved);
+        }
+      } catch (err) {
+        console.warn("Error restoring customDocuments from localStorage:", err);
+      }
+    }
+    return {};
+  });
+
+  // Sync customDocuments to localStorage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("researchsathi_custom_documents", JSON.stringify(customDocuments));
+      } catch (err) {
+        console.warn("Error saving customDocuments to localStorage:", err);
+      }
+    }
+  }, [customDocuments]);
+
+  // Restore custom documents into workspace store on startup
+  useEffect(() => {
+    const list = Object.values(customDocuments);
+    if (list.length > 0) {
+      list.forEach(d => {
+        try {
+          useWorkspaceStore.getState().openPaperInTab({
+            documentId: d.id,
+            title: d.title,
+            authors: d.author || "Uploaded Reference Document",
+            year: new Date().getFullYear(),
+            doi: d.doi,
+            totalPages: d.totalPages || 1,
+            sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
+              id: s.id || `sec-${idx + 1}`,
+              label: s.label || `Section ${idx + 1}`,
+              page: s.page || 1,
+              content: s.content
+            })) : [
+              { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
+            ],
+            abstract: d.abstract,
+            languages: d.languages || ['EN'],
+            pageImages: d.pageImages || {}
+          });
+        } catch (e) {
+          console.warn("Failed to sync custom document to workspace store:", e);
+        }
+      });
+    }
+  }, []);
+
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
     return localStorage.getItem("researchsathi_active_session") || "session-1";
   });
@@ -269,6 +327,43 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     || mockDocuments["doc-101"];
   const totalPages = activeDocument.totalPages || 1;
 
+  // Reactive unified paper registry for all tabs (Corpus Library, Assistant, Split Workspace)
+  const allPapers: AcademicPaper[] = React.useMemo(() => {
+    const paperMap = new Map<string, AcademicPaper>();
+
+    // 1. Canonical corpus documents
+    Object.values(mockDocuments).forEach(p => {
+      paperMap.set(p.id, p);
+    });
+
+    // 2. User uploaded documents
+    Object.values(customDocuments).forEach(p => {
+      paperMap.set(p.id, p);
+    });
+
+    return Array.from(paperMap.values());
+  }, [customDocuments]);
+
+  const openPaperInAssistant = (paperId: string) => {
+    let targetSession = sessions.find(s => s.documentId === paperId);
+    if (!targetSession) {
+      const paper = allPapers.find(p => p.id === paperId);
+      const newSessionId = `session-${Date.now()}`;
+      const newSession: ResearchSession = {
+        id: newSessionId,
+        title: paper?.title ? (paper.title.length > 25 ? paper.title.slice(0, 24) + "..." : paper.title) : "Research Session",
+        fullTitle: paper?.title || "Research Session",
+        status: "active",
+        documentId: paperId
+      };
+      setSessions(prev => [newSession, ...prev]);
+      targetSession = newSession;
+    }
+
+    switchSession(targetSession.id);
+    setActivePage("assistant");
+  };
+
   const switchSession = async (sessionId: string) => {
     setActiveSessionId(sessionId);
     setCurrentPage(1);
@@ -410,7 +505,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendMessage,
         deleteMessage,
         isProcessingQuery,
-        refreshSessions
+        refreshSessions,
+        allPapers,
+        openPaperInAssistant
       }}
     >
       {children}

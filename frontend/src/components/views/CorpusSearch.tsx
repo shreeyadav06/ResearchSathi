@@ -1,33 +1,115 @@
-import React, { useState } from "react";
-import { Search, Globe2, BookOpen, ArrowUpRight } from "lucide-react";
+import React, { useState, useRef } from "react";
+import { Search, Globe2, BookOpen, ArrowUpRight, UploadCloud, FileText, CheckCircle2 } from "lucide-react";
 import { mockDocuments } from "../../services/mockData";
 import { useResearch } from "../../context/ResearchContext";
 
 export const CorpusSearchView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
   const [selectedLang, setSelectedLang] = useState<string>("ALL");
-  const { switchSession } = useResearch();
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadSuccess, setUploadSuccess] = useState<string | null>(null);
+  const fileInputRef = useRef<HTMLInputElement>(null);
 
-  const papers = Object.values(mockDocuments);
+  const { allPapers, openPaperInAssistant, uploadPaper } = useResearch();
 
-  const filteredPapers = papers.filter(p => {
-    const matchesSearch = p.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          p.author.toLowerCase().includes(searchTerm.toLowerCase()) ||
-                          p.abstract.toLowerCase().includes(searchTerm.toLowerCase());
-    const matchesLang = selectedLang === "ALL" || p.languages.includes(selectedLang as any);
+  const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+
+    setIsUploading(true);
+    setUploadSuccess(null);
+    try {
+      await uploadPaper(file);
+      setUploadSuccess(`"${file.name}" indexed and synchronized across all workspace tabs!`);
+      setTimeout(() => setUploadSuccess(null), 4000);
+    } catch (err) {
+      console.error("Failed to upload paper to corpus:", err);
+    } finally {
+      setIsUploading(false);
+      if (e.target) e.target.value = "";
+    }
+  };
+
+  const filteredPapers = allPapers.filter(p => {
+    const title = p.title || "";
+    const author = p.author || "";
+    const abstract = p.abstract || "";
+    const doi = p.doi || "";
+
+    const matchesSearch = title.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          author.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          abstract.toLowerCase().includes(searchTerm.toLowerCase()) ||
+                          doi.toLowerCase().includes(searchTerm.toLowerCase());
+
+    const languages = p.languages || ["EN"];
+    const matchesLang = selectedLang === "ALL" || languages.includes(selectedLang as any);
     return matchesSearch && matchesLang;
   });
 
   return (
     <div className="corpus-container">
-      <div>
-        <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#1A1A1A", marginBottom: "6px" }}>
-          Multi-Lingual Corpus & Paper Library
-        </h2>
-        <p style={{ fontSize: "14px", color: "#666666" }}>
-          Explore indexed scientific literature spanning English, German, French, Spanish, Hindi, and Japanese.
-        </p>
+      {/* Hidden file upload input */}
+      <input
+        ref={fileInputRef}
+        type="file"
+        accept=".pdf,.txt,.md"
+        style={{ display: "none" }}
+        onChange={handleFileUpload}
+      />
+
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+        <div>
+          <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#1A1A1A", marginBottom: "6px" }}>
+            Multi-Lingual Corpus & Paper Library
+          </h2>
+          <p style={{ fontSize: "14px", color: "#666666" }}>
+            Explore indexed scientific literature spanning English, German, French, Spanish, Hindi, and Japanese.
+          </p>
+        </div>
+
+        <button
+          onClick={() => fileInputRef.current?.click()}
+          disabled={isUploading}
+          style={{
+            display: "flex",
+            alignItems: "center",
+            gap: 6,
+            padding: "8px 16px",
+            background: "var(--brand-primary)",
+            color: "#FFFFFF",
+            borderRadius: 8,
+            fontSize: 13,
+            fontWeight: 600,
+            border: "none",
+            cursor: "pointer",
+            flexShrink: 0,
+            boxShadow: "0 2px 4px rgba(232, 67, 42, 0.2)",
+            transition: "all 0.15s ease"
+          }}
+          title="Upload local reference PDF into library"
+        >
+          <UploadCloud size={16} />
+          <span>{isUploading ? "Uploading Paper..." : "Upload Reference Paper"}</span>
+        </button>
       </div>
+
+      {uploadSuccess && (
+        <div style={{
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          padding: "8px 12px",
+          borderRadius: 8,
+          background: "#ECFDF5",
+          border: "1px solid #A7F3D0",
+          color: "#065F46",
+          fontSize: "12.5px",
+          fontWeight: 500
+        }}>
+          <CheckCircle2 size={16} color="#059669" />
+          <span>{uploadSuccess}</span>
+        </div>
+      )}
 
       {/* Search Input Bar */}
       <div className="corpus-search-bar">
@@ -46,7 +128,7 @@ export const CorpusSearchView: React.FC = () => {
         <span style={{ fontSize: "13px", fontWeight: 600, color: "#555555", marginRight: "4px" }}>
           Language Filter:
         </span>
-        {["ALL", "EN", "DE", "FR", "ES", "JA"].map(lang => (
+        {["ALL", "EN", "DE", "FR", "ES", "HI", "JA"].map(lang => (
           <button
             key={lang}
             className={`filter-chip ${selectedLang === lang ? "active" : ""}`}
@@ -59,47 +141,86 @@ export const CorpusSearchView: React.FC = () => {
 
       {/* Papers Grid / List */}
       <div className="corpus-paper-list">
-        {filteredPapers.map(paper => (
-          <div 
-            key={paper.id} 
-            className="corpus-paper-card"
-            onClick={() => switchSession(paper.id === "doc-101" ? "session-1" : "session-2")}
-          >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-              <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-primary)" }}>
-                {paper.author}
-              </span>
-              <div style={{ display: "flex", gap: "6px" }}>
-                {paper.languages.map(l => (
-                  <span key={l} className="paper-lang-badge">
-                    <Globe2 size={11} strokeWidth={2} />
-                    {l}
-                  </span>
-                ))}
-              </div>
-            </div>
-
-            <h4 style={{ fontFamily: "var(--font-serif)", fontSize: "18px", fontWeight: 700, color: "#1A1A1A" }}>
-              {paper.title}
-            </h4>
-
-            <p style={{ fontSize: "13px", color: "#555555", lineHeight: "1.5" }}>
-              {paper.abstract.slice(0, 180)}...
+        {filteredPapers.length === 0 ? (
+          <div style={{
+            padding: "32px",
+            textAlign: "center",
+            background: "#FFFFFF",
+            borderRadius: 12,
+            border: "1px solid var(--border-light)",
+            color: "#666666"
+          }}>
+            <FileText size={32} strokeWidth={1.5} color="#94A3B8" style={{ margin: "0 auto 8px" }} />
+            <p style={{ fontWeight: 600, color: "#334155" }}>No papers found</p>
+            <p style={{ fontSize: "13px", marginTop: "4px" }}>
+              Upload a reference PDF paper above to index and synchronize it across your assistant and workspace.
             </p>
-
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
-              <span style={{ fontSize: "12px", color: "#888888" }}>
-                DOI: {paper.doi} | {paper.totalPages} Pages
-              </span>
-              <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--brand-primary)", display: "flex", alignItems: "center", gap: "4px" }}>
-                <BookOpen size={13} strokeWidth={2} />
-                Open in Assistant
-                <ArrowUpRight size={13} strokeWidth={2} />
-              </span>
-            </div>
           </div>
-        ))}
+        ) : (
+          filteredPapers.map(paper => {
+            const isCustom = !mockDocuments[paper.id] || paper.affiliation === "Local Academic Ingestion";
+            const languages = paper.languages || ["EN"];
+
+            return (
+              <div 
+                key={paper.id} 
+                className="corpus-paper-card"
+                onClick={() => openPaperInAssistant(paper.id)}
+                style={{ cursor: "pointer" }}
+              >
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+                  <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
+                    <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-primary)" }}>
+                      {paper.author || "Academic Researcher"}
+                    </span>
+                    {isCustom && (
+                      <span style={{
+                        fontSize: "10.5px",
+                        fontWeight: 600,
+                        padding: "1px 6px",
+                        borderRadius: 4,
+                        background: "#ECFDF5",
+                        color: "#059669",
+                        border: "1px solid #A7F3D0"
+                      }}>
+                        Uploaded Reference
+                      </span>
+                    )}
+                  </div>
+                  <div style={{ display: "flex", gap: "6px" }}>
+                    {languages.map(l => (
+                      <span key={l} className="paper-lang-badge">
+                        <Globe2 size={11} strokeWidth={2} />
+                        {l}
+                      </span>
+                    ))}
+                  </div>
+                </div>
+
+                <h4 style={{ fontFamily: "var(--font-serif)", fontSize: "18px", fontWeight: 700, color: "#1A1A1A" }}>
+                  {paper.title}
+                </h4>
+
+                <p style={{ fontSize: "13px", color: "#555555", lineHeight: "1.5" }}>
+                  {paper.abstract ? paper.abstract.slice(0, 180) + "..." : "No abstract available for this ingested paper."}
+                </p>
+
+                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
+                  <span style={{ fontSize: "12px", color: "#888888" }}>
+                    {paper.doi ? `DOI: ${paper.doi} | ` : ""}{paper.totalPages || 1} Pages
+                  </span>
+                  <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--brand-primary)", display: "flex", alignItems: "center", gap: "4px" }}>
+                    <BookOpen size={13} strokeWidth={2} />
+                    Open in Assistant
+                    <ArrowUpRight size={13} strokeWidth={2} />
+                  </span>
+                </div>
+              </div>
+            );
+          })
+        )}
       </div>
     </div>
   );
 };
+
