@@ -34,6 +34,14 @@ export const getPageFromPath = (path: string): ActivePage => {
 
 export type ContentViewMode = "pdf" | "summary" | "report";
 
+export interface UploadProgressState {
+  isUploading: boolean;
+  fileName: string;
+  progress: number;
+  stage: string;
+  stepIndex: number;
+}
+
 export interface Citation {
   id: number;
   text: string;

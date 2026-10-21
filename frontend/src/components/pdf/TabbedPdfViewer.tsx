@@ -13,14 +13,14 @@ import {
   Upload,
   Plus
 } from 'lucide-react';
-import { apiService } from '../../services/api';
+import { useResearch } from '../../context/ResearchContext';
 
 export const TabbedPdfViewer: React.FC = () => {
+  const { uploadPaper } = useResearch();
   const { 
     openTabs, 
     activeTabId, 
     setActiveTab, 
-    openPaperInTab,
     closeTab, 
     updateTabViewport,
     isOutlineDrawerOpen,
@@ -51,32 +51,7 @@ export const TabbedPdfViewer: React.FC = () => {
 
     try {
       setIsUploading(true);
-      const res = await apiService.uploadDocument(file);
-      if (res.success && res.data) {
-        const d = res.data;
-        openPaperInTab({
-          documentId: d.id,
-          title: d.title,
-          authors: d.author || 'Uploaded Reference Document',
-          year: new Date().getFullYear(),
-          doi: d.doi,
-          totalPages: d.totalPages || 1,
-          sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
-            id: s.id || `sec-${idx + 1}`,
-            label: s.label || `Section ${idx + 1}`,
-            page: s.page || 1,
-            content: s.content
-          })) : [
-            { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
-          ],
-          abstract: d.abstract,
-          languages: d.languages || ['EN'],
-          pageImages: d.pageImages || {}
-        });
-
-        // Notify ResearchContext to sync document into active assistant
-        window.dispatchEvent(new CustomEvent('academic-paper-uploaded', { detail: d }));
-      }
+      await uploadPaper(file);
     } catch (err) {
       console.error('[Upload] Error uploading document:', err);
     } finally {

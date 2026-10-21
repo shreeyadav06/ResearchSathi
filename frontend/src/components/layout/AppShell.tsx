@@ -5,6 +5,7 @@ import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
 import { DocumentViewer } from "../views/DocumentViewer";
 import { AssistantPanel } from "../assistant/AssistantPanel";
+import { UploadProgressModal } from "../common/UploadProgressModal";
 import { useResearch } from "../../context/ResearchContext";
 
 // Lazy-loaded views to reduce initial bundle parse time
@@ -124,6 +125,9 @@ export const AppShell: React.FC = () => {
           {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>
+
+      {/* Global Academic Paper Ingestion Progress Overlay */}
+      <UploadProgressModal />
     </div>
   );
 };

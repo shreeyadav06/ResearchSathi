@@ -6,7 +6,8 @@ import {
   ActivePage, 
   ContentViewMode,
   PAGE_ROUTES,
-  getPageFromPath
+  getPageFromPath,
+  UploadProgressState
 } from "../types";
 import { 
   initialSessions, 
@@ -23,6 +24,7 @@ interface ResearchContextType {
   closeSession: (sessionId: string) => void;
   createSession: (title?: string, mode?: "qa" | "authoring") => Promise<void>;
   uploadPaper: (file: File) => Promise<void>;
+  uploadProgress: UploadProgressState | null;
   chatMode: "qa" | "authoring";
   setChatMode: (mode: "qa" | "authoring") => void;
   activeDocument: AcademicPaper;
@@ -150,6 +152,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [messages, setMessages] = useState<ChatMessage[]>(initialChatHistory);
   const [isProcessingQuery, setIsProcessingQuery] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
 
   // Sync activeSessionId with localStorage
   useEffect(() => {
@@ -159,8 +162,48 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [activeSessionId]);
 
   const uploadPaper = async (file: File) => {
+    setUploadProgress({
+      isUploading: true,
+      fileName: file.name,
+      progress: 15,
+      stage: "Reading PDF bytes & extracting document structure...",
+      stepIndex: 1
+    });
+
+    let currentProgress = 15;
+    const progressTimer = setInterval(() => {
+      currentProgress += Math.floor(Math.random() * 8) + 4;
+      if (currentProgress > 92) {
+        currentProgress = 92;
+        clearInterval(progressTimer);
+      }
+
+      let stage = "Reading PDF stream & extracting document structure...";
+      let stepIndex = 1;
+      if (currentProgress >= 28 && currentProgress < 58) {
+        stage = "Parsing scholarly metadata, authors & section hierarchy...";
+        stepIndex = 2;
+      } else if (currentProgress >= 58 && currentProgress < 85) {
+        stage = "Extracting high-resolution figures & scientific diagrams...";
+        stepIndex = 3;
+      } else if (currentProgress >= 85) {
+        stage = "Indexing into multi-lingual corpus & synchronizing workspace...";
+        stepIndex = 4;
+      }
+
+      setUploadProgress({
+        isUploading: true,
+        fileName: file.name,
+        progress: currentProgress,
+        stage,
+        stepIndex
+      });
+    }, 180);
+
     try {
       const res = await apiService.uploadDocument(file);
+      clearInterval(progressTimer);
+
       if (res.success && res.data) {
         const d = res.data;
         const newPaper: AcademicPaper = {
@@ -217,9 +260,23 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setActiveSessionId(newSessionId);
         setCurrentPage(1);
         setContentView("pdf");
+
+        // Flash 100% completion screen
+        setUploadProgress({
+          isUploading: true,
+          fileName: file.name,
+          progress: 100,
+          stage: "Ingestion complete! Loading workspace...",
+          stepIndex: 4
+        });
+        await new Promise(resolve => setTimeout(resolve, 600));
       }
     } catch (err) {
+      clearInterval(progressTimer);
       console.error("[ResearchContext] Error uploading paper:", err);
+    } finally {
+      clearInterval(progressTimer);
+      setUploadProgress(null);
     }
   };
 
@@ -486,7 +543,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         isProcessingQuery,
         refreshSessions,
         allPapers,
-        openPaperInAssistant
+        openPaperInAssistant,
+        uploadProgress
       }}
     >
       {children}
