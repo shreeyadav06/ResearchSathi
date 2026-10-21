@@ -440,38 +440,14 @@ ${editor.getText().slice(300, 1200)}
 
       {/* 2. Interactive Citation Pills Sidebar / Verified Claims Shelf */}
       {Object.keys(citationsInDraft).length > 0 && (
-        <div 
-          style={{
-            padding: '6px 16px',
-            background: '#F8FAFC',
-            borderBottom: '1px solid #E2E8F0',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            overflowX: 'auto',
-            fontSize: 11.5
-          }}
-        >
-          <span style={{ color: '#64748B', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-            <Sparkles size={12} color="#E8432A" /> Verified Claims:
+        <div className="verified-claims-shelf">
+          <span className="verified-claims-label">
+            <Sparkles size={12} color="var(--brand-primary)" /> Verified Claims:
           </span>
           {Object.values(citationsInDraft).map((cit) => (
             <div
               key={cit.id}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '2px 8px',
-                borderRadius: 14,
-                background: cit.verificationStatus === 'ENTAILED' ? '#DCFCE7' : '#FEF3C7',
-                color: cit.verificationStatus === 'ENTAILED' ? '#166534' : '#92400E',
-                border: '1px solid',
-                borderColor: cit.verificationStatus === 'ENTAILED' ? '#BBF7D0' : '#FDE68A',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-              }}
+              className={`verified-claim-pill ${cit.verificationStatus === 'ENTAILED' ? 'status-entailed' : 'status-refuted'}`}
             >
               {/* Click to Jump to PDF */}
               <span 
@@ -491,19 +467,7 @@ ${editor.getText().slice(300, 1200)}
                   handleInsertEvidenceQuote(cit);
                 }}
                 title="Insert extracted evidence quote + citation into document at cursor"
-                style={{
-                  background: '#FFFFFF',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: 10,
-                  padding: '1px 6px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#0F172A',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 2
-                }}
+                className="claim-quote-btn"
               >
                 <Quote size={9} />
                 Quote
@@ -516,19 +480,7 @@ ${editor.getText().slice(300, 1200)}
                   handleInsertCitation(cit);
                 }}
                 title="Insert citation tag [Author, Year] into document at cursor"
-                style={{
-                  background: '#E8432A',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: '1px 6px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 2
-                }}
+                className="claim-cite-btn"
               >
                 <Plus size={9} />
                 Cite
@@ -541,15 +493,7 @@ ${editor.getText().slice(300, 1200)}
                   removeDraftCitation(cit.id);
                 }}
                 title="Remove citation from shelf"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  padding: 1,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  opacity: 0.6
-                }}
+                className="claim-dismiss-btn"
               >
                 <X size={10} />
               </button>

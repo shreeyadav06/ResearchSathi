@@ -59,10 +59,10 @@ export const CorpusSearchView: React.FC = () => {
 
       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
         <div>
-          <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#1A1A1A", marginBottom: "6px" }}>
+          <h2 style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
             Multi-Lingual Corpus & Paper Library
           </h2>
-          <p style={{ fontSize: "14px", color: "#666666" }}>
+          <p style={{ fontSize: "14px", color: "var(--text-secondary)" }}>
             Explore indexed scientific literature spanning English, German, French, Spanish, Hindi, and Japanese.
           </p>
         </div>
@@ -125,7 +125,7 @@ export const CorpusSearchView: React.FC = () => {
 
       {/* Language Filter Chips */}
       <div className="corpus-filter-row">
-        <span style={{ fontSize: "13px", fontWeight: 600, color: "#555555", marginRight: "4px" }}>
+        <span style={{ fontSize: "13px", fontWeight: 600, color: "var(--text-secondary)", marginRight: "4px" }}>
           Language Filter:
         </span>
         {["ALL", "EN", "DE", "FR", "ES", "HI", "JA"].map(lang => (
@@ -145,13 +145,13 @@ export const CorpusSearchView: React.FC = () => {
           <div style={{
             padding: "32px",
             textAlign: "center",
-            background: "#FFFFFF",
+            background: "var(--bg-card-subtle)",
             borderRadius: 12,
             border: "1px solid var(--border-light)",
-            color: "#666666"
+            color: "var(--text-secondary)"
           }}>
-            <FileText size={32} strokeWidth={1.5} color="#94A3B8" style={{ margin: "0 auto 8px" }} />
-            <p style={{ fontWeight: 600, color: "#334155" }}>No papers found</p>
+            <FileText size={32} strokeWidth={1.5} color="var(--text-muted)" style={{ margin: "0 auto 8px" }} />
+            <p style={{ fontWeight: 600, color: "var(--text-primary)" }}>No papers found</p>
             <p style={{ fontSize: "13px", marginTop: "4px" }}>
               Upload a reference PDF paper above to index and synchronize it across your assistant and workspace.
             </p>
@@ -197,16 +197,16 @@ export const CorpusSearchView: React.FC = () => {
                   </div>
                 </div>
 
-                <h4 style={{ fontFamily: "var(--font-serif)", fontSize: "18px", fontWeight: 700, color: "#1A1A1A" }}>
+                <h4 style={{ fontFamily: "var(--font-serif)", fontSize: "18px", fontWeight: 700, color: "var(--text-primary)" }}>
                   {paper.title}
                 </h4>
 
-                <p style={{ fontSize: "13px", color: "#555555", lineHeight: "1.5" }}>
+                <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: "1.5" }}>
                   {paper.abstract ? paper.abstract.slice(0, 180) + "..." : "No abstract available for this ingested paper."}
                 </p>
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
-                  <span style={{ fontSize: "12px", color: "#888888" }}>
+                  <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
                     {paper.doi ? `DOI: ${paper.doi} | ` : ""}{paper.totalPages || 1} Pages
                   </span>
                   <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--brand-primary)", display: "flex", alignItems: "center", gap: "4px" }}>

@@ -6,17 +6,17 @@ export const ModelBenchmarkView: React.FC = () => {
   return (
     <div className="benchmark-container">
       <div>
-        <h2 style={{ fontSize: "22px", fontWeight: 700, color: "#1A1A1A", marginBottom: "6px" }}>
+        <h2 style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
           Cross-Lingual Model Evaluation & Latency Benchmarks
         </h2>
-        <p style={{ fontSize: "14px", color: "#666666" }}>
+        <p style={{ fontSize: "14px", color: "var(--text-secondary)" }}>
           Comparative empirical performance metrics across cross-lingual retrieval models on multi-lingual scientific corpora.
         </p>
       </div>
 
       {/* Summary Highlights */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-        <div className="summary-metric-card" style={{ background: "#FFFFFF", border: "1px solid var(--border-light)" }}>
+        <div className="summary-metric-card">
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--brand-primary)", marginBottom: 4 }}>
             <Award size={16} strokeWidth={2} />
             <h6 style={{ margin: 0 }}>Top Zero-Shot Transfer</h6>
@@ -24,7 +24,7 @@ export const ModelBenchmarkView: React.FC = () => {
           <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>91.4% (arc-1a)</p>
         </div>
 
-        <div className="summary-metric-card" style={{ background: "#FFFFFF", border: "1px solid var(--border-light)" }}>
+        <div className="summary-metric-card">
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#2B825B", marginBottom: 4 }}>
             <Zap size={16} strokeWidth={2} />
             <h6 style={{ margin: 0 }}>Mean Query Latency</h6>
@@ -32,7 +32,7 @@ export const ModelBenchmarkView: React.FC = () => {
           <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>142 ms / inference</p>
         </div>
 
-        <div className="summary-metric-card" style={{ background: "#FFFFFF", border: "1px solid var(--border-light)" }}>
+        <div className="summary-metric-card">
           <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#4A6FA5", marginBottom: 4 }}>
             <SlidersHorizontal size={16} strokeWidth={2} />
             <h6 style={{ margin: 0 }}>Evaluation Split Families</h6>

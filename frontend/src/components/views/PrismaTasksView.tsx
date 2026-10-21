@@ -138,21 +138,21 @@ export const PrismaTasksView: React.FC = () => {
         width: "100%",
         height: "100%",
         overflowY: "auto",
-        background: "#FFFFFF"
+        background: "transparent"
       }}
     >
       {/* Page Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, borderBottom: "1px solid #E2E8F0", paddingBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 24, borderBottom: "1px solid var(--border-light)", paddingBottom: 20 }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: "#FFF1EE", display: "flex", alignItems: "center", justifyContent: "center", color: "#E8432A" }}>
+            <div style={{ width: 34, height: 34, borderRadius: 8, background: "rgba(232, 67, 42, 0.12)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--brand-primary)" }}>
               <ClipboardCheck size={20} strokeWidth={2} />
             </div>
-            <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: "#0F172A", letterSpacing: "-0.4px" }}>
+            <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: "var(--text-primary)", letterSpacing: "-0.4px" }}>
               Extracted PRISMA Tasks & Review Checklist
             </h1>
           </div>
-          <p style={{ margin: 0, fontSize: 13.5, color: "#64748B" }}>
+          <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)" }}>
             Systematic Literature Extraction, Hypothesis Verification & Academic Authoring Milestones
           </p>
         </div>
@@ -166,19 +166,19 @@ export const PrismaTasksView: React.FC = () => {
             gap: 8, 
             padding: "8px 14px", 
             borderRadius: 8, 
-            background: "#F8FAFC", 
-            border: "1px solid #E2E8F0",
+            background: "var(--bg-surface)", 
+            border: "1px solid var(--border-light)",
             cursor: "pointer",
             transition: "all 0.15s ease"
           }}
           title="Return to Active Document Assistant"
         >
-          <FileText size={15} color="#E8432A" />
+          <FileText size={15} color="var(--brand-primary)" />
           <div style={{ textAlign: "right" }}>
-            <div style={{ fontSize: 10.5, textTransform: "uppercase", fontWeight: 700, color: "#94A3B8" }}>
+            <div style={{ fontSize: 10.5, textTransform: "uppercase", fontWeight: 700, color: "var(--text-muted)" }}>
               Linked Manuscript
             </div>
-            <div style={{ fontSize: 12, fontWeight: 600, color: "#0F172A", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            <div style={{ fontSize: 12, fontWeight: 600, color: "var(--text-primary)", maxWidth: 200, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               {activeDocument.title}
             </div>
           </div>
@@ -188,28 +188,28 @@ export const PrismaTasksView: React.FC = () => {
       {/* Progress Metric Card */}
       <div 
         style={{ 
-          background: "#F8FAFC", 
-          border: "1px solid #E2E8F0", 
+          background: "var(--bg-surface)", 
+          border: "1px solid var(--border-light)", 
           borderRadius: 12, 
           padding: "20px 24px", 
           marginBottom: 28,
-          boxShadow: "0 2px 8px rgba(0,0,0,0.02)"
+          boxShadow: "var(--glass-card-shadow)"
         }}
       >
         <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 12 }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
-            <CheckCircle2 size={18} color="#E8432A" />
-            <span style={{ fontSize: 14, fontWeight: 700, color: "#0F172A" }}>
+            <CheckCircle2 size={18} color="var(--brand-primary)" />
+            <span style={{ fontSize: 14, fontWeight: 700, color: "var(--text-primary)" }}>
               Systematic Review Milestone Completion
             </span>
           </div>
-          <span style={{ fontSize: 13, fontWeight: 700, color: "#E8432A" }}>
+          <span style={{ fontSize: 13, fontWeight: 700, color: "var(--brand-primary)" }}>
             {completedCount} of {totalCount} Tasks ({progressPercent}%)
           </span>
         </div>
 
         {/* Progress Bar */}
-        <div style={{ width: "100%", height: 8, background: "#E2E8F0", borderRadius: 4, overflow: "hidden", marginBottom: 16 }}>
+        <div style={{ width: "100%", height: 8, background: "var(--border-light)", borderRadius: 4, overflow: "hidden", marginBottom: 16 }}>
           <div 
             style={{ 
               width: `${progressPercent}%`, 
@@ -233,10 +233,9 @@ export const PrismaTasksView: React.FC = () => {
                   fontSize: 11.5, 
                   padding: "4px 10px", 
                   borderRadius: 6, 
-                  background: catDone === catTasks.length ? "#ECFDF5" : "#FFFFFF", 
-                  color: catDone === catTasks.length ? "#059669" : "#475569", 
-                  border: "1px solid",
-                  borderColor: catDone === catTasks.length ? "#A7F3D0" : "#E2E8F0",
+                  background: "var(--bg-card-subtle)", 
+                  color: catDone === catTasks.length ? "#10B981" : "var(--text-secondary)", 
+                  border: "1px solid var(--border-light)",
                   fontWeight: 600
                 }}
               >
@@ -253,11 +252,11 @@ export const PrismaTasksView: React.FC = () => {
           display: "flex", 
           gap: 10, 
           marginBottom: 24, 
-          background: "#FFFFFF", 
+          background: "var(--bg-surface)", 
           padding: 12, 
           borderRadius: 10, 
-          border: "1px solid #CBD5E1",
-          boxShadow: "0 2px 8px rgba(0,0,0,0.03)"
+          border: "1px solid var(--border-light)",
+          boxShadow: "var(--glass-card-shadow)"
         }}
       >
         <input
@@ -268,11 +267,11 @@ export const PrismaTasksView: React.FC = () => {
           onKeyDown={(e) => e.key === "Enter" && addTask()}
           style={{
             flex: 1,
-            padding: "8px 12px",
             border: "none",
             outline: "none",
             fontSize: 13.5,
-            color: "#0F172A"
+            background: "transparent",
+            color: "var(--text-primary)"
           }}
         />
 
@@ -282,11 +281,11 @@ export const PrismaTasksView: React.FC = () => {
           style={{
             padding: "8px 12px",
             borderRadius: 6,
-            border: "1px solid #E2E8F0",
-            background: "#F8FAFC",
+            border: "1px solid var(--border-light)",
+            background: "var(--bg-card-subtle)",
             fontSize: 12.5,
             fontWeight: 600,
-            color: "#334155",
+            color: "var(--text-primary)",
             outline: "none",
             cursor: "pointer"
           }}
@@ -303,7 +302,7 @@ export const PrismaTasksView: React.FC = () => {
         <button
           onClick={addTask}
           style={{
-            background: "#E8432A",
+            background: "var(--brand-primary)",
             color: "#FFFFFF",
             border: "none",
             padding: "8px 16px",
@@ -335,9 +334,9 @@ export const PrismaTasksView: React.FC = () => {
                 fontSize: 12.5,
                 fontWeight: 600,
                 border: "1px solid",
-                borderColor: filterMode === mode ? "#E8432A" : "#E2E8F0",
-                background: filterMode === mode ? "#FFF1EE" : "#FFFFFF",
-                color: filterMode === mode ? "#E8432A" : "#64748B",
+                borderColor: filterMode === mode ? "var(--brand-primary)" : "var(--border-light)",
+                background: filterMode === mode ? "var(--brand-primary-subtle)" : "var(--bg-surface)",
+                color: filterMode === mode ? "var(--brand-primary)" : "var(--text-secondary)",
                 cursor: "pointer",
                 textTransform: "capitalize"
               }}
@@ -349,17 +348,17 @@ export const PrismaTasksView: React.FC = () => {
 
         {/* Category Filter Dropdown */}
         <div style={{ display: "flex", alignItems: "center", gap: 6 }}>
-          <ListFilter size={14} color="#64748B" />
+          <ListFilter size={14} color="var(--text-secondary)" />
           <select
             value={categoryFilter}
             onChange={(e) => setCategoryFilter(e.target.value)}
             style={{
               padding: "4px 10px",
               borderRadius: 6,
-              border: "1px solid #E2E8F0",
+              border: "1px solid var(--border-light)",
               fontSize: 12,
-              color: "#475569",
-              background: "#FFFFFF",
+              color: "var(--text-primary)",
+              background: "var(--bg-surface)",
               outline: "none"
             }}
           >
@@ -377,7 +376,7 @@ export const PrismaTasksView: React.FC = () => {
       {/* Task Items List */}
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filteredTasks.length === 0 ? (
-          <div style={{ padding: "48px 24px", textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: 10, border: "1px dashed #CBD5E1" }}>
+          <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)", background: "var(--bg-card-subtle)", borderRadius: 10, border: "1px dashed var(--border-light)" }}>
             No tasks found matching current filter.
           </div>
         ) : (
@@ -391,25 +390,25 @@ export const PrismaTasksView: React.FC = () => {
                 gap: 14,
                 padding: "14px 18px",
                 borderRadius: 10,
-                background: task.completed ? "#F8FAFC" : "#FFFFFF",
+                background: task.completed ? "var(--bg-card-subtle)" : "var(--bg-surface)",
                 border: "1px solid",
-                borderColor: task.completed ? "#E2E8F0" : "#CBD5E1",
+                borderColor: "var(--border-light)",
                 cursor: "pointer",
                 transition: "all 0.15s ease",
-                boxShadow: task.completed ? "none" : "0 2px 6px rgba(0,0,0,0.02)"
+                boxShadow: task.completed ? "none" : "var(--glass-card-shadow)"
               }}
             >
               {task.completed ? (
-                <CheckSquare size={20} color="#E8432A" />
+                <CheckSquare size={20} color="var(--brand-primary)" />
               ) : (
-                <Square size={20} color="#94A3B8" />
+                <Square size={20} color="var(--text-muted)" />
               )}
 
               <div style={{ flex: 1 }}>
                 <span 
                   style={{
                     fontSize: 14,
-                    color: task.completed ? "#94A3B8" : "#1E293B",
+                    color: task.completed ? "var(--text-muted)" : "var(--text-primary)",
                     textDecoration: task.completed ? "line-through" : "none",
                     lineHeight: 1.5,
                     display: "block"
@@ -428,8 +427,9 @@ export const PrismaTasksView: React.FC = () => {
                 style={{
                   fontSize: 11,
                   fontWeight: 600,
-                  color: "#475569",
-                  background: "#F1F5F9",
+                  color: "var(--text-secondary)",
+                  background: "var(--bg-card-subtle)",
+                  border: "1px solid var(--border-light)",
                   padding: "4px 8px",
                   borderRadius: 5,
                   whiteSpace: "nowrap"

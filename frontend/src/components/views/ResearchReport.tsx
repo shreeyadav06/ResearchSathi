@@ -84,7 +84,7 @@ export const ResearchReportView: React.FC = () => {
                 onClick={() => toggleSection("sub-characteristics")}
                 aria-expanded={expandedSections["sub-characteristics"]}
               >
-                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#222222" }}>
+                <span className="sub-accordion-title" style={{ fontSize: "13.5px", fontWeight: 600 }}>
                   Characteristics of Included Studies
                 </span>
                 <ChevronDown size={14} strokeWidth={2} className="accordion-chevron" />
@@ -103,7 +103,7 @@ export const ResearchReportView: React.FC = () => {
                 onClick={() => toggleSection("sub-effects")}
                 aria-expanded={expandedSections["sub-effects"]}
               >
-                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#222222" }}>
+                <span className="sub-accordion-title" style={{ fontSize: "13.5px", fontWeight: 600 }}>
                   Effects
                 </span>
                 <ChevronDown size={14} strokeWidth={2} className="accordion-chevron" />
@@ -122,7 +122,7 @@ export const ResearchReportView: React.FC = () => {
                 onClick={() => toggleSection("sub-cross-study")}
                 aria-expanded={expandedSections["sub-cross-study"]}
               >
-                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#222222" }}>
+                <span className="sub-accordion-title" style={{ fontSize: "13.5px", fontWeight: 600 }}>
                   Cross-Study Findings
                 </span>
                 <ChevronDown size={14} strokeWidth={2} className="accordion-chevron" />
@@ -141,7 +141,7 @@ export const ResearchReportView: React.FC = () => {
                 onClick={() => toggleSection("sub-limitations")}
                 aria-expanded={expandedSections["sub-limitations"]}
               >
-                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#222222" }}>
+                <span className="sub-accordion-title" style={{ fontSize: "13.5px", fontWeight: 600 }}>
                   Limitations
                 </span>
                 <ChevronDown size={14} strokeWidth={2} className="accordion-chevron" />
@@ -175,7 +175,7 @@ export const ResearchReportView: React.FC = () => {
                 onClick={() => toggleSection("sub-synthesis")}
                 aria-expanded={expandedSections["sub-synthesis"]}
               >
-                <span style={{ fontSize: "13.5px", fontWeight: 600, color: "#222222" }}>
+                <span className="sub-accordion-title" style={{ fontSize: "13.5px", fontWeight: 600 }}>
                   Synthesis
                 </span>
                 <ChevronDown size={14} strokeWidth={2} className="accordion-chevron" />

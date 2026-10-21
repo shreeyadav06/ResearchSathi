@@ -47,21 +47,21 @@ export const SessionHistoryView: React.FC = () => {
         width: "100%",
         height: "100%",
         overflowY: "auto",
-        background: "#FFFFFF"
+        background: "transparent"
       }}
     >
       {/* Page Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, borderBottom: "1px solid #E2E8F0", paddingBottom: 20 }}>
+      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, borderBottom: "1px solid var(--border-light)", paddingBottom: 20 }}>
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
-            <div style={{ width: 34, height: 34, borderRadius: 8, background: "#FFF1EE", display: "flex", alignItems: "center", justifyContent: "center", color: "#E8432A" }}>
+            <div style={{ width: 34, height: 34, borderRadius: 8, background: "rgba(232, 67, 42, 0.12)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--brand-primary)" }}>
               <Clock size={20} strokeWidth={2} />
             </div>
-            <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: "#0F172A", letterSpacing: "-0.4px" }}>
+            <h1 style={{ fontSize: 24, fontWeight: 700, margin: 0, color: "var(--text-primary)", letterSpacing: "-0.4px" }}>
               Research Sessions & Conversation History
             </h1>
           </div>
-          <p style={{ margin: 0, fontSize: 13.5, color: "#64748B" }}>
+          <p style={{ margin: 0, fontSize: 13.5, color: "var(--text-secondary)" }}>
             Persistent Academic Workspaces, Grounded Turn Memories & Multi-Lingual Discussion Archive
           </p>
         </div>
@@ -70,7 +70,7 @@ export const SessionHistoryView: React.FC = () => {
         <button
           onClick={handleCreateNew}
           style={{
-            background: "#E8432A",
+            background: "var(--brand-primary)",
             color: "#FFFFFF",
             border: "none",
             padding: "9px 18px",
@@ -100,11 +100,11 @@ export const SessionHistoryView: React.FC = () => {
             gap: 10, 
             padding: "10px 16px", 
             borderRadius: 8, 
-            border: "1px solid #CBD5E1",
-            background: "#FFFFFF" 
+            border: "1px solid var(--border-light)",
+            background: "var(--bg-surface)" 
           }}
         >
-          <Search size={16} color="#94A3B8" />
+          <Search size={16} color="var(--text-muted)" />
           <input
             type="text"
             placeholder="Search past research sessions or manuscripts..."
@@ -115,21 +115,22 @@ export const SessionHistoryView: React.FC = () => {
               border: "none",
               outline: "none",
               fontSize: 13.5,
-              color: "#0F172A"
+              background: "transparent",
+              color: "var(--text-primary)"
             }}
           />
         </div>
 
-        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 16px", background: "#F8FAFC", borderRadius: 8, border: "1px solid #E2E8F0", fontSize: 13, color: "#475569", fontWeight: 600 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "0 16px", background: "var(--bg-card-subtle)", borderRadius: 8, border: "1px solid var(--border-light)", fontSize: 13, color: "var(--text-secondary)", fontWeight: 600 }}>
           <span>Total Sessions:</span>
-          <span style={{ color: "#E8432A" }}>{sessions.length}</span>
+          <span style={{ color: "var(--brand-primary)" }}>{sessions.length}</span>
         </div>
       </div>
 
       {/* Sessions Grid */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
         {filteredSessions.length === 0 ? (
-          <div style={{ padding: "48px 24px", textAlign: "center", color: "#94A3B8", background: "#F8FAFC", borderRadius: 10, border: "1px dashed #CBD5E1" }}>
+          <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)", background: "var(--bg-card-subtle)", borderRadius: 10, border: "1px dashed var(--border-light)" }}>
             No sessions match your search query.
           </div>
         ) : (
@@ -145,10 +146,10 @@ export const SessionHistoryView: React.FC = () => {
                   justifyContent: "space-between",
                   padding: "18px 22px",
                   borderRadius: 10,
-                  background: isActive ? "#FFFDFC" : "#FFFFFF",
+                  background: "var(--bg-surface)",
                   border: "1px solid",
-                  borderColor: isActive ? "#FCD9D4" : "#E2E8F0",
-                  boxShadow: isActive ? "0 4px 16px rgba(232, 67, 42, 0.08)" : "0 2px 6px rgba(0,0,0,0.02)",
+                  borderColor: isActive ? "var(--brand-primary)" : "var(--border-light)",
+                  boxShadow: isActive ? "0 4px 16px rgba(232, 67, 42, 0.15)" : "var(--glass-card-shadow)",
                   transition: "all 0.15s ease"
                 }}
               >
@@ -159,11 +160,11 @@ export const SessionHistoryView: React.FC = () => {
                         width: 9, 
                         height: 9, 
                         borderRadius: "50%", 
-                        background: isActive ? "#E8432A" : "#94A3B8",
+                        background: isActive ? "var(--brand-primary)" : "var(--text-muted)",
                         display: "inline-block"
                       }} 
                     />
-                    <h3 style={{ fontSize: 15.5, fontWeight: 700, margin: 0, color: "#0F172A" }}>
+                    <h3 style={{ fontSize: 15.5, fontWeight: 700, margin: 0, color: "var(--text-primary)" }}>
                       {session.title}
                     </h3>
 
@@ -172,8 +173,8 @@ export const SessionHistoryView: React.FC = () => {
                         style={{ 
                           fontSize: 10.5, 
                           fontWeight: 700, 
-                          color: "#E8432A", 
-                          background: "#FEE2E2", 
+                          color: "var(--brand-primary)", 
+                          background: "var(--brand-primary-subtle)", 
                           padding: "2px 8px", 
                           borderRadius: 4,
                           letterSpacing: "0.04em"
@@ -184,7 +185,7 @@ export const SessionHistoryView: React.FC = () => {
                     )}
                   </div>
 
-                  <p style={{ margin: "0 0 10px 0", fontSize: 13, color: "#64748B", lineHeight: 1.4 }}>
+                  <p style={{ margin: "0 0 10px 0", fontSize: 13, color: "var(--text-secondary)", lineHeight: 1.4 }}>
                     {session.fullTitle}
                   </p>
 
@@ -209,9 +210,9 @@ export const SessionHistoryView: React.FC = () => {
                       padding: "8px 16px",
                       borderRadius: 6,
                       border: "1px solid",
-                      borderColor: isActive ? "#E8432A" : "#CBD5E1",
-                      background: isActive ? "#E8432A" : "#FFFFFF",
-                      color: isActive ? "#FFFFFF" : "#334155",
+                      borderColor: isActive ? "var(--brand-primary)" : "var(--border-light)",
+                      background: isActive ? "var(--brand-primary)" : "var(--bg-card-subtle)",
+                      color: isActive ? "#FFFFFF" : "var(--text-primary)",
                       fontSize: 12.5,
                       fontWeight: 600,
                       cursor: "pointer",
@@ -232,9 +233,9 @@ export const SessionHistoryView: React.FC = () => {
                       style={{
                         padding: "8px 10px",
                         borderRadius: 6,
-                        border: "1px solid #E2E8F0",
-                        background: "#FFFFFF",
-                        color: "#94A3B8",
+                        border: "1px solid var(--border-light)",
+                        background: "var(--bg-card-subtle)",
+                        color: "var(--text-muted)",
                         cursor: "pointer",
                         display: "flex",
                         alignItems: "center",
