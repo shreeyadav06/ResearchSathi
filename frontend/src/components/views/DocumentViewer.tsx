@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import { useResearch } from "../../context/ResearchContext";
 import {
   isSyntheticAuthor,
@@ -8,9 +8,20 @@ import {
   isSyntheticSectionLabel,
   isSyntheticContent
 } from "../../utils/documentSanitizer";
+import { Copy, Check, Table as TableIcon } from "lucide-react";
 
 export const DocumentViewer: React.FC = () => {
   const { activeDocument, zoomLevel, currentPage } = useResearch();
+  const [copiedTableId, setCopiedTableId] = useState<string | null>(null);
+
+  const handleCopyTable = (tbl: any) => {
+    const headerRow = tbl.headers.join('\t');
+    const dataRows = tbl.rows.map((r: string[]) => r.join('\t')).join('\n');
+    const fullTsv = `${tbl.title}\n${headerRow}\n${dataRows}`;
+    navigator.clipboard.writeText(fullTsv);
+    setCopiedTableId(tbl.id);
+    setTimeout(() => setCopiedTableId(null), 2000);
+  };
 
   const renderWithCitations = (text: string) => {
     if (!text) return null;
@@ -132,6 +143,80 @@ export const DocumentViewer: React.FC = () => {
                     />
                   </figure>
                 ))}
+              </div>
+            )}
+
+            {/* Render genuine structured tables with Copy Table action */}
+            {sec.tables && sec.tables.length > 0 && (
+              <div style={{ display: "flex", flexDirection: "column", gap: 16, margin: "16px 0" }}>
+                {sec.tables.map(tbl => {
+                  const isCopied = copiedTableId === tbl.id;
+                  return (
+                    <div 
+                      key={tbl.id} 
+                      className="manuscript-table-card"
+                      style={{
+                        background: "#FFFFFF",
+                        border: "1px solid #CBD5E1",
+                        borderRadius: 8,
+                        padding: "12px 14px",
+                        boxShadow: "0 2px 8px rgba(0,0,0,0.03)"
+                      }}
+                    >
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                        <span style={{ fontSize: "12px", fontWeight: 700, color: "#0F172A", letterSpacing: "0.2px", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                          <TableIcon size={13} color="#475569" />
+                          {tbl.title}
+                        </span>
+                        <button
+                          onClick={() => handleCopyTable(tbl)}
+                          title="Copy table to clipboard"
+                          style={{
+                            display: "inline-flex",
+                            alignItems: "center",
+                            gap: 4,
+                            background: "#F8FAFC",
+                            border: "1px solid #CBD5E1",
+                            padding: "4px 8px",
+                            borderRadius: 5,
+                            fontSize: 11,
+                            fontWeight: 500,
+                            color: "#334155",
+                            cursor: "pointer",
+                            transition: "all 0.15s ease"
+                          }}
+                        >
+                          {isCopied ? <Check size={11} color="#16A34A" /> : <Copy size={11} />}
+                          <span>{isCopied ? "Copied!" : "Copy Table"}</span>
+                        </button>
+                      </div>
+                      <div style={{ overflowX: "auto" }}>
+                        <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11.5px", textAlign: "left" }}>
+                          <thead>
+                            <tr style={{ background: "#F1F5F9", borderBottom: "2px solid #CBD5E1" }}>
+                              {tbl.headers.map((h, hIdx) => (
+                                <th key={hIdx} style={{ padding: "6px 8px", fontWeight: 600, color: "#1E293B", borderRight: "1px solid #E2E8F0" }}>
+                                  {h}
+                                </th>
+                              ))}
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {tbl.rows.map((row, rIdx) => (
+                              <tr key={rIdx} style={{ background: rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
+                                {row.map((cell, cIdx) => (
+                                  <td key={cIdx} style={{ padding: "6px 8px", color: "#334155", borderRight: "1px solid #F1F5F9" }}>
+                                    {cell}
+                                  </td>
+                                ))}
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+                    </div>
+                  );
+                })}
               </div>
             )}
 

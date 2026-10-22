@@ -167,11 +167,18 @@ export const AcademicTipTapEditor: React.FC = () => {
         handleInsertFigure(e.detail);
       }
     };
+    const handleInsertTableEvent = (e: any) => {
+      if (e.detail?.html && editor) {
+        editor.chain().focus().insertContent(e.detail.html).run();
+      }
+    };
     window.addEventListener('insert-evidence-to-editor', handleInsertEvidence);
     window.addEventListener('insert-figure-to-editor', handleInsertFigEvent);
+    window.addEventListener('insert-table-to-editor', handleInsertTableEvent);
     return () => {
       window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
       window.removeEventListener('insert-figure-to-editor', handleInsertFigEvent);
+      window.removeEventListener('insert-table-to-editor', handleInsertTableEvent);
     };
   }, [editor]);
 

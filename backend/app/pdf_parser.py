@@ -77,6 +77,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     stream = io.BytesIO(pdf_bytes)
     reader = PdfReader(stream)
     total_pages = len(reader.pages)
+    clean_filename = filename.replace(".pdf", "").replace("_", " ").strip()
 
     pages_text: List[Tuple[int, str]] = []
     full_text_list: List[str] = []
@@ -154,14 +155,14 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             if len(" ".join(title_lines)) > 40:
                 break
         candidate = " ".join(title_lines).strip()
-        title = candidate if (candidate and not candidate.startswith("%") and len(candidate) >= 3) else clean_filename.replace(".pdf", "").replace("_", " ")
+        title = candidate if (candidate and not candidate.startswith("%") and len(candidate) >= 3) else clean_filename
     else:
         title = title_candidate
 
     # Clean title of any trailing symbols
     title = re.sub(r'[\x00-\x1F\x7F]', '', title).strip()
     if not title or title.startswith("%"):
-        title = clean_filename.replace(".pdf", "").replace("_", " ")
+        title = clean_filename
 
     # 3. Extract Authors (leave blank if no authentic author metadata found)
     author_candidate = getattr(pdf_meta, 'author', None) or ""

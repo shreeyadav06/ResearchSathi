@@ -49,12 +49,20 @@ export interface Citation {
   section?: string;
 }
 
+export interface FormattedTable {
+  id: string;
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
 export interface PaperSection {
   id: string;
   label: string;
   content: string;
   page?: number;
   images?: string[];
+  tables?: FormattedTable[];
 }
 
 export interface AcademicPaper {

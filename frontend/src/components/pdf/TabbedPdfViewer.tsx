@@ -14,7 +14,9 @@ import {
   Plus,
   ImagePlus,
   Image,
-  Check
+  Check,
+  Copy,
+  Table as TableIcon
 } from 'lucide-react';
 import { useResearch } from '../../context/ResearchContext';
 import {
@@ -53,6 +55,8 @@ export const TabbedPdfViewer: React.FC = () => {
   }>({ visible: false, x: 0, y: 0, selectedText: '' });
 
   const [justInsertedFigure, setJustInsertedFigure] = useState<string | null>(null);
+  const [justInsertedTable, setJustInsertedTable] = useState<string | null>(null);
+  const [copiedTableId, setCopiedTableId] = useState<string | null>(null);
   const [copiedBibtex, setCopiedBibtex] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -210,6 +214,52 @@ export const TabbedPdfViewer: React.FC = () => {
     setJustInsertedFigure(imgSrc);
     setTimeout(() => setJustInsertedFigure(null), 2500);
     setSelectionPopover(prev => ({ ...prev, visible: false }));
+  };
+
+  // Direct Insert Table to Draft action
+  const handleInsertTableDirectly = (tbl: any, sectionLabel?: string) => {
+    if (!activeTab) return;
+    const tableHtml = `
+      <div class="academic-table-wrapper" style="margin: 16px 0;">
+        <p><strong>${tbl.title}</strong></p>
+        <table border="1" cellpadding="6" style="border-collapse: collapse; width: 100%; border: 1px solid #CBD5E1;">
+          <thead>
+            <tr style="background: #F1F5F9;">
+              ${tbl.headers.map((h: string) => `<th style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: left;">${h}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${tbl.rows.map((r: string[]) => `
+              <tr>
+                ${r.map((cell: string) => `<td style="border: 1px solid #CBD5E1; padding: 6px 10px;">${cell}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <p style="font-size: 11px; color: #64748B; font-style: italic;">Source: ${activeTab.title}${sectionLabel ? ` (${sectionLabel})` : ''}</p>
+      </div>
+    `;
+
+    window.dispatchEvent(new CustomEvent('insert-table-to-editor', { 
+      detail: { 
+        html: tableHtml, 
+        table: tbl, 
+        paperTitle: activeTab.title,
+        sourceSection: sectionLabel || 'Table Asset'
+      } 
+    }));
+    setJustInsertedTable(tbl.id);
+    setTimeout(() => setJustInsertedTable(null), 2500);
+  };
+
+  // Copy table as TSV to clipboard
+  const handleCopyTable = (tbl: any) => {
+    const headerRow = tbl.headers.join('\t');
+    const dataRows = tbl.rows.map((r: string[]) => r.join('\t')).join('\n');
+    const fullTsv = `${tbl.title}\n${headerRow}\n${dataRows}`;
+    navigator.clipboard.writeText(fullTsv);
+    setCopiedTableId(tbl.id);
+    setTimeout(() => setCopiedTableId(null), 2000);
   };
 
   // Insert both text evidence quote AND section figure into draft
@@ -719,6 +769,112 @@ export const TabbedPdfViewer: React.FC = () => {
                                 </button>
                               </div>
                             </figure>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Render genuine structured tables with Insert to Draft and Copy actions */}
+                    {sec.tables && sec.tables.length > 0 && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 16, margin: "16px 0" }}>
+                        {sec.tables.map(tbl => {
+                          const isInserted = justInsertedTable === tbl.id;
+                          const isCopied = copiedTableId === tbl.id;
+                          return (
+                            <div 
+                              key={tbl.id} 
+                              className="manuscript-table-card"
+                              style={{
+                                background: "#FFFFFF",
+                                border: "1px solid #CBD5E1",
+                                borderRadius: 8,
+                                padding: "12px 14px",
+                                boxShadow: "0 2px 8px rgba(0,0,0,0.03)"
+                              }}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                                <span style={{ fontSize: "12px", fontWeight: 700, color: "#0F172A", letterSpacing: "0.2px" }}>
+                                  {tbl.title}
+                                </span>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <button
+                                    onClick={() => handleCopyTable(tbl)}
+                                    title="Copy table to clipboard (TSV / spreadsheet format)"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      background: "#F8FAFC",
+                                      border: "1px solid #CBD5E1",
+                                      padding: "4px 8px",
+                                      borderRadius: 5,
+                                      fontSize: 11,
+                                      fontWeight: 500,
+                                      color: "#334155",
+                                      cursor: "pointer",
+                                      transition: "all 0.15s ease"
+                                    }}
+                                  >
+                                    {isCopied ? <Check size={11} color="#16A34A" /> : <Copy size={11} />}
+                                    <span>{isCopied ? "Copied!" : "Copy Table"}</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleInsertTableDirectly(tbl, sec.label)}
+                                    title="Insert formatted table directly into drafted manuscript on the left"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      background: isInserted ? "#16A34A" : "#E8432A",
+                                      color: "#FFFFFF",
+                                      border: "none",
+                                      padding: "4px 10px",
+                                      borderRadius: 5,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      cursor: "pointer",
+                                      transition: "all 0.15s ease"
+                                    }}
+                                  >
+                                    {isInserted ? (
+                                      <>
+                                        <Check size={11} />
+                                        <span>Added to Draft!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <TableIcon size={11} />
+                                        <span>+ Insert Table to Draft</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                              <div style={{ overflowX: "auto" }}>
+                                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11.5px", textAlign: "left" }}>
+                                  <thead>
+                                    <tr style={{ background: "#F1F5F9", borderBottom: "2px solid #CBD5E1" }}>
+                                      {tbl.headers.map((h: string, hIdx: number) => (
+                                        <th key={hIdx} style={{ padding: "6px 8px", fontWeight: 600, color: "#1E293B", borderRight: "1px solid #E2E8F0" }}>
+                                          {h}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {tbl.rows.map((row: string[], rIdx: number) => (
+                                      <tr key={rIdx} style={{ background: rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
+                                        {row.map((cell: string, cIdx: number) => (
+                                          <td key={cIdx} style={{ padding: "6px 8px", color: "#334155", borderRight: "1px solid #F1F5F9" }}>
+                                            {cell}
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
                           );
                         })}
                       </div>

@@ -12,6 +12,12 @@ export interface DocumentSectionOutline {
   page: number;
   content?: string;
   images?: string[];
+  tables?: Array<{
+    id: string;
+    title: string;
+    headers: string[];
+    rows: string[][];
+  }>;
 }
 
 export interface CitationReference {

@@ -124,7 +124,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               label: s.label || "",
               page: s.page || idx + 1,
               content: s.content,
-              images: s.images
+              images: s.images,
+              tables: s.tables
             })),
             abstract: cleanDoc.abstract || "",
             languages: cleanDoc.languages || [],
@@ -264,7 +265,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               label: s.label || "",
               page: s.page || idx + 1,
               content: s.content,
-              images: s.images
+              images: s.images,
+              tables: s.tables
             })),
             abstract: cleanDoc.abstract || "",
             languages: cleanDoc.languages || [],
