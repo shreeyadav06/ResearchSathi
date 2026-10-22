@@ -210,7 +210,14 @@ export const CorpusSearchView: React.FC = () => {
                   </div>
                 </div>
 
-                <h4 style={{ fontFamily: "var(--font-serif)", fontSize: "18px", fontWeight: 700, color: "var(--text-primary)" }}>
+                <h4 style={{ 
+                  fontFamily: "var(--font-serif)", 
+                  fontSize: "18px", 
+                  fontWeight: 700, 
+                  color: "var(--text-primary)",
+                  overflowWrap: "anywhere",
+                  wordBreak: "break-word"
+                }}>
                   {paper.title}
                 </h4>
 

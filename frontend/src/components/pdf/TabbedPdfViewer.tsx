@@ -553,6 +553,7 @@ export const TabbedPdfViewer: React.FC = () => {
           style={{
             flex: 1,
             overflowY: 'auto',
+            overflowX: 'auto',
             background: 'var(--canvas-bg, #F8FAFC)',
             display: 'flex',
             justifyContent: 'center',

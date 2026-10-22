@@ -618,6 +618,9 @@ input, textarea {
   min-height: min-content;
   margin-bottom: 48px;
   transition: transform 0.2s ease;
+  box-sizing: border-box;
+  overflow-wrap: break-word;
+  word-wrap: break-word;
 }
 
 /* Paper Header Metadata */
@@ -626,6 +629,9 @@ input, textarea {
   align-items: center;
   justify-content: space-between;
   margin-bottom: 14px;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
 }
 
 .paper-author {
@@ -633,6 +639,10 @@ input, textarea {
   font-weight: 600;
   color: var(--brand-primary);
   letter-spacing: -0.2px;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 .paper-lang-badge {
@@ -647,6 +657,7 @@ input, textarea {
   border-radius: 12px;
   background: rgba(0, 0, 0, 0.04);
   color: var(--text-secondary);
+  flex-shrink: 0;
 }
 
 .paper-title {
@@ -657,6 +668,11 @@ input, textarea {
   color: var(--text-primary);
   margin-bottom: 14px;
   letter-spacing: -0.3px;
+  max-width: 100%;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
+  hyphens: auto;
 }
 
 .paper-affiliation {
@@ -665,6 +681,10 @@ input, textarea {
   margin-bottom: 28px;
   padding-bottom: 20px;
   border-bottom: 1px solid var(--border-light);
+  max-width: 100%;
+  overflow-wrap: break-word;
+  overflow-wrap: anywhere;
+  word-break: break-word;
 }
 
 /* Section Formatting */
