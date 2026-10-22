@@ -17,6 +17,14 @@ import {
   Check
 } from 'lucide-react';
 import { useResearch } from '../../context/ResearchContext';
+import {
+  isSyntheticAuthor,
+  isSyntheticAbstract,
+  isSyntheticDoi,
+  isSyntheticAffiliation,
+  isSyntheticSectionLabel,
+  isSyntheticContent
+} from '../../utils/documentSanitizer';
 
 export const TabbedPdfViewer: React.FC = () => {
   const { uploadPaper } = useResearch();
@@ -478,29 +486,64 @@ export const TabbedPdfViewer: React.FC = () => {
             <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 8, letterSpacing: '0.04em' }}>
               Sections & TOC
             </div>
-            {activeTab.sections.map(sec => (
-              <div
-                key={sec.id}
-                onClick={() => handleJumpToSection(sec.page, sec.id)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '6px 8px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  color: sec.page === activeTab.currentPage ? '#E8432A' : '#334155',
-                  background: sec.page === activeTab.currentPage ? '#FFF5F3' : 'transparent',
-                  fontWeight: sec.page === activeTab.currentPage ? 600 : 400,
-                  marginBottom: 2
-                }}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {sec.label}
-                </span>
-                <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{sec.page}</span>
-              </div>
-            ))}
+            {(() => {
+              const visibleSections = (activeTab.sections || []).filter(
+                sec => sec.label && !isSyntheticSectionLabel(sec.label)
+              );
+              if (visibleSections.length === 0 && activeTab.totalPages <= 1) {
+                return (
+                  <div style={{ color: '#94A3B8', fontSize: 11, fontStyle: 'italic', padding: '8px 4px' }}>
+                    Single-page document
+                  </div>
+                );
+              }
+              if (visibleSections.length === 0 && activeTab.totalPages > 1) {
+                return Array.from({ length: activeTab.totalPages }, (_, i) => i + 1).map(p => (
+                  <div
+                    key={`page-${p}`}
+                    onClick={() => handleJumpToSection(p)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      color: p === activeTab.currentPage ? '#E8432A' : '#334155',
+                      background: p === activeTab.currentPage ? '#FFF5F3' : 'transparent',
+                      fontWeight: p === activeTab.currentPage ? 600 : 400,
+                      marginBottom: 2
+                    }}
+                  >
+                    <span>Page {p}</span>
+                    <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{p}</span>
+                  </div>
+                ));
+              }
+              return visibleSections.map(sec => (
+                <div
+                  key={sec.id}
+                  onClick={() => handleJumpToSection(sec.page, sec.id)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 8px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    color: sec.page === activeTab.currentPage ? '#E8432A' : '#334155',
+                    background: sec.page === activeTab.currentPage ? '#FFF5F3' : 'transparent',
+                    fontWeight: sec.page === activeTab.currentPage ? 600 : 400,
+                    marginBottom: 2
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {sec.label}
+                  </span>
+                  <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{sec.page}</span>
+                </div>
+              ));
+            })()}
           </aside>
         )}
 
@@ -525,22 +568,40 @@ export const TabbedPdfViewer: React.FC = () => {
               margin: '0 auto 48px auto'
             }}
           >
-            {/* Paper Top Metadata */}
-            <div className="paper-meta-top">
-              <span className="paper-author">{activeTab.authors}</span>
-              <span className="paper-lang-badge">
-                {(activeTab.languages || ["EN"]).join(" / ")}
-              </span>
-            </div>
+            {/* Paper Top Metadata (only if real author exists) */}
+            {activeTab.authors && !isSyntheticAuthor(activeTab.authors) ? (
+              <div className="paper-meta-top">
+                <span className="paper-author">{activeTab.authors}</span>
+                {activeTab.languages && activeTab.languages.length > 0 && activeTab.languages[0] !== "EN" && (
+                  <span className="paper-lang-badge">
+                    {activeTab.languages.join(" / ")}
+                  </span>
+                )}
+              </div>
+            ) : null}
 
             <h1 className="paper-title">{activeTab.title}</h1>
 
-            <div className="paper-affiliation">
-              {activeTab.doi ? `DOI: ${activeTab.doi}` : 'Uploaded Reference Document'} | Page {activeTab.currentPage} of {activeTab.totalPages}
-            </div>
+            {/* Subtitle / DOI / Page info */}
+            {(() => {
+              const hasRealDoi = activeTab.doi && !isSyntheticDoi(activeTab.doi);
+              const hasRealAffiliation = (activeTab as any).affiliation && !isSyntheticAffiliation((activeTab as any).affiliation);
+              const parts: string[] = [];
+              if (hasRealAffiliation) parts.push((activeTab as any).affiliation);
+              if (hasRealDoi) parts.push(`DOI: ${activeTab.doi}`);
+              if (activeTab.totalPages > 1) {
+                parts.push(`Page ${activeTab.currentPage} of ${activeTab.totalPages}`);
+              }
+              if (parts.length === 0) return null;
+              return (
+                <div className="paper-affiliation">
+                  {parts.join(" | ")}
+                </div>
+              );
+            })()}
 
-            {/* Abstract */}
-            {activeTab.abstract && (
+            {/* Abstract - only show if genuinely present and non-synthetic */}
+            {activeTab.abstract && !isSyntheticAbstract(activeTab.abstract) && (
               <div className="paper-section">
                 <h4 className="section-label">ABSTRACT</h4>
                 <p className="paper-paragraph">
@@ -555,22 +616,30 @@ export const TabbedPdfViewer: React.FC = () => {
                 const secImages = (sec as any).images 
                   || (sec.page && activeTab.pageImages && (activeTab.pageImages[sec.page] || (activeTab.pageImages as any)[String(sec.page)]))
                   || [];
+                
+                const hasLabel = sec.label && !isSyntheticSectionLabel(sec.label);
+                const hasContent = sec.content && !isSyntheticContent(sec.content);
+                const hasImages = secImages && secImages.length > 0;
+
+                // Don't render empty section container if it has no content, images, or real label
+                if (!hasLabel && !hasContent && !hasImages) return null;
 
                 return (
                   <div key={sec.id || `sec-${sIdx}`} className="paper-section" id={sec.id} data-page={sec.page || 1}>
-                    <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
-                      <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
-                      {sec.page && (
-                        <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
-                          Page {sec.page}
-                        </span>
-                      )}
-                    </div>
+                    {hasLabel && (
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
+                        {sec.page && activeTab.totalPages > 1 && (
+                          <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
+                            Page {sec.page}
+                          </span>
+                        )}
+                      </div>
+                    )}
 
-                    {/* Render figure/image if present in section */}
-                    {/* Render figure/image if present in section */}
-                    {secImages && secImages.length > 0 && (
-                      <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: "14px 0 18px 0" }}>
+                    {/* Render visual assets / pages cleanly without fake captions */}
+                    {hasImages && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: hasLabel ? "14px 0 18px 0" : "4px 0 16px 0" }}>
                         {secImages.map((imgSrc: string, iIdx: number) => {
                           const isInserted = justInsertedFigure === imgSrc;
                           return (
@@ -579,8 +648,8 @@ export const TabbedPdfViewer: React.FC = () => {
                               className="manuscript-figure-card"
                               style={{ 
                                 margin: 0, 
-                                padding: 12, 
-                                background: "#F8FAFC", 
+                                padding: 8, 
+                                background: "#FFFFFF", 
                                 border: "1px solid #E2E8F0", 
                                 borderRadius: 8, 
                                 display: "flex", 
@@ -592,63 +661,58 @@ export const TabbedPdfViewer: React.FC = () => {
                             >
                               <img 
                                 src={imgSrc} 
-                                alt={`Figure ${iIdx + 1} - ${sec.label}`} 
+                                alt={activeTab.title || `Document Page`} 
                                 style={{ 
                                   maxWidth: "100%", 
-                                  maxHeight: 460, 
+                                  maxHeight: 720, 
                                   objectFit: "contain", 
-                                  borderRadius: 6, 
+                                  borderRadius: 4, 
                                   background: "#FFFFFF" 
                                 }} 
                               />
                               <div 
                                 style={{ 
                                   display: "flex", 
-                                  justifyContent: "space-between", 
+                                  justifyContent: "flex-end", 
                                   alignItems: "center", 
                                   width: "100%", 
-                                  marginTop: 10,
-                                  paddingTop: 8,
-                                  borderTop: "1px solid #E2E8F0",
-                                  gap: 10,
-                                  flexWrap: "wrap"
+                                  marginTop: 6,
+                                  paddingTop: 6,
+                                  borderTop: "1px solid #F1F5F9",
+                                  gap: 10
                                 }}
                               >
-                                <figcaption style={{ fontSize: "12px", color: "var(--text-muted)", fontStyle: "italic", flex: 1, minWidth: 200 }}>
-                                  Figure {iIdx + 1}: Extracted visual asset from {sec.label}
-                                </figcaption>
                                 <button
                                   onClick={() => handleInsertFigureDirectly(
                                     imgSrc,
-                                    `Figure ${iIdx + 1}: Extracted visual asset from ${sec.label}`,
-                                    sec.label
+                                    activeTab.title || 'Document Figure',
+                                    sec.label || 'Document'
                                   )}
-                                  title="Insert this figure directly into the drafted manuscript on the left"
+                                  title="Insert into draft"
                                   style={{
                                     display: "inline-flex",
                                     alignItems: "center",
                                     gap: 5,
-                                    background: isInserted ? "#16A34A" : "#E8432A",
-                                    color: "#FFFFFF",
-                                    border: "none",
-                                    padding: "5px 12px",
-                                    borderRadius: 6,
-                                    fontSize: 11.5,
+                                    background: isInserted ? "#16A34A" : "#F8FAFC",
+                                    color: isInserted ? "#FFFFFF" : "#475569",
+                                    border: "1px solid #CBD5E1",
+                                    padding: "4px 10px",
+                                    borderRadius: 5,
+                                    fontSize: 11,
                                     fontWeight: 600,
                                     cursor: "pointer",
-                                    boxShadow: isInserted ? "0 2px 6px rgba(22, 163, 74, 0.3)" : "0 2px 6px rgba(232, 67, 42, 0.25)",
                                     transition: "all 0.15s ease"
                                   }}
                                 >
                                   {isInserted ? (
                                     <>
-                                      <Check size={13} />
-                                      <span>Added to Draft!</span>
+                                      <Check size={12} />
+                                      <span>Added to Draft</span>
                                     </>
                                   ) : (
                                     <>
-                                      <ImagePlus size={13} />
-                                      <span>+ Insert Figure to Draft</span>
+                                      <ImagePlus size={12} color="#E8432A" />
+                                      <span>Insert to Draft</span>
                                     </>
                                   )}
                                 </button>
@@ -659,9 +723,12 @@ export const TabbedPdfViewer: React.FC = () => {
                       </div>
                     )}
 
-                    <p className="paper-paragraph" style={{ whiteSpace: "pre-line" }}>
-                      {renderWithCitations(sec.content || '')}
-                    </p>
+                    {/* Authentic text content only */}
+                    {hasContent && (
+                      <p className="paper-paragraph" style={{ whiteSpace: "pre-line", marginTop: hasLabel ? 0 : 8 }}>
+                        {renderWithCitations(sec.content || '')}
+                      </p>
+                    )}
                   </div>
                 );
               })
@@ -669,8 +736,10 @@ export const TabbedPdfViewer: React.FC = () => {
 
             {/* Document Footer Marker */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, paddingTop: 16, borderTop: "1px dashed var(--border-light)", fontSize: "12px", color: "var(--text-muted)" }}>
-              <span>ResearchSathi Academic Literature Repository</span>
-              <span>Viewing Page {activeTab.currentPage} of {activeTab.totalPages}</span>
+              <span>{activeTab.title}</span>
+              {activeTab.totalPages > 1 && (
+                <span>Viewing Page {activeTab.currentPage} of {activeTab.totalPages}</span>
+              )}
             </div>
           </article>
         </div>

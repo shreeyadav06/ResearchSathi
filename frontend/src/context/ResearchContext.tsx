@@ -16,6 +16,7 @@ import {
 } from "../services/mockData";
 import { apiService } from "../services/api";
 import { useWorkspaceStore } from "../store/workspaceStore";
+import { cleanPaper, sanitizeDocumentsMap } from "../utils/documentSanitizer";
 
 interface ResearchContextType {
   activeSession: ResearchSession;
@@ -83,7 +84,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       try {
         const saved = localStorage.getItem("researchsathi_custom_documents");
         if (saved) {
-          return JSON.parse(saved);
+          const parsed = JSON.parse(saved);
+          return sanitizeDocumentsMap(parsed);
         }
       } catch (err) {
         console.warn("Error restoring customDocuments from localStorage:", err);
@@ -109,24 +111,24 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (list.length > 0) {
       list.forEach(d => {
         try {
+          const cleanDoc = cleanPaper(d);
           useWorkspaceStore.getState().openPaperInTab({
-            documentId: d.id,
-            title: d.title,
-            authors: d.author || "Uploaded Reference Document",
+            documentId: cleanDoc.id,
+            title: cleanDoc.title,
+            authors: cleanDoc.author || "",
             year: new Date().getFullYear(),
-            doi: d.doi,
-            totalPages: d.totalPages || 1,
-            sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
+            doi: cleanDoc.doi || "",
+            totalPages: cleanDoc.totalPages || 1,
+            sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
               id: s.id || `sec-${idx + 1}`,
-              label: s.label || `Section ${idx + 1}`,
-              page: s.page || 1,
-              content: s.content
-            })) : [
-              { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
-            ],
-            abstract: d.abstract,
-            languages: d.languages || ['EN'],
-            pageImages: d.pageImages || {}
+              label: s.label || "",
+              page: s.page || idx + 1,
+              content: s.content,
+              images: s.images
+            })),
+            abstract: cleanDoc.abstract || "",
+            languages: cleanDoc.languages || [],
+            pageImages: cleanDoc.pageImages || {}
           });
         } catch (e) {
           console.warn("Failed to sync custom document to workspace store:", e);
@@ -231,43 +233,42 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       clearInterval(progressTimer);
 
       if (res.success && res.data) {
-        const d = res.data;
+        const cleanDoc = cleanPaper(res.data);
         const newPaper: AcademicPaper = {
-          id: d.id,
-          title: d.title,
-          author: d.author || "Uploaded Reference Document",
-          affiliation: d.affiliation || "Local Academic Ingestion",
-          languages: (d.languages || ["EN"]) as any,
-          totalPages: d.totalPages || 1,
+          id: cleanDoc.id,
+          title: cleanDoc.title,
+          author: cleanDoc.author || "",
+          affiliation: cleanDoc.affiliation || "",
+          languages: (cleanDoc.languages || ["EN"]) as any,
+          totalPages: cleanDoc.totalPages || 1,
           currentPage: 1,
-          doi: d.doi,
-          abstract: d.abstract,
-          sections: d.sections || [],
-          pageImages: d.pageImages || {}
+          doi: cleanDoc.doi || "",
+          abstract: cleanDoc.abstract || "",
+          sections: cleanDoc.sections || [],
+          pageImages: cleanDoc.pageImages || {}
         };
 
-        setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+        setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
 
         // Bidirectional sync: Immediately open uploaded paper in Split Workspace tabs
         try {
           useWorkspaceStore.getState().openPaperInTab({
-            documentId: d.id,
-            title: d.title,
-            authors: d.author || "Uploaded Reference Document",
+            documentId: cleanDoc.id,
+            title: cleanDoc.title,
+            authors: cleanDoc.author || "",
             year: new Date().getFullYear(),
-            doi: d.doi,
-            totalPages: d.totalPages || 1,
-            sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
+            doi: cleanDoc.doi || "",
+            totalPages: cleanDoc.totalPages || 1,
+            sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
               id: s.id || `sec-${idx + 1}`,
-              label: s.label || `Section ${idx + 1}`,
-              page: s.page || 1,
-              content: s.content
-            })) : [
-              { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
-            ],
-            abstract: d.abstract,
-            languages: d.languages || ['EN'],
-            pageImages: d.pageImages || {}
+              label: s.label || "",
+              page: s.page || idx + 1,
+              content: s.content,
+              images: s.images
+            })),
+            abstract: cleanDoc.abstract || "",
+            languages: cleanDoc.languages || [],
+            pageImages: cleanDoc.pageImages || {}
           });
         } catch (syncErr) {
           console.warn("[ResearchContext] Error syncing with workspace store:", syncErr);
@@ -276,10 +277,10 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const newSessionId = `session-${Date.now()}`;
         const newSession: ResearchSession = {
           id: newSessionId,
-          title: d.title.length > 25 ? d.title.slice(0, 24) + "..." : d.title,
-          fullTitle: d.title,
+          title: cleanDoc.title.length > 25 ? cleanDoc.title.slice(0, 24) + "..." : cleanDoc.title,
+          fullTitle: cleanDoc.title,
           status: "active",
-          documentId: d.id
+          documentId: cleanDoc.id
         };
 
         setSessions(prev => [newSession, ...prev]);
@@ -349,29 +350,30 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
     const handleUploadedSync = (e: Event) => {
       const customEvent = e as CustomEvent;
-      const d = customEvent.detail;
-      if (!d || !d.id) return;
+      const raw = customEvent.detail;
+      if (!raw || !raw.id) return;
+      const cleanDoc = cleanPaper(raw);
       const newPaper: AcademicPaper = {
-        id: d.id,
-        title: d.title,
-        author: d.author || "Uploaded Reference Document",
-        affiliation: d.affiliation || "Local Academic Ingestion",
-        languages: (d.languages || ["EN"]) as any,
-        totalPages: d.totalPages || 1,
+        id: cleanDoc.id,
+        title: cleanDoc.title,
+        author: cleanDoc.author || "",
+        affiliation: cleanDoc.affiliation || "",
+        languages: (cleanDoc.languages || ["EN"]) as any,
+        totalPages: cleanDoc.totalPages || 1,
         currentPage: 1,
-        doi: d.doi,
-        abstract: d.abstract,
-        sections: d.sections || [],
-        pageImages: d.pageImages || {}
+        doi: cleanDoc.doi || "",
+        abstract: cleanDoc.abstract || "",
+        sections: cleanDoc.sections || [],
+        pageImages: cleanDoc.pageImages || {}
       };
-      setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+      setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
       const newSessionId = `session-${Date.now()}`;
       const newSession: ResearchSession = {
         id: newSessionId,
-        title: d.title.length > 25 ? d.title.slice(0, 24) + "..." : d.title,
-        fullTitle: d.title,
+        title: cleanDoc.title.length > 25 ? cleanDoc.title.slice(0, 24) + "..." : cleanDoc.title,
+        fullTitle: cleanDoc.title,
         status: "active",
-        documentId: d.id
+        documentId: cleanDoc.id
       };
       setSessions(prev => [newSession, ...prev]);
       setActiveSessionId(newSessionId);

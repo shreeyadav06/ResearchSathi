@@ -7,6 +7,14 @@ import {
   PaperExportPayload 
 } from "../types";
 import { mockDocuments, mockReport } from "./mockData";
+import {
+  isSyntheticAbstract,
+  isSyntheticAuthor,
+  isSyntheticAffiliation,
+  isSyntheticDoi,
+  isSyntheticSectionLabel,
+  isSyntheticContent
+} from "../utils/documentSanitizer";
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -367,9 +375,25 @@ class ResearchApiService {
           if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
             d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
           }
-          // Sanitize abstract
-          if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf")) {
-            d.abstract = "Document uploaded successfully. Real-time section, image, and text parsing synchronized.";
+          // Remove synthetic placeholders
+          if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf") || isSyntheticAbstract(d.abstract)) {
+            d.abstract = "";
+          }
+          if (isSyntheticAuthor(d.author)) {
+            d.author = "";
+          }
+          if (isSyntheticAffiliation(d.affiliation)) {
+            d.affiliation = "";
+          }
+          if (isSyntheticDoi(d.doi)) {
+            d.doi = "";
+          }
+          if (d.sections && Array.isArray(d.sections)) {
+            d.sections = d.sections.map((sec: any, idx: number) => ({
+              ...sec,
+              label: isSyntheticSectionLabel(sec.label) ? (d.totalPages > 1 ? `Page ${sec.page || idx + 1}` : "") : (sec.label || ""),
+              content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
+            }));
           }
         }
         return { ...json, source: "live_gpu_model" };
@@ -379,11 +403,13 @@ class ResearchApiService {
     }
 
     // Safe client-side extraction fallback when backend is offline
-    const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ");
+    const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
 
     // Extract embedded images and detect pages client-side directly from file ArrayBuffer
     let extractedImages: string[] = [];
     let detectedPages = 1;
+    let extractedText = "";
+
     try {
       const buffer = await file.arrayBuffer();
       const bytes = new Uint8Array(buffer);
@@ -400,6 +426,24 @@ class ResearchApiService {
         detectedPages = pageMatches.length;
       } else if (extractedImages.length > 0) {
         detectedPages = extractedImages.length;
+      }
+
+      // Attempt simple text stream extraction from uncompressed PDF blocks
+      const btEtRegex = /BT[\s\S]*?ET/g;
+      let match: RegExpExecArray | null;
+      const textBlocks: string[] = [];
+      while ((match = btEtRegex.exec(pdfText)) !== null) {
+        const block = match[0];
+        const tjRegex = /\(([^)]+)\)\s*(?:Tj|'|")/g;
+        let tjMatch: RegExpExecArray | null;
+        let blockText = "";
+        while ((tjMatch = tjRegex.exec(block)) !== null) {
+          blockText += tjMatch[1] + " ";
+        }
+        if (blockText.trim()) textBlocks.push(blockText.trim());
+      }
+      if (textBlocks.length > 0) {
+        extractedText = textBlocks.join("\n\n");
       }
     } catch (e) {
       console.warn("[ResearchAPI] Client-side image extraction skipped:", e);
@@ -422,9 +466,9 @@ class ResearchApiService {
       const pImgs = pageImages[p] || [];
       sections.push({
         id: `sec-${p}`,
-        label: `${p}. MANUSCRIPT SECTION (PAGE ${p})`,
+        label: detectedPages > 1 ? `Page ${p}` : "",
         page: p,
-        content: `Extracted content for Page ${p} of ${cleanName}. Document visual assets and formatting synchronized cleanly without binary artifacts.`,
+        content: p === 1 ? extractedText : "",
         images: pImgs
       });
     }
@@ -434,13 +478,13 @@ class ResearchApiService {
       data: {
         id: `doc-upload-${Date.now()}`,
         title: cleanName,
-        author: "Uploaded Reference Document",
-        affiliation: "Local Academic Ingestion",
+        author: "",
+        affiliation: "",
         languages: ["EN"],
         totalPages: Math.max(1, detectedPages),
         currentPage: 1,
-        doi: `LOCAL:${file.name}`,
-        abstract: "Document uploaded successfully. Real-time section, image, and text parsing synchronized.",
+        doi: "",
+        abstract: "",
         sections,
         pageImages
       },

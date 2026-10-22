@@ -2,6 +2,12 @@ import React, { useState, useRef } from "react";
 import { Search, Globe2, BookOpen, ArrowUpRight, UploadCloud, FileText, CheckCircle2 } from "lucide-react";
 import { mockDocuments } from "../../services/mockData";
 import { useResearch } from "../../context/ResearchContext";
+import {
+  isSyntheticAuthor,
+  isSyntheticAbstract,
+  isSyntheticDoi,
+  isSyntheticContent
+} from "../../utils/documentSanitizer";
 
 export const CorpusSearchView: React.FC = () => {
   const [searchTerm, setSearchTerm] = useState("");
@@ -160,6 +166,13 @@ export const CorpusSearchView: React.FC = () => {
           filteredPapers.map(paper => {
             const isCustom = !mockDocuments[paper.id] || paper.affiliation === "Local Academic Ingestion";
             const languages = paper.languages || ["EN"];
+            const realAuthor = paper.author && !isSyntheticAuthor(paper.author) ? paper.author : (isCustom ? "Uploaded Document" : "Academic Researcher");
+            const hasRealAbstract = paper.abstract && !isSyntheticAbstract(paper.abstract);
+            const fallbackSnippet = paper.sections?.find((s: any) => s.content && !isSyntheticContent(s.content))?.content;
+            const displaySnippet = hasRealAbstract 
+              ? (paper.abstract.slice(0, 180) + (paper.abstract.length > 180 ? "..." : ""))
+              : (fallbackSnippet ? (fallbackSnippet.slice(0, 180) + "...") : "");
+            const hasRealDoi = paper.doi && !isSyntheticDoi(paper.doi);
 
             return (
               <div 
@@ -171,7 +184,7 @@ export const CorpusSearchView: React.FC = () => {
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
                   <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
                     <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--brand-primary)" }}>
-                      {paper.author || "Academic Researcher"}
+                      {realAuthor}
                     </span>
                     {isCustom && (
                       <span style={{
@@ -183,12 +196,12 @@ export const CorpusSearchView: React.FC = () => {
                         color: "#059669",
                         border: "1px solid #A7F3D0"
                       }}>
-                        Uploaded Reference
+                        Uploaded Document
                       </span>
                     )}
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
-                    {languages.map(l => (
+                    {languages.filter(l => l !== "EN" || !isCustom).map(l => (
                       <span key={l} className="paper-lang-badge">
                         <Globe2 size={11} strokeWidth={2} />
                         {l}
@@ -201,13 +214,15 @@ export const CorpusSearchView: React.FC = () => {
                   {paper.title}
                 </h4>
 
-                <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: "1.5" }}>
-                  {paper.abstract ? paper.abstract.slice(0, 180) + "..." : "No abstract available for this ingested paper."}
-                </p>
+                {displaySnippet && (
+                  <p style={{ fontSize: "13px", color: "var(--text-secondary)", lineHeight: "1.5" }}>
+                    {displaySnippet}
+                  </p>
+                )}
 
                 <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: "4px" }}>
                   <span style={{ fontSize: "12px", color: "var(--text-muted)" }}>
-                    {paper.doi ? `DOI: ${paper.doi} | ` : ""}{paper.totalPages || 1} Pages
+                    {hasRealDoi ? `DOI: ${paper.doi} | ` : ""}{paper.totalPages || 1} {paper.totalPages === 1 ? "Page" : "Pages"}
                   </span>
                   <span style={{ fontSize: "12.5px", fontWeight: 600, color: "var(--brand-primary)", display: "flex", alignItems: "center", gap: "4px" }}>
                     <BookOpen size={13} strokeWidth={2} />

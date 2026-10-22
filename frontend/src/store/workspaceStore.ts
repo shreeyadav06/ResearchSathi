@@ -4,6 +4,7 @@ import {
   WorkspaceStoreState, 
   PaperTabState 
 } from '../types/workspace';
+import { cleanPaper } from '../utils/documentSanitizer';
 
 // Pre-seeded academic papers for instant multi-tab demonstration
 const initialPapers: PaperTabState[] = [
@@ -117,15 +118,21 @@ export const useWorkspaceStore = create<WorkspaceStoreState>()(
       activeTabId: 'doc-101',
 
       openPaperInTab: (paper) => {
+        const clean = cleanPaper(paper);
         const { openTabs } = get();
-        const existing = openTabs.find((t) => t.documentId === paper.documentId);
-        if (existing) {
-          set({ activeTabId: existing.documentId });
+        const existingIdx = openTabs.findIndex((t) => t.documentId === clean.documentId);
+        if (existingIdx >= 0) {
+          const updatedTabs = [...openTabs];
+          updatedTabs[existingIdx] = {
+            ...updatedTabs[existingIdx],
+            ...clean,
+          };
+          set({ openTabs: updatedTabs, activeTabId: clean.documentId });
           return;
         }
 
         const newTab: PaperTabState = {
-          ...paper,
+          ...clean,
           currentPage: 1,
           zoomLevel: 100,
           scrollPosition: 0,

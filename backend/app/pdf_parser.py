@@ -124,8 +124,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
 
     # 1. Extract DOI
     doi_match = DOI_PATTERN.search(first_two_pages)
-    clean_filename = re.sub(r'[^a-zA-Z0-9._-]', '_', filename)
-    doi = doi_match.group(1) if doi_match else f"LOCAL:{clean_filename}"
+    doi = doi_match.group(1) if doi_match else ""
 
     # 2. Extract Document Title
     pdf_meta = reader.metadata or {}
@@ -164,7 +163,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     if not title or title.startswith("%"):
         title = clean_filename.replace(".pdf", "").replace("_", " ")
 
-    # 3. Extract Authors
+    # 3. Extract Authors (leave blank if no authentic author metadata found)
     author_candidate = getattr(pdf_meta, 'author', None) or ""
     if isinstance(author_candidate, str):
         author_candidate = clean_scholarly_text(author_candidate)
@@ -173,12 +172,12 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         or len(author_candidate) < 3 
         or author_candidate.lower().startswith("%pdf")
         or "%" in author_candidate
-        or author_candidate.lower() in ["user", "author", "admin", "microsoft"]):
-        authors = "Uploaded Reference Document"
+        or author_candidate.lower() in ["user", "author", "admin", "microsoft", "uploaded reference document"]):
+        authors = ""
     else:
         authors = author_candidate
 
-    # 4. Extract Abstract
+    # 4. Extract Abstract (only if an authentic abstract section exists)
     abstract = ""
     abstract_match = re.search(
         r'\bABSTRACT\b[:\s]*(.+?)(?=\n\s*(?:(?:1\.?\s+)?INTRODUCTION|TABLE OF CONTENTS|KEYWORDS|1\b)|\Z)',
@@ -189,20 +188,16 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         abstract = clean_scholarly_text(abstract_match.group(1))
         if len(abstract) > 1500:
             abstract = abstract[:1500] + "..."
-    elif first_page_text:
-        # Fallback to first non-title paragraph
-        paragraphs = [p.strip() for p in first_page_text.split("\n\n") if len(p.strip()) > 60 and not p.strip().startswith("%")]
-        abstract = paragraphs[0][:600] + "..." if paragraphs else ""
 
-    # Sanitize abstract
+    # Sanitize abstract: leave empty if absent or corrupted
     if not abstract or abstract.startswith("%") or "obj <</" in abstract or "%PDF" in abstract:
-        abstract = "Document uploaded successfully. Real-time section, image, and text parsing synchronized."
+        abstract = ""
 
     # 5. Extract Sections
     sections: List[Dict[str, Any]] = []
     
     # Track section positions across pages
-    current_sec_label = "1. INTRODUCTION & OVERVIEW"
+    current_sec_label = ""
     current_sec_page = 1
     current_sec_content: List[str] = []
 
@@ -216,11 +211,11 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             if header_match:
                 # Save previous section if it has meaningful content
                 sec_text = "\n\n".join(current_sec_content).strip()
-                if len(sec_text) >= 40:
+                if len(sec_text) >= 40 or current_sec_label:
                     sec_id = f"sec-{len(sections) + 1}"
                     sections.append({
                         "id": sec_id,
-                        "label": current_sec_label.upper(),
+                        "label": current_sec_label.upper() if current_sec_label else (f"Page {current_sec_page}" if total_pages > 1 else ""),
                         "page": current_sec_page,
                         "content": sec_text,
                         "images": page_images.get(current_sec_page, [])
@@ -237,23 +232,22 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         sec_id = f"sec-{len(sections) + 1}"
         sections.append({
             "id": sec_id,
-            "label": current_sec_label.upper(),
+            "label": current_sec_label.upper() if current_sec_label else (f"Page {current_sec_page}" if total_pages > 1 else ""),
             "page": current_sec_page,
             "content": sec_text,
             "images": page_images.get(current_sec_page, [])
         })
 
-    # If no structured sections could be matched, split by pages
-    if not sections or len(sections) < 2:
-        sections = []
+    # If no structured sections could be matched, split by pages cleanly
+    if not sections:
         for page_num, text in pages_text:
             p_imgs = page_images.get(page_num, [])
-            if (text and len(text.strip()) > 20) or p_imgs:
+            if text or p_imgs:
                 sections.append({
                     "id": f"sec-page-{page_num}",
-                    "label": f"PAGE {page_num} SECTION",
+                    "label": f"Page {page_num}" if total_pages > 1 else "",
                     "page": page_num,
-                    "content": text.strip(),
+                    "content": text.strip() if text else "",
                     "images": p_imgs
                 })
 
@@ -261,9 +255,9 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     if not sections:
         sections.append({
             "id": "sec-1",
-            "label": "DOCUMENT CONTENT",
+            "label": "",
             "page": 1,
-            "content": full_text[:2000] if full_text else "Document parsed with no readable text layer.",
+            "content": full_text if full_text else "",
             "images": page_images.get(1, [])
         })
 
