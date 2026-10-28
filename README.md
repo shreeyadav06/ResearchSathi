@@ -1,128 +1,159 @@
-# ResearchSathi: Autonomous Multilingual Academic Research & Authoring Pipeline
+# ResearchSathi
 
-[![PyTorch](https://img.shields.io/badge/PyTorch-2.6%2Bcu124-EE4C2C?logo=pytorch&logoColor=white)](https://pytorch.org/)
-[![FastAPI](https://img.shields.io/badge/FastAPI-0.110%2B-009688?logo=fastapi&logoColor=white)](https://fastapi.tiangolo.com/)
-[![React 18](https://img.shields.io/badge/React-18.3-61DAFB?logo=react&logoColor=black)](https://react.dev/)
-[![TypeScript](https://img.shields.io/badge/TypeScript-5.7-3178C6?logo=typescript&logoColor=white)](https://www.typescriptlang.org/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/shlokbshetty/ResearchSathi/actions)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
+[![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
+[![FastAPI 0.110+](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
+[![React 18](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://react.dev/)
+[![PyTorch CUDA](https://img.shields.io/badge/PyTorch-CUDA%20FP16-EE4C2C.svg)](https://pytorch.org/)
 
-**ResearchSathi** is an enterprise-grade academic research platform designed for multi-paper synthesis, evidence-grounded dialogue, persistent conversational memory, real-time web verification, and direct manuscript authoring.
-
----
-
-## Key Capabilities
-
-1. **Concurrent Runtime Execution:**
-   - Single command launches both backend (FastAPI / Uvicorn with hot reload) and frontend (React 18 / Vite) without port conflicts (`:8000` and `:5173`).
-2. **Dual Vector Conversational Memory:**
-   - Relational session tracking in SQLite (`researchsathi.db`).
-   - Granular turn vectorization using `paraphrase-multilingual-MiniLM-L12-v2`.
-   - Sliding-window recent context combined with semantic similarity retrieval over historical turns (*"use the equation from before"*, *"summarize what we discussed earlier regarding method X"*).
-3. **Local Document Grounding & Hybrid RAG:**
-   - Automatic scanning and ingestion of reference PDFs in `./data/papers/` and `./papers/`.
-   - Hybrid search fusing sparse BM25 keyword matching with dense multilingual embeddings and reciprocal rank fusion.
-4. **Math-Preserving Multilingual Translation:**
-   - Cross-lingual normalization for non-English papers (German, French, Chinese, Spanish) into English.
-   - Strict token masking shields mathematical notations (`$...$`, LaTeX environments), Greek symbols ($\tau$, $\alpha$), and scientific nomenclature from translation distortion.
-5. **Web Verification & Scholarly Citation Engine:**
-   - Live querying against the Crossref REST API and arXiv to cross-examine factual claims, validate DOIs, and verify author attributions.
-   - Formats compile-ready bibliographies adhering to **IEEE**, **APA 7**, and **ACM** standards.
-6. **Academic Paper Generation & Multi-Format Exporter:**
-   - Direct export to Microsoft Word (`.docx`), LaTeX (`.tex` with IEEEtran/ACM styling), and Markdown (`.md`).
-   - Dual modes: **Q&A / Synthesis Mode** for grounded exploration, and **Authoring Mode** for drafting complete sections with citation backlinks.
+**ResearchSathi** is a multilingual academic research assistant, literature synthesis workspace, and split-screen manuscript authoring platform engineered for scholarly discovery and verification. It combines a multi-paper tabbed PDF reader (`pdfjs-dist` + CPU-safe layout parser) and a custom TipTap/ProseMirror academic block editor (with `@` inline citations, KaTeX equations, and figure nodes) with a FastAPI/PyTorch backend featuring **Hybrid Dense/BM25 RAG** (`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`), **Dual-Vector Conversational Memory** persisted in SQLite, **Math-Preserving Multilingual Translation**, **Automated NLI Claim & Citation Verification** (`cross-encoder/nli-deberta-v3-base` + live Crossref REST DOI validation), and **Multi-Format Manuscript Export** (`.docx`, compile-ready `.tex`/`.zip` LaTeX bundles, and `.md` bundles in IEEE, ACM, and APA 7 styles).
 
 ---
 
-## Architecture Overview
+## High-Level Architecture Summary
 
-```
-┌────────────────────────────────────────────────────────────────────────┐
-│                        RESEARCHSATHI ARCHITECTURE                      │
-├───────────────────────────────────┬────────────────────────────────────┤
-│         FRONTEND CLIENT           │          FASTAPI BACKEND           │
-│  - React 18, Vite, TypeScript     │  - Python 3.12, Uvicorn (Port 8000)│
-│  - TipTap Academic Block Editor   │  - PyTorch CUDA 12.4 Acceleration  │
-│  - Multi-Tab PDF Canvas Reader    │  - Qwen2.5-1.5B Instruction LLM    │
-│  - Dribbble Glassmorphic UI       │  - MiniLM-L12 Multilingual Vector  │
-│  - Dual Mode Q&A & Authoring      │  - DeBERTa-v3 NLI Claim Verifier   │
-├───────────────────────────────────┴────────────────────────────────────┤
-│                       PERSISTENCE & REPOSITORIES                       │
-│  - SQLite 3 (Session Logs, Dialogue Turns, Binary Embeddings)          │
-│  - Local Paper Store (./data/papers/*.pdf)                             │
-│  - Crossref REST API & arXiv Scholarly Metadata Verification           │
-└────────────────────────────────────────────────────────────────────────┘
-```
+![ResearchSathi System Architecture Overview](docs/assets/system-overview.svg)
 
-For detailed sequence diagrams, relational entity-relationship diagrams, and pipeline schematics, see [ARCHITECTURE.md](file:///c:/GitHub/ResearchSathi/ARCHITECTURE.md).
+ResearchSathi operates across four tightly integrated architectural tiers:
+
+1. **Client Presentation & Multi-Paper Workspace (`frontend/src/`, `:5173`)**: A React 18 + TypeScript single-page application powered by a granular **Zustand** store (`useWorkspaceStore`). It isolates per-paper viewport state (`currentPage`, `zoomLevel`, `scrollPosition`) across concurrent PDF tabs (`TabbedPdfViewer.tsx`) while synchronizing the live ProseMirror manuscript (`AcademicTipTapEditor.tsx`), inline citation verification badges (`CitationNode.ts`), and 5-dimension cross-paper synthesis table (`DocumentMatrix.tsx`).
+2. **Process Orchestration & FastAPI Gateway (`backend/app/main.py`, `:8000`)**: Orchestrated via `concurrently` (`npm run dev`), Vite proxies `/api/*` requests to the Uvicorn ASGI server, which exposes 18 validated REST endpoints and automatically adapts between **CUDA FP16 GPU acceleration** and **CPU-safe deterministic fallbacks**.
+3. **Applied NLP, Translation, Verification & Export Microservices (`backend/app/`)**:
+   - **Multi-Paper Ingestion & Layout Parser (`pdf_parser.py`, `paper_ingestion.py`)**: Extracts metadata, DOIs, layout tables, Base64 page figures, and scholarly sections in `<150ms` on CPU with NFKC normalization and `xlm-roberta-base` section classification (`classifier.py`).
+   - **Math-Preserving Translation Engine (`translator.py`)**: Detects ISO 639-1 source languages (`en`, `de`, `fr`, `zh`, `es`, `ja`), masks 9 classes of LaTeX/mathematical expressions and 18 protected NLP nomenclature terms (`__MATH_ENTITY_N__`), translates via `Qwen2.5-1.5B-Instruct` or academic glossaries, and unmasks equations with zero semantic drift.
+   - **Hybrid RAG & Dual-Vector Memory (`retriever.py`, `conversation_memory.py`)**: Fuses 384-dimensional multilingual dense cosine similarity with normalized `BM25Okapi` keyword scores ($\alpha = 0.65$), paired with a sliding window of recent turns plus top-$k$ semantic recall over historical session embeddings.
+   - **Citation & Claim Verification (`verifier.py`, `intent_classifier.py`, `web_verifier.py`)**: Evaluates drafted claims against retrieved premises via DeBERTa-v3 NLI (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`), classifies SciCite citation intent (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`), and resolves DOIs against the live Crossref REST API (`https://api.crossref.org/works/{doi}`) with an offline scholarly registry fallback.
+   - **Academic Paper Exporter (`paper_exporter.py`)**: Compiles manuscripts and figures into IEEE, ACM, or APA 7 `.docx`, `.tex` (or `.zip` with `figures/` and `references.bib`), and `.md` bundles.
+4. **Persistence, Neural Compute & External Registries (`backend/app/database.py`)**: Persists `sessions`, `messages`, and 384-dimensional `float32` `conversation_vectors` BLOBs in `backend/data/researchsathi.db` with `ON DELETE CASCADE` referential integrity.
+
+For an exhaustive breakdown of data flows, mathematical formulations, and database schemas, see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** and **[`docs/API.md`](docs/API.md)**.
 
 ---
 
-## Quickstart
+## Prerequisites
 
-### Prerequisites
-- **Node.js:** v18.0.0 or higher
-- **Python:** v3.10 to v3.12
-- **NVIDIA GPU (Recommended):** RTX 30/40 series with CUDA support (CPU fallback is automatically supported)
+| Requirement | Version | Purpose |
+| :--- | :--- | :--- |
+| **Node.js & npm** | `>= 18.0.0` (npm `>= 9.0.0`) | Frontend Vite build tool, TypeScript 5.7 compiler, and root `concurrently` orchestrator |
+| **Python** | `>= 3.12` | FastAPI backend, `pypdf` layout extractor, SQLite vector persistence, and PyTorch NLP pipeline |
+| **NVIDIA CUDA GPU** *(Optional)* | CUDA `12.1+` (e.g., RTX 4050 6GB+) | Accelerates `Qwen2.5-1.5B-Instruct`, `MiniLM-L12-v2`, `DeBERTa-v3`, and `XLM-RoBERTa` in FP16. Runs in deterministic CPU mode if absent |
 
-### 1. Installation
-Clone the repository and install root and frontend dependencies:
+---
+
+## Step-by-Step Local Setup
+
+### 1. Clone the Repository & Install Node Dependencies
+
 ```bash
-# Clone repository
-git clone https://github.com/shreeyadav06/ResearchSathi.git
+git clone https://github.com/shlokbshetty/ResearchSathi.git
 cd ResearchSathi
 
-# Install root dependencies (concurrent dev runner)
+# Install root orchestrator dependencies (concurrently)
 npm install
 
-# Install frontend dependencies
+# Install frontend React 18 / TipTap / PDF.js dependencies
 npm --prefix frontend install
+```
 
-# Install Python backend dependencies in virtual environment
+### 2. Create the Python Virtual Environment & Install Backend Packages
+
+```powershell
+# Windows PowerShell
 cd backend
 python -m venv venv
-.\venv\Scripts\pip install -r requirements.txt
+.\venv\Scripts\Activate.ps1
+pip install --upgrade pip
+pip install -r requirements.txt
+
+# Optional: Install PyTorch with CUDA 12.4 support for GPU inference
+pip install torch --index-url https://download.pytorch.org/whl/cu124
 cd ..
 ```
 
-### 2. Concurrent Execution
-Start both the backend server and frontend development client concurrently with a single command:
+```bash
+# Linux / macOS
+cd backend
+python3 -m venv venv
+source venv/bin/activate
+pip install --upgrade pip
+pip install -r requirements.txt
+cd ..
+```
+
+### 3. Configure Environment Variables
+
+Copy `.env.example` to `.env` in the repository root:
+
+```bash
+cp .env.example .env
+```
+
+---
+
+## Build & Execution Instructions
+
+### Run Full-Stack Development Mode (Frontend + Backend Concurrently)
+
 ```bash
 npm run dev
 ```
 
-Both services will spin up with hot-reloading enabled and unified, color-coded terminal logs:
-- **Frontend Dashboard:** [http://localhost:5173](http://localhost:5173)
-- **FastAPI Documentation & Swagger:** [http://localhost:8000/docs](http://localhost:8000/docs)
+- **Frontend Workspace UI**: `http://localhost:5173`
+- **FastAPI Backend & OpenAPI Docs**: `http://localhost:8000` (`http://localhost:8000/docs`)
 
----
-
-## Running Verification Tests
-
-Execute all end-to-end tests covering SQLite persistence, vector memory, hybrid BM25 retrieval, math-preserving translation, web verification, and multi-format document exporting:
+### Run Services Individually
 
 ```bash
-# Run full suite
-npm test
+# Start only the FastAPI backend (:8000)
+npm run dev:backend
 
-# Run backend unit & integration tests directly
-cd backend
-.\venv\Scripts\python tests/test_pipeline_e2e.py
+# Start only the Vite React frontend (:5173)
+npm run dev:frontend
+
+# Alternative Node process supervisor
+npm run dev:runner
+```
+
+### Production Build & Verification
+
+```bash
+# Type-check TypeScript and build production frontend bundle into frontend/dist/
+npm run build
+
+# Preview production frontend build
+npm --prefix frontend run preview
+
+# Run full test suite (Backend Pytest + Frontend Build Verification)
+npm test
 ```
 
 ---
 
-## Troubleshooting Matrix
+## Configuration (`.env.example` Mapping)
 
-| Issue | Root Cause | Resolution |
+| Environment Variable | Default Value | Description |
 | :--- | :--- | :--- |
-| `Port 8000 in use` | A lingering Python or Uvicorn process is occupying the port | Run `Stop-Process -Name python -Force` in PowerShell or `taskkill /F /IM python.exe` |
-| `pypdf not found` | Python venv missing PDF parser package | Run `.\venv\Scripts\pip install -r requirements.txt` inside `backend/` |
-| `CUDA out of memory` | Heavy models competing with external GPU processes | Set `ENABLE_HEAVY_MODELS=0` in `.env` to engage lightweight CPU mode |
-| `Vite proxy ECONNREFUSED` | Frontend launched before backend finished initializing | Backend automatically establishes readiness; refresh browser once `[Server Startup] Engine ready` appears |
-| `LaTeX compilation error` | Missing LaTeX packages for IEEEtran | Export to Word (`.docx`) or Markdown (`.md`) via the editor's export modal |
+| `HOST` | `0.0.0.0` | Network interface bound by Uvicorn FastAPI server |
+| `PORT` | `8000` | Backend HTTP port exposed by FastAPI |
+| `FRONTEND_PORT` | `5173` | Vite development server port |
+| `PYTHONUNBUFFERED` | `1` | Streams Python stdout/stderr logs in real time to `concurrently` |
+| `ENABLE_HEAVY_MODELS` | `1` | Forces loading of PyTorch neural models (`Qwen2.5`, `MiniLM`, `DeBERTa`, `XLM-R`) when `1`; set to `0` for instant CPU-only startup |
+| `DEFAULT_MODEL_ID` | `Qwen/Qwen2.5-1.5B-Instruct` | Hugging Face causal LLM checkpoint used by `LiteratureAssistant` and `AcademicTranslator` |
+| `EMBEDDING_MODEL_NAME` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384-dimensional 50+ language dense encoder used for paper chunks and conversation memory |
+| `NLI_MODEL_NAME` | `cross-encoder/nli-deberta-v3-base` | Cross-encoder checkpoint used by `ClaimVerifier` for premise-hypothesis entailment scoring |
+| `DATABASE_PATH` | `./data/researchsathi.db` | SQLite 3 database path storing `sessions`, `messages`, and `conversation_vectors` |
+| `PAPERS_STORAGE_DIR` | `./data/papers` | Local directory scanned by `/api/papers/sync` and startup ingestion for PDF manuscripts |
+| `CROSSREF_MAILTO` | `team@researchsathi.edu` | Contact email injected into Crossref REST API `User-Agent` header for polite-pool rate limits |
+| `HF_TOKEN` | *(Optional)* | Hugging Face Hub authentication token for higher rate limits when downloading weights |
 
 ---
 
-## License
+## Documentation Suite Index
 
-This project is licensed under the MIT License - see the LICENSE file for details.
+- **[System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**: Deep-dive into multi-paper Zustand state, hybrid dense/BM25 retrieval, dual-vector conversational memory, math-preserving translation, NLI verification, and SQLite schema.
+- **[API Reference (`docs/API.md`)](docs/API.md)**: Complete contract specifications, request payloads, and JSON responses for all 18 FastAPI endpoints.
+- **[Development Guide (`DEVELOPMENT.md`)](DEVELOPMENT.md)**: Local setup, CPU vs. GPU modes, database inspection, fixture generation, and `pytest` / TypeScript test workflows.
+- **[Contributing Guidelines (`CONTRIBUTING.md`)](CONTRIBUTING.md)**: Branching model, Conventional Commits, and pull request verification standards.
+- **[Security Policy (`SECURITY.md`)](SECURITY.md)**: Supported versions, vulnerability disclosure SLA, and PDF sanitization safeguards.
+- **[Support & FAQ (`SUPPORT.md`)](SUPPORT.md)** | **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)** | **[Roadmap (`ROADMAP.md`)](ROADMAP.md)** | **[Vision (`VISION.md`)](VISION.md)**
