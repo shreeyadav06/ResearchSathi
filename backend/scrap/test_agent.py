@@ -3,8 +3,12 @@ Unit tests for Gemma Agent Tool Registry and Tool Calling Parser.
 """
 import unittest
 import os
+import sys
 import shutil
 from unittest.mock import MagicMock
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+
 from scraper.models import ResearchPaper
 from agent.tools import AgentToolRegistry
 from agent.orchestrator import GemmaAgent

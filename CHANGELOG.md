@@ -6,6 +6,24 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ---
 
+## [2.1.0] - 2026-10-29
+
+### Added
+- **Multilingual Multi-Reference Research Paper Authoring Engine (`backend/app/generator.py`, `backend/app/main.py`, `AcademicTipTapEditor.tsx`, `DiscussionFeed.tsx`)**:
+  - Added `synthesize_multilingual_research_paper()` and `POST /api/generate/paper` to generate complete 6-section research papers (`Title`, `Abstract`, `1. Introduction`, `2. Multilingual Literature Review`, `3. Methodology & Cross-Lingual Architecture`, `4. Comparative Empirical Analysis`, `5. Discussion & Conclusion`, and `6. References`) grounded across all uploaded/scraped reference papers in multiple languages (`EN`, `DE`, `FR`, `ZH`, `ES`, `JA`).
+  - Added `enrich_multilingual_paper()` in `paper_ingestion.py` and wired it into `POST /api/documents/upload` so non-English uploads are automatically translated while preserving LaTeX equations (`__MATH_ENTITY_N__`).
+  - Added **"AI Write Paper (N Refs)"** modal in `AcademicTipTapEditor.tsx` and **"Apply to Manuscript"** button in `DiscussionFeed.tsx`.
+- **Integrated Academic Paper Scraping Bot (`backend/scrap/`, `backend/app/scraper_service.py`, `NewTabModal.tsx`)**:
+  - Integrated multi-source paper scraper from `origin/scrap` supporting **arXiv**, **Semantic Scholar**, and **Google Scholar** (`ArxivScraper`, `SemanticScholarScraper`, `GoogleScholarScraper`, `PDFDownloader`, `Exporter`, and `GemmaAgent`).
+  - Added `POST /api/scraper/search` and `POST /api/scraper/ingest` endpoints to search repositories, download PDFs (or construct structured scholarly documents from metadata/abstracts), translate non-English content, and index directly into `SemanticRetriever`.
+  - Added **"Scrape & Import Papers (arXiv / Scholar Bot)"** workflow inside `NewTabModal.tsx`.
+
+### Fixed
+- Fixed Authoring Mode retrieval bug where `POST /api/chat/query` previously restricted retrieval to `document_id="doc-draft"` instead of searching across all uploaded reference papers (`exclude_document_id="doc-draft"`).
+- Fixed Mermaid diagram label quoting in `docs/ARCHITECTURE.md` so brackets `[1], [2]` never cause GitHub Mermaid parser errors.
+
+---
+
 ## [2.0.0] - 2026-10-28
 
 ### Added
@@ -31,4 +49,3 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Added
 - Initial release of ResearchSathi featuring single-document viewing, `xlm-roberta-base` 6-class section classification (`backend/app/classifier.py`), in-memory dense retrieval, and `Qwen/Qwen2.5-1.5B-Instruct` literature Q&A (`backend/app/generator.py`).
-
