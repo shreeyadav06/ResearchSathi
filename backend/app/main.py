@@ -358,8 +358,9 @@ def retrieve_corpus_evidence(
 # ---------------------------------------------------------------------------
 print("\n[Server Startup] Checking hardware acceleration...")
 try:
-    import torch
-    has_cuda = torch.cuda.is_available() or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+    import importlib
+    _torch = importlib.import_module("torch")
+    has_cuda = bool(_torch.cuda.is_available()) or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
 except Exception:
     has_cuda = False
 
@@ -692,7 +693,8 @@ def chat_query(payload: ChatQueryRequest):
     )
     conv_memory_prompt = memory_manager.format_prompt_memory(recent_dialogue, recalled_memories)
 
-    draft_manuscript = None
+    draft_manuscript: Optional[Dict[str, Any]] = None
+    result: Optional[Dict[str, Any]] = None
 
     # 4A. AUTHORING MODE: Write a research paper or section citing all uploaded multilingual references
     if is_paper_writing_request and synthesize_multilingual_research_paper is not None:
@@ -728,8 +730,8 @@ def chat_query(payload: ChatQueryRequest):
         }
 
         result = {
-            "text": draft_manuscript["markdown"],
-            "citations": draft_manuscript["citations"],
+            "text": str(draft_manuscript.get("markdown", "")),
+            "citations": list(draft_manuscript.get("citations", [])),
             "model": payload.model
         }
     else:
@@ -765,7 +767,7 @@ def chat_query(payload: ChatQueryRequest):
 
         # Deterministic grounded fallback if GPU inference was bypassed or deferred
         if not result:
-            citations = []
+            citations: List[Dict[str, Any]] = []
             if retrieved_chunks:
                 for idx, ch in enumerate(retrieved_chunks):
                     p_title = ch.get("paper_title") or paper.get("title", "")
@@ -810,14 +812,18 @@ def chat_query(payload: ChatQueryRequest):
                 "model": payload.model
             }
 
+    reply_text: str = str(result.get("text", ""))
+    raw_citations = result.get("citations", [])
+    reply_citations: List[Dict[str, Any]] = list(raw_citations) if isinstance(raw_citations, list) else []
+
     # 6. Record assistant turn in SQLite database
     asst_msg_id = f"msg-asst-{int(time.time() * 1000)}"
     add_message(
         session_id=session_id,
         message_id=asst_msg_id,
         sender="assistant",
-        text=result["text"],
-        citations=result["citations"],
+        text=reply_text,
+        citations=reply_citations,
         model=payload.model,
         detected_language=payload.language or "auto",
         timestamp=current_time,
@@ -830,17 +836,17 @@ def chat_query(payload: ChatQueryRequest):
         message_id=asst_msg_id,
         sender="assistant",
         turn_index=2,
-        text=result["text"],
+        text=reply_text,
         timestamp=current_time
     )
 
-    response_data = {
+    response_data: Dict[str, Any] = {
         "id": asst_msg_id,
         "sessionId": session_id,
         "sender": "assistant",
         "timestamp": current_time,
-        "text": result["text"],
-        "citations": result["citations"],
+        "text": reply_text,
+        "citations": reply_citations,
         "model": payload.model,
         "detectedLanguage": payload.language,
         "recalledMemories": recalled_memories

@@ -47,7 +47,7 @@ client = TestClient(app)
 def test_sqlite_persistence():
     print("\n--- 1. Testing SQLite Session & Message Persistence ---")
     init_db()
-    sess_id = f"test-sess-{int(np.random.randint(1000, 9999))}"
+    sess_id = f"test-sess-{np.random.randint(1000, 9999)}"
     sess = create_session(sess_id, "Test Exploration", "doc-101", "qa")
     assert sess["id"] == sess_id
     assert sess["title"] == "Test Exploration"
@@ -64,7 +64,7 @@ def test_sqlite_persistence():
 
 def test_conversation_vector_memory():
     print("\n--- 2. Testing Vector-Backed Conversation Memory ---")
-    sess_id = f"test-vec-sess-{int(np.random.randint(1000, 9999))}"
+    sess_id = f"test-vec-sess-{np.random.randint(1000, 9999)}"
     create_session(sess_id, "Vector Test", "doc-101", "qa")
 
     emb_math = np.random.randn(384).astype(np.float32)
