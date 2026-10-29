@@ -4,8 +4,6 @@ import {
   X, 
   ZoomIn, 
   ZoomOut, 
-  ChevronLeft, 
-  ChevronRight, 
   List, 
   Quote, 
   FileCode,
@@ -16,9 +14,11 @@ import {
   Image,
   Check,
   Copy,
-  Table as TableIcon
+  Table as TableIcon,
+  Trash2
 } from 'lucide-react';
 import { useResearch } from '../../context/ResearchContext';
+import { ReferencePaperUploadZone } from '../common/ReferencePaperUploadZone';
 import {
   isSyntheticAuthor,
   isSyntheticAbstract,
@@ -29,12 +29,13 @@ import {
 } from '../../utils/documentSanitizer';
 
 export const TabbedPdfViewer: React.FC = () => {
-  const { uploadPaper } = useResearch();
+  const { uploadPaper, setCurrentPage } = useResearch();
   const { 
     openTabs, 
     activeTabId, 
     setActiveTab, 
     closeTab, 
+    clearAllTabs,
     updateTabViewport,
     isOutlineDrawerOpen,
     toggleOutlineDrawer,
@@ -302,19 +303,10 @@ export const TabbedPdfViewer: React.FC = () => {
     updateTabViewport(activeTab.documentId, { zoomLevel: activeTab.zoomLevel - 10 });
   };
 
-  const handlePageNext = () => {
-    if (!activeTab || activeTab.currentPage >= activeTab.totalPages) return;
-    updateTabViewport(activeTab.documentId, { currentPage: activeTab.currentPage + 1 });
-  };
-
-  const handlePagePrev = () => {
-    if (!activeTab || activeTab.currentPage <= 1) return;
-    updateTabViewport(activeTab.documentId, { currentPage: activeTab.currentPage - 1 });
-  };
-
   const handleJumpToSection = (page: number, secId?: string) => {
     if (!activeTab) return;
     updateTabViewport(activeTab.documentId, { currentPage: page });
+    setCurrentPage(page);
     if (secId) {
       const el = document.getElementById(secId);
       if (el) {
@@ -329,7 +321,7 @@ export const TabbedPdfViewer: React.FC = () => {
   };
 
   if (!activeTab) {
-    return <div style={{ padding: 32, color: '#64748B' }}>No research papers open.</div>;
+    return <ReferencePaperUploadZone />;
   }
 
   return (
@@ -431,6 +423,34 @@ export const TabbedPdfViewer: React.FC = () => {
           <span>{isUploading ? 'Extracting Text...' : '+ Upload Paper'}</span>
         </button>
 
+        {openTabs.length > 0 && (
+          <button
+            onClick={() => {
+              if (window.confirm("Remove all reference papers from workspace?")) {
+                clearAllTabs();
+              }
+            }}
+            title="Remove all reference papers"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '5px 9px',
+              borderRadius: 6,
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              color: '#64748B',
+              fontSize: 11.5,
+              cursor: 'pointer',
+              marginLeft: 4,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Trash2 size={12} />
+            <span>Clear All</span>
+          </button>
+        )}
+
         <input
           type="file"
           ref={fileInputRef}
@@ -481,27 +501,6 @@ export const TabbedPdfViewer: React.FC = () => {
           <span style={{ fontSize: 11.5, color: '#64748B' }}>
             DOI: <strong>{activeTab.doi}</strong>
           </span>
-        </div>
-
-        {/* Center: Pagination */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            onClick={handlePagePrev}
-            disabled={activeTab.currentPage <= 1}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 3, opacity: activeTab.currentPage <= 1 ? 0.3 : 1 }}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>
-            Page {activeTab.currentPage} of {activeTab.totalPages}
-          </span>
-          <button
-            onClick={handlePageNext}
-            disabled={activeTab.currentPage >= activeTab.totalPages}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 3, opacity: activeTab.currentPage >= activeTab.totalPages ? 0.3 : 1 }}
-          >
-            <ChevronRight size={16} />
-          </button>
         </div>
 
         {/* Right: Zoom Controls */}
@@ -640,9 +639,6 @@ export const TabbedPdfViewer: React.FC = () => {
               const parts: string[] = [];
               if (hasRealAffiliation) parts.push((activeTab as any).affiliation);
               if (hasRealDoi) parts.push(`DOI: ${activeTab.doi}`);
-              if (activeTab.totalPages > 1) {
-                parts.push(`Page ${activeTab.currentPage} of ${activeTab.totalPages}`);
-              }
               if (parts.length === 0) return null;
               return (
                 <div className="paper-affiliation">
@@ -661,22 +657,46 @@ export const TabbedPdfViewer: React.FC = () => {
               </div>
             )}
 
-            {/* Main Document Sections */}
-            {activeTab.sections && activeTab.sections.length > 0 ? (
-              activeTab.sections.map((sec, sIdx) => {
-                const secImages = (sec as any).images 
-                  || (sec.page && activeTab.pageImages && (activeTab.pageImages[sec.page] || (activeTab.pageImages as any)[String(sec.page)]))
-                  || [];
-                
-                const hasLabel = sec.label && !isSyntheticSectionLabel(sec.label);
-                const hasContent = sec.content && !isSyntheticContent(sec.content);
-                const hasImages = secImages && secImages.length > 0;
+            {/* Main Document Sections with Distinct Page Dividers */}
+            {(() => {
+              let lastRenderedPage = 1;
+              return activeTab.sections && activeTab.sections.length > 0 ? activeTab.sections.map((sec, sIdx) => {
+                  const secImages = (sec as any).images 
+                    || (sec.page && activeTab.pageImages && (activeTab.pageImages[sec.page] || (activeTab.pageImages as any)[String(sec.page)]))
+                    || [];
+                  
+                  const hasLabel = sec.label && !isSyntheticSectionLabel(sec.label);
+                  const hasContent = sec.content && !isSyntheticContent(sec.content);
+                  const hasImages = secImages && secImages.length > 0;
+                  const hasTables = (sec as any).tables && (sec as any).tables.length > 0;
 
-                // Don't render empty section container if it has no content, images, or real label
-                if (!hasLabel && !hasContent && !hasImages) return null;
+                  // Don't render empty section container if it has no content, images, tables, or real label
+                  if (!hasLabel && !hasContent && !hasImages && !hasTables) return null;
 
-                return (
-                  <div key={sec.id || `sec-${sIdx}`} className="paper-section" id={sec.id} data-page={sec.page || 1}>
+                  const pageNum = sec.page || 1;
+                  const showPageDivider = activeTab.totalPages > 1 && pageNum > 1 && pageNum > lastRenderedPage;
+                  if (pageNum > lastRenderedPage) {
+                    lastRenderedPage = pageNum;
+                  }
+
+                  return (
+                    <React.Fragment key={sec.id || `sec-${sIdx}`}>
+                      {showPageDivider && (
+                        <div 
+                          className="academic-page-divider" 
+                          id={`tabbed-page-divider-${pageNum}`}
+                          data-page={pageNum}
+                        >
+                          <div className="page-divider-line" />
+                          <div className="page-divider-badge">
+                            <BookOpen size={12} className="page-divider-icon" />
+                            <span>Page {pageNum} of {activeTab.totalPages}</span>
+                          </div>
+                          <div className="page-divider-line" />
+                        </div>
+                      )}
+
+                      <div className="paper-section" id={sec.id} data-page={pageNum}>
                     {hasLabel && (
                       <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
                         <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
@@ -880,16 +900,21 @@ export const TabbedPdfViewer: React.FC = () => {
                       </div>
                     )}
 
-                    {/* Authentic text content only */}
+                    {/* Authentic text content with clean paragraph flow */}
                     {hasContent && (
-                      <p className="paper-paragraph" style={{ whiteSpace: "pre-line", marginTop: hasLabel ? 0 : 8 }}>
-                        {renderWithCitations(sec.content || '')}
-                      </p>
+                      <div className="paper-paragraphs-wrapper" style={{ marginTop: hasLabel ? 4 : 8 }}>
+                        {(sec.content || '').split(/\n{2,}/).map((para: string, pIdx: number) => (
+                          <p key={pIdx} className="paper-paragraph" style={{ marginBottom: 12, lineHeight: 1.68 }}>
+                            {renderWithCitations(para.trim())}
+                          </p>
+                        ))}
+                      </div>
                     )}
                   </div>
-                );
-              })
-            ) : null}
+                </React.Fragment>
+              );
+            }) : null;
+          })()}
 
             {/* Document Footer Marker */}
             <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, paddingTop: 16, borderTop: "1px dashed var(--border-light)", fontSize: "12px", color: "var(--text-muted)" }}>

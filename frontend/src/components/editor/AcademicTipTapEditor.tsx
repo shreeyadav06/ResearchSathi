@@ -214,12 +214,225 @@ export const AcademicTipTapEditor: React.FC = () => {
     setIsMentionOpen(false);
   };
 
-  // Export engine for LaTeX + BibTeX
+  // Robust manuscript extractor from TipTap editor AST
+  const extractManuscript = () => {
+    if (!editor) {
+      return { title: 'Academic Research Manuscript', abstract: '', sections: [] };
+    }
+
+    const json = editor.getJSON();
+    const nodes = json.content || [];
+
+    let title = 'Multilingual Scholarly Synthesis Draft';
+    let abstract = '';
+    const sections: Array<{
+      id: string;
+      title: string;
+      content: string;
+      images: Array<{ src: string; caption?: string }>;
+    }> = [];
+    let currentSection: {
+      id: string;
+      title: string;
+      content: string;
+      images: Array<{ src: string; caption?: string }>;
+    } | null = null;
+    let isFirstHeading = true;
+
+    const nodeToText = (node: any): string => {
+      if (!node) return '';
+      if (node.text) return node.text;
+      if (node.content) {
+        return node.content.map(nodeToText).join('');
+      }
+      return '';
+    };
+
+    // Recursive image extractor across any node type
+    const scanImages = (n: any): Array<{ src: string; caption?: string }> => {
+      const results: Array<{ src: string; caption?: string }> = [];
+      if (!n) return results;
+      if (n.type === 'figureNode') {
+        const src = n.attrs?.src || n.attrs?.['data-src'] || '';
+        const caption = n.attrs?.caption || n.attrs?.alt || 'Figure';
+        if (src) results.push({ src, caption });
+      } else if (n.type === 'image') {
+        const src = n.attrs?.src || n.attrs?.['data-src'] || '';
+        const caption = n.attrs?.alt || n.attrs?.title || 'Figure';
+        if (src) results.push({ src, caption });
+      }
+      if (n.content && Array.isArray(n.content)) {
+        for (const child of n.content) {
+          results.push(...scanImages(child));
+        }
+      }
+      return results;
+    };
+
+    nodes.forEach((node: any) => {
+      if (node.type === 'heading') {
+        const headingText = nodeToText(node).trim();
+        const level = node.attrs?.level || 1;
+
+        if (level === 1 && isFirstHeading && !/^\d+\./.test(headingText)) {
+          title = headingText;
+          isFirstHeading = false;
+          return;
+        }
+        isFirstHeading = false;
+
+        currentSection = {
+          id: `sec-${sections.length + 1}`,
+          title: headingText || `Section ${sections.length + 1}`,
+          content: '',
+          images: []
+        };
+        sections.push(currentSection);
+        return;
+      }
+
+      // Check for standalone figures or images
+      const embeddedImages = scanImages(node);
+      if (embeddedImages.length > 0) {
+        if (!currentSection) {
+          currentSection = {
+            id: `sec-${sections.length + 1}`,
+            title: 'Visual Assets & Findings',
+            content: '',
+            images: []
+          };
+          sections.push(currentSection);
+        }
+        embeddedImages.forEach(img => {
+          if (!currentSection!.images.some(existing => existing.src === img.src)) {
+            currentSection!.images.push(img);
+            currentSection!.content += `\n\n![${img.caption || 'Figure'}](${img.src})\n*${img.caption || 'Figure'}*\n\n`;
+          }
+        });
+        if (node.type === 'figureNode' || node.type === 'image') {
+          return;
+        }
+      }
+
+      if (node.type === 'blockquote') {
+        const quoteText = nodeToText(node).trim();
+        if (!abstract && !currentSection && quoteText.length > 20) {
+          abstract = quoteText;
+        } else {
+          const text = `> "${quoteText}"`;
+          if (currentSection) {
+            currentSection.content += (currentSection.content ? '\n\n' : '') + text;
+          } else {
+            currentSection = {
+              id: `sec-${sections.length + 1}`,
+              title: 'Overview',
+              content: text,
+              images: []
+            };
+            sections.push(currentSection);
+          }
+        }
+        return;
+      }
+
+      let paraText = nodeToText(node).trim();
+      if (!paraText) return;
+
+      if (node.type === 'codeBlock') {
+        paraText = `\`\`\`\n${paraText}\n\`\`\``;
+      }
+
+      if (!currentSection) {
+        if (!abstract && paraText.length > 40 && !paraText.startsWith('#')) {
+          abstract = paraText;
+        } else {
+          currentSection = {
+            id: `sec-${sections.length + 1}`,
+            title: '1. Introduction & Overview',
+            content: paraText,
+            images: []
+          };
+          sections.push(currentSection);
+        }
+      } else {
+        currentSection.content += (currentSection.content ? '\n\n' : '') + paraText;
+      }
+    });
+
+    if (sections.length === 0) {
+      sections.push({
+        id: 'sec-1',
+        title: 'Introduction & Overview',
+        content: editor.getText() || '',
+        images: []
+      });
+    }
+
+    return { title, abstract, sections };
+  };
+
+  // Continuous auto-sync draft content to ResearchContext and backend RAG
+  useEffect(() => {
+    if (!editor) return;
+    let timer: any;
+    const syncDraft = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          const ms = extractManuscript();
+          const fullText = editor.getText();
+          window.dispatchEvent(new CustomEvent('academic-draft-synced', {
+            detail: { ...ms, fullText }
+          }));
+          apiService.syncDraft({
+            title: ms.title,
+            abstract: ms.abstract,
+            sections: ms.sections,
+            fullText
+          }).catch(() => {});
+        } catch (e) {
+          console.warn("[AcademicEditor] Draft sync warning:", e);
+        }
+      }, 400);
+    };
+
+    syncDraft();
+    editor.on('update', syncDraft);
+    return () => {
+      clearTimeout(timer);
+      editor.off('update', syncDraft);
+    };
+  }, [editor]);
+
+  // Export engine for LaTeX, Markdown, BibTeX, and Word DOCX with full image and equation fidelity
   const generateExportContent = () => {
     if (!editor) return '';
 
     if (exportFormat === 'markdown') {
-      return editor.getText();
+      const ms = extractManuscript();
+      let md = `---\ntitle: "${ms.title}"\nformat: ${exportStyle.toUpperCase()}\ngenerated_by: ResearchSathi Academic Authoring Engine\n---\n\n`;
+      md += `# ${ms.title}\n\n`;
+      if (ms.abstract) {
+        md += `## Abstract\n> *${ms.abstract}*\n\n---\n\n`;
+      }
+      let figNum = 1;
+      ms.sections.forEach(sec => {
+        md += `## ${sec.title}\n\n`;
+        // Replace large data URIs in preview so browser never hangs
+        const sanitizedContent = sec.content.replace(/!\[(.*?)\]\(data:image\/[^)]+\)/g, () => {
+          const tag = `![Figure ${figNum}](figures/fig_${figNum}.png)`;
+          figNum++;
+          return tag;
+        });
+        md += `${sanitizedContent}\n\n`;
+      });
+      if (Object.keys(citationsInDraft).length > 0) {
+        md += `## References\n\n`;
+        Object.values(citationsInDraft).forEach((c, idx) => {
+          md += `[${idx + 1}] ${c.authors}, "${c.paperTitle}", ${c.year}. DOI: ${c.doi}\n`;
+        });
+      }
+      return md;
     }
 
     if (exportFormat === 'bibtex') {
@@ -229,37 +442,65 @@ export const AcademicTipTapEditor: React.FC = () => {
       }).join('\n\n');
     }
 
-    // LaTeX format with compile-ready template
-    return `\\documentclass{article}
-\\usepackage{amsmath}
-\\usepackage{cite}
+    // LaTeX format with compile-ready template and embedded figures via \includegraphics
+    const ms = extractManuscript();
+    let secLatex = '';
+    let figIdx = 1;
+    ms.sections.forEach(sec => {
+      const cleanTitle = sec.title.replace(/^\d+\.\s*/, '');
+      const cleanBody = sec.content
+        .replace(/!\[(.*?)\]\((.*?)\)/g, '')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/&/g, '\\&')
+        .replace(/%/g, '\\%');
+      secLatex += `\\section{${cleanTitle}}\n${cleanBody}\n\n`;
+
+      sec.images.forEach(img => {
+        const cap = (img.caption || `Figure ${figIdx}`).replace(/&/g, '\\&').replace(/%/g, '\\%');
+        secLatex += `\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{figures/fig_${figIdx}.png}\n\\caption{${cap}}\n\\label{fig:draft_${figIdx}}\n\\end{figure}\n\n`;
+        figIdx++;
+      });
+    });
+
+    let bibLatex = '\\begin{thebibliography}{99}\n';
+    Object.values(citationsInDraft).forEach((c, idx) => {
+      bibLatex += `\\bibitem{ref${idx + 1}} ${c.authors}, "${c.paperTitle}", ${c.year}.\n`;
+    });
+    bibLatex += '\\end{thebibliography}\n';
+
+    return `\\documentclass[conference]{IEEEtran}
+\\usepackage{amsmath,amssymb,amsfonts}
+\\usepackage{graphicx}
 \\usepackage{hyperref}
 
-\\title{Multilingual Scholarly Synthesis Draft}
-\\author{ResearchSathi Academic Authoring Engine}
-\\date{\\today}
-
 \\begin{document}
+
+\\title{${ms.title}}
+\\author{\\IEEEauthorblockN{ResearchSathi Academic Authoring Group}}
 \\maketitle
 
-\\begin{abstract}
-${editor.getText().slice(0, 300)}...
-\\end{abstract}
-
-\\section{Introduction}
-${editor.getText().slice(300, 1200)}
-
-\\bibliographystyle{plain}
-\\bibliography{references}
+${ms.abstract ? `\\begin{abstract}\n${ms.abstract}\n\\end{abstract}\n\n` : ''}
+${secLatex}
+${bibLatex}
 \\end{document}`;
   };
 
   const handleDownloadFile = async () => {
+    const ms = extractManuscript();
+    const hasImages = ms.sections.some(s => s.images && s.images.length > 0);
+
+    // 1. Word DOCX Export
     if (exportFormat === 'docx') {
       try {
         const blobOrText = await apiService.exportPaper({
-          title: "Multilingual Scholarly Literature Synthesis",
-          abstract: editor?.getText().slice(0, 300) || "Academic literature synthesis abstract.",
+          title: ms.title,
+          abstract: ms.abstract || "Academic literature synthesis abstract.",
+          sections: ms.sections.map(s => ({
+            id: s.id,
+            title: s.title,
+            content: s.content,
+            images: s.images
+          })),
           style: exportStyle,
           format: "docx"
         });
@@ -276,6 +517,67 @@ ${editor.getText().slice(300, 1200)}
       }
     }
 
+    // 2. LaTeX Export (compiles .zip package with figures/ if images exist)
+    if (exportFormat === 'latex') {
+      try {
+        if (hasImages) {
+          const blobOrText = await apiService.exportPaper({
+            title: ms.title,
+            abstract: ms.abstract || "Academic literature synthesis abstract.",
+            sections: ms.sections.map(s => ({
+              id: s.id,
+              title: s.title,
+              content: s.content,
+              images: s.images
+            })),
+            style: exportStyle,
+            format: "latex"
+          });
+          const url = URL.createObjectURL(blobOrText as Blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `manuscript_${exportStyle}_latex.zip`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setActiveExportModal(false);
+          return;
+        }
+      } catch (err) {
+        console.error("LaTeX zip export error:", err);
+      }
+    }
+
+    // 3. Markdown Export (bundles .zip with figures/ if images exist)
+    if (exportFormat === 'markdown') {
+      try {
+        if (hasImages) {
+          const blobOrText = await apiService.exportPaper({
+            title: ms.title,
+            abstract: ms.abstract || "Academic literature synthesis abstract.",
+            sections: ms.sections.map(s => ({
+              id: s.id,
+              title: s.title,
+              content: s.content,
+              images: s.images
+            })),
+            style: exportStyle,
+            format: "markdown"
+          });
+          const url = URL.createObjectURL(blobOrText as Blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `manuscript_${exportStyle}_markdown.zip`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setActiveExportModal(false);
+          return;
+        }
+      } catch (err) {
+        console.error("Markdown zip export error:", err);
+      }
+    }
+
+    // Standalone text download fallback (or bibtex)
     const content = generateExportContent();
     const ext = exportFormat === 'latex' ? 'tex' : exportFormat === 'bibtex' ? 'bib' : 'md';
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });

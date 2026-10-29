@@ -1,6 +1,7 @@
-import React, { useState, useMemo } from 'react';
+import React, { useState, useMemo, useEffect } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { DocumentMatrixItem } from '../../types/workspace';
+import { apiService } from '../../services/api';
 import { 
   Table, 
   ExternalLink, 
@@ -13,64 +14,24 @@ import {
   Filter
 } from 'lucide-react';
 
-const mockMatrixData: DocumentMatrixItem[] = [
-  {
-    id: 'doc-101',
-    title: 'Cross-Lingual Representation Learning for Multilingual Scientific Literature',
-    authors: 'Dr. Elena Rostova & K. Lindqvist',
-    year: 2026,
-    doi: '10.1145/3618480.3624012',
-    keyFindings: 'Parameter-efficient cross-lingual alignment retains 91.4% semantic fidelity. 8-bit quantization decreases latency by 62.4% with <0.7% accuracy degradation.',
-    methodology: 'Dual-encoder architecture with InfoNCE contrastive objective across 4.2M scientific papers.',
-    citationSentiment: 'Supportive',
-    sentimentScore: 0.94,
-    language: 'EN / DE / FR / ES / ZH'
-  },
-  {
-    id: 'doc-102',
-    title: 'Designing with Generative AI: Co-Creation Dynamics in Multilingual Semantic Retrieval',
-    authors: 'M. Vance, A. Tanaka & P. Moreau',
-    year: 2025,
-    doi: '10.1145/3544548.3581234',
-    keyFindings: 'Interactive query reformulation increases cross-domain recall by 34%, but introduces cognitive fatigue if transparency indicators are absent.',
-    methodology: 'Mixed-methods qualitative co-design study with 48 academic researchers over 6 months.',
-    citationSentiment: 'Neutral',
-    sentimentScore: 0.72,
-    language: 'EN / JA / FR'
-  },
-  {
-    id: 'doc-103',
-    title: 'Limitations of Low-Precision Quantization in Scholarly Natural Language Inference',
-    authors: 'H. Bergström & S. Chen',
-    year: 2025,
-    doi: '10.18653/v1/2025.acl-long.412',
-    keyFindings: 'Extreme 4-bit quantization triggers severe topological distortion in non-English scientific acronyms and mathematical equations.',
-    methodology: 'Systematic empirical benchmark across SciFact, PubMedQA, and Europarl benchmarks.',
-    citationSentiment: 'Critical',
-    sentimentScore: 0.88,
-    language: 'EN / DE'
-  },
-  {
-    id: 'doc-104',
-    title: 'Automated Fact Verification in Biomedical Claims: A Comparative Evaluation',
-    authors: 'T. Al-Mansoor & R. Gupta',
-    year: 2024,
-    doi: '10.1093/bioinformatics/btae105',
-    keyFindings: 'DeBERTa-v3 large paired with dense citation retrieval achieves 88.6% macro F1 on biomedical claim refutation.',
-    methodology: 'Cross-encoder NLI trained on SciFact and HealthVer with sentence-level premise extraction.',
-    citationSentiment: 'Supportive',
-    sentimentScore: 0.91,
-    language: 'EN'
-  }
-];
-
 export const DocumentMatrix: React.FC = () => {
   const { openPaperInTab, setWorkspaceMode } = useWorkspaceStore();
+  const [matrixData, setMatrixData] = useState<DocumentMatrixItem[]>([]);
   const [searchTerm, setSearchTerm] = useState('');
   const [sentimentFilter, setSentimentFilter] = useState<string>('ALL');
 
+  useEffect(() => {
+    let isMounted = true;
+    apiService.getDocumentMatrix().then(res => {
+      if (isMounted && res.success && res.data) {
+        setMatrixData(res.data);
+      }
+    }).catch(() => {});
+    return () => { isMounted = false; };
+  }, []);
+
   const filteredData = useMemo(() => {
-    return mockMatrixData.filter(item => {
+    return matrixData.filter(item => {
       const matchesSearch = 
         item.title.toLowerCase().includes(searchTerm.toLowerCase()) ||
         item.authors.toLowerCase().includes(searchTerm.toLowerCase()) ||
@@ -79,7 +40,7 @@ export const DocumentMatrix: React.FC = () => {
       const matchesFilter = sentimentFilter === 'ALL' || item.citationSentiment === sentimentFilter;
       return matchesSearch && matchesFilter;
     });
-  }, [searchTerm, sentimentFilter]);
+  }, [matrixData, searchTerm, sentimentFilter]);
 
   const getSentimentBadge = (sentiment: DocumentMatrixItem['citationSentiment']) => {
     switch (sentiment) {
@@ -143,7 +104,7 @@ export const DocumentMatrix: React.FC = () => {
             </h2>
           </div>
           <p style={{ margin: '4px 0 0 0', fontSize: 13, color: '#64748B' }}>
-            Structured cross-literature synthesis across {mockMatrixData.length} indexed scientific publications.
+            Structured cross-literature synthesis across {matrixData.length} indexed scientific publications.
           </p>
         </div>
 
@@ -256,6 +217,17 @@ export const DocumentMatrix: React.FC = () => {
             ))}
           </tbody>
         </table>
+        {filteredData.length === 0 && (
+          <div style={{ textAlign: "center", padding: "48px 20px", color: "#64748B" }}>
+            <Table size={36} strokeWidth={1.5} color="#CBD5E1" style={{ marginBottom: "12px" }} />
+            <div style={{ fontSize: "15px", fontWeight: 600, color: "#1E293B", marginBottom: "4px" }}>
+              No Research Papers in Matrix
+            </div>
+            <div style={{ fontSize: "12.5px", color: "#64748B", maxWidth: "380px", margin: "0 auto" }}>
+              Upload academic papers to the workspace to automatically populate the comparative matrix with methodologies, key findings, and citation sentiments.
+            </div>
+          </div>
+        )}
       </div>
     </div>
   );

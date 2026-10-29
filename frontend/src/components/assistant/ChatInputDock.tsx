@@ -10,7 +10,8 @@ import {
   BookOpen, 
   Sparkles,
   AlertCircle,
-  X
+  X,
+  FileEdit
 } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
@@ -34,7 +35,17 @@ export const ChatInputDock: React.FC = () => {
   const [interimText, setInterimText] = useState("");
   const [speechError, setSpeechError] = useState<string | null>(null);
 
-  const { sendMessage, isProcessingQuery, chatMode, setChatMode, createSession, uploadPaper } = useResearch();
+  const { 
+    sendMessage, 
+    isProcessingQuery, 
+    chatMode, 
+    setChatMode, 
+    createSession, 
+    uploadPaper,
+    activeDocument,
+    setContentView,
+    selectDraftAsActive
+  } = useResearch();
   const textareaRef = useRef<HTMLTextAreaElement>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const recognitionRef = useRef<any>(null);
@@ -268,6 +279,35 @@ export const ChatInputDock: React.FC = () => {
             <PenTool size={12} />
             <span>Authoring Mode</span>
           </button>
+
+          <button
+            onClick={() => {
+              if (activeDocument.id === "doc-draft") {
+                setContentView("pdf");
+              } else {
+                selectDraftAsActive();
+              }
+            }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 4,
+              fontSize: 11,
+              fontWeight: 600,
+              padding: "2px 8px",
+              borderRadius: 12,
+              border: "1px solid",
+              borderColor: activeDocument.id === "doc-draft" ? "#10B981" : "#E2E8F0",
+              background: activeDocument.id === "doc-draft" ? "#ECFDF5" : "#FFFFFF",
+              color: activeDocument.id === "doc-draft" ? "#047857" : "#64748B",
+              cursor: "pointer",
+              transition: "all 0.15s ease"
+            }}
+            title="Toggle chatbot grounding between your Editable Draft and Reference Paper"
+          >
+            <FileEdit size={12} />
+            <span>{activeDocument.id === "doc-draft" ? "Synced: Editable Draft" : "Ground in Draft"}</span>
+          </button>
         </div>
 
         <div style={{ display: "flex", gap: 6, alignItems: "center" }}>
@@ -376,7 +416,9 @@ export const ChatInputDock: React.FC = () => {
         ref={textareaRef}
         className="chat-input-field"
         placeholder={
-          chatMode === "authoring"
+          activeDocument.id === "doc-draft"
+            ? "Ask questions about your editable draft (e.g. 'Critique my intro', 'Verify claims', 'Check formulas')..."
+            : chatMode === "authoring"
             ? "Authoring prompt: 'Draft the Methodology section citing InfoNCE'..."
             : "Ask anything about methodology, equations, or past discussion..."
         }

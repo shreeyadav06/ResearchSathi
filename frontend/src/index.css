@@ -2437,3 +2437,58 @@ body.dark .benchmark-table td {
   border-bottom-color: #1E293B;
   color: #F8FAFC;
 }
+
+/* ==========================================================================
+   ACADEMIC PAGE DIVIDER (Original Document Preservation)
+   ========================================================================== */
+.academic-page-divider {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin: 36px 0 28px 0;
+  gap: 14px;
+  position: relative;
+  user-select: none;
+}
+
+.page-divider-line {
+  flex: 1;
+  height: 1px;
+  background: var(--border-light, #E2E8F0);
+  border-top: 1px dashed var(--border-medium, #CBD5E1);
+}
+
+.page-divider-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 4px 14px;
+  border-radius: 9999px;
+  background: var(--bg-card-subtle, #F8FAFC);
+  border: 1px solid var(--border-light, #E2E8F0);
+  color: var(--text-secondary, #475569);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.4px;
+  text-transform: uppercase;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.page-divider-badge .page-divider-icon {
+  color: var(--brand-primary, #E8432A);
+}
+
+[data-theme="dark"] .academic-page-divider .page-divider-line,
+body.dark .academic-page-divider .page-divider-line {
+  border-top-color: #334155;
+  background: transparent;
+}
+
+[data-theme="dark"] .academic-page-divider .page-divider-badge,
+body.dark .academic-page-divider .page-divider-badge {
+  background: #1E293B;
+  border-color: #334155;
+  color: #94A3B8;
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
+}
+

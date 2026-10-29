@@ -7,7 +7,6 @@ import {
   Maximize2, 
   ChevronLeft, 
   ChevronRight, 
-  MoreHorizontal,
   Upload
 } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
@@ -74,8 +73,6 @@ export const DocumentToolbar: React.FC = () => {
       </div>
 
       <div className="toolbar-group">
-        <span className="page-counter">{currentPage} From {totalPages}</span>
-
         <button 
           className="toolbar-btn" 
           onClick={prevPage} 
@@ -94,10 +91,6 @@ export const DocumentToolbar: React.FC = () => {
           aria-label="Next Page"
         >
           <ChevronRight size={15} strokeWidth={2} />
-        </button>
-
-        <button className="toolbar-btn" title="More Document Options" aria-label="More Options">
-          <MoreHorizontal size={15} strokeWidth={2} />
         </button>
       </div>
     </div>

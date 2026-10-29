@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from "react";
-import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2, Sparkles } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
 
@@ -49,6 +49,19 @@ export const DiscussionFeed: React.FC = () => {
 
   return (
     <div className="messages-stream" ref={streamRef}>
+      {messages.length === 0 && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 16px", textAlign: "center", color: "#64748B" }}>
+          <div style={{ width: "42px", height: "42px", borderRadius: "12px", background: "#FFF0ED", display: "flex", alignItems: "center", justifyContent: "center", color: "#E8432A", marginBottom: "12px" }}>
+            <Sparkles size={20} />
+          </div>
+          <h4 style={{ margin: "0 0 6px 0", fontSize: "14px", fontWeight: 600, color: "#1E293B" }}>
+            Academic AI Assistant
+          </h4>
+          <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.5, maxWidth: "260px" }}>
+            Upload research papers to inspect methodology, or ask questions about your manuscript draft.
+          </p>
+        </div>
+      )}
       {messages.map(msg => {
         if (msg.sender === "user") {
           return (

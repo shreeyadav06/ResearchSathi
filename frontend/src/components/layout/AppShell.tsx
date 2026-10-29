@@ -1,5 +1,5 @@
 import React, { Suspense, lazy } from "react";
-import { FileText, Sparkles } from "lucide-react";
+import { FileText, Sparkles, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
@@ -9,6 +9,9 @@ import { UploadProgressModal } from "../common/UploadProgressModal";
 import { useResearch } from "../../context/ResearchContext";
 
 // Lazy-loaded views to reduce initial bundle parse time
+const AcademicTipTapEditor = lazy(() =>
+  import("../editor/AcademicTipTapEditor").then((m) => ({ default: m.AcademicTipTapEditor }))
+);
 const SplitWorkspace = lazy(() =>
   import("../workspace/SplitWorkspace").then((m) => ({ default: m.SplitWorkspace }))
 );
@@ -80,7 +83,15 @@ export const AppShell: React.FC = () => {
                     onClick={() => setContentView("pdf")}
                   >
                     <FileText size={15} strokeWidth={1.8} />
-                    <span>PDF Document</span>
+                    <span>Reference Paper</span>
+                  </button>
+
+                  <button
+                    className={`content-tab-btn ${contentView === "draft" ? "active" : ""}`}
+                    onClick={() => setContentView("draft")}
+                  >
+                    <FileEdit size={15} strokeWidth={1.8} />
+                    <span>Editable Draft</span>
                   </button>
 
                   <button
@@ -92,8 +103,8 @@ export const AppShell: React.FC = () => {
                   </button>
                 </nav>
 
-                {/* Toolbar */}
-                <DocumentToolbar />
+                {/* Toolbar (shown for PDF view) */}
+                {contentView === "pdf" && <DocumentToolbar />}
               </>
             )}
 
@@ -101,7 +112,7 @@ export const AppShell: React.FC = () => {
             <div 
               className="document-viewport" 
               style={{ 
-                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history") ? 0 : undefined 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined 
               }}
             >
               <Suspense fallback={<ViewSkeleton />}>
@@ -113,6 +124,7 @@ export const AppShell: React.FC = () => {
                 {activePage === "assistant" && (
                   <>
                     {contentView === "pdf" && <DocumentViewer />}
+                    {contentView === "draft" && <AcademicTipTapEditor />}
                     {contentView === "report" && <ResearchReportView />}
                     {contentView === "summary" && <SmartSummaryView />}
                   </>
