@@ -41,31 +41,67 @@ class DocumentChunk:
         document_id: str,
         section_label: str,
         page_number: int,
-        text: str
+        text: str,
+        paper_title: str = "",
+        authors: str = "",
+        year: int = 2026,
+        doi: str = "",
+        language: str = "EN"
     ):
         self.chunk_id = chunk_id
         self.document_id = document_id
         self.section_label = section_label
         self.page_number = page_number
         self.text = text
+        self.paper_title = paper_title
+        self.authors = authors
+        self.year = year
+        self.doi = doi
+        self.language = language
 
 
 class CitationResult:
     """Represents a retrieved scholarly citation matching the frontend Citation type."""
-    def __init__(self, citation_id: int, text: str, page: int, section: str, score: float):
+    def __init__(
+        self,
+        citation_id: int,
+        text: str,
+        page: int,
+        section: str,
+        score: float,
+        document_id: str = "",
+        paper_title: str = "",
+        authors: str = "",
+        year: int = 2026,
+        doi: str = "",
+        language: str = "EN"
+    ):
         self.id = citation_id
         self.text = text
         self.page = page
         self.section = section
         self.score = score
+        self.document_id = document_id
+        self.paper_title = paper_title
+        self.authors = authors
+        self.year = year
+        self.doi = doi
+        self.language = language
 
     def to_dict(self) -> Dict[str, Any]:
+        prefix = f"{self.paper_title} — " if self.paper_title else ""
         return {
             "id": self.id,
-            "text": f"Section {self.section} (Page {self.page}): {self.text[:90]}...",
+            "text": f"{prefix}Section {self.section} (Page {self.page}): {self.text[:90]}...",
             "page": self.page,
             "section": self.section,
-            "score": round(self.score, 4)
+            "score": round(self.score, 4),
+            "documentId": self.document_id,
+            "paperTitle": self.paper_title,
+            "authors": self.authors,
+            "year": self.year,
+            "doi": self.doi,
+            "language": self.language
         }
 
 
@@ -88,7 +124,7 @@ class SemanticRetriever:
     def __init__(self, model_name: str = EMBEDDING_MODEL_NAME, device: str = None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         print(f"[SemanticRetriever] Loading sentence encoder '{model_name}' on {self.device}...")
-        
+
         try:
             self.model = SentenceTransformer(model_name, device=self.device)
         except Exception as e:
@@ -107,24 +143,41 @@ class SemanticRetriever:
         emb = self.model.encode(text, convert_to_numpy=True, show_progress_bar=False)
         return emb
 
-    def index_paper(self, document_id: str, sections: List[Dict[str, Any]]) -> int:
+    def index_paper(
+        self,
+        document_id: str,
+        sections: List[Dict[str, Any]],
+        paper_metadata: Optional[Dict[str, Any]] = None
+    ) -> int:
         """
         Decomposes academic paper sections into search chunks,
         encodes them into dense vectors, and updates the BM25 inverted index.
+        Replaces any previously indexed chunks for document_id to prevent duplication.
         """
+        meta = paper_metadata or {}
+        paper_title = meta.get("title", "")
+        authors = meta.get("author", meta.get("authors", "Scholarly Author"))
+        year = meta.get("year", 2026)
+        doi = meta.get("doi", "")
+        langs = meta.get("languages", ["EN"])
+        language = " / ".join(langs) if isinstance(langs, list) and langs else str(langs or "EN")
+
+        # Remove existing chunks for this document_id before re-indexing
+        self.chunks = [c for c in self.chunks if c.document_id != document_id]
+
         new_chunks = []
         for sec in sections:
-            label = sec.get("label", "GENERAL")
+            label = sec.get("label") or sec.get("title") or "GENERAL"
             page = sec.get("page", 1)
             content = sec.get("content", "")
 
-            # If translated content exists, index it along with original
-            if sec.get("translated_content"):
+            # If translated content exists, index it along with original for cross-lingual alignment
+            if sec.get("translated_content") and sec["translated_content"] != content:
                 content = content + "\n" + sec["translated_content"]
 
             paragraphs = [p.strip() for p in content.split("\n") if p.strip()]
-            if not paragraphs:
-                paragraphs = [content]
+            if not paragraphs and content.strip():
+                paragraphs = [content.strip()]
 
             for idx, para in enumerate(paragraphs):
                 chunk = DocumentChunk(
@@ -132,11 +185,22 @@ class SemanticRetriever:
                     document_id=document_id,
                     section_label=label,
                     page_number=page,
-                    text=para
+                    text=para,
+                    paper_title=paper_title,
+                    authors=authors,
+                    year=year,
+                    doi=doi,
+                    language=sec.get("source_language", language).upper()
                 )
                 new_chunks.append(chunk)
 
         self.chunks.extend(new_chunks)
+
+        if not self.chunks:
+            self.embeddings = None
+            self.bm25_index = None
+            self.tokenized_corpus = []
+            return 0
 
         # Encode all chunk texts into dense vectors [N, 384]
         texts_to_encode = [c.text for c in self.chunks]
@@ -158,16 +222,24 @@ class SemanticRetriever:
         self,
         query: str,
         top_k: int = 3,
-        document_id: Optional[str] = None
+        document_id: Optional[str] = None,
+        exclude_document_id: Optional[str] = None
     ) -> List[Dict[str, Any]]:
         """Standard semantic retrieval (alias for hybrid_retrieve with balanced alpha)."""
-        return self.hybrid_retrieve(query=query, top_k=top_k, document_id=document_id, alpha=0.65)
+        return self.hybrid_retrieve(
+            query=query,
+            top_k=top_k,
+            document_id=document_id,
+            exclude_document_id=exclude_document_id,
+            alpha=0.65
+        )
 
     def hybrid_retrieve(
         self,
         query: str,
         top_k: int = 3,
         document_id: Optional[str] = None,
+        exclude_document_id: Optional[str] = None,
         alpha: float = 0.65
     ) -> List[Dict[str, Any]]:
         """
@@ -209,6 +281,10 @@ class SemanticRetriever:
         for idx in candidate_indices:
             chunk = self.chunks[idx]
 
+            # Filter out excluded document (e.g., excluding doc-draft when citing reference papers)
+            if exclude_document_id and chunk.document_id == exclude_document_id:
+                continue
+
             # Filter by document if requested
             if document_id and chunk.document_id != document_id and document_id != "all":
                 continue
@@ -218,7 +294,13 @@ class SemanticRetriever:
                 text=chunk.text,
                 page=chunk.page_number,
                 section=chunk.section_label,
-                score=float(combined_scores[idx])
+                score=float(combined_scores[idx]),
+                document_id=chunk.document_id,
+                paper_title=chunk.paper_title,
+                authors=chunk.authors,
+                year=chunk.year,
+                doi=chunk.doi,
+                language=chunk.language
             )
 
             results.append({
@@ -229,7 +311,12 @@ class SemanticRetriever:
                 "score": float(combined_scores[idx]),
                 "dense_score": float(cos_scores[idx]),
                 "bm25_score": float(bm25_norm[idx]),
-                "document_id": chunk.document_id
+                "document_id": chunk.document_id,
+                "paper_title": chunk.paper_title,
+                "authors": chunk.authors,
+                "year": chunk.year,
+                "doi": chunk.doi,
+                "language": chunk.language
             })
 
             rank += 1

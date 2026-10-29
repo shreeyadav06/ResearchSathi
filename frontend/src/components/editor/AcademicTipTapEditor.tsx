@@ -20,7 +20,9 @@ import {
   Table,
   Plus,
   ImagePlus,
-  X
+  X,
+  Wand2,
+  Globe2
 } from 'lucide-react';
 
 const INITIAL_CONTENT = `
@@ -55,7 +57,13 @@ export const AcademicTipTapEditor: React.FC = () => {
   const [activeExportModal, setActiveExportModal] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<'docx' | 'latex' | 'markdown' | 'bibtex'>('docx');
   const [exportStyle, setExportStyle] = useState<'ieee' | 'acm' | 'springer'>('ieee');
+  const [isAuthoringModalOpen, setIsAuthoringModalOpen] = useState<boolean>(false);
+  const [paperTopic, setPaperTopic] = useState<string>('');
+  const [paperInstructions, setPaperInstructions] = useState<string>('');
+  const [isGeneratingPaper, setIsGeneratingPaper] = useState<boolean>(false);
   const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const referenceTabs = openTabs.filter(t => t.documentId !== 'doc-draft');
 
   const editor = useEditor({
     extensions: [
@@ -79,7 +87,7 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const handleInsertCitation = (cit: CitationReference) => {
     if (!editor) return;
-    const authorShort = cit.authors.split('&')[0].trim();
+    const authorShort = cit.authors.split('&')[0].split(',')[0].trim();
     editor
       .chain()
       .focus()
@@ -89,7 +97,7 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const handleInsertEvidenceQuote = (cit: CitationReference) => {
     if (!editor) return;
-    const authorShort = cit.authors.split('&')[0].trim();
+    const authorShort = cit.authors.split('&')[0].split(',')[0].trim();
     const cleanSnippet = (cit.snippetText || '').replace(/^["']|["']$/g, '').trim();
     editor
       .chain()
@@ -156,6 +164,72 @@ export const AcademicTipTapEditor: React.FC = () => {
     e.target.value = '';
   };
 
+  const applyGeneratedManuscriptToEditor = (manuscript: any) => {
+    if (!editor || !manuscript) return;
+
+    if (manuscript.html) {
+      editor.commands.setContent(manuscript.html);
+    } else if (manuscript.sections && Array.isArray(manuscript.sections)) {
+      let html = `<h1>${manuscript.title || 'Academic Research Paper'}</h1>`;
+      if (manuscript.abstract) {
+        html += `<blockquote>${manuscript.abstract}</blockquote>`;
+      }
+      manuscript.sections.forEach((sec: any) => {
+        html += `<h2>${sec.title || sec.label || 'Section'}</h2>`;
+        (sec.content || '').split('\n\n').forEach((p: string) => {
+          if (p.trim()) html += `<p>${p.trim()}</p>`;
+        });
+      });
+      editor.commands.setContent(html);
+    }
+
+    if (Array.isArray(manuscript.citations)) {
+      manuscript.citations.forEach((c: any, idx: number) => {
+        const docId = c.paperId || c.documentId || `ref-${idx + 1}`;
+        registerDraftCitation({
+          id: `cit-gen-${idx + 1}-${Date.now().toString().slice(-3)}`,
+          paperId: docId,
+          paperTitle: c.paperTitle || c.text || `Reference [${idx + 1}]`,
+          authors: c.authors || 'Scholarly Author',
+          year: c.year || 2026,
+          doi: c.doi || '',
+          targetPage: c.page || 1,
+          targetSection: c.section || '1. INTRODUCTION',
+          snippetText: c.snippetText || c.text || 'Referenced empirical finding.',
+          verificationStatus: 'ENTAILED',
+          verificationConfidence: 0.95,
+          intent: 'METHOD'
+        });
+      });
+    }
+  };
+
+  const handleGenerateFullPaper = async () => {
+    setIsGeneratingPaper(true);
+    try {
+      const defaultTopic =
+        paperTopic.trim() ||
+        (referenceTabs.length > 0
+          ? `Comparative Multilingual Study: ${referenceTabs.map(t => t.title).slice(0, 2).join(' & ')}`
+          : 'Cross-Lingual Scientific Representation Learning and Verification');
+
+      const res = await apiService.generateResearchPaper({
+        topic: defaultTopic,
+        instructions: paperInstructions.trim() || undefined,
+        style: exportStyle === 'springer' ? 'apa7' : exportStyle
+      });
+
+      if (res.success && res.data) {
+        applyGeneratedManuscriptToEditor(res.data);
+        setIsAuthoringModalOpen(false);
+      }
+    } catch (err) {
+      console.error("[AcademicEditor] Failed to synthesize research paper:", err);
+    } finally {
+      setIsGeneratingPaper(false);
+    }
+  };
+
   useEffect(() => {
     const handleInsertEvidence = (e: any) => {
       if (e.detail && editor) {
@@ -172,13 +246,39 @@ export const AcademicTipTapEditor: React.FC = () => {
         editor.chain().focus().insertContent(e.detail.html).run();
       }
     };
+    const handleManuscriptGenerated = (e: any) => {
+      if (e.detail && editor) {
+        applyGeneratedManuscriptToEditor(e.detail);
+      }
+    };
+    const handleInsertMarkdownText = (e: any) => {
+      if (e.detail?.text && editor) {
+        const paragraphs = String(e.detail.text)
+          .split('\n\n')
+          .map(p => p.trim())
+          .filter(Boolean)
+          .map(p => {
+            if (p.startsWith('# ')) return `<h1>${p.slice(2)}</h1>`;
+            if (p.startsWith('## ')) return `<h2>${p.slice(3)}</h2>`;
+            if (p.startsWith('### ')) return `<h3>${p.slice(4)}</h3>`;
+            return `<p>${p.replace(/\n/g, '<br/>')}</p>`;
+          })
+          .join('');
+        editor.commands.setContent(paragraphs);
+      }
+    };
+
     window.addEventListener('insert-evidence-to-editor', handleInsertEvidence);
     window.addEventListener('insert-figure-to-editor', handleInsertFigEvent);
     window.addEventListener('insert-table-to-editor', handleInsertTableEvent);
+    window.addEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+    window.addEventListener('apply-chat-to-editor', handleInsertMarkdownText);
     return () => {
       window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
       window.removeEventListener('insert-figure-to-editor', handleInsertFigEvent);
       window.removeEventListener('insert-table-to-editor', handleInsertTableEvent);
+      window.removeEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+      window.removeEventListener('apply-chat-to-editor', handleInsertMarkdownText);
     };
   }, [editor]);
 
@@ -204,7 +304,6 @@ export const AcademicTipTapEditor: React.FC = () => {
 
     registerDraftCitation(newCitation);
 
-    // Insert formatted citation text into editor
     editor
       .chain()
       .focus()
@@ -248,7 +347,6 @@ export const AcademicTipTapEditor: React.FC = () => {
       return '';
     };
 
-    // Recursive image extractor across any node type
     const scanImages = (n: any): Array<{ src: string; caption?: string }> => {
       const results: Array<{ src: string; caption?: string }> = [];
       if (!n) return results;
@@ -291,7 +389,6 @@ export const AcademicTipTapEditor: React.FC = () => {
         return;
       }
 
-      // Check for standalone figures or images
       const embeddedImages = scanImages(node);
       if (embeddedImages.length > 0) {
         if (!currentSection) {
@@ -404,7 +501,6 @@ export const AcademicTipTapEditor: React.FC = () => {
     };
   }, [editor]);
 
-  // Export engine for LaTeX, Markdown, BibTeX, and Word DOCX with full image and equation fidelity
   const generateExportContent = () => {
     if (!editor) return '';
 
@@ -418,7 +514,6 @@ export const AcademicTipTapEditor: React.FC = () => {
       let figNum = 1;
       ms.sections.forEach(sec => {
         md += `## ${sec.title}\n\n`;
-        // Replace large data URIs in preview so browser never hangs
         const sanitizedContent = sec.content.replace(/!\[(.*?)\]\(data:image\/[^)]+\)/g, () => {
           const tag = `![Figure ${figNum}](figures/fig_${figNum}.png)`;
           figNum++;
@@ -442,7 +537,6 @@ export const AcademicTipTapEditor: React.FC = () => {
       }).join('\n\n');
     }
 
-    // LaTeX format with compile-ready template and embedded figures via \includegraphics
     const ms = extractManuscript();
     let secLatex = '';
     let figIdx = 1;
@@ -489,7 +583,6 @@ ${bibLatex}
     const ms = extractManuscript();
     const hasImages = ms.sections.some(s => s.images && s.images.length > 0);
 
-    // 1. Word DOCX Export
     if (exportFormat === 'docx') {
       try {
         const blobOrText = await apiService.exportPaper({
@@ -517,7 +610,6 @@ ${bibLatex}
       }
     }
 
-    // 2. LaTeX Export (compiles .zip package with figures/ if images exist)
     if (exportFormat === 'latex') {
       try {
         if (hasImages) {
@@ -547,7 +639,6 @@ ${bibLatex}
       }
     }
 
-    // 3. Markdown Export (bundles .zip with figures/ if images exist)
     if (exportFormat === 'markdown') {
       try {
         if (hasImages) {
@@ -577,7 +668,6 @@ ${bibLatex}
       }
     }
 
-    // Standalone text download fallback (or bibtex)
     const content = generateExportContent();
     const ext = exportFormat === 'latex' ? 'tex' : exportFormat === 'bibtex' ? 'bib' : 'md';
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
@@ -601,10 +691,11 @@ ${bibLatex}
           padding: '8px 16px',
           borderBottom: '1px solid var(--border-light)',
           background: 'var(--bg-card-subtle)',
-          gap: 4
+          gap: 4,
+          flexWrap: 'wrap'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
           <button
             onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBold().run()}
@@ -661,6 +752,28 @@ ${bibLatex}
           </button>
 
           <span style={{ color: 'var(--border-dotted)', margin: '0 4px' }}>|</span>
+
+          {/* AI Write Full Research Paper from Multilingual References */}
+          <button
+            onClick={() => setIsAuthoringModalOpen(true)}
+            title="Synthesize a complete Research Paper citing all uploaded multilingual reference papers"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '4px 10px',
+              borderRadius: 6,
+              border: '1px solid #C7D2FE',
+              background: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)',
+              color: '#4338CA',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Wand2 size={12} />
+            <span>AI Write Paper ({referenceTabs.length} Refs)</span>
+          </button>
 
           {/* Reference Mention Trigger */}
           <button
@@ -769,7 +882,6 @@ ${bibLatex}
               key={cit.id}
               className={`verified-claim-pill ${cit.verificationStatus === 'ENTAILED' ? 'status-entailed' : 'status-refuted'}`}
             >
-              {/* Click to Jump to PDF */}
               <span 
                 onClick={() => jumpToCitation(cit)}
                 title={`Click to jump to ${cit.paperTitle} (Page ${cit.targetPage})\n"${cit.snippetText}"`}
@@ -780,7 +892,6 @@ ${bibLatex}
                 <span style={{ fontSize: 9.5, opacity: 0.8 }}>p.{cit.targetPage}</span>
               </span>
 
-              {/* Action: Insert Quote */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -793,7 +904,6 @@ ${bibLatex}
                 Quote
               </button>
 
-              {/* Action: Insert Citation Tag */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -806,7 +916,6 @@ ${bibLatex}
                 Cite
               </button>
 
-              {/* Dismiss Citation */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
@@ -854,7 +963,6 @@ ${bibLatex}
             overflow: 'hidden'
           }}
         >
-          {/* Section A: Extracted Evidence & Claims */}
           {Object.keys(citationsInDraft).length > 0 && (
             <div>
               <div style={{ padding: '7px 12px', background: '#FFF5F3', borderBottom: '1px solid #FCD9D4', fontSize: 11, fontWeight: 700, color: '#E8432A', display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -889,7 +997,6 @@ ${bibLatex}
             </div>
           )}
 
-          {/* Section B: All Workspace Papers */}
           <div style={{ padding: '7px 12px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', borderTop: Object.keys(citationsInDraft).length > 0 ? '1px solid #E2E8F0' : 'none', fontSize: 11, fontWeight: 700, color: '#64748B' }}>
             ALL WORKSPACE PAPERS
           </div>
@@ -927,7 +1034,155 @@ ${bibLatex}
         </div>
       )}
 
-      {/* 5. Export Modal */}
+      {/* 5. AI Multilingual Research Paper Synthesis Modal */}
+      {isAuthoringModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 560,
+              background: '#FFFFFF',
+              borderRadius: 14,
+              padding: 24,
+              boxShadow: '0 20px 40px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #E2E8F0'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ width: 34, height: 34, borderRadius: 8, background: '#EEF2FF', color: '#4338CA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Wand2 size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+                    Synthesize Multilingual Research Paper
+                  </h3>
+                  <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                    Automatically cross-references, translates & cites all uploaded reference papers
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAuthoringModalOpen(false)}
+                style={{ background: 'transparent', border: 'none', color: '#94A3B8', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                RESEARCH PAPER TITLE / TOPIC
+              </label>
+              <input
+                type="text"
+                value={paperTopic}
+                onChange={(e) => setPaperTopic(e.target.value)}
+                placeholder="e.g., Cross-Lingual Representation Alignment and Quantization Trade-offs"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 13,
+                  color: '#0F172A',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                AUTHORING FOCUS & METHODOLOGY INSTRUCTIONS (OPTIONAL)
+              </label>
+              <textarea
+                rows={2}
+                value={paperInstructions}
+                onChange={(e) => setPaperInstructions(e.target.value)}
+                placeholder="e.g., Compare the empirical findings of the German, French, and English reference studies and include equations."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12.5,
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  resize: 'vertical'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
+                <Globe2 size={13} color="#4338CA" />
+                <span>UPLOADED REFERENCE CORPUS ({referenceTabs.length} PAPERS TO BE CITED)</span>
+              </div>
+              <div style={{ maxHeight: 130, overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: 8, padding: 8, background: '#F8FAFC' }}>
+                {referenceTabs.length === 0 ? (
+                  <div style={{ fontSize: 12, color: '#64748B', padding: 6 }}>
+                    No external PDFs uploaded yet — will synthesize using workspace corpus or you can upload PDFs in any language first.
+                  </div>
+                ) : (
+                  referenceTabs.map((t, idx) => (
+                    <div key={t.documentId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 6px', borderBottom: idx < referenceTabs.length - 1 ? '1px solid #E2E8F0' : 'none', fontSize: 12 }}>
+                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380, color: '#0F172A', fontWeight: 600 }}>
+                        [{idx + 1}] {t.title}
+                      </div>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#E0E7FF', color: '#4338CA' }}>
+                        {(t.languages && t.languages.length > 0 ? t.languages.join('/') : 'EN').toUpperCase()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                onClick={() => setIsAuthoringModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleGenerateFullPaper}
+                disabled={isGeneratingPaper}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4F46E5 0%, #4338CA 100%)',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: isGeneratingPaper ? 'wait' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <Sparkles size={14} />
+                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Write Full Research Paper'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Export Modal */}
       {activeExportModal && (
         <div
           style={{

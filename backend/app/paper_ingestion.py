@@ -9,10 +9,9 @@ math-preserving multilingual normalization, and registers papers into the corpus
 
 import os
 import glob
-import time
 from typing import List, Dict, Any, Optional
 from app.pdf_parser import extract_metadata_and_text
-from app.translator import AcademicTranslator
+from app.translator import AcademicTranslator, detect_language
 
 LOCAL_PAPERS_DIRS = [
     os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "papers")),
@@ -26,6 +25,50 @@ def ensure_local_papers_dir() -> str:
     primary = LOCAL_PAPERS_DIRS[0]
     os.makedirs(primary, exist_ok=True)
     return primary
+
+
+def enrich_multilingual_paper(
+    parsed: Dict[str, Any],
+    translator: Optional[AcademicTranslator] = None
+) -> Dict[str, Any]:
+    """
+    Detects non-English text in abstract and sections, runs math-preserving
+    translation via AcademicTranslator, and records detected ISO language codes.
+    """
+    detected_langs = set(parsed.get("languages", []))
+    abstract = parsed.get("abstract", "")
+    translated_abstract = abstract
+
+    if abstract:
+        abs_lang = detect_language(abstract).upper()
+        detected_langs.add(abs_lang)
+        if translator and abs_lang != "EN":
+            trans_abs = translator.translate_passage(abstract)
+            if trans_abs.get("was_translated"):
+                translated_abstract = trans_abs["translated_text"]
+
+    sections = parsed.get("sections", [])
+    for sec in sections:
+        c = sec.get("content", "")
+        if not c:
+            continue
+        sec_lang = detect_language(c).upper()
+        detected_langs.add(sec_lang)
+        sec["source_language"] = sec_lang
+        if translator and sec_lang != "EN":
+            trans_res = translator.translate_passage(c)
+            if trans_res.get("was_translated"):
+                sec["translated_content"] = trans_res["translated_text"]
+                sec["source_language"] = trans_res["source_language"].upper()
+                sec["math_preserved"] = trans_res["math_entities_preserved"]
+
+    if not detected_langs:
+        detected_langs.add("EN")
+
+    parsed["languages"] = sorted(list(detected_langs))
+    parsed["translated_abstract"] = translated_abstract
+    parsed["sections"] = sections
+    return parsed
 
 
 def scan_and_ingest_local_papers(
@@ -50,11 +93,9 @@ def scan_and_ingest_local_papers(
 
     for pdf_path in discovered_pdfs:
         filename = os.path.basename(pdf_path)
-        # Unique doc id derived from filename
         safe_name = "".join(c for c in filename.lower().replace(".pdf", "") if c.isalnum() or c in "-_")
         doc_id = f"doc-local-{safe_name}"
 
-        # If already ingested and sections match, skip redundant work
         if doc_id in paper_database:
             continue
 
@@ -64,38 +105,30 @@ def scan_and_ingest_local_papers(
                 content = f.read()
 
             parsed = extract_metadata_and_text(content, filename=filename)
-
-            # Check sections for non-English and translate with math preservation
+            parsed = enrich_multilingual_paper(parsed, translator=translator)
             sections = parsed.get("sections", [])
-            for sec in sections:
-                c = sec.get("content", "")
-                if translator:
-                    trans_res = translator.translate_passage(c)
-                    if trans_res.get("was_translated"):
-                        sec["translated_content"] = trans_res["translated_text"]
-                        sec["source_language"] = trans_res["source_language"]
-                        sec["math_preserved"] = trans_res["math_entities_preserved"]
 
             paper_data = {
                 "id": doc_id,
                 "title": parsed["title"],
                 "author": parsed["authors"],
                 "affiliation": "Local Scholarly Repository Reference",
-                "languages": ["EN"],
+                "languages": parsed.get("languages", ["EN"]),
                 "totalPages": parsed["totalPages"],
                 "currentPage": 1,
                 "doi": parsed["doi"],
                 "abstract": parsed["abstract"],
+                "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
                 "sections": sections,
+                "pageImages": parsed.get("pageImages", {}),
                 "localFilePath": pdf_path
             }
 
             paper_database[doc_id] = paper_data
             ingested_papers.append(paper_data)
 
-            # Index in retriever service if online
             if retriever_service is not None:
-                retriever_service.index_paper(doc_id, sections)
+                retriever_service.index_paper(doc_id, sections, paper_metadata=paper_data)
 
             print(f"[PaperIngestion] Successfully indexed '{paper_data['title']}' ({len(sections)} sections)")
 

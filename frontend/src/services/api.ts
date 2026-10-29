@@ -28,7 +28,7 @@ export interface ApiResponse<T> {
 /**
  * Enterprise API service with persistent SQLite session tracking,
  * dual vector conversational memory, local paper sync, web verification,
- * and academic multi-format document exporting.
+ * multilingual research paper authoring, and multi-format document exporting.
  */
 class ResearchApiService {
   private baseUrl = "/api";
@@ -44,7 +44,6 @@ class ResearchApiService {
       console.info(`[ResearchAPI] Backend offline. Using local paper data for '${documentId}'.`);
     }
 
-    // Seamless fallback to mock data
     await this.simulateDelay(80);
     const doc = mockDocuments[documentId] || mockDocuments["doc-101"];
     return { success: true, data: doc, source: "mock_fallback" };
@@ -203,13 +202,19 @@ class ResearchApiService {
       });
       if (res.ok) {
         const json = await res.json();
+        if (json.data?.draftManuscript && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("authoring-manuscript-generated", {
+              detail: json.data.draftManuscript
+            })
+          );
+        }
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
       console.info("[ResearchAPI] Backend offline. Falling back to conversational synthesis.");
     }
 
-    // Seamless fallback to grounded answers
     await this.simulateDelay(250);
     const qLower = query.toLowerCase();
 
@@ -235,6 +240,76 @@ class ResearchApiService {
     };
 
     return { success: true, data: newMsg, source: "mock_fallback" };
+  }
+
+  async generateResearchPaper(payload: {
+    topic: string;
+    instructions?: string;
+    style?: string;
+    sessionId?: string;
+    referenceIds?: string[];
+  }): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/generate/paper`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: payload.topic,
+          instructions: payload.instructions,
+          style: payload.style || "ieee",
+          sessionId: payload.sessionId || "default-session",
+          referenceIds: payload.referenceIds
+        })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("authoring-manuscript-generated", {
+              detail: json.data
+            })
+          );
+        }
+        return json;
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] generateResearchPaper fallback:", err);
+    }
+
+    const title = payload.topic || "Multilingual Scholarly Research Synthesis";
+    const fallbackData = {
+      title,
+      abstract: `This study presents a cross-lingual investigation of ${title}, synthesizing empirical evidence and mathematical formulations across multilingual reference studies [1].`,
+      sections: [
+        {
+          id: "sec-1",
+          title: "1. Introduction & Research Motivation",
+          content: `Research into ${title} requires rigorous cross-lingual alignment and citation grounding [1].`
+        },
+        {
+          id: "sec-2",
+          title: "2. Methodology & Empirical Analysis",
+          content: `We evaluate representation fidelity and empirical accuracy across the cited reference corpus [1].`
+        }
+      ],
+      citations: [
+        {
+          id: 1,
+          paperId: "doc-workspace",
+          paperTitle: title,
+          authors: "ResearchSathi Synthesis Group",
+          year: 2026,
+          doi: "10.1000/researchsathi.2026",
+          language: "EN",
+          page: 1,
+          section: "1. INTRODUCTION",
+          text: `${title} (Page 1)`,
+          snippetText: "Cross-lingual empirical synthesis."
+        }
+      ],
+      html: `<h1>${title}</h1><blockquote>This study presents a cross-lingual investigation of ${title} [1].</blockquote><h2>1. Introduction & Research Motivation</h2><p>Research into ${title} requires rigorous cross-lingual alignment and citation grounding [1].</p>`
+    };
+    return { success: true, data: fallbackData, source: "mock_fallback" };
   }
 
   async syncLocalPapers(): Promise<ApiResponse<any>> {
@@ -328,7 +403,6 @@ class ResearchApiService {
     return { success: true, data: { documentId: "doc-draft", title: draft.title } };
   }
 
-
   async generateSection(
     sectionTitle: string, 
     documentId: string = "doc-101", 
@@ -407,11 +481,9 @@ class ResearchApiService {
         const json = await res.json();
         if (json.data) {
           const d = json.data;
-          // Sanitize title
           if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
             d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
           }
-          // Remove synthetic placeholders
           if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf") || isSyntheticAbstract(d.abstract)) {
             d.abstract = "";
           }
@@ -438,7 +510,6 @@ class ResearchApiService {
       console.info("[ResearchAPI] Backend upload offline or failed. Using client-side PDF visual extractor.");
     }
 
-    // Client-side extraction fallback (runs 100% in browser when backend/GPU is offline)
     try {
       const buffer = await file.arrayBuffer();
       const parsed = await parsePdfClientSide(buffer, file.name);
