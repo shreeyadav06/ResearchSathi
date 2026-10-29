@@ -32,7 +32,7 @@ export const getPageFromPath = (path: string): ActivePage => {
   return ROUTE_PAGES[clean] || "assistant";
 };
 
-export type ContentViewMode = "pdf" | "summary" | "report";
+export type ContentViewMode = "pdf" | "summary" | "report" | "draft";
 
 export interface UploadProgressState {
   isUploading: boolean;
@@ -164,7 +164,12 @@ export interface WebVerifyResult {
 export interface PaperExportPayload {
   title: string;
   abstract: string;
-  sections?: Array<{ id: string; title: string; content: string }>;
+  sections?: Array<{
+    id: string;
+    title: string;
+    content: string;
+    images?: Array<{ src: string; caption?: string } | string>;
+  }>;
   keywords?: string[];
   authors?: string;
   citations?: any[];

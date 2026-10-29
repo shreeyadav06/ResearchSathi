@@ -76,6 +76,7 @@ export interface WorkspaceStoreState {
   activeTabId: string | null;
   openPaperInTab: (paper: Omit<PaperTabState, 'currentPage' | 'zoomLevel' | 'scrollPosition'>) => void;
   closeTab: (documentId: string) => void;
+  clearAllTabs: () => void;
   setActiveTab: (documentId: string) => void;
   updateTabViewport: (
     documentId: string, 

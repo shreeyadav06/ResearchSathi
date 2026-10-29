@@ -94,9 +94,20 @@ class ResearchApiService {
     };
   }
 
+  async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/documents/matrix`);
+      if (res.ok) {
+        const json = await res.json();
+        return json;
+      }
+    } catch {}
+    return { success: true, data: [] };
+  }
+
   async createSession(
     title: string = "New Research Discussion",
-    activeDocumentId: string = "doc-101",
+    activeDocumentId: string = "doc-draft",
     mode: "qa" | "authoring" = "qa"
   ): Promise<ApiResponse<PersistentSession>> {
     try {
@@ -288,12 +299,35 @@ class ResearchApiService {
       body: JSON.stringify(payload)
     });
 
-    if (payload.format === "docx") {
+    const contentType = res.headers.get("content-type") || "";
+    if (payload.format === "docx" || contentType.includes("zip") || contentType.includes("octet-stream") || contentType.includes("vnd.")) {
       return await res.blob();
     } else {
       return await res.text();
     }
   }
+
+  async syncDraft(draft: {
+    title: string;
+    abstract?: string;
+    sections: Array<{ id: string; title?: string; label?: string; content: string; images?: any[] }>;
+    fullText?: string;
+  }): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/draft/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft)
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // offline mode
+    }
+    return { success: true, data: { documentId: "doc-draft", title: draft.title } };
+  }
+
 
   async generateSection(
     sectionTitle: string, 

@@ -23,6 +23,7 @@ interface ResearchContextType {
   sessions: ResearchSession[];
   switchSession: (sessionId: string) => void;
   closeSession: (sessionId: string) => void;
+  clearAllSessions: () => void;
   createSession: (title?: string, mode?: "qa" | "authoring") => Promise<void>;
   uploadPaper: (file: File) => Promise<void>;
   uploadProgress: UploadProgressState | null;
@@ -34,6 +35,7 @@ interface ResearchContextType {
   contentView: ContentViewMode;
   setContentView: (mode: ContentViewMode) => void;
   currentPage: number;
+  setCurrentPage: (page: number) => void;
   totalPages: number;
   nextPage: () => void;
   prevPage: () => void;
@@ -47,6 +49,8 @@ interface ResearchContextType {
   refreshSessions: () => Promise<void>;
   allPapers: AcademicPaper[];
   openPaperInAssistant: (paperId: string) => void;
+  syncedDraft: AcademicPaper;
+  selectDraftAsActive: () => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
 }
@@ -55,6 +59,37 @@ const ResearchContext = createContext<ResearchContextType | undefined>(undefined
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
+  const [syncedDraft, setSyncedDraft] = useState<AcademicPaper>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("researchsathi_editable_draft");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return cleanPaper(parsed);
+        }
+      } catch {}
+    }
+    return {
+      id: "doc-draft",
+      title: "Untitled Manuscript Draft",
+      author: "Author (Manuscript Draft)",
+      affiliation: "Active Authoring Workspace",
+      languages: ["EN"] as any,
+      totalPages: 1,
+      currentPage: 1,
+      doi: "draft/local-authoring",
+      abstract: "Abstract of the proposed academic study.",
+      sections: [
+        {
+          id: "sec-1",
+          label: "1. Introduction",
+          page: 1,
+          content: "Begin drafting your manuscript here or use the AI assistant to outline your sections..."
+        }
+      ]
+    };
+  });
+
   const [theme, setTheme] = useState<"light" | "dark">(() => {
     if (typeof window !== "undefined") {
       const saved = localStorage.getItem("researchsathi_theme");
@@ -139,7 +174,12 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
-    return localStorage.getItem("researchsathi_active_session") || "session-1";
+    const saved = localStorage.getItem("researchsathi_active_session");
+    if (saved === "session-1" || saved === "session-2" || saved === "session-doc-101") {
+      localStorage.removeItem("researchsathi_active_session");
+      return "";
+    }
+    return saved || "";
   });
   const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
   const [activePage, setActivePageState] = useState<ActivePage>(() => {
@@ -381,34 +421,167 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       setActiveSessionId(newSessionId);
     };
 
+    const handleDraftSynced = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      const draftPaper: AcademicPaper = {
+        id: "doc-draft",
+        title: detail.title || "Multilingual Scholarly Synthesis Draft",
+        author: "Author (Manuscript Draft)",
+        affiliation: "Active Authoring Workspace",
+        languages: ["EN"] as any,
+        totalPages: Math.max(1, detail.sections?.length || 1),
+        currentPage: 1,
+        doi: "draft/local-workspace",
+        abstract: detail.abstract || "",
+        sections: (detail.sections || []).map((s: any, idx: number) => ({
+          id: s.id || `sec-${idx + 1}`,
+          label: s.title || s.label || `Section ${idx + 1}`,
+          page: idx + 1,
+          content: s.content || "",
+          images: s.images || []
+        }))
+      };
+      setSyncedDraft(draftPaper);
+      setCustomDocuments(prev => ({ ...prev, "doc-draft": draftPaper }));
+      try {
+        localStorage.setItem("researchsathi_editable_draft", JSON.stringify(draftPaper));
+      } catch {}
+    };
+
     window.addEventListener('academic-paper-uploaded', handleUploadedSync);
+    window.addEventListener('academic-draft-synced', handleDraftSynced);
     return () => {
       window.removeEventListener('academic-paper-uploaded', handleUploadedSync);
+      window.removeEventListener('academic-draft-synced', handleDraftSynced);
     };
   }, []);
 
-  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || initialSessions[0];
-  const activeDocument = customDocuments[activeSession?.documentId || ""] 
-    || mockDocuments[activeSession?.documentId || "doc-101"] 
-    || mockDocuments["doc-101"];
+  const EMPTY_DOCUMENT: AcademicPaper = React.useMemo(() => ({
+    id: "",
+    title: "",
+    author: "",
+    affiliation: "",
+    languages: [],
+    totalPages: 1,
+    currentPage: 1,
+    doi: "",
+    abstract: "",
+    sections: []
+  }), []);
+
+  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || {
+    id: "",
+    title: "New Discussion",
+    fullTitle: "New Research Discussion",
+    status: "inactive",
+    documentId: ""
+  };
+
+  const activeDocument: AcademicPaper = React.useMemo(() => {
+    if (contentView === "draft" || activeSession?.documentId === "doc-draft") {
+      return customDocuments["doc-draft"] || syncedDraft;
+    }
+    if (activeSession?.documentId && customDocuments[activeSession.documentId]) {
+      return customDocuments[activeSession.documentId];
+    }
+    const uploadedDocs = Object.values(customDocuments).filter(d => d.id && d.id !== "doc-draft");
+    if (uploadedDocs.length > 0) {
+      return uploadedDocs[0];
+    }
+    return EMPTY_DOCUMENT;
+  }, [contentView, activeSession, customDocuments, syncedDraft, EMPTY_DOCUMENT]);
+
   const totalPages = activeDocument.totalPages || 1;
 
   // Reactive unified paper registry for all tabs (Corpus Library, Assistant, Split Workspace)
   const allPapers: AcademicPaper[] = React.useMemo(() => {
     const paperMap = new Map<string, AcademicPaper>();
 
-    // 1. Canonical corpus documents
-    Object.values(mockDocuments).forEach(p => {
-      paperMap.set(p.id, p);
+    // 1. User uploaded documents
+    Object.values(customDocuments).forEach(p => {
+      if (p.id) paperMap.set(p.id, p);
     });
 
-    // 2. User uploaded documents
-    Object.values(customDocuments).forEach(p => {
-      paperMap.set(p.id, p);
-    });
+    // 2. Current active manuscript draft
+    const draft = customDocuments["doc-draft"] || syncedDraft;
+    if (draft && draft.id) {
+      paperMap.set("doc-draft", draft);
+    }
 
     return Array.from(paperMap.values());
-  }, [customDocuments]);
+  }, [customDocuments, syncedDraft]);
+
+  const selectDraftAsActive = () => {
+    let draftSession = sessions.find(s => s.documentId === "doc-draft");
+    if (!draftSession) {
+      draftSession = {
+        id: "session-draft",
+        title: "Draft Manuscript",
+        fullTitle: syncedDraft.title || "Editable Draft Manuscript",
+        status: "active",
+        documentId: "doc-draft"
+      };
+      setSessions(prev => [draftSession!, ...prev]);
+    }
+    setActiveSessionId(draftSession.id);
+    setContentView("draft");
+  };
+
+  const isSyncingFromStoreRef = React.useRef(false);
+  const isSyncingToStoreRef = React.useRef(false);
+
+
+  // Synchronize from ResearchContext (Active Document Assistant / TopBar) to useWorkspaceStore (Split Workspace)
+  useEffect(() => {
+    if (isSyncingFromStoreRef.current) return;
+    const currentSession = sessions.find(s => s.id === activeSessionId);
+    const targetDocId = currentSession?.documentId;
+    if (targetDocId) {
+      isSyncingToStoreRef.current = true;
+      const store = useWorkspaceStore.getState();
+      if (store.activeTabId !== targetDocId) {
+        const isOpen = store.openTabs.some(t => t.documentId === targetDocId);
+        if (!isOpen) {
+          const doc = customDocuments[targetDocId] || mockDocuments[targetDocId] || allPapers.find(p => p.id === targetDocId);
+          if (doc) {
+            store.openPaperInTab({
+              documentId: doc.id,
+              title: doc.title,
+              authors: doc.author || "",
+              year: new Date().getFullYear(),
+              doi: doc.doi || "",
+              totalPages: doc.totalPages || 1,
+              sections: (doc.sections || []).map((s: any, idx: number) => ({
+                id: s.id || `sec-${idx + 1}`,
+                label: s.label || "",
+                page: s.page || 1,
+                content: s.content,
+                images: s.images,
+                tables: s.tables
+              })),
+              abstract: doc.abstract || "",
+              languages: doc.languages || [],
+              pageImages: doc.pageImages || {}
+            });
+          }
+        }
+        store.setActiveTab(targetDocId);
+      }
+      setTimeout(() => {
+        isSyncingToStoreRef.current = false;
+      }, 120);
+    }
+  }, [activeSessionId, sessions, customDocuments, allPapers]);
+
+  // Synchronize page viewport changes between assistant and workspace store
+  useEffect(() => {
+    const store = useWorkspaceStore.getState();
+    const currentTab = store.openTabs.find(t => t.documentId === store.activeTabId);
+    if (store.activeTabId && currentTab && currentTab.currentPage !== currentPage) {
+      store.updateTabViewport(store.activeTabId, { currentPage });
+    }
+  }, [currentPage]);
 
   const openPaperInAssistant = (paperId: string) => {
     let targetSession = sessions.find(s => s.documentId === paperId);
@@ -442,19 +615,42 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const closeSession = async (sessionId: string) => {
-    if (sessions.length <= 1) return;
+    const sessionToClose = sessions.find(s => s.id === sessionId);
     const remaining = sessions.filter(s => s.id !== sessionId);
     setSessions(remaining);
+    if (sessionToClose?.documentId) {
+      useWorkspaceStore.getState().closeTab(sessionToClose.documentId);
+    }
     try {
       await apiService.deleteSession(sessionId);
     } catch {
       // offline
     }
     if (activeSessionId === sessionId) {
-      const nextId = remaining[0].id;
-      setActiveSessionId(nextId);
-      await loadSessionMessages(nextId);
+      if (remaining.length > 0) {
+        const nextId = remaining[0].id;
+        setActiveSessionId(nextId);
+        await loadSessionMessages(nextId);
+      } else {
+        setActiveSessionId("");
+        setMessages([]);
+      }
     }
+  };
+
+  const clearAllSessions = async () => {
+    setSessions([]);
+    setActiveSessionId("");
+    setMessages([]);
+    setCustomDocuments({});
+    useWorkspaceStore.getState().clearAllTabs();
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("researchsathi_active_session");
+        localStorage.removeItem("researchsathi_custom_documents");
+        localStorage.removeItem("researchsathi_sessions");
+      }
+    } catch {}
   };
 
   const createSession = async (title?: string, mode: "qa" | "authoring" = "qa") => {
@@ -551,6 +747,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sessions,
         switchSession,
         closeSession,
+        clearAllSessions,
         createSession,
         chatMode,
         setChatMode,
@@ -561,6 +758,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         contentView,
         setContentView,
         currentPage,
+        setCurrentPage,
         totalPages,
         nextPage,
         prevPage,
@@ -575,6 +773,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         allPapers,
         openPaperInAssistant,
         uploadProgress,
+        syncedDraft,
+        selectDraftAsActive,
         theme,
         toggleTheme
       }}
