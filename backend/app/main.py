@@ -20,13 +20,15 @@ PURPOSE:
   - POST /api/export/paper       -> Exports paper into .docx, LaTeX, or Markdown
   - POST /api/generate/section   -> Drafts complete academic sections for Authoring mode
   - POST /api/generate/paper     -> Synthesizes a full research paper citing all uploaded multilingual references
+  - POST /api/scraper/search     -> Searches arXiv, Semantic Scholar & Google Scholar via Scraper Bot
+  - POST /api/scraper/ingest     -> Downloads & indexes scraped research papers into workspace
 """
 
 import os
 import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Query, Response
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -61,7 +63,6 @@ except Exception:
 
 from app.pdf_parser import extract_metadata_and_text
 from app.database import (
-    init_db,
     create_session,
     list_sessions,
     get_session,
@@ -71,7 +72,7 @@ from app.database import (
     get_messages
 )
 from app.conversation_memory import ConversationMemoryManager
-from app.translator import AcademicTranslator, detect_language
+from app.translator import AcademicTranslator
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper
 from app.web_verifier import ScholarlyVerifier
 from app.paper_exporter import AcademicPaperExporter
@@ -83,7 +84,7 @@ from app.scraper_service import AcademicScraperService
 app = FastAPI(
     title="ResearchSathi Academic Engine",
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
-    version="2.0.0"
+    version="2.1.0"
 )
 
 # Allow React 18 / Vite dev server (http://localhost:5173) to communicate with API
@@ -536,7 +537,8 @@ async def upload_document(file: UploadFile = File(...)):
     Detects non-English passages (DE, FR, ZH, ES, JA) and performs math-preserving
     translation so cross-lingual Q&A and Authoring Mode work seamlessly.
     """
-    if not file.filename.lower().endswith(".pdf"):
+    filename = file.filename or ""
+    if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
     try:
@@ -544,7 +546,7 @@ async def upload_document(file: UploadFile = File(...)):
         if len(contents) < 50:
             raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted.")
 
-        parsed = extract_metadata_and_text(contents, filename=file.filename)
+        parsed = extract_metadata_and_text(contents, filename=filename)
         parsed = enrich_multilingual_paper(parsed, translator=translator_service)
 
         doc_id = f"doc-upload-{int(time.time() * 1000)}"
@@ -1064,6 +1066,9 @@ def generate_full_research_paper(payload: GeneratePaperRequest):
     Automatically updates the active manuscript draft (doc-draft) and returns
     structured sections, citations, TipTap HTML, and Markdown.
     """
+    if synthesize_multilingual_research_paper is None:
+        raise HTTPException(status_code=500, detail="Authoring synthesis engine unavailable.")
+
     ref_papers = get_reference_papers(payload.referenceIds)
     retrieved = retrieve_corpus_evidence(
         query=f"{payload.topic} {payload.instructions or ''}",

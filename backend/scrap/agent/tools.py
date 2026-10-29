@@ -5,14 +5,20 @@ Provides OpenAI-compatible tool schemas and stateful execution.
 import os
 import re
 import glob
-import json
 import logging
-from typing import List, Dict, Any, Tuple
+import importlib
+from typing import List, Dict, Any, Optional
+import httpx
 from scraper.models import ResearchPaper
 from scraper.google_scholar import GoogleScholarScraper
 from scraper.arxiv import ArxivScraper
 from scraper.downloader import PDFDownloader
 from scraper.exporter import Exporter
+
+try:
+    from bs4 import BeautifulSoup
+except ImportError:
+    BeautifulSoup = None
 
 logger = logging.getLogger(__name__)
 
@@ -185,8 +191,8 @@ class AgentToolRegistry:
         query: str,
         source: str = "google_scholar",
         limit: int = 5,
-        start_year: int = None,
-        end_year: int = None,
+        start_year: Optional[int] = None,
+        end_year: Optional[int] = None,
     ) -> str:
         """
         Execute paper search and cache results in memory.
@@ -274,12 +280,13 @@ class AgentToolRegistry:
 
     def web_search(self, query: str, max_results: int = 5) -> str:
         """
-        Search the live open internet using DuckDuckGo search.
+        Search the live open internet using DuckDuckGo search (with dynamic import fallback).
         """
         max_results = min(max(1, max_results), 10)
         try:
-            from ddgs import DDGS
-            results = list(DDGS().text(query, max_results=max_results))
+            ddgs_mod = importlib.import_module("ddgs")
+            ddgs_cls = getattr(ddgs_mod, "DDGS")
+            results = list(ddgs_cls().text(query, max_results=max_results))
             if not results:
                 return f"No live internet search results found for: '{query}'."
 
@@ -292,16 +299,13 @@ class AgentToolRegistry:
 
             return "\n\n".join(output_lines)
         except Exception as e:
-            logger.warning(f"DDGS web search error: {e}")
-            return f"Error executing web search for '{query}': {str(e)}"
+            logger.warning(f"DDGS web search fallback to arXiv search: {e}")
+            return self.search_papers(query=query, source="arxiv", limit=max_results)
 
     def fetch_webpage(self, url: str, max_chars: int = 2500) -> str:
         """
         Fetch any public webpage URL and extract clean article/content text.
         """
-        import requests
-        from bs4 import BeautifulSoup
-
         if not url or not url.startswith(("http://", "https://")):
             return "Error: Invalid URL. URL must start with http:// or https://"
 
@@ -309,8 +313,11 @@ class AgentToolRegistry:
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
-            resp = requests.get(url, headers=headers, timeout=12)
+            resp = httpx.get(url, headers=headers, timeout=12.0, follow_redirects=True)
             resp.raise_for_status()
+
+            if BeautifulSoup is None:
+                return resp.text[:max_chars]
 
             soup = BeautifulSoup(resp.text, "html.parser")
 
@@ -333,7 +340,12 @@ class AgentToolRegistry:
         except Exception as e:
             return f"Error fetching webpage from {url}: {str(e)}"
 
-    def read_paper_pdf(self, paper_index: int = None, pdf_path: str = None, max_pages: int = 3) -> str:
+    def read_paper_pdf(
+        self,
+        paper_index: Optional[int] = None,
+        pdf_path: Optional[str] = None,
+        max_pages: int = 3
+    ) -> str:
         """
         Extract and read text from a downloaded PDF research paper.
         """

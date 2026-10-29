@@ -1,0 +1,22 @@
+{
+  "venvPath": "backend",
+  "venv": "venv",
+  "extraPaths": [
+    "backend",
+    "backend/app",
+    "backend/scrap"
+  ],
+  "include": [
+    "backend/app",
+    "backend/scrap",
+    "backend/tests"
+  ],
+  "exclude": [
+    "**/node_modules",
+    "**/__pycache__",
+    "backend/venv",
+    "frontend"
+  ],
+  "reportMissingImports": "warning",
+  "reportMissingModuleSource": "none"
+}

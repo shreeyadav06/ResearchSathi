@@ -44,7 +44,11 @@ class ArxivScraper:
 
             for entry in root.findall("atom:entry", ns):
                 title_elem = entry.find("atom:title", ns)
-                title = title_elem.text.strip().replace("\n", " ") if title_elem is not None else "Untitled"
+                title = (
+                    (title_elem.text or "").strip().replace("\n", " ")
+                    if title_elem is not None and title_elem.text
+                    else "Untitled"
+                )
 
                 # Authors
                 authors = []
@@ -70,7 +74,11 @@ class ArxivScraper:
 
                 # Abstract
                 summary_elem = entry.find("atom:summary", ns)
-                abstract = summary_elem.text.strip().replace("\n", " ") if summary_elem is not None else ""
+                abstract = (
+                    (summary_elem.text or "").strip().replace("\n", " ")
+                    if summary_elem is not None and summary_elem.text
+                    else ""
+                )
 
                 # Links
                 paper_url = ""
@@ -87,7 +95,7 @@ class ArxivScraper:
 
                 if not paper_url:
                     id_elem = entry.find("atom:id", ns)
-                    paper_url = id_elem.text.strip() if id_elem is not None else ""
+                    paper_url = (id_elem.text or "").strip() if id_elem is not None and id_elem.text else ""
 
                 papers.append(
                     ResearchPaper(

@@ -10,20 +10,20 @@ Tests:
 5. Web scholarly verification & citation formatting (IEEE/APA/ACM)
 6. Academic paper export (.docx, .tex, .md)
 7. Multilingual Authoring Mode: Writing a complete research paper citing references across languages
-8. FastAPI REST endpoints
+8. FastAPI REST & Academic Scraper Bot endpoints
 """
 
 import os
 import sys
+import warnings
 import numpy as np
 
+warnings.filterwarnings("ignore", category=DeprecationWarning)
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.database import (
     init_db,
     create_session,
-    list_sessions,
-    get_session,
     add_message,
     get_messages,
     save_message_vector,
@@ -52,8 +52,8 @@ def test_sqlite_persistence():
     assert sess["id"] == sess_id
     assert sess["title"] == "Test Exploration"
 
-    m1 = add_message(sess_id, f"msg-1-{sess_id}", "user", "What is InfoNCE?", [], timestamp="10:00 PM")
-    m2 = add_message(sess_id, f"msg-2-{sess_id}", "assistant", "InfoNCE is contrastive loss.", [{"id": 1, "text": "Sec 2"}], timestamp="10:01 PM")
+    add_message(sess_id, f"msg-1-{sess_id}", "user", "What is InfoNCE?", [], timestamp="10:00 PM")
+    add_message(sess_id, f"msg-2-{sess_id}", "assistant", "InfoNCE is contrastive loss.", [{"id": 1, "text": "Sec 2"}], timestamp="10:01 PM")
 
     msgs = get_messages(sess_id)
     assert len(msgs) == 2

@@ -27,7 +27,7 @@ HARDWARE ACCELERATION:
 import os
 import torch
 import numpy as np
-from typing import Dict, List, Any
+from typing import Dict, List, Any, Optional
 from datasets import Dataset
 from transformers import (
     AutoTokenizer,
@@ -70,7 +70,7 @@ class SectionClassifier:
     and converts raw logits into calibrated confidence percentages.
     """
 
-    def __init__(self, model_path: str = MODEL_NAME, device: str = None):
+    def __init__(self, model_path: str = MODEL_NAME, device: Optional[str] = None):
         """
         Initializes tokenizer and model on the target hardware device.
         :param model_path: HuggingFace model ID or path to locally fine-tuned directory.

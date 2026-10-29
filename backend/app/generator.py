@@ -394,7 +394,7 @@ class LiteratureAssistant:
     and PRISMA synthesis.
     """
 
-    def __init__(self, model_id: str = DEFAULT_MODEL_ID, device: str = None):
+    def __init__(self, model_id: str = DEFAULT_MODEL_ID, device: Optional[str] = None):
         """Initializes the instruction-tuned LLM on GPU using FP16 precision."""
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         print(f"[LiteratureAssistant] Loading '{model_id}' onto {self.device}...")

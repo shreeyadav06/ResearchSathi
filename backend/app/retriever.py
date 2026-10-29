@@ -121,7 +121,7 @@ class SemanticRetriever:
     Executes hybrid retrieval with score re-ranking.
     """
 
-    def __init__(self, model_name: str = EMBEDDING_MODEL_NAME, device: str = None):
+    def __init__(self, model_name: str = EMBEDDING_MODEL_NAME, device: Optional[str] = None):
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         print(f"[SemanticRetriever] Loading sentence encoder '{model_name}' on {self.device}...")
 
