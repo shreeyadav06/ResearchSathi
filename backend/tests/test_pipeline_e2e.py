@@ -295,6 +295,7 @@ def test_fastapi_rest_endpoints():
     assert r_cit.status_code == 200
     assert len(r_cit.json()["data"]) == 1
 
+    # Paper export endpoint
     r_exp = client.post("/api/export/paper", json={
         "title": "Empirical Multilingual Study",
         "abstract": "Abstract evaluation.",
@@ -304,7 +305,27 @@ def test_fastapi_rest_endpoints():
     assert r_exp.status_code == 200
     assert "format: IEEE" in r_exp.text
 
-    print("[PASS] All FastAPI REST endpoints verified successfully!")
+    # Academic Scraper Bot search & ingest endpoints
+    r_scrap_search = client.post("/api/scraper/search", json={
+        "query": "multilingual transformer retrieval",
+        "source": "arxiv",
+        "limit": 3
+    })
+    assert r_scrap_search.status_code == 200
+    scraped_items = r_scrap_search.json()["data"]
+    assert len(scraped_items) >= 1
+    assert "title" in scraped_items[0]
+
+    r_scrap_ingest = client.post("/api/scraper/ingest", json={
+        "paper": scraped_items[0],
+        "downloadPdf": False
+    })
+    assert r_scrap_ingest.status_code == 200
+    ingested_doc = r_scrap_ingest.json()["data"]
+    assert ingested_doc["id"].startswith("doc-scraped-")
+    assert ingested_doc["id"] in PAPER_DATABASE
+
+    print("[PASS] All FastAPI REST & Academic Scraper Bot endpoints verified successfully!")
 
 
 if __name__ == "__main__":

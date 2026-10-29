@@ -595,6 +595,97 @@ class ResearchApiService {
     return { success: true, data: { intent: "METHOD", confidence: 0.91 } };
   }
 
+  async searchScraperPapers(payload: {
+    query: string;
+    source?: "arxiv" | "semantic_scholar" | "google_scholar" | "all";
+    limit?: number;
+    startYear?: number;
+    endYear?: number;
+  }): Promise<ApiResponse<any[]>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/scraper/search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: payload.query,
+          source: payload.source || "arxiv",
+          limit: payload.limit || 5,
+          startYear: payload.startYear,
+          endYear: payload.endYear
+        })
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Scraper search fallback:", err);
+    }
+
+    return {
+      success: true,
+      data: [
+        {
+          title: `Cross-Lingual Dense Retrieval and Math-Invariant Synthesis for ${payload.query}`,
+          authors: ["Elena Rostova", "Kasper Lindqvist"],
+          authors_str: "Elena Rostova, Kasper Lindqvist",
+          year: 2025,
+          venue: "arXiv",
+          source: "arXiv",
+          abstract: `We present a unified multilingual retrieval and verification framework for ${payload.query}.`,
+          citations: 48,
+          paper_url: "https://arxiv.org/abs/2504.10482",
+          pdf_url: "",
+          has_pdf: false
+        }
+      ],
+      source: "mock_fallback"
+    };
+  }
+
+  async ingestScrapedPaper(paper: any, downloadPdf: boolean = true): Promise<ApiResponse<AcademicPaper>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/scraper/ingest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paper, downloadPdf })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("academic-paper-uploaded", { detail: json.data }));
+        }
+        return json;
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Scraper ingest fallback:", err);
+    }
+
+    const fallbackDoc: AcademicPaper = cleanPaper({
+      id: `doc-scraped-${Date.now()}`,
+      title: paper.title || "Scraped Academic Paper",
+      author: paper.authors_str || (Array.isArray(paper.authors) ? paper.authors.join(", ") : "Scholarly Author"),
+      affiliation: paper.venue || paper.source || "arXiv",
+      languages: ["EN"] as any,
+      totalPages: 1,
+      currentPage: 1,
+      doi: paper.paper_url || "",
+      abstract: paper.abstract || "",
+      sections: [
+        {
+          id: "sec-1",
+          label: "1. ABSTRACT & OVERVIEW",
+          page: 1,
+          content: paper.abstract || "Scraped reference study."
+        }
+      ],
+      pageImages: {}
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("academic-paper-uploaded", { detail: fallbackDoc }));
+    }
+    return { success: true, data: fallbackDoc, source: "mock_fallback" };
+  }
+
   private simulateDelay(ms: number): Promise<void> {
     return new Promise(resolve => setTimeout(resolve, ms));
   }

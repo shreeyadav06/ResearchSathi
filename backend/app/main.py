@@ -75,6 +75,7 @@ from app.translator import AcademicTranslator, detect_language
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper
 from app.web_verifier import ScholarlyVerifier
 from app.paper_exporter import AcademicPaperExporter
+from app.scraper_service import AcademicScraperService
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
@@ -184,6 +185,20 @@ class DraftSyncRequest(BaseModel):
     abstract: Optional[str] = ""
     sections: List[Dict[str, Any]] = []
     fullText: Optional[str] = ""
+
+
+class ScraperSearchRequest(BaseModel):
+    query: str
+    source: str = "arxiv"  # "arxiv" | "semantic_scholar" | "google_scholar" | "all"
+    limit: int = 5
+    startYear: Optional[int] = None
+    endYear: Optional[int] = None
+
+
+class ScraperIngestRequest(BaseModel):
+    paper: Optional[Dict[str, Any]] = None
+    papers: Optional[List[Dict[str, Any]]] = None
+    downloadPdf: bool = True
 
 
 # ---------------------------------------------------------------------------
@@ -398,6 +413,7 @@ if retriever_service:
 translator_service = AcademicTranslator(generator_llm=generator_service)
 web_verifier_engine = ScholarlyVerifier()
 paper_exporter_service = AcademicPaperExporter()
+scraper_bot_service = AcademicScraperService()
 
 # Ingest any local reference papers in ./data/papers/ or ./papers/
 try:
@@ -426,7 +442,7 @@ def root():
         "microservices": [
             "PdfParser", "SectionClassifier", "HybridRetrieverBM25",
             "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier",
-            "ConversationMemory", "WebVerifier", "AcademicExporter"
+            "ConversationMemory", "WebVerifier", "AcademicExporter", "AcademicScraperBot"
         ]
     }
 
@@ -1149,6 +1165,69 @@ def classify_text(payload: ClassifyRequest):
     else:
         result = {"section": "METHODOLOGY", "confidence": 0.89}
     return {"success": True, "data": result}
+
+
+# ---------------------------------------------------------------------------
+# ACADEMIC PAPER SCRAPING BOT ENDPOINTS (arXiv / Semantic Scholar / Google Scholar)
+# ---------------------------------------------------------------------------
+
+@app.post("/api/scraper/search")
+def search_academic_scraper(payload: ScraperSearchRequest):
+    """
+    Searches arXiv, Semantic Scholar, and Google Scholar via the integrated
+    scraper bot and returns structured paper metadata & open-access PDF links.
+    """
+    if not payload.query or not payload.query.strip():
+        raise HTTPException(status_code=400, detail="Search query must not be empty.")
+
+    results = scraper_bot_service.search_papers(
+        query=payload.query.strip(),
+        source=payload.source,
+        limit=payload.limit,
+        start_year=payload.startYear,
+        end_year=payload.endYear
+    )
+    return {
+        "success": True,
+        "count": len(results),
+        "source": payload.source,
+        "data": results
+    }
+
+
+@app.post("/api/scraper/ingest")
+def ingest_scraped_papers(payload: ScraperIngestRequest):
+    """
+    Downloads (if open-access PDF is available) and ingests one or more scraped
+    research papers into PAPER_DATABASE, runs math-preserving multilingual
+    translation, and indexes chunks into SemanticRetriever.
+    """
+    targets: List[Dict[str, Any]] = []
+    if payload.paper:
+        targets.append(payload.paper)
+    if payload.papers:
+        targets.extend(payload.papers)
+
+    if not targets:
+        raise HTTPException(status_code=400, detail="Provide 'paper' or 'papers' to ingest.")
+
+    ingested_docs = []
+    for p_dict in targets:
+        doc = scraper_bot_service.ingest_scraped_paper(
+            paper_dict=p_dict,
+            paper_database=PAPER_DATABASE,
+            retriever_service=retriever_service,
+            translator=translator_service,
+            download_pdf=payload.downloadPdf
+        )
+        ingested_docs.append(doc)
+
+    return {
+        "success": True,
+        "ingestedCount": len(ingested_docs),
+        "data": ingested_docs[0] if len(ingested_docs) == 1 and payload.paper else ingested_docs,
+        "papers": ingested_docs
+    }
 
 
 # ---------------------------------------------------------------------------
