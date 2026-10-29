@@ -7,8 +7,11 @@ standards. Exports directly to .docx (Word), .tex (LaTeX), and .md (Markdown).
 """
 
 import io
+import os
 import re
-from typing import Dict, Any, List, Optional
+import base64
+import zipfile
+from typing import Dict, Any, List, Optional, Tuple
 from docx import Document
 from docx.shared import Pt, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
@@ -106,6 +109,68 @@ class AcademicPaperExporter:
             "style": style.upper()
         }
 
+    def _resolve_image_bytes(self, img_src: str) -> Optional[Tuple[bytes, str]]:
+        """Safely decodes any image source (data URI, URL, or local path) and normalizes to standard PNG bytes."""
+        if not img_src:
+            return None
+        raw_stream = None
+        try:
+            if img_src.startswith("data:image/"):
+                parts = img_src.split(",", 1)
+                if len(parts) == 2:
+                    b64_data = parts[1]
+                    raw_stream = io.BytesIO(base64.b64decode(b64_data))
+            elif img_src.startswith("http://") or img_src.startswith("https://"):
+                import urllib.request
+                req = urllib.request.Request(img_src, headers={'User-Agent': 'Mozilla/5.0'})
+                with urllib.request.urlopen(req, timeout=5) as response:
+                    raw_stream = io.BytesIO(response.read())
+            elif os.path.exists(img_src):
+                with open(img_src, "rb") as f:
+                    raw_stream = io.BytesIO(f.read())
+
+            if raw_stream:
+                from PIL import Image as PILImage
+                pil_img = PILImage.open(raw_stream)
+                out = io.BytesIO()
+                if pil_img.mode in ("RGBA", "LA") or (pil_img.mode == "P" and "transparency" in pil_img.info):
+                    pil_img.save(out, format="PNG")
+                else:
+                    rgb_img = pil_img.convert("RGB")
+                    rgb_img.save(out, format="PNG")
+                out.seek(0)
+                return out.getvalue(), "png"
+        except Exception as e:
+            print(f"[AcademicPaperExporter] Warning: Failed to resolve image bytes: {e}")
+        return None
+
+    def _add_image_to_docx(self, doc: Document, img_src: str, caption: Optional[str] = None):
+        """Safely decodes and embeds an image into a python-docx Document with PIL normalization."""
+        if not img_src:
+            return
+        try:
+            resolved = self._resolve_image_bytes(img_src)
+            if resolved:
+                png_bytes, _ = resolved
+                stream = io.BytesIO(png_bytes)
+                p_img = doc.add_paragraph()
+                p_img.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                p_img.paragraph_format.space_before = Pt(8)
+                p_img.paragraph_format.space_after = Pt(4)
+                run = p_img.add_run()
+                run.add_picture(stream, width=Inches(5.0))
+
+                if caption:
+                    p_cap = doc.add_paragraph()
+                    p_cap.alignment = WD_ALIGN_PARAGRAPH.CENTER
+                    r_cap = p_cap.add_run(caption if caption.lower().startswith("fig") else f"Figure: {caption}")
+                    r_cap.font.name = "Times New Roman"
+                    r_cap.font.size = Pt(9.5)
+                    r_cap.font.italic = True
+                    p_cap.paragraph_format.space_after = Pt(12)
+        except Exception as e:
+            print(f"[AcademicPaperExporter] Warning: Failed to embed image in docx: {e}")
+
     def export_docx(self, paper_data: Dict[str, Any]) -> io.BytesIO:
         """Constructs an IEEE/ACM styled Word document (.docx)."""
         doc = Document()
@@ -171,12 +236,36 @@ class AcademicPaperExporter:
             h.paragraph_format.space_before = Pt(14)
             h.paragraph_format.space_after = Pt(4)
 
-            p_body = doc.add_paragraph()
-            r_body = p_body.add_run(sec.get("content", ""))
-            r_body.font.name = "Times New Roman"
-            r_body.font.size = Pt(10.5)
-            p_body.paragraph_format.line_spacing = 1.2
-            p_body.paragraph_format.space_after = Pt(8)
+            raw_content = sec.get("content", "")
+            # Check for embedded markdown image syntax ![caption](src)
+            md_imgs = re.findall(r'!\[(.*?)\]\((.*?)\)', raw_content)
+            clean_content = re.sub(r'!\[(.*?)\]\((.*?)\)', '', raw_content).strip()
+
+            if clean_content:
+                p_body = doc.add_paragraph()
+                r_body = p_body.add_run(clean_content)
+                r_body.font.name = "Times New Roman"
+                r_body.font.size = Pt(10.5)
+                p_body.paragraph_format.line_spacing = 1.2
+                p_body.paragraph_format.space_after = Pt(8)
+
+            # Embed images (deduplicated between markdown syntax and sec.images)
+            seen_srcs = set()
+            for cap, src in md_imgs:
+                if src and src not in seen_srcs:
+                    self._add_image_to_docx(doc, src, cap)
+                    seen_srcs.add(src)
+
+            for img in sec.get("images", []):
+                if isinstance(img, dict):
+                    src = img.get("src", "")
+                    if src and src not in seen_srcs:
+                        self._add_image_to_docx(doc, src, img.get("caption", "Figure"))
+                        seen_srcs.add(src)
+                elif isinstance(img, str) and img:
+                    if img not in seen_srcs:
+                        self._add_image_to_docx(doc, img, "Figure")
+                        seen_srcs.add(img)
 
         # References Section
         doc.add_page_break()
@@ -196,20 +285,67 @@ class AcademicPaperExporter:
         output.seek(0)
         return output
 
+    def has_figures(self, paper_data: Dict[str, Any]) -> bool:
+        """Determines whether the manuscript contains any embedded figures or visual assets."""
+        for sec in paper_data.get("sections", []):
+            if sec.get("images") and len(sec.get("images")) > 0:
+                return True
+            raw = sec.get("content", "")
+            if re.search(r'!\[(.*?)\]\((.*?)\)', raw):
+                return True
+        return False
+
     def export_latex(self, paper_data: Dict[str, Any]) -> str:
-        """Constructs an IEEEtran or ACM LaTeX template."""
+        r"""Constructs an IEEEtran or ACM LaTeX template with compile-ready \includegraphics figures."""
         style = paper_data.get("style", "IEEE").upper()
         doc_class = "\\documentclass[conference]{IEEEtran}" if style == "IEEE" else "\\documentclass[sigconf]{acmart}"
 
         kw_str = ", ".join(paper_data.get("keywords", []))
 
         sec_latex = ""
+        fig_counter = 1
         for sec in paper_data.get("sections", []):
             title = sec.get("title", "")
-            # Strip numeric prefix if present (e.g. '1. Introduction' -> 'Introduction')
             clean_title = re.sub(r'^\d+\.\s*', '', title)
-            content = sec.get("content", "").replace("&", "\\&").replace("%", "\\%")
-            sec_latex += f"\\section{{{clean_title}}}\n{content}\n\n"
+            raw_content = sec.get("content", "")
+
+            # Extract markdown images if present
+            md_imgs = re.findall(r'!\[(.*?)\]\((.*?)\)', raw_content)
+            clean_content = re.sub(r'!\[(.*?)\]\((.*?)\)', '', raw_content)
+            clean_content = clean_content.replace("&", "\\&").replace("%", "\\%")
+
+            sec_latex += f"\\section{{{clean_title}}}\n{clean_content}\n\n"
+
+            # Combine markdown images with sec.get("images", []) deduplicated
+            all_imgs = []
+            seen_srcs = set()
+            for cap, src in md_imgs:
+                if src and src not in seen_srcs:
+                    all_imgs.append({"caption": cap or f"Figure {fig_counter}", "src": src})
+                    seen_srcs.add(src)
+            for img in sec.get("images", []):
+                if isinstance(img, dict):
+                    src = img.get("src", "")
+                    if src and src not in seen_srcs:
+                        all_imgs.append(img)
+                        seen_srcs.add(src)
+                elif isinstance(img, str) and img:
+                    if img not in seen_srcs:
+                        all_imgs.append({"src": img, "caption": f"Figure {fig_counter}"})
+                        seen_srcs.add(img)
+
+            for img_info in all_imgs:
+                caption = img_info.get("caption", f"Figure {fig_counter}").replace("&", "\\&").replace("%", "\\%")
+                label = f"fig:draft_{fig_counter}"
+                sec_latex += (
+                    f"\\begin{{figure}}[htbp]\n"
+                    f"\\centering\n"
+                    f"\\includegraphics[width=0.85\\linewidth]{{figures/fig_{fig_counter}.png}}\n"
+                    f"\\caption{{{caption}}}\n"
+                    f"\\label{{{label}}}\n"
+                    f"\\end{{figure}}\n\n"
+                )
+                fig_counter += 1
 
         bib_latex = "\\begin{thebibliography}{99}\n"
         for idx, entry in enumerate(paper_data.get("bibliography", [])):
@@ -249,7 +385,49 @@ Autonomous Multilingual Literature Synthesis}}}}
 """
         return latex_template
 
-    def export_markdown(self, paper_data: Dict[str, Any]) -> str:
+    def export_latex_bundle(self, paper_data: Dict[str, Any]) -> io.BytesIO:
+        """Packages a compile-ready .zip archive containing manuscript.tex, high-res figures/, and references.bib."""
+        tex_content = self.export_latex(paper_data)
+        zip_buffer = io.BytesIO()
+
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manuscript.tex", tex_content.encode("utf-8"))
+
+            # Build BibTeX references
+            bib_entries = []
+            for idx, entry in enumerate(paper_data.get("bibliography", [])):
+                bib_entries.append(f"@misc{{ref{idx+1},\n  note={{{entry}}}\n}}")
+            bib_content = "\n\n".join(bib_entries)
+            zf.writestr("references.bib", bib_content.encode("utf-8"))
+
+            # Extract and write each image to figures/fig_{idx}.png
+            fig_counter = 1
+            seen_srcs = set()
+            for sec in paper_data.get("sections", []):
+                raw_content = sec.get("content", "")
+                md_imgs = re.findall(r'!\[(.*?)\]\((.*?)\)', raw_content)
+                candidates = []
+                for cap, src in md_imgs:
+                    if src and src not in seen_srcs:
+                        candidates.append(src)
+                        seen_srcs.add(src)
+                for img in sec.get("images", []):
+                    src = img.get("src", "") if isinstance(img, dict) else img
+                    if src and src not in seen_srcs:
+                        candidates.append(src)
+                        seen_srcs.add(src)
+
+                for src in candidates:
+                    resolved = self._resolve_image_bytes(src)
+                    if resolved:
+                        png_bytes, _ = resolved
+                        zf.writestr(f"figures/fig_{fig_counter}.png", png_bytes)
+                        fig_counter += 1
+
+        zip_buffer.seek(0)
+        return zip_buffer
+
+    def export_markdown(self, paper_data: Dict[str, Any], use_local_figures: bool = False) -> str:
         """Constructs scholarly Markdown with YAML frontmatter."""
         md = f"""---
 title: "{paper_data.get('title', 'Academic Manuscript')}"
@@ -272,11 +450,62 @@ generated_by: ResearchSathi NLP Academic Engine
 ---
 
 """
+        fig_counter = 1
         for sec in paper_data.get("sections", []):
-            md += f"## {sec.get('title')}\n\n{sec.get('content')}\n\n"
+            title = sec.get("title", "")
+            content = sec.get("content", "")
+            md += f"## {title}\n\n{content}\n\n"
+            for img in sec.get("images", []):
+                if isinstance(img, dict):
+                    src = img.get("src", "")
+                    cap = img.get("caption", f"Figure {fig_counter}")
+                    if src and src not in content:
+                        fig_path = f"figures/fig_{fig_counter}.png" if use_local_figures else src
+                        md += f"![{cap}]({fig_path})\n*{cap}*\n\n"
+                        fig_counter += 1
+                elif isinstance(img, str) and img:
+                    if img not in content:
+                        fig_path = f"figures/fig_{fig_counter}.png" if use_local_figures else img
+                        md += f"![Figure {fig_counter}]({fig_path})\n\n"
+                        fig_counter += 1
 
         md += "## References\n\n"
         for entry in paper_data.get("bibliography", []):
             md += f"- {entry}\n"
 
         return md
+
+    def export_markdown_bundle(self, paper_data: Dict[str, Any]) -> io.BytesIO:
+        """Packages a clean Markdown .zip archive containing manuscript.md and figures/ directory."""
+        md_content = self.export_markdown(paper_data, use_local_figures=True)
+        zip_buffer = io.BytesIO()
+
+        with zipfile.ZipFile(zip_buffer, "w", zipfile.ZIP_DEFLATED) as zf:
+            zf.writestr("manuscript.md", md_content.encode("utf-8"))
+
+            fig_counter = 1
+            seen_srcs = set()
+            for sec in paper_data.get("sections", []):
+                raw_content = sec.get("content", "")
+                md_imgs = re.findall(r'!\[(.*?)\]\((.*?)\)', raw_content)
+                candidates = []
+                for cap, src in md_imgs:
+                    if src and src not in seen_srcs:
+                        candidates.append(src)
+                        seen_srcs.add(src)
+                for img in sec.get("images", []):
+                    src = img.get("src", "") if isinstance(img, dict) else img
+                    if src and src not in seen_srcs:
+                        candidates.append(src)
+                        seen_srcs.add(src)
+
+                for src in candidates:
+                    resolved = self._resolve_image_bytes(src)
+                    if resolved:
+                        png_bytes, _ = resolved
+                        zf.writestr(f"figures/fig_{fig_counter}.png", png_bytes)
+                        fig_counter += 1
+
+        zip_buffer.seek(0)
+        return zip_buffer
+

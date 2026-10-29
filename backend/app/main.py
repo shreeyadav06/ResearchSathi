@@ -102,7 +102,7 @@ class CitationItem(BaseModel):
 
 class ChatQueryRequest(BaseModel):
     query: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
     sessionId: Optional[str] = "default-session"
     model: str = "arc-1a"
     language: Optional[str] = "auto"
@@ -111,7 +111,7 @@ class ChatQueryRequest(BaseModel):
 
 class CreateSessionRequest(BaseModel):
     title: Optional[str] = "New Research Discussion"
-    activeDocumentId: Optional[str] = "doc-101"
+    activeDocumentId: Optional[str] = "doc-draft"
     mode: Optional[str] = "qa"
 
 
@@ -131,7 +131,7 @@ class GenerateReportRequest(BaseModel):
 
 class ClaimVerificationRequest(BaseModel):
     hypothesis: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
 
 
 class IntentClassificationRequest(BaseModel):
@@ -161,189 +161,41 @@ class ExportPaperRequest(BaseModel):
 
 class GenerateSectionRequest(BaseModel):
     sectionTitle: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
     instructions: Optional[str] = None
     sessionId: Optional[str] = "default-session"
 
 
+class DraftSyncRequest(BaseModel):
+    title: Optional[str] = "Manuscript Draft"
+    abstract: Optional[str] = ""
+    sections: List[Dict[str, Any]] = []
+    fullText: Optional[str] = ""
+
+
 # ---------------------------------------------------------------------------
-# 3. CORPUS DATABASE (Standard Multilingual Scientific Papers)
+# 3. CORPUS DATABASE (Dynamic Corpus populated via Uploads & Synced Drafts)
 # ---------------------------------------------------------------------------
-PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
-    "doc-101": {
-        "id": "doc-101",
-        "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature: Analysis of Cross-Domain Transferability",
-        "author": "By: Dr. Elena Rostova & K. Lindqvist",
-        "affiliation": "Department of Computational Linguistics & Artificial Intelligence - Stockholm & Zurich Research Labs",
-        "languages": ["EN", "DE", "FR", "ES", "ZH"],
-        "totalPages": 122,
-        "currentPage": 1,
-        "doi": "10.1145/3618480.3624012",
-        "abstract": "Cross-lingual representation learning has emerged as a cornerstone for democratizing access to scientific discoveries published across heterogeneous linguistic corpora [1]. In this investigation, we present an empirical evaluation of contrastive cross-lingual sentence encoders trained over multilingual academic repositories spanning English, German, French, Spanish, and Chinese [2]. Our findings reveal that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot cross-lingual transfer [3].",
-        "sections": [
-            {
-                "id": "sec-intro",
-                "label": "1. INTRODUCTION & CROSS-LINGUAL METHODOLOGY",
-                "page": 1,
-                "content": "The exponential growth of multilingual scientific repositories poses significant indexing and retrieval hurdles for modern researchers. Traditional translation pipelines introduce semantic drift and lexical distortion, particularly when handling specialized academic jargon and mathematical formulation [1]. To circumvent lexical degradation, we formulate a dual-encoder architecture with language-invariant topological mapping. By anchoring vector embeddings in a shared semantic manifold, our system facilitates direct semantic retrieval across language boundaries without requiring exhaustive bilingual dictionaries."
-            },
-            {
-                "id": "sec-alignment",
-                "label": "2. CROSS-LINGUAL KNOWLEDGE ALIGNMENT & CONTRASTIVE OBJECTIVE",
-                "page": 2,
-                "content": "We evaluated cross-lingual token alignment across 4.2 million peer-reviewed conference proceedings from Europarl, arXiv, and PubMed multi-lingual subsets [2]. Sentence embeddings are calibrated using multi-task bidirectional contrastive loss with InfoNCE formulation: L = -log(exp(sim(q, k+)/tau) / sum(exp(sim(q, k)/tau))). Sub-token vocabularies were dynamically balanced across Germanic, Romance, and Sino-Tibetan language stems to eliminate tokenization skewness."
-            },
-            {
-                "id": "sec-architecture",
-                "label": "3. DUAL-ENCODER ARCHITECTURE & TOPOLOGICAL MANIFOLD MAPPING",
-                "page": 2,
-                "content": "Our deep neural architecture incorporates a 24-layer transformer backbone with shared cross-attention projections. By regularizing the latent space via Wasserstein distance constraints, we force representations of semantic equivalents into identical topological neighborhoods within 1024-dimensional hyperspherical space."
-            },
-            {
-                "id": "sec-results",
-                "label": "5. EMPIRICAL RESULTS & DOMAIN TRANSFERABILITY",
-                "page": 4,
-                "content": "Across 14 evaluation tasks including multi-lingual document summarization, cross-lingual citation linking, and semantic question answering, the multilingual encoder exceeded monolingual baselines by 4.8 BLEURT points [3]. Most notably, zero-shot transfer from English training sets to German technical literature yielded an F1 score of 87.2%, establishing a robust foundation for automated cross-lingual academic assistants."
-            },
-            {
-                "id": "sec-ablation",
-                "label": "7. ABLATION STUDY: QUANTIZATION THRESHOLDS & INFERENCE LATENCY",
-                "page": 6,
-                "content": "We conducted systematic ablation experiments measuring embedding fidelity under post-training dynamic quantization [5]. When compressing the dense model from 32-bit floating point (FP32) to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences)."
-            },
-            {
-                "id": "sec-limitations",
-                "label": "8. LIMITATIONS & VOCABULARY EMBEDDING DRIFT",
-                "page": 7,
-                "content": "A detailed qualitative audit of 500 retrieval failures revealed three recurring failure modes: (1) compound German nominal compounds misaligned with periphrastic English constructions, (2) polysemous technical acronyms across disparate sub-disciplines, and (3) mathematical equation representation drift where LaTeX syntax dominates natural language semantic grounding [6]."
-            }
-        ]
-    },
-    "doc-102": {
-        "id": "doc-102",
-        "title": "Designing with Generative AI: Co-Creation Dynamics in Multilingual Semantic Retrieval",
-        "author": "By: Marcus Vance, A. Tanaka & P. Moreau",
-        "affiliation": "HCI Laboratory, University of Tokyo & Inria Paris",
-        "languages": ["EN", "JA", "FR"],
-        "totalPages": 14,
-        "currentPage": 1,
-        "doi": "10.1145/3544548.3581234",
-        "abstract": "Investigating interaction patterns when researchers co-create scholarly queries alongside generative retrieval agents in cross-domain environments. Through a controlled user study of 36 researchers analyzing foreign-language papers, we document that integrated cross-lingual synthesis panels reduce cognitive fatigue by 42% while improving extraction accuracy.",
-        "sections": [
-            {
-                "id": "sec-102-intro",
-                "label": "1. CO-CREATIVE SEARCH INTERFACES",
-                "page": 1,
-                "content": "Interactive search requires continuous alignment between the researcher's mental model and the retrieval engine's latent space. We examine how real-time translation previews and structured synthesis cards bridge domain discrepancies in cross-lingual literature discovery."
-            },
-            {
-                "id": "sec-102-method",
-                "label": "2. QUALITATIVE CO-DESIGN STUDY",
-                "page": 3,
-                "content": "We observed 36 senior research fellows conducting comparative literature reviews across English and Japanese proceedings. Participants using generative query scaffolding formulated 3.2x more diverse domain queries with 42% lower cognitive load."
-            },
-            {
-                "id": "sec-102-results",
-                "label": "3. INTERACTION DYNAMICS & CO-ADAPTATION",
-                "page": 7,
-                "content": "Participants demonstrated iterative prompt reformulation, relying on citation anchor previews to verify model claims before synthesis insertion. Verification latency averaged 3.4 seconds per synthesized claim."
-            }
-        ]
-    },
-    "doc-103": {
-        "id": "doc-103",
-        "title": "SPECTER: Document-level Representation Learning using Citation-informed Transformers",
-        "author": "By: Arman Cohan, Sergey Feldman, Iz Beltagy et al.",
-        "affiliation": "Allen Institute for AI & University of Washington",
-        "languages": ["EN"],
-        "totalPages": 12,
-        "currentPage": 1,
-        "doi": "10.18653/v1/2020.acl-main.207",
-        "abstract": "Scientific paper representation learning relies on inter-document citation networks to construct dense topological embeddings for document classification, recommendation, and link prediction without requiring paper full texts during inference.",
-        "sections": [
-            {
-                "id": "sec-103-intro",
-                "label": "1. INTRODUCTION & MOTIVATION",
-                "page": 1,
-                "content": "Scientific documents present unique representation challenges: titles and abstracts contain dense terminology while explicit citation graphs encode expert-curated relatedness. SPECTER pre-trains transformer models using citation graphs as a natural supervision signal."
-            },
-            {
-                "id": "sec-103-method",
-                "label": "2. CITATION-INFORMED TRIPLET OBJECTIVE",
-                "page": 3,
-                "content": "We construct training triplets consisting of a query paper, a cited paper (positive), and a non-cited paper (negative). The transformer is trained with margin triplet loss to project cited papers closer in Euclidean space."
-            },
-            {
-                "id": "sec-103-results",
-                "label": "3. SCIENTIFIC DOWNSTREAM BENCHMARKS",
-                "page": 6,
-                "content": "Across document classification, citation recommendation, and topic clustering on the SciDocs benchmark, SPECTER substantially outperforms SciBERT and RoBERTa baselines by up to 3.4 F1 points on average."
-            }
-        ]
-    },
-    "doc-104": {
-        "id": "doc-104",
-        "title": "SciFact: Automated Verification of Scientific Claims against Scholarly Evidence",
-        "author": "By: David Wadden, Shanchuan Lin, Kyle Lo et al.",
-        "affiliation": "Allen Institute for AI & University of Washington",
-        "languages": ["EN", "DE"],
-        "totalPages": 16,
-        "currentPage": 1,
-        "doi": "10.18653/v1/2020.emnlp-main.256",
-        "abstract": "We introduce the task of scientific claim verification: given an academic hypothesis, systems retrieve relevant rationale abstracts and classify the claim as Supported, Refuted, or Not Enough Info.",
-        "sections": [
-            {
-                "id": "sec-104-task",
-                "label": "1. SCIENTIFIC CLAIM VERIFICATION TASK",
-                "page": 1,
-                "content": "Scientific claim verification evaluates whether an asserted hypothesis is rigorously supported or contradicted by empirical findings in peer-reviewed rationales. The pipeline combines dense abstract retrieval with cross-encoder textual entailment."
-            },
-            {
-                "id": "sec-104-nli",
-                "label": "2. CROSS-ENCODER NLI CLASSIFICATION",
-                "page": 4,
-                "content": "Using DeBERTa-v3 cross-encoders, the model jointly reads hypothesis and evidence premise sentences. Cross-attention layers capture subtle negations, statistical qualifications, and hedge words typical of scholarly discourse."
-            },
-            {
-                "id": "sec-104-results",
-                "label": "3. FACTUAL VERIFICATION ACCURACY",
-                "page": 8,
-                "content": "The DeBERTa-v3 architecture achieves 84.1% F1 on SciFact rationale selection and 79.6% F1 on sentence-level entailment/contradiction classification, outperforming standard bi-encoder baselines by a significant margin."
-            }
-        ]
-    },
-    "doc-105": {
-        "id": "doc-105",
-        "title": "SciCite: Categorizing Citations by Intent in Academic Literature",
-        "author": "By: Arman Cohan, Waleed Ammar, Madeleine van Zuylen et al.",
-        "affiliation": "Allen Institute for AI",
-        "languages": ["EN"],
-        "totalPages": 11,
-        "currentPage": 1,
-        "doi": "10.18653/v1/n19-1099",
-        "abstract": "Citing behavior carries distinct academic intentions. We categorize citation contexts into Method, Background, and Result Comparison using contextualized representations and scientific scaffolding.",
-        "sections": [
-            {
-                "id": "sec-105-intro",
-                "label": "1. CITATION INTENT ONTOLOGY",
-                "page": 1,
-                "content": "Scholarly citation is not uniform: citing an author to adopt their methodology fundamentally differs from citing them as prior background or disputing their findings. We formulate a 3-class intent ontology: Method, Background, and Result Comparison."
-            },
-            {
-                "id": "sec-105-method",
-                "label": "2. INTENT CLASSIFIER ARCHITECTURE",
-                "page": 3,
-                "content": "Contextualized representations of the citing sentence and surrounding paragraph are fed into a classification head with class-weighted cross-entropy to handle class imbalance across scholarly domains."
-            },
-            {
-                "id": "sec-105-results",
-                "label": "3. EMPIRICAL INTENT RECOGNITION",
-                "page": 6,
-                "content": "Evaluation on ACL Anthology and PubMed subsets demonstrates 86.8% macro F1 score in distinguishing Methodological citations from Background context and comparative evaluations."
-            }
-        ]
+PAPER_DATABASE: Dict[str, Dict[str, Any]] = {}
+
+
+def get_paper_or_default(document_id: Optional[str] = None) -> Dict[str, Any]:
+    """Retrieves target paper or falls back safely when database is empty."""
+    if document_id and document_id in PAPER_DATABASE:
+        return PAPER_DATABASE[document_id]
+    if PAPER_DATABASE:
+        return list(PAPER_DATABASE.values())[0]
+    return {
+        "id": document_id or "doc-workspace",
+        "title": "Scholarly Research Workspace",
+        "author": "Research Author",
+        "affiliation": "Academic Workspace",
+        "abstract": "Upload an academic PDF reference paper or draft a manuscript to begin scientific literature synthesis.",
+        "sections": [],
+        "totalPages": 1,
+        "languages": ["EN"]
     }
-}
+
 
 
 # ---------------------------------------------------------------------------
@@ -458,7 +310,7 @@ def create_new_session(payload: CreateSessionRequest):
     new_sess = create_session(
         session_id=sess_id,
         title=payload.title or "New Research Discussion",
-        active_document_id=payload.activeDocumentId or "doc-101",
+        active_document_id=payload.activeDocumentId or "doc-draft",
         mode=payload.mode or "qa"
     )
     return {"success": True, "data": new_sess}
@@ -470,7 +322,7 @@ def get_session_history(session_id: str):
     sess = get_session(session_id)
     if not sess:
         # Create on demand if requested
-        sess = create_session(session_id, "Active Research Discussion", "doc-101", "qa")
+        sess = create_session(session_id, "Active Research Discussion", "doc-draft", "qa")
 
     messages = get_messages(session_id, limit=150)
     return {
@@ -671,7 +523,7 @@ def chat_query(payload: ChatQueryRequest):
 
     # 4. Resolve paper & hybrid search
     target_doc_id = payload.documentId if payload.documentId != "all" else None
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    paper = get_paper_or_default(payload.documentId)
 
     retrieved_chunks = []
     if retriever_service is not None:
@@ -846,6 +698,13 @@ def export_paper_document(payload: ExportPaperRequest):
         )
 
     elif fmt == "latex" or fmt == "tex":
+        if paper_exporter_service.has_figures(full_paper):
+            zip_io = paper_exporter_service.export_latex_bundle(full_paper)
+            return Response(
+                content=zip_io.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_latex.zip"}
+            )
         tex_content = paper_exporter_service.export_latex(full_paper)
         return Response(
             content=tex_content,
@@ -855,6 +714,13 @@ def export_paper_document(payload: ExportPaperRequest):
 
     else:
         # Default markdown
+        if paper_exporter_service.has_figures(full_paper):
+            zip_io = paper_exporter_service.export_markdown_bundle(full_paper)
+            return Response(
+                content=zip_io.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_markdown.zip"}
+            )
         md_content = paper_exporter_service.export_markdown(full_paper)
         return Response(
             content=md_content,
@@ -863,10 +729,46 @@ def export_paper_document(payload: ExportPaperRequest):
         )
 
 
+@app.post("/api/draft/sync")
+def sync_draft_document(payload: DraftSyncRequest):
+    """
+    Syncs the active editable draft from authoring editor to the backend corpus & hybrid retriever.
+    This enables the chatbot assistant to directly quote, cite, and analyze the user's latest draft.
+    """
+    doc_id = "doc-draft"
+    paper_data = {
+        "id": doc_id,
+        "title": payload.title or "Editable Draft Manuscript",
+        "author": "Manuscript Draft (Author)",
+        "affiliation": "Active Research Workspace",
+        "doi": "draft/local-workspace",
+        "totalPages": max(1, len(payload.sections)),
+        "abstract": payload.abstract or "",
+        "sections": payload.sections,
+        "languages": ["EN"],
+        "isDraft": True
+    }
+    PAPER_DATABASE[doc_id] = paper_data
+    if retriever_service is not None and payload.sections:
+        try:
+            retriever_service.index_paper(doc_id, payload.sections)
+        except Exception as e:
+            print(f"[DraftSync] Retriever indexing note: {e}")
+    return {
+        "success": True, 
+        "data": {
+            "documentId": doc_id, 
+            "title": paper_data["title"], 
+            "sectionsCount": len(payload.sections)
+        }
+    }
+
+
+
 @app.post("/api/generate/section")
 def generate_section_content(payload: GenerateSectionRequest):
     """Generates a complete academic manuscript section grounded in evidence."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    paper = get_paper_or_default(payload.documentId)
     
     query = f"Synthesize academic section for: '{payload.sectionTitle}'. {payload.instructions or ''}"
     retrieved = []
@@ -903,7 +805,7 @@ def generate_section_content(payload: GenerateSectionRequest):
 @app.post("/api/verify/claim")
 def verify_claim(payload: ClaimVerificationRequest):
     """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    paper = get_paper_or_default(payload.documentId)
     
     if verifier_service and retriever_service:
         retrieved = retriever_service.retrieve(payload.hypothesis, top_k=3)
@@ -938,7 +840,7 @@ def classify_intent(payload: IntentClassificationRequest):
 @app.post("/api/reports/generate")
 def generate_report(payload: GenerateReportRequest):
     """Triggers automated literature synthesis for a document."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    paper = get_paper_or_default(payload.documentId)
     if generator_service:
         report = generator_service.generate_prisma_report(paper)
     else:

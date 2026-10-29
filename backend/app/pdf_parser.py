@@ -61,17 +61,191 @@ def clean_scholarly_text(text: str) -> str:
     # 4. Fix hyphenated word breaks at line endings (e.g., "cross-\nlingual" -> "cross-lingual")
     text = re.sub(r'(\b[A-Za-z]+)-\s*\n\s*([A-Za-z]+\b)', r'\1\2', text)
 
-    # 5. Clean whitespace-only lines and normalize indentation
-    text = re.sub(r'[ \t]*\n[ \t]*', '\n', text)
-    text = re.sub(r'[ \t]+', ' ', text)
-    text = re.sub(r'\n{3,}', '\n\n', text)
+    # 5. Clean trailing spaces on lines without collapsing multi-space columns
+    lines = [re.sub(r'[ \t]+$', '', l) for l in text.splitlines()]
+    cleaned = '\n'.join(lines)
+    cleaned = re.sub(r'\n{3,}', '\n\n', cleaned)
 
-    return text.strip()
+    return cleaned.strip()
+
+
+def extract_tables_from_layout(raw_text: str, page_num: int = 1) -> Tuple[str, List[Dict[str, Any]]]:
+    """
+    Detects tabular columns in PDF layout text, extracts structured table objects
+    (headers & rows), and injects clean markdown tables into the text.
+    """
+    if not raw_text:
+        return "", []
+
+    lines = raw_text.splitlines()
+    tables: List[Dict[str, Any]] = []
+    cleaned_lines: List[str] = []
+
+    i = 0
+    tbl_idx = 1
+    while i < len(lines):
+        line = lines[i]
+        # Split by 2+ spaces or tab
+        cols = [c.strip() for c in re.split(r'\s{2,}|\t', line.strip()) if c.strip()]
+
+        # Candidate table header: 2 to 6 columns, short column names, next line exists
+        is_header_candidate = (
+            2 <= len(cols) <= 6
+            and all(len(c) < 60 for c in cols)
+            and i + 1 < len(lines)
+            and not re.match(r'^(?:[0-9]+[\.)]|[ivxlcdmIVXLCDM]+\.)', cols[0], re.I)
+        )
+
+        if is_header_candidate:
+            next_line = lines[i + 1]
+            next_cols = [c.strip() for c in re.split(r'\s{2,}|\t', next_line.strip()) if c.strip()]
+
+            # Confirm header if next line has multiple columns or numbered rows (1., 2., etc.)
+            is_confirmed = (
+                len(next_cols) >= 2 or
+                (len(next_cols) == 1 and bool(re.match(r'^[0-9]+[\.)]', next_cols[0])))
+            )
+
+            if is_confirmed:
+                headers = cols
+                rows: List[List[str]] = []
+                j = i + 1
+                current_row: Optional[List[str]] = None
+
+                while j < len(lines):
+                    row_line = lines[j]
+                    stripped_row = row_line.strip()
+                    if not stripped_row:
+                        if j + 1 < len(lines) and not lines[j + 1].strip():
+                            break  # 2 consecutive blank lines terminate table
+                        j += 1
+                        continue
+
+                    # Stop if we hit a clear new section, Roman numeral point, or assignment prompt
+                    if re.match(r'^(?:[ivxlcdmIVXLCDM]+\.|\d+\.\s+[A-Z]|ABSTRACT|INTRODUCTION|REFERENCES)', stripped_row, re.I):
+                        break
+                    if re.search(r'\b(?:Selection Rationale|Explanation & Expected Outcome)\b', stripped_row, re.I):
+                        break
+
+                    r_cols = [c.strip() for c in re.split(r'\s{2,}|\t', stripped_row) if c.strip()]
+
+                    # Check if this starts a new row (has matching cols or numbered indicator)
+                    starts_new_row = (
+                        len(r_cols) >= len(headers) - 1 or
+                        bool(re.match(r'^[0-9]+[\.)]', r_cols[0] if r_cols else ''))
+                    )
+
+                    if starts_new_row:
+                        if current_row:
+                            rows.append(current_row)
+                        current_row = r_cols
+                    elif current_row and len(r_cols) >= 1:
+                        # Append wrapped text to cells in current row
+                        for c_idx, c_val in enumerate(r_cols):
+                            target_idx = min(c_idx + 1, len(current_row) - 1) if len(current_row) > 1 else 0
+                            current_row[target_idx] += ' ' + c_val
+                    else:
+                        break
+                    j += 1
+
+                if current_row:
+                    rows.append(current_row)
+
+                if len(rows) >= 2:
+                    # Normalize row column lengths to header length
+                    for r in rows:
+                        while len(r) < len(headers):
+                            r.append('')
+                        if len(r) > len(headers):
+                            # Merge overflow into last column
+                            r[len(headers) - 1] = " ".join(r[len(headers) - 1:])
+                            del r[len(headers):]
+
+                    table_title = f"Table {tbl_idx}: {headers[0]}" if headers else f"Table {tbl_idx}"
+                    tables.append({
+                        "id": f"tbl-{page_num}-{tbl_idx}",
+                        "title": table_title,
+                        "headers": headers,
+                        "rows": rows
+                    })
+
+                    # Generate markdown table representation for document text
+                    md_header = "| " + " | ".join(headers) + " |"
+                    md_divider = "| " + " | ".join(["---"] * len(headers)) + " |"
+                    md_rows = ["| " + " | ".join(r) + " |" for r in rows]
+                    cleaned_lines.append(f"\n{md_header}\n{md_divider}\n" + "\n".join(md_rows) + "\n")
+
+                    tbl_idx += 1
+                    i = j
+                    continue
+
+        cleaned_lines.append(line)
+        i += 1
+
+    return '\n'.join(cleaned_lines), tables
+
+
+def format_smart_paragraphs(lines: List[str]) -> str:
+    """
+    Connects wrapped text lines into cohesive paragraphs while preserving:
+    - Real paragraph breaks (blank lines)
+    - Numbered / bullet points (1., 2., i., ii., •, -)
+    - Mathematical equations and formulas
+    - Markdown tables
+    """
+    paragraphs: List[str] = []
+    current_para: List[str] = []
+
+    for line in lines:
+        stripped = line.strip()
+        if not stripped:
+            if current_para:
+                paragraphs.append(' '.join(current_para))
+                current_para = []
+            continue
+
+        # Preserve markdown tables as-is
+        if stripped.startswith('|') and stripped.endswith('|'):
+            if current_para:
+                paragraphs.append(' '.join(current_para))
+                current_para = []
+            paragraphs.append(stripped)
+            continue
+
+        # Check for list item / roman numeral / bullet point
+        is_list_item = bool(re.match(
+            r'^(?:[0-9]+[\.)]|[a-zA-Z][\.)]|(?:i{1,3}|iv|v|vi{0,3}|ix|x)\.|\u2022|\-|\*)\s+',
+            stripped,
+            re.I
+        ))
+
+        if is_list_item:
+            if current_para:
+                paragraphs.append(' '.join(current_para))
+                current_para = []
+            current_para.append(stripped)
+            continue
+
+        # If previous line was flushed but current line starts with lowercase, it is a continuation
+        if not current_para and paragraphs and re.match(r'^[a-z]', stripped) and not paragraphs[-1].startswith('|'):
+            paragraphs[-1] = paragraphs[-1] + ' ' + stripped
+            continue
+
+        # Check for hyphenated end of line
+        if current_para and (current_para[-1].endswith('-') and not current_para[-1].endswith(' -')):
+            current_para[-1] = current_para[-1][:-1] + stripped
+        else:
+            current_para.append(stripped)
+
+    if current_para:
+        paragraphs.append(' '.join(current_para))
+
+    return '\n\n'.join(paragraphs)
 
 
 def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") -> Dict[str, Any]:
     """
-    Parses PDF bytes, extracts metadata, clean text per page, embedded images, and detects sections.
+    Parses PDF bytes, extracts metadata, clean text per page, embedded images, tables, and detects sections.
     Runs 100% on CPU in <150ms without requiring heavy GPU models.
     """
     stream = io.BytesIO(pdf_bytes)
@@ -82,11 +256,13 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     pages_text: List[Tuple[int, str]] = []
     full_text_list: List[str] = []
     page_images: Dict[int, List[str]] = {}
+    page_tables: Dict[int, List[Dict[str, Any]]] = {}
 
-    # Extract clean text and images from each page
+    # Extract clean text, images, and tables from each page
     for idx, page in enumerate(reader.pages):
         page_num = idx + 1
         page_images[page_num] = []
+        page_tables[page_num] = []
 
         # 1. Safely extract embedded page images as base64 URIs
         try:
@@ -113,11 +289,14 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             except Exception:
                 raw_page_text = ""
 
-        clean_page = clean_scholarly_text(raw_page_text)
+        # 3. Detect & extract tables from layout text before whitespace normalization
+        text_with_tables, tables = extract_tables_from_layout(raw_page_text, page_num=page_num)
+        page_tables[page_num] = tables
+
+        clean_page = clean_scholarly_text(text_with_tables)
         pages_text.append((page_num, clean_page))
         if clean_page:
             full_text_list.append(clean_page)
-
 
     full_text = "\n\n".join(full_text_list)
     first_page_text = pages_text[0][1] if pages_text else ""
@@ -133,18 +312,15 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     if isinstance(title_candidate, str):
         title_candidate = clean_scholarly_text(title_candidate)
 
-    # Validate metadata title
     if (not title_candidate 
         or title_candidate.lower().startswith("%pdf") 
         or "%pdf" in title_candidate.lower()
         or "obj <</" in title_candidate.lower()
         or title_candidate.lower() in ["untitled", "microsoft word", "latex"]
         or len(title_candidate) < 5):
-        # Infer title from top lines of first page
         lines = [line.strip() for line in first_page_text.splitlines() if len(line.strip()) > 3]
         title_lines = []
         for line in lines[:6]:
-            # Skip noise lines like headers, dates, copyright, arXiv markers, binary remnants
             if line.startswith("%") or "%PDF" in line or "obj" in line:
                 continue
             if re.match(r'^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$', line) or re.search(r'\b(arxiv|doi|proceedings|vol|issue|issn|copyright|page\s+\d+)\b', line, re.I):
@@ -159,12 +335,11 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     else:
         title = title_candidate
 
-    # Clean title of any trailing symbols
     title = re.sub(r'[\x00-\x1F\x7F]', '', title).strip()
     if not title or title.startswith("%"):
         title = clean_filename
 
-    # 3. Extract Authors (leave blank if no authentic author metadata found)
+    # 3. Extract Authors
     author_candidate = getattr(pdf_meta, 'author', None) or ""
     if isinstance(author_candidate, str):
         author_candidate = clean_scholarly_text(author_candidate)
@@ -178,7 +353,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     else:
         authors = author_candidate
 
-    # 4. Extract Abstract (only if an authentic abstract section exists)
+    # 4. Extract Abstract
     abstract = ""
     abstract_match = re.search(
         r'\bABSTRACT\b[:\s]*(.+?)(?=\n\s*(?:(?:1\.?\s+)?INTRODUCTION|TABLE OF CONTENTS|KEYWORDS|1\b)|\Z)',
@@ -190,66 +365,69 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         if len(abstract) > 1500:
             abstract = abstract[:1500] + "..."
 
-    # Sanitize abstract: leave empty if absent or corrupted
     if not abstract or abstract.startswith("%") or "obj <</" in abstract or "%PDF" in abstract:
         abstract = ""
 
-    # 5. Extract Sections
+    # 5. Extract Sections and Map Exact Page Boundaries
     sections: List[Dict[str, Any]] = []
-    
-    # Track section positions across pages
-    current_sec_label = ""
-    current_sec_page = 1
-    current_sec_content: List[str] = []
 
-    for page_num, text in pages_text:
-        if not text:
+    for page_num, raw_text in pages_text:
+        if not raw_text:
             continue
-        
-        lines = text.splitlines()
+
+        p_imgs = page_images.get(page_num, [])
+        p_tbls = page_tables.get(page_num, [])
+
+        lines = raw_text.splitlines()
+        page_sections: List[Dict[str, Any]] = []
+        current_label = ""
+        current_lines: List[str] = []
+
         for line in lines:
             header_match = SECTION_HEADER_PATTERN.match(line)
             if header_match:
-                # Save previous section if it has meaningful content
-                sec_text = "\n\n".join(current_sec_content).strip()
-                if len(sec_text) >= 40 or current_sec_label:
-                    sec_id = f"sec-{len(sections) + 1}"
-                    sections.append({
-                        "id": sec_id,
-                        "label": current_sec_label.upper() if current_sec_label else (f"Page {current_sec_page}" if total_pages > 1 else ""),
-                        "page": current_sec_page,
-                        "content": sec_text,
-                        "images": page_images.get(current_sec_page, [])
-                    })
-                current_sec_label = line.strip()
-                current_sec_page = page_num
-                current_sec_content = []
+                if current_lines:
+                    sec_text = format_smart_paragraphs(current_lines).strip()
+                    if sec_text:
+                        page_sections.append({
+                            "label": current_label.upper() if current_label else f"Page {page_num}",
+                            "content": sec_text
+                        })
+                current_label = line.strip()
+                current_lines = []
             else:
-                current_sec_content.append(line)
+                current_lines.append(line)
 
-    # Append trailing section
-    if current_sec_content or page_images.get(current_sec_page):
-        sec_text = "\n\n".join(current_sec_content).strip()
-        sec_id = f"sec-{len(sections) + 1}"
-        sections.append({
-            "id": sec_id,
-            "label": current_sec_label.upper() if current_sec_label else (f"Page {current_sec_page}" if total_pages > 1 else ""),
-            "page": current_sec_page,
-            "content": sec_text,
-            "images": page_images.get(current_sec_page, [])
-        })
+        if current_lines:
+            sec_text = format_smart_paragraphs(current_lines).strip()
+            if sec_text:
+                page_sections.append({
+                    "label": current_label.upper() if current_label else f"Page {page_num}",
+                    "content": sec_text
+                })
 
-    # If no structured sections could be matched, split by pages cleanly
-    if not sections:
-        for page_num, text in pages_text:
-            p_imgs = page_images.get(page_num, [])
-            if text or p_imgs:
+        # If page had structured sections
+        if page_sections:
+            for s_idx, p_sec in enumerate(page_sections):
                 sections.append({
-                    "id": f"sec-page-{page_num}",
+                    "id": f"sec-{len(sections) + 1}",
+                    "label": p_sec["label"] if total_pages > 1 or p_sec["label"] != f"Page {page_num}" else "",
+                    "page": page_num,
+                    "content": p_sec["content"],
+                    "images": p_imgs if s_idx == 0 else [],
+                    "tables": p_tbls if s_idx == 0 else []
+                })
+        else:
+            # Fallback per-page section
+            p_text = format_smart_paragraphs(lines).strip()
+            if p_text or p_imgs or p_tbls:
+                sections.append({
+                    "id": f"sec-{len(sections) + 1}",
                     "label": f"Page {page_num}" if total_pages > 1 else "",
                     "page": page_num,
-                    "content": text.strip() if text else "",
-                    "images": p_imgs
+                    "content": p_text,
+                    "images": p_imgs,
+                    "tables": p_tbls
                 })
 
     # Ensure at least one section exists
@@ -259,7 +437,8 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             "label": "",
             "page": 1,
             "content": full_text if full_text else "",
-            "images": page_images.get(1, [])
+            "images": page_images.get(1, []),
+            "tables": page_tables.get(1, [])
         })
 
     return {
@@ -270,6 +449,8 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         "abstract": abstract,
         "sections": sections,
         "pageImages": page_images,
+        "pageTables": page_tables,
         "fullTextLength": len(full_text)
     }
+
 
