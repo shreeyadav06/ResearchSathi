@@ -54,11 +54,18 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       });
       return () => unsubscribe();
     } else {
-      // Check for local demo user
+      // Check for local guest/demo user
       const savedUser = localStorage.getItem(LOCAL_STORAGE_KEY);
       if (savedUser) {
         try {
-          setUser(JSON.parse(savedUser));
+          const parsed = JSON.parse(savedUser);
+          // Migrate old placeholder names to "Guest"
+          if (parsed.displayName === "Dr. Shree Scholar" || parsed.displayName === "Demo Scholar") {
+            parsed.displayName = "Guest";
+            parsed.photoURL = null;
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
+          }
+          setUser(parsed);
         } catch {
           localStorage.removeItem(LOCAL_STORAGE_KEY);
         }
@@ -71,8 +78,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (isFirebaseConfigured && auth) {
       await signInWithPopup(auth, googleProvider);
     } else {
-      // Demo fallback
-      demoLogin("Demo Scholar", "scholar@researchsathi.edu");
+      // Guest fallback
+      demoLogin("Guest", "guest@researchsathi.internal");
     }
   };
 
@@ -103,12 +110,12 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     setUser(null);
   };
 
-  const demoLogin = (name = "Dr. Shree Scholar", email = "researcher@sathi.ac.in") => {
+  const demoLogin = (name = "Guest", email = "guest@researchsathi.internal") => {
     const demo: AuthUserProfile = {
-      uid: "demo-user-123",
+      uid: "guest-user",
       email,
       displayName: name,
-      photoURL: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
+      photoURL: null,
       isOnboarded: true,
     };
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(demo));

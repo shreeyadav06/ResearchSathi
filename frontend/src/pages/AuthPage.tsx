@@ -250,7 +250,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
           )}
         </div>
 
-        {/* Fast Demo Mode Shortcut */}
+        {/* Fast Guest Mode Shortcut */}
         <div className="rs-auth-demo-box">
           <motion.button
             type="button"
@@ -258,12 +258,12 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
             whileTap={{ scale: 0.985 }}
             className="rs-auth-demo-btn"
             onClick={() => {
-              demoLogin();
+              demoLogin("Guest");
               navigate("/projects");
             }}
           >
             <Sparkles size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "text-bottom" }} />
-            One-Click Instant Demo Login
+            Continue as Guest (Instant Access)
           </motion.button>
         </div>
       </motion.div>
