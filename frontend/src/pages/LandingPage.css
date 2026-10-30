@@ -6,12 +6,15 @@
 /* --- Container & Base --- */
 .rs-landing {
   min-height: 100vh;
+  width: 100%;
   background: var(--bg-page-gradient);
   color: var(--text-primary);
   font-family: var(--font-sans);
   overflow-x: hidden;
+  overflow-y: auto;
   position: relative;
   transition: background 0.3s ease, color 0.3s ease;
+  scroll-behavior: smooth;
 }
 
 .rs-landing-container {
