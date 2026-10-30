@@ -10,7 +10,7 @@ import {
   orderBy,
   serverTimestamp,
 } from "firebase/firestore";
-import { db, isFirebaseConfigured } from "../lib/firebase";
+import { db, auth, isFirebaseConfigured } from "../lib/firebase";
 
 export interface ResearchProject {
   id: string;
@@ -43,6 +43,36 @@ export interface SavedDocument {
 // Local storage fallback keys
 const LS_PROJECTS_KEY = "researchsathi_local_projects";
 const LS_DOCS_KEY = "researchsathi_local_documents";
+
+/**
+ * Determine if a user ID represents a guest/demo account.
+ * Guest users should never have their projects or profiles stored in Firestore.
+ */
+export const isGuestUser = (uid?: string | null): boolean => {
+  if (!uid) return true;
+  return (
+    uid === "guest-user" ||
+    uid.startsWith("guest") ||
+    uid.startsWith("demo") ||
+    uid === "guest"
+  );
+};
+
+/**
+ * Guard that verifies whether data should be persisted to Firestore:
+ * - Firebase must be initialized
+ * - User must NOT be a guest
+ * - Active authenticated session must match the target UID
+ */
+const shouldPersistToFirestore = (uid: string): boolean => {
+  if (isGuestUser(uid)) return false;
+  return Boolean(
+    isFirebaseConfigured &&
+    db &&
+    auth?.currentUser &&
+    auth.currentUser.uid === uid
+  );
+};
 
 const getLocalProjects = (): ResearchProject[] => {
   try {
@@ -86,20 +116,21 @@ export const saveUserProfile = async (
   uid: string,
   data: { displayName?: string | null; email?: string | null; photoURL?: string | null; isOnboarded?: boolean }
 ) => {
-  if (isFirebaseConfigured && db) {
-    try {
-      const userRef = doc(db, "users", uid);
-      await setDoc(
-        userRef,
-        {
-          ...data,
-          lastLogin: serverTimestamp(),
-        },
-        { merge: true }
-      );
-    } catch (err) {
-      console.warn("Firestore saveUserProfile failed:", err);
-    }
+  // Never persist guest profiles to Firestore
+  if (!shouldPersistToFirestore(uid) || !db) return;
+
+  try {
+    const userRef = doc(db, "users", uid);
+    await setDoc(
+      userRef,
+      {
+        ...data,
+        lastLogin: serverTimestamp(),
+      },
+      { merge: true }
+    );
+  } catch (err) {
+    console.warn("Firestore saveUserProfile failed:", err);
   }
 };
 
@@ -108,45 +139,46 @@ export const subscribeProjects = (
   uid: string,
   callback: (projects: ResearchProject[]) => void
 ): (() => void) => {
-  if (isFirebaseConfigured && db) {
-    const colRef = collection(db, "users", uid, "projects");
-    const q = query(colRef, orderBy("updatedAt", "desc"));
-    return onSnapshot(
-      q,
-      (snapshot) => {
-        const list: ResearchProject[] = snapshot.docs.map((d) => {
-          const data = d.data();
-          return {
-            id: d.id,
-            title: data.title || "Untitled Project",
-            description: data.description || "",
-            tags: data.tags || [],
-            paperCount: data.paperCount || 0,
-            createdAt: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAt || Date.now()),
-            updatedAt: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : (data.updatedAt || Date.now()),
-          };
-        });
-        callback(list);
-      },
-      (error) => {
-        console.warn("Firestore onSnapshot error, falling back to local:", error);
-        callback(getLocalProjects());
-      }
-    );
-  } else {
+  // If user is a guest or not actively authenticated in Firebase, use local storage only
+  if (!shouldPersistToFirestore(uid) || !db) {
     callback(getLocalProjects());
-    // Polling or listener for local storage changes
     const handler = () => callback(getLocalProjects());
     window.addEventListener("storage", handler);
     return () => window.removeEventListener("storage", handler);
   }
+
+  const colRef = collection(db, "users", uid, "projects");
+  const q = query(colRef, orderBy("updatedAt", "desc"));
+  return onSnapshot(
+    q,
+    (snapshot) => {
+      const list: ResearchProject[] = snapshot.docs.map((d) => {
+        const data = d.data();
+        return {
+          id: d.id,
+          title: data.title || "Untitled Project",
+          description: data.description || "",
+          tags: data.tags || [],
+          paperCount: data.paperCount || 0,
+          createdAt: data.createdAt?.toMillis ? data.createdAt.toMillis() : (data.createdAt || Date.now()),
+          updatedAt: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : (data.updatedAt || Date.now()),
+        };
+      });
+      callback(list);
+    },
+    (error) => {
+      console.warn("Firestore onSnapshot error, falling back to local:", error);
+      callback(getLocalProjects());
+    }
+  );
 };
 
 export const createProject = async (
   uid: string,
   project: { title: string; description: string; tags?: string[] }
 ): Promise<string> => {
-  if (isFirebaseConfigured && db) {
+  // Real authenticated users save to Firestore
+  if (shouldPersistToFirestore(uid) && db) {
     const colRef = collection(db, "users", uid, "projects");
     const docRef = await addDoc(colRef, {
       ...project,
@@ -155,25 +187,26 @@ export const createProject = async (
       updatedAt: serverTimestamp(),
     });
     return docRef.id;
-  } else {
-    const projects = getLocalProjects();
-    const newProj: ResearchProject = {
-      id: "proj-" + Math.random().toString(36).substring(2, 9),
-      title: project.title,
-      description: project.description,
-      tags: project.tags || [],
-      paperCount: 0,
-      createdAt: Date.now(),
-      updatedAt: Date.now(),
-    };
-    projects.unshift(newProj);
-    saveLocalProjects(projects);
-    return newProj.id;
   }
+
+  // Guest users store in local storage only (Firestore is untouched)
+  const projects = getLocalProjects();
+  const newProj: ResearchProject = {
+    id: "proj-" + Math.random().toString(36).substring(2, 9),
+    title: project.title,
+    description: project.description,
+    tags: project.tags || [],
+    paperCount: 0,
+    createdAt: Date.now(),
+    updatedAt: Date.now(),
+  };
+  projects.unshift(newProj);
+  saveLocalProjects(projects);
+  return newProj.id;
 };
 
 export const deleteProject = async (uid: string, projectId: string): Promise<void> => {
-  if (isFirebaseConfigured && db) {
+  if (shouldPersistToFirestore(uid) && db) {
     await deleteDoc(doc(db, "users", uid, "projects", projectId));
   } else {
     const projects = getLocalProjects().filter((p) => p.id !== projectId);
@@ -189,7 +222,7 @@ export const saveEditorDocument = async (
   title: string,
   content: string
 ): Promise<void> => {
-  if (isFirebaseConfigured && db) {
+  if (shouldPersistToFirestore(uid) && db) {
     const docRef = doc(db, "users", uid, "projects", projectId, "documents", docId);
     await setDoc(
       docRef,
@@ -216,7 +249,7 @@ export const loadEditorDocument = async (
   projectId: string,
   docId: string
 ): Promise<SavedDocument | null> => {
-  if (isFirebaseConfigured && db) {
+  if (shouldPersistToFirestore(uid) && db) {
     const docRef = doc(db, "users", uid, "projects", projectId, "documents", docId);
     const snap = await getDoc(docRef);
     if (snap.exists()) {

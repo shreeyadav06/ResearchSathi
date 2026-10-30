@@ -16,6 +16,7 @@ export interface AuthUserProfile {
   displayName: string | null;
   photoURL: string | null;
   isOnboarded?: boolean;
+  isGuest?: boolean;
 }
 
 interface AuthContextType {
@@ -46,9 +47,28 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
             email: firebaseUser.email,
             displayName: firebaseUser.displayName || firebaseUser.email?.split("@")[0] || "Scholar",
             photoURL: firebaseUser.photoURL,
+            isGuest: false,
           });
         } else {
-          setUser(null);
+          // Check for active local guest session
+          const savedUser = localStorage.getItem(LOCAL_STORAGE_KEY);
+          if (savedUser) {
+            try {
+              const parsed = JSON.parse(savedUser);
+              if (parsed.displayName === "Dr. Shree Scholar" || parsed.displayName === "Demo Scholar") {
+                parsed.displayName = "Guest";
+                parsed.photoURL = null;
+              }
+              parsed.isGuest = true;
+              localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
+              setUser(parsed);
+            } catch {
+              localStorage.removeItem(LOCAL_STORAGE_KEY);
+              setUser(null);
+            }
+          } else {
+            setUser(null);
+          }
         }
         setLoading(false);
       });
@@ -59,15 +79,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       if (savedUser) {
         try {
           const parsed = JSON.parse(savedUser);
-          // Migrate old placeholder names to "Guest"
           if (parsed.displayName === "Dr. Shree Scholar" || parsed.displayName === "Demo Scholar") {
             parsed.displayName = "Guest";
             parsed.photoURL = null;
-            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
           }
+          parsed.isGuest = true;
+          localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(parsed));
           setUser(parsed);
         } catch {
           localStorage.removeItem(LOCAL_STORAGE_KEY);
+          setUser(null);
         }
       }
       setLoading(false);
@@ -75,6 +96,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const signInWithGoogle = async () => {
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
     if (isFirebaseConfigured && auth) {
       await signInWithPopup(auth, googleProvider);
     } else {
@@ -84,6 +106,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signInWithEmail = async (email: string, pass: string) => {
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
     if (isFirebaseConfigured && auth) {
       await signInWithEmailAndPassword(auth, email, pass);
     } else {
@@ -92,6 +115,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const signUpWithEmail = async (email: string, pass: string, name?: string) => {
+    localStorage.removeItem(LOCAL_STORAGE_KEY);
     if (isFirebaseConfigured && auth) {
       const cred = await createUserWithEmailAndPassword(auth, email, pass);
       if (name && cred.user) {
@@ -117,6 +141,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
       displayName: name,
       photoURL: null,
       isOnboarded: true,
+      isGuest: true,
     };
     localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(demo));
     setUser(demo);
