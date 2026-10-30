@@ -1,6 +1,8 @@
 import React, { useState } from "react";
-import { Plus, X, MoreVertical, Sun, Moon, Trash2 } from "lucide-react";
+import { Plus, X, MoreVertical, Sun, Moon, Trash2, FolderKanban, LogOut } from "lucide-react";
+import { useNavigate } from "react-router-dom";
 import { useResearch } from "../../context/ResearchContext";
+import { useAuth } from "../../context/AuthContext";
 import { NewTabModal } from "../common/NewTabModal";
 
 export const TopBar: React.FC = () => {
@@ -10,24 +12,31 @@ export const TopBar: React.FC = () => {
     switchSession, 
     closeSession, 
     clearAllSessions,
-    theme,
+    theme, 
     toggleTheme 
   } = useResearch();
 
+  const { user, logout } = useAuth();
+  const navigate = useNavigate();
   const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
 
   return (
     <>
       <header className="top-bar">
         <div className="top-bar-left">
-          {/* Brand Logo */}
-          <a href="#" className="brand-logo" aria-label="ResearchSathi Home">
+          {/* Brand Logo - click takes to /projects */}
+          <button
+            onClick={() => navigate("/projects")}
+            className="brand-logo"
+            aria-label="ResearchSathi Projects"
+            style={{ background: "transparent", border: "none", cursor: "pointer", padding: 0 }}
+          >
             <svg className="brand-icon-svg" viewBox="0 0 32 32" fill="none" stroke="currentColor">
               <path d="M16 3C16 3 10 11 10 17C10 20.3137 12.6863 23 16 23C19.3137 23 22 20.3137 22 17C22 11 16 3 16 3Z" fill="#E8432A" />
               <path d="M16 11C16 11 13 15 13 18C13 19.6569 14.3431 21 16 21C17.6569 21 19 19.6569 19 18C19 15 16 11 16 11Z" fill="#FFFFFF" />
             </svg>
             <span>ResearchSathi</span>
-          </a>
+          </button>
 
           {/* Dynamic Session Tabs */}
           <nav className="tab-bar" aria-label="Research Sessions">
@@ -101,6 +110,18 @@ export const TopBar: React.FC = () => {
         </div>
 
       <div className="top-bar-right">
+        {/* Workspaces list shortcut */}
+        <button
+          className="theme-toggle-btn"
+          onClick={() => navigate("/projects")}
+          title="All Research Workspaces"
+          aria-label="Workspaces"
+          style={{ marginRight: "4px" }}
+        >
+          <FolderKanban size={14} strokeWidth={2} />
+          <span className="theme-toggle-label">Workspaces</span>
+        </button>
+
         {/* Light / Dark Mode Toggle */}
         <button
           className="theme-toggle-btn"
@@ -120,6 +141,63 @@ export const TopBar: React.FC = () => {
             </>
           )}
         </button>
+
+        {/* User Profile & Sign Out */}
+        {user && (
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "4px" }}>
+            {user.photoURL ? (
+              <img
+                src={user.photoURL}
+                alt={user.displayName || "Scholar"}
+                style={{
+                  width: "28px",
+                  height: "28px",
+                  borderRadius: "50%",
+                  objectFit: "cover",
+                  border: "1.5px solid var(--brand-primary)",
+                }}
+              />
+            ) : (
+              <div
+                style={{
+                  width: "28px",
+                  height: "28px",
+                  borderRadius: "50%",
+                  background: "var(--brand-primary-subtle)",
+                  color: "var(--brand-primary)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  fontSize: "12px",
+                  fontWeight: 700,
+                }}
+              >
+                {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
+              </div>
+            )}
+
+            <button
+              onClick={() => {
+                logout();
+                navigate("/");
+              }}
+              title="Sign Out"
+              aria-label="Sign Out"
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "var(--text-muted)",
+                cursor: "pointer",
+                padding: "4px",
+                display: "inline-flex",
+                alignItems: "center",
+                borderRadius: "4px",
+              }}
+            >
+              <LogOut size={15} />
+            </button>
+          </div>
+        )}
 
         <button className="icon-btn-subtle" title="Session Options" aria-label="Session Options">
           <MoreVertical size={16} strokeWidth={2} />
