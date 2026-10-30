@@ -2625,3 +2625,342 @@ body.dark .academic-page-divider .page-divider-badge {
   border-color: rgba(255, 90, 66, 0.4);
   color: var(--brand-primary-light);
 }
+
+/* ==========================================================================
+   Global User Profile Menu & Sign Out Confirmation Modal
+   ========================================================================== */
+
+/* User Profile Dropdown Pill */
+.rs-profile-dropdown-wrapper {
+  position: relative;
+  display: inline-flex;
+}
+
+.rs-profile-btn {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 10px 4px 6px;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  min-height: 40px;
+  color: var(--text-primary);
+}
+
+.rs-profile-btn.compact {
+  min-height: 32px;
+  padding: 2px 8px 2px 4px;
+  gap: 6px;
+  font-size: 12.5px;
+}
+
+[data-theme="dark"] .rs-profile-btn,
+body.dark .rs-profile-btn {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.rs-profile-btn:hover {
+  border-color: var(--brand-primary);
+  background: rgba(255, 255, 255, 0.95);
+}
+
+[data-theme="dark"] .rs-profile-btn:hover,
+body.dark .rs-profile-btn:hover {
+  background: rgba(30, 41, 59, 0.95);
+}
+
+.rs-nav-avatar {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  object-fit: cover;
+  border: 1.5px solid var(--brand-primary);
+}
+
+.rs-profile-btn.compact .rs-nav-avatar {
+  width: 24px;
+  height: 24px;
+}
+
+.rs-nav-avatar-placeholder {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--brand-primary-subtle);
+  color: var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-weight: 700;
+  font-size: 12px;
+}
+
+.rs-profile-btn.compact .rs-nav-avatar-placeholder {
+  width: 24px;
+  height: 24px;
+  font-size: 11px;
+}
+
+.rs-nav-user-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+  max-width: 110px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rs-profile-btn.compact .rs-nav-user-name {
+  font-size: 12px;
+  max-width: 90px;
+}
+
+.rs-chevron {
+  color: var(--text-muted);
+  transition: transform 0.2s ease;
+}
+
+.rs-chevron.open {
+  transform: rotate(180deg);
+}
+
+/* Dropdown Menu Box */
+.rs-profile-dropdown-menu {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: 220px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(190%);
+  -webkit-backdrop-filter: blur(24px) saturate(190%);
+  border-radius: 16px;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.12), 0 4px 12px rgba(0, 0, 0, 0.05);
+  padding: 8px;
+  display: flex;
+  flex-direction: column;
+  z-index: 1002;
+}
+
+[data-theme="dark"] .rs-profile-dropdown-menu,
+body.dark .rs-profile-dropdown-menu {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 16px 36px -4px rgba(0, 0, 0, 0.5);
+}
+
+.rs-profile-dropdown-header {
+  padding: 6px 10px 8px;
+}
+
+.rs-profile-dropdown-name {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.rs-profile-dropdown-email {
+  font-size: 11px;
+  color: var(--text-muted);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  margin-top: 2px;
+}
+
+.rs-profile-dropdown-divider {
+  height: 1px;
+  background: var(--border-light);
+  margin: 4px 0 6px;
+}
+
+.rs-profile-dropdown-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 500;
+  color: var(--text-primary);
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  text-align: left;
+  transition: all 0.18s ease;
+}
+
+.rs-profile-dropdown-item:hover {
+  background: rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="dark"] .rs-profile-dropdown-item:hover,
+body.dark .rs-profile-dropdown-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.rs-profile-dropdown-item.rs-item-danger {
+  color: #DC2626;
+}
+
+.rs-profile-dropdown-item.rs-item-danger:hover {
+  background: rgba(220, 38, 38, 0.08);
+}
+
+/* --- Sign Out Confirmation Modal --- */
+.rs-confirm-modal-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  background: rgba(0, 0, 0, 0.5);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.rs-confirm-modal-card {
+  position: relative;
+  width: 100%;
+  max-width: 440px;
+  background: rgba(255, 255, 255, 0.96);
+  backdrop-filter: blur(24px) saturate(180%);
+  -webkit-backdrop-filter: blur(24px) saturate(180%);
+  border-radius: 20px;
+  padding: 28px 26px 24px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.2), 0 4px 16px rgba(0, 0, 0, 0.06);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+}
+
+[data-theme="dark"] .rs-confirm-modal-card,
+body.dark .rs-confirm-modal-card {
+  background: rgba(15, 23, 42, 0.96);
+  border-color: rgba(255, 255, 255, 0.1);
+  box-shadow: 0 24px 60px rgba(0, 0, 0, 0.6);
+}
+
+.rs-confirm-modal-close {
+  position: absolute;
+  top: 18px;
+  right: 18px;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+  color: var(--text-muted);
+  padding: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 6px;
+  transition: all 0.15s ease;
+}
+
+.rs-confirm-modal-close:hover {
+  background: rgba(0, 0, 0, 0.05);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .rs-confirm-modal-close:hover,
+body.dark .rs-confirm-modal-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+
+.rs-confirm-modal-header {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  margin-bottom: 14px;
+}
+
+.rs-confirm-modal-icon {
+  width: 46px;
+  height: 46px;
+  border-radius: 12px;
+  background: rgba(232, 67, 42, 0.12);
+  color: var(--brand-primary);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+}
+
+.rs-confirm-modal-title {
+  margin: 0;
+  font-size: 18px;
+  font-weight: 700;
+  color: var(--text-primary);
+  letter-spacing: -0.01em;
+}
+
+.rs-confirm-modal-subtitle {
+  margin: 3px 0 0;
+  font-size: 12px;
+  color: var(--text-muted);
+}
+
+.rs-confirm-modal-desc {
+  font-size: 13.5px;
+  line-height: 1.55;
+  color: var(--text-secondary);
+  margin: 0 0 22px;
+}
+
+.rs-confirm-modal-actions {
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 10px;
+}
+
+.rs-confirm-btn-cancel {
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: transparent;
+  border: 1px solid var(--border-light);
+  color: var(--text-secondary);
+  cursor: pointer;
+  transition: all 0.15s ease;
+}
+
+.rs-confirm-btn-cancel:hover {
+  background: rgba(0, 0, 0, 0.04);
+  color: var(--text-primary);
+}
+
+[data-theme="dark"] .rs-confirm-btn-cancel:hover,
+body.dark .rs-confirm-btn-cancel:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+
+.rs-confirm-btn-danger {
+  padding: 9px 18px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  background: #E8432A;
+  border: none;
+  color: #FFFFFF;
+  cursor: pointer;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  box-shadow: 0 2px 8px rgba(232, 67, 42, 0.25);
+  transition: all 0.15s ease;
+}
+
+.rs-confirm-btn-danger:hover {
+  background: #D3361E;
+  box-shadow: 0 4px 12px rgba(232, 67, 42, 0.35);
+}

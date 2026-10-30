@@ -1,4 +1,4 @@
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { motion, AnimatePresence } from "framer-motion";
 import {
@@ -12,32 +12,22 @@ import {
   Menu,
   X,
   LogOut,
-  FolderKanban,
-  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { UserAvatar } from "../components/common/UserAvatar";
+import { UserProfileMenu } from "../components/common/UserProfileMenu";
+import { SignOutConfirmModal } from "../components/common/SignOutConfirmModal";
 import "./LandingPage.css";
 
 export const LandingPage: React.FC = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
-  const dropdownRef = useRef<HTMLDivElement>(null);
+  const [showMobileSignOutConfirm, setShowMobileSignOutConfirm] = useState(false);
 
   const destinationRoute = user ? "/projects" : "/signup";
 
-  // Close dropdown on outside click
-  useEffect(() => {
-    const handleClickOutside = (e: MouseEvent) => {
-      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
-        setProfileDropdownOpen(false);
-      }
-    };
-    document.addEventListener("mousedown", handleClickOutside);
-    return () => document.removeEventListener("mousedown", handleClickOutside);
-  }, []);
+
 
   return (
     <div className="rs-landing">
@@ -78,62 +68,8 @@ export const LandingPage: React.FC = () => {
                   Workspace <ArrowRight size={15} />
                 </motion.button>
 
-                {/* Profile Pill & Dropdown */}
-                <div className="rs-profile-dropdown-wrapper" ref={dropdownRef}>
-                  <motion.button
-                    whileHover={{ scale: 1.02 }}
-                    whileTap={{ scale: 0.98 }}
-                    onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
-                    className="rs-profile-btn"
-                    aria-label="User Account Menu"
-                    aria-expanded={profileDropdownOpen}
-                  >
-                    <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={28} />
-                    <span className="rs-nav-user-name">{user.displayName || "Scholar"}</span>
-                    <ChevronDown size={14} className={`rs-chevron ${profileDropdownOpen ? "open" : ""}`} />
-                  </motion.button>
-
-                  <AnimatePresence>
-                    {profileDropdownOpen && (
-                      <motion.div
-                        className="rs-profile-dropdown-menu"
-                        initial={{ opacity: 0, scale: 0.94, y: -8 }}
-                        animate={{ opacity: 1, scale: 1, y: 0 }}
-                        exit={{ opacity: 0, scale: 0.94, y: -6 }}
-                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
-                      >
-                        <div className="rs-profile-dropdown-header">
-                          <div className="rs-profile-dropdown-name">{user.displayName || "Scholar"}</div>
-                          <div className="rs-profile-dropdown-email">{user.email || ""}</div>
-                        </div>
-
-                        <div className="rs-profile-dropdown-divider" />
-
-                        <button
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            navigate("/projects");
-                          }}
-                          className="rs-profile-dropdown-item"
-                        >
-                          <FolderKanban size={15} />
-                          <span>My Workspaces</span>
-                        </button>
-
-                        <button
-                          onClick={() => {
-                            setProfileDropdownOpen(false);
-                            logout();
-                          }}
-                          className="rs-profile-dropdown-item rs-item-danger"
-                        >
-                          <LogOut size={15} />
-                          <span>Sign Out</span>
-                        </button>
-                      </motion.div>
-                    )}
-                  </AnimatePresence>
-                </div>
+                {/* Profile Pill & Dropdown with Confirmation Popup */}
+                <UserProfileMenu />
               </div>
             ) : (
               <>
@@ -193,7 +129,7 @@ export const LandingPage: React.FC = () => {
                   <button
                     onClick={() => {
                       setMobileMenuOpen(false);
-                      logout();
+                      setShowMobileSignOutConfirm(true);
                     }}
                     className="rs-btn rs-btn-ghost"
                     style={{ color: "#EF4444", padding: "6px 10px", minHeight: 32, fontSize: 12 }}
@@ -649,6 +585,16 @@ export const LandingPage: React.FC = () => {
           </div>
         </div>
       </footer>
+      {/* Mobile Drawer Sign Out Confirmation */}
+      <SignOutConfirmModal
+        isOpen={showMobileSignOutConfirm}
+        onClose={() => setShowMobileSignOutConfirm(false)}
+        onConfirm={async () => {
+          await logout();
+          navigate("/");
+        }}
+        userName={user?.displayName}
+      />
     </div>
   );
 };

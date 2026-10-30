@@ -1,10 +1,10 @@
 import React, { useState } from "react";
-import { Plus, X, MoreVertical, Sun, Moon, Trash2, FolderKanban, LogOut, ArrowLeft } from "lucide-react";
+import { Plus, X, MoreVertical, Sun, Moon, Trash2, FolderKanban, ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useResearch } from "../../context/ResearchContext";
 import { useAuth } from "../../context/AuthContext";
 import { NewTabModal } from "../common/NewTabModal";
-import { UserAvatar } from "../common/UserAvatar";
+import { UserProfileMenu } from "../common/UserProfileMenu";
 
 export const TopBar: React.FC = () => {
   const { 
@@ -17,7 +17,7 @@ export const TopBar: React.FC = () => {
     toggleTheme 
   } = useResearch();
 
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [isNewTabModalOpen, setIsNewTabModalOpen] = useState(false);
 
@@ -154,33 +154,8 @@ export const TopBar: React.FC = () => {
           )}
         </button>
 
-        {/* User Profile & Sign Out */}
-        {user && (
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "4px" }}>
-            <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={28} />
-
-            <button
-              onClick={() => {
-                logout();
-                navigate("/");
-              }}
-              title="Sign Out"
-              aria-label="Sign Out"
-              style={{
-                background: "transparent",
-                border: "none",
-                color: "var(--text-muted)",
-                cursor: "pointer",
-                padding: "4px",
-                display: "inline-flex",
-                alignItems: "center",
-                borderRadius: "4px",
-              }}
-            >
-              <LogOut size={15} />
-            </button>
-          </div>
-        )}
+        {/* User Profile Pill Menu & Sign Out Confirmation Popup */}
+        {user && <UserProfileMenu compact />}
 
         <button className="icon-btn-subtle" title="Session Options" aria-label="Session Options">
           <MoreVertical size={16} strokeWidth={2} />

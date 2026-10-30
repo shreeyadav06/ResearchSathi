@@ -5,14 +5,13 @@ import {
   FolderPlus,
   BookOpen,
   Calendar,
-  LogOut,
   Trash2,
   Plus,
   X,
   ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { UserAvatar } from "../components/common/UserAvatar";
+import { UserProfileMenu } from "../components/common/UserProfileMenu";
 import {
   ResearchProject,
   subscribeProjects,
@@ -22,7 +21,7 @@ import {
 import "./Projects.css";
 
 export const ProjectSelector: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
   const navigate = useNavigate();
   const [projects, setProjects] = useState<ResearchProject[]>([]);
   const [modalOpen, setModalOpen] = useState(false);
@@ -118,22 +117,7 @@ export const ProjectSelector: React.FC = () => {
           </div>
 
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
-            <div className="rs-user-badge">
-              <UserAvatar photoURL={user?.photoURL} displayName={user?.displayName} size={28} className="rs-user-avatar" />
-              <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.displayName || "Scholar"}</span>
-            </div>
-
-            <motion.button
-              whileHover={{ scale: 1.03 }}
-              whileTap={{ scale: 0.97 }}
-              onClick={() => logout()}
-              className="rs-btn rs-btn-ghost"
-              style={{ padding: "8px 12px", minHeight: 38, color: "#EF4444" }}
-              title="Sign Out"
-            >
-              <LogOut size={15} style={{ marginRight: 4 }} />
-              <span>Sign Out</span>
-            </motion.button>
+            <UserProfileMenu />
           </div>
         </div>
       </header>
