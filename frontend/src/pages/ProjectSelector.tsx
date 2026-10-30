@@ -11,6 +11,7 @@ import {
   ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { UserAvatar } from "../components/common/UserAvatar";
 import {
   ResearchProject,
   subscribeProjects,
@@ -115,13 +116,7 @@ export const ProjectSelector: React.FC = () => {
 
           <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div className="rs-user-badge">
-              {user?.photoURL ? (
-                <img src={user.photoURL} alt="Avatar" className="rs-user-avatar" />
-              ) : (
-                <div className="rs-user-avatar-placeholder">
-                  {user?.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
-                </div>
-              )}
+              <UserAvatar photoURL={user?.photoURL} displayName={user?.displayName} size={28} className="rs-user-avatar" />
               <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.displayName || "Scholar"}</span>
             </div>
 

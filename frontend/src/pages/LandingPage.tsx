@@ -15,6 +15,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
+import { UserAvatar } from "../components/common/UserAvatar";
 import "./LandingPage.css";
 
 export const LandingPage: React.FC = () => {
@@ -75,13 +76,7 @@ export const LandingPage: React.FC = () => {
                     aria-label="User Account Menu"
                     aria-expanded={profileDropdownOpen}
                   >
-                    {user.photoURL ? (
-                      <img src={user.photoURL} alt="Avatar" className="rs-nav-avatar" />
-                    ) : (
-                      <div className="rs-nav-avatar-placeholder">
-                        {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
-                      </div>
-                    )}
+                    <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={28} />
                     <span className="rs-nav-user-name">{user.displayName || "Scholar"}</span>
                     <ChevronDown size={14} className={`rs-chevron ${profileDropdownOpen ? "open" : ""}`} />
                   </button>
@@ -156,13 +151,7 @@ export const LandingPage: React.FC = () => {
                 }}
               >
                 <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  {user.photoURL ? (
-                    <img src={user.photoURL} alt="Avatar" className="rs-nav-avatar" style={{ width: 34, height: 34 }} />
-                  ) : (
-                    <div className="rs-nav-avatar-placeholder" style={{ width: 34, height: 34 }}>
-                      {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
-                    </div>
-                  )}
+                  <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={34} />
                   <div>
                     <div style={{ fontWeight: 600, fontSize: 13 }}>{user.displayName || "Scholar"}</div>
                     <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{user.email}</div>

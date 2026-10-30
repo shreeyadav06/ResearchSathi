@@ -4,6 +4,7 @@ import { useNavigate } from "react-router-dom";
 import { useResearch } from "../../context/ResearchContext";
 import { useAuth } from "../../context/AuthContext";
 import { NewTabModal } from "../common/NewTabModal";
+import { UserAvatar } from "../common/UserAvatar";
 
 export const TopBar: React.FC = () => {
   const { 
@@ -156,36 +157,7 @@ export const TopBar: React.FC = () => {
         {/* User Profile & Sign Out */}
         {user && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", marginLeft: "4px" }}>
-            {user.photoURL ? (
-              <img
-                src={user.photoURL}
-                alt={user.displayName || "Scholar"}
-                style={{
-                  width: "28px",
-                  height: "28px",
-                  borderRadius: "50%",
-                  objectFit: "cover",
-                  border: "1.5px solid var(--brand-primary)",
-                }}
-              />
-            ) : (
-              <div
-                style={{
-                  width: "28px",
-                  height: "28px",
-                  borderRadius: "50%",
-                  background: "var(--brand-primary-subtle)",
-                  color: "var(--brand-primary)",
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "center",
-                  fontSize: "12px",
-                  fontWeight: 700,
-                }}
-              >
-                {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
-              </div>
-            )}
+            <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={28} />
 
             <button
               onClick={() => {
