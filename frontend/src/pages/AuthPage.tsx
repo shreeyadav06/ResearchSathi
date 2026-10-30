@@ -1,5 +1,6 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
+import { motion } from "framer-motion";
 import { ArrowLeft, Sparkles, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import "./AuthPage.css";
@@ -63,7 +64,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
       await signInWithGoogle();
       navigate("/projects");
     } catch (err: any) {
-      setError(err?.message || "Google sign-in was canceled or failed.");
+      const msg = err?.message || "Google sign-in could not be completed.";
+      setError(msg);
     } finally {
       setSubmitting(false);
     }
@@ -71,19 +73,29 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
 
   return (
     <div className="rs-auth-container">
-      <div className="rs-auth-card">
-        <div style={{ position: "absolute", top: 20, left: 20 }}>
-          <button
-            onClick={() => navigate("/")}
-            className="rs-back-btn"
-            aria-label="Back to Home"
-          >
-            <ArrowLeft size={15} /> Back
-          </button>
-        </div>
+      {/* Universal Back Button */}
+      <div style={{ width: "100%", maxWidth: 440, marginBottom: "16px" }}>
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
+          onClick={() => navigate("/")}
+          className="rs-back-btn"
+          title="Back to Landing Page"
+        >
+          <ArrowLeft size={15} />
+          <span>Back</span>
+        </motion.button>
+      </div>
 
-        <div className="rs-auth-header" style={{ marginTop: 18 }}>
-          <Link to="/" className="rs-auth-logo">
+      <motion.div
+        className="rs-auth-card"
+        initial={{ opacity: 0, scale: 0.96, y: 12 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
+      >
+        {/* Brand Header */}
+        <div className="rs-auth-header">
+          <Link to="/" style={{ display: "inline-flex", alignItems: "center", gap: 10, textDecoration: "none", color: "inherit", marginBottom: 16 }}>
             <div
               style={{
                 width: 38,
@@ -127,8 +139,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
         {error && <div className="rs-auth-error">{error}</div>}
 
         {/* Google Single Sign-On */}
-        <button
+        <motion.button
           type="button"
+          whileHover={{ scale: 1.015 }}
+          whileTap={{ scale: 0.985 }}
           onClick={handleGoogleSignIn}
           disabled={submitting}
           className="rs-auth-google-btn"
@@ -152,7 +166,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
             />
           </svg>
           Continue with Google
-        </button>
+        </motion.button>
 
         <div className="rs-auth-divider">or continue with email</div>
 
@@ -160,22 +174,20 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
         <form onSubmit={handleSubmit} className="rs-auth-form">
           {!isLogin && (
             <div className="rs-auth-field">
-              <label htmlFor="displayName">Full Name or Title</label>
+              <label>Full Name or Academic Title</label>
               <input
-                id="displayName"
                 type="text"
-                placeholder="Dr. Eleanor Vance"
+                placeholder="Dr. Jane Doe / Prof. Smith"
                 value={displayName}
                 onChange={(e) => setDisplayName(e.target.value)}
-                required={!isLogin}
+                required
               />
             </div>
           )}
 
           <div className="rs-auth-field">
-            <label htmlFor="email">Academic Email</label>
+            <label>Institutional / Personal Email</label>
             <input
-              id="email"
               type="email"
               placeholder="scholar@university.edu"
               value={email}
@@ -185,25 +197,25 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
           </div>
 
           <div className="rs-auth-field">
-            <label htmlFor="password">Password</label>
+            <label>Password</label>
             <input
-              id="password"
               type="password"
-              placeholder="&bull;&bull;&bull;&bull;&bull;&bull;&bull;&bull;"
+              placeholder="••••••••"
               value={password}
               onChange={(e) => setPassword(e.target.value)}
               required
-              minLength={6}
             />
           </div>
 
-          <button
+          <motion.button
             type="submit"
+            whileHover={{ scale: 1.015 }}
+            whileTap={{ scale: 0.985 }}
             disabled={submitting}
             className="rs-btn rs-btn-primary rs-auth-submit"
           >
             {submitting ? "Processing..." : isLogin ? "Sign In to Workspace" : "Create Academic Account"}
-          </button>
+          </motion.button>
         </form>
 
         <div className="rs-auth-toggle">
@@ -240,8 +252,10 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
 
         {/* Fast Demo Mode Shortcut */}
         <div className="rs-auth-demo-box">
-          <button
+          <motion.button
             type="button"
+            whileHover={{ scale: 1.015 }}
+            whileTap={{ scale: 0.985 }}
             className="rs-auth-demo-btn"
             onClick={() => {
               demoLogin();
@@ -250,9 +264,9 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
           >
             <Sparkles size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "text-bottom" }} />
             One-Click Instant Demo Login
-          </button>
+          </motion.button>
         </div>
-      </div>
+      </motion.div>
     </div>
   );
 };

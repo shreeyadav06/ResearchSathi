@@ -1,5 +1,6 @@
 import React, { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
+import { motion, AnimatePresence } from "framer-motion";
 import {
   BookOpen,
   ShieldCheck,
@@ -44,7 +45,13 @@ export const LandingPage: React.FC = () => {
       <nav className="rs-nav">
         <div className="rs-landing-container rs-nav-inner">
           <Link to="/" className="rs-logo-group">
-            <div className="rs-logo-badge">RS</div>
+            <motion.div
+              className="rs-logo-badge"
+              whileHover={{ rotate: 8, scale: 1.05 }}
+              transition={{ type: "spring", stiffness: 400, damping: 15 }}
+            >
+              RS
+            </motion.div>
             <span className="rs-logo-text">ResearchSathi</span>
           </Link>
 
@@ -60,17 +67,22 @@ export const LandingPage: React.FC = () => {
           <div className="rs-nav-actions">
             {user ? (
               <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <button
+                <motion.button
+                  whileHover={{ scale: 1.03 }}
+                  whileTap={{ scale: 0.97 }}
+                  transition={{ type: "spring", stiffness: 400, damping: 20 }}
                   onClick={() => navigate("/projects")}
                   className="rs-btn rs-btn-primary"
                   style={{ minHeight: "40px", padding: "8px 18px" }}
                 >
                   Workspace <ArrowRight size={15} />
-                </button>
+                </motion.button>
 
                 {/* Profile Pill & Dropdown */}
                 <div className="rs-profile-dropdown-wrapper" ref={dropdownRef}>
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.02 }}
+                    whileTap={{ scale: 0.98 }}
                     onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
                     className="rs-profile-btn"
                     aria-label="User Account Menu"
@@ -79,190 +91,242 @@ export const LandingPage: React.FC = () => {
                     <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={28} />
                     <span className="rs-nav-user-name">{user.displayName || "Scholar"}</span>
                     <ChevronDown size={14} className={`rs-chevron ${profileDropdownOpen ? "open" : ""}`} />
-                  </button>
+                  </motion.button>
 
-                  {profileDropdownOpen && (
-                    <div className="rs-profile-dropdown-menu">
-                      <div className="rs-profile-dropdown-header">
-                        <div className="rs-profile-dropdown-name">{user.displayName || "Scholar"}</div>
-                        <div className="rs-profile-dropdown-email">{user.email || ""}</div>
-                      </div>
-
-                      <div className="rs-profile-dropdown-divider" />
-
-                      <button
-                        onClick={() => {
-                          setProfileDropdownOpen(false);
-                          navigate("/projects");
-                        }}
-                        className="rs-profile-dropdown-item"
+                  <AnimatePresence>
+                    {profileDropdownOpen && (
+                      <motion.div
+                        className="rs-profile-dropdown-menu"
+                        initial={{ opacity: 0, scale: 0.94, y: -8 }}
+                        animate={{ opacity: 1, scale: 1, y: 0 }}
+                        exit={{ opacity: 0, scale: 0.94, y: -6 }}
+                        transition={{ duration: 0.16, ease: [0.16, 1, 0.3, 1] }}
                       >
-                        <FolderKanban size={15} />
-                        <span>My Workspaces</span>
-                      </button>
+                        <div className="rs-profile-dropdown-header">
+                          <div className="rs-profile-dropdown-name">{user.displayName || "Scholar"}</div>
+                          <div className="rs-profile-dropdown-email">{user.email || ""}</div>
+                        </div>
 
-                      <button
-                        onClick={() => {
-                          setProfileDropdownOpen(false);
-                          logout();
-                        }}
-                        className="rs-profile-dropdown-item rs-item-danger"
-                      >
-                        <LogOut size={15} />
-                        <span>Sign Out</span>
-                      </button>
-                    </div>
-                  )}
+                        <div className="rs-profile-dropdown-divider" />
+
+                        <button
+                          onClick={() => {
+                            setProfileDropdownOpen(false);
+                            navigate("/projects");
+                          }}
+                          className="rs-profile-dropdown-item"
+                        >
+                          <FolderKanban size={15} />
+                          <span>My Workspaces</span>
+                        </button>
+
+                        <button
+                          onClick={() => {
+                            setProfileDropdownOpen(false);
+                            logout();
+                          }}
+                          className="rs-profile-dropdown-item rs-item-danger"
+                        >
+                          <LogOut size={15} />
+                          <span>Sign Out</span>
+                        </button>
+                      </motion.div>
+                    )}
+                  </AnimatePresence>
                 </div>
               </div>
             ) : (
               <>
-                <Link to="/login" className="rs-btn rs-btn-ghost">
-                  Sign In
-                </Link>
-                <Link to="/signup" className="rs-btn rs-btn-primary">
-                  Get Started <ArrowRight size={16} />
-                </Link>
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Link to="/login" className="rs-btn rs-btn-ghost">
+                    Sign In
+                  </Link>
+                </motion.div>
+                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
+                  <Link to="/signup" className="rs-btn rs-btn-primary">
+                    Get Started <ArrowRight size={16} />
+                  </Link>
+                </motion.div>
               </>
             )}
 
             {/* Mobile Hamburger Toggle */}
-            <button
+            <motion.button
+              whileTap={{ scale: 0.92 }}
               className="rs-hamburger"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle navigation menu"
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </button>
+            </motion.button>
           </div>
         </div>
 
-        {/* Mobile Slide Drawer */}
-        {mobileMenuOpen && (
-          <div className="rs-mobile-drawer">
-            {user && (
-              <div
-                style={{
-                  display: "flex",
-                  alignItems: "center",
-                  justifyContent: "space-between",
-                  padding: "8px 0 14px",
-                  borderBottom: "1px solid rgba(0, 0, 0, 0.08)",
-                }}
-              >
-                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                  <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={34} />
-                  <div>
-                    <div style={{ fontWeight: 600, fontSize: 13 }}>{user.displayName || "Scholar"}</div>
-                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{user.email}</div>
+        {/* Mobile Slide Drawer with Spring Animation */}
+        <AnimatePresence>
+          {mobileMenuOpen && (
+            <motion.div
+              className="rs-mobile-drawer"
+              initial={{ opacity: 0, y: -12 }}
+              animate={{ opacity: 1, y: 0 }}
+              exit={{ opacity: 0, y: -10 }}
+              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+            >
+              {user && (
+                <div
+                  style={{
+                    display: "flex",
+                    alignItems: "center",
+                    justifyContent: "space-between",
+                    padding: "8px 0 14px",
+                    borderBottom: "1px solid rgba(0, 0, 0, 0.08)",
+                  }}
+                >
+                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                    <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={34} />
+                    <div>
+                      <div style={{ fontWeight: 600, fontSize: 13 }}>{user.displayName || "Scholar"}</div>
+                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{user.email}</div>
+                    </div>
                   </div>
+
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      logout();
+                    }}
+                    className="rs-btn rs-btn-ghost"
+                    style={{ color: "#EF4444", padding: "6px 10px", minHeight: 32, fontSize: 12 }}
+                  >
+                    <LogOut size={14} style={{ marginRight: 4 }} /> Sign Out
+                  </button>
                 </div>
-
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    logout();
-                  }}
-                  className="rs-btn rs-btn-ghost"
-                  style={{ color: "#EF4444", padding: "6px 10px", minHeight: 32, fontSize: 12 }}
-                >
-                  <LogOut size={14} style={{ marginRight: 4 }} /> Sign Out
-                </button>
-              </div>
-            )}
-
-            <a
-              href="#features"
-              className="rs-mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Capabilities
-            </a>
-            <a
-              href="#workflow"
-              className="rs-mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Workflow
-            </a>
-            <a
-              href="#architecture"
-              className="rs-mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Neural Core
-            </a>
-            <a
-              href="#stats"
-              className="rs-mobile-nav-link"
-              onClick={() => setMobileMenuOpen(false)}
-            >
-              Benchmarks
-            </a>
-            <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-              {user ? (
-                <button
-                  onClick={() => {
-                    setMobileMenuOpen(false);
-                    navigate("/projects");
-                  }}
-                  className="rs-btn rs-btn-primary"
-                  style={{ width: "100%" }}
-                >
-                  Enter Workspace <ArrowRight size={15} />
-                </button>
-              ) : (
-                <>
-                  <Link
-                    to="/login"
-                    className="rs-btn rs-btn-secondary"
-                    style={{ flex: 1 }}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Sign In
-                  </Link>
-                  <Link
-                    to="/signup"
-                    className="rs-btn rs-btn-primary"
-                    style={{ flex: 1 }}
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
-                    Sign Up
-                  </Link>
-                </>
               )}
-            </div>
-          </div>
-        )}
+
+              <a
+                href="#features"
+                className="rs-mobile-nav-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Capabilities
+              </a>
+              <a
+                href="#workflow"
+                className="rs-mobile-nav-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Workflow
+              </a>
+              <a
+                href="#architecture"
+                className="rs-mobile-nav-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Neural Core
+              </a>
+              <a
+                href="#stats"
+                className="rs-mobile-nav-link"
+                onClick={() => setMobileMenuOpen(false)}
+              >
+                Benchmarks
+              </a>
+              <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
+                {user ? (
+                  <button
+                    onClick={() => {
+                      setMobileMenuOpen(false);
+                      navigate("/projects");
+                    }}
+                    className="rs-btn rs-btn-primary"
+                    style={{ width: "100%" }}
+                  >
+                    Enter Workspace <ArrowRight size={15} />
+                  </button>
+                ) : (
+                  <>
+                    <Link
+                      to="/login"
+                      className="rs-btn rs-btn-secondary"
+                      style={{ flex: 1 }}
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      Sign In
+                    </Link>
+                    <Link
+                      to="/signup"
+                      className="rs-btn rs-btn-primary"
+                      style={{ flex: 1 }}
+                      onClick={() => setMobileMenuOpen(false)}
+                    >
+                      Sign Up
+                    </Link>
+                  </>
+                )}
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
       </nav>
 
-      {/* --- Hero Section --- */}
+      {/* --- Hero Section with Framer Motion Stagger --- */}
       <section className="rs-hero">
         <div className="rs-landing-container">
-
-          <h1 className="rs-hero-title">
+          <motion.h1
+            className="rs-hero-title"
+            initial={{ opacity: 0, y: 22 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+          >
             The Multilingual Academic{" "}
             <span className="rs-hero-title-highlight">Research Assistant</span> &{" "}
             <span className="rs-hero-title-highlight">Synthesis Engine</span>
-          </h1>
+          </motion.h1>
 
-          <p className="rs-hero-subtitle">
+          <motion.p
+            className="rs-hero-subtitle"
+            initial={{ opacity: 0, y: 16 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
+          >
             Ingest scholarly literature from arXiv & Semantic Scholar, synthesize
             comparative matrix analyses across 50+ languages, and draft NLI-verified
             publication-grade manuscripts with automatic LaTeX citations.
-          </p>
+          </motion.p>
 
-          <div className="rs-hero-cta-group">
-            <Link to={destinationRoute} className="rs-btn rs-btn-primary" style={{ padding: "14px 28px", fontSize: "16px" }}>
-              {user ? "Enter Your Workspace" : "Launch Free Workspace"} <ArrowRight size={18} />
-            </Link>
-            <a href="#features" className="rs-btn rs-btn-secondary" style={{ padding: "14px 24px", fontSize: "15px" }}>
-              Explore Architecture
-            </a>
-          </div>
+          <motion.div
+            className="rs-hero-cta-group"
+            initial={{ opacity: 0, y: 14 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.6, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
+          >
+            <motion.div
+              whileHover={{ scale: 1.025, translateY: -1 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 400, damping: 20 }}
+            >
+              <Link to={destinationRoute} className="rs-btn rs-btn-primary" style={{ padding: "14px 28px", fontSize: "16px" }}>
+                {user ? "Enter Your Workspace" : "Launch Free Workspace"} <ArrowRight size={18} />
+              </Link>
+            </motion.div>
+            <motion.div
+              whileHover={{ scale: 1.02, translateY: -1 }}
+              whileTap={{ scale: 0.97 }}
+              transition={{ type: "spring", stiffness: 400, damping: 20 }}
+            >
+              <a href="#features" className="rs-btn rs-btn-secondary" style={{ padding: "14px 24px", fontSize: "15px" }}>
+                Explore Architecture
+              </a>
+            </motion.div>
+          </motion.div>
 
-          {/* Interactive Hero Visualizer / Mockup */}
-          <div className="rs-hero-mockup-wrapper">
+          {/* Interactive Hero Visualizer / Mockup with Floating Specular Entrance */}
+          <motion.div
+            className="rs-hero-mockup-wrapper"
+            initial={{ opacity: 0, y: 32, scale: 0.985 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            transition={{ duration: 0.75, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
+          >
             <div className="rs-mockup-topbar">
               <span className="rs-dot rs-dot-red"></span>
               <span className="rs-dot rs-dot-yellow"></span>
@@ -344,88 +408,75 @@ export const LandingPage: React.FC = () => {
                 </div>
               </div>
             </div>
-          </div>
+          </motion.div>
         </div>
       </section>
 
-      {/* --- Capabilities Showcase --- */}
+      {/* --- Capabilities Showcase (Scroll-Triggered Reveals) --- */}
       <section id="features" className="rs-section">
         <div className="rs-landing-container">
-          <div className="rs-section-header">
+          <motion.div
+            className="rs-section-header"
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
             <span className="rs-section-tag">Core Architecture</span>
             <h2 className="rs-section-title">Engineered Specifically for Scholarly Discovery</h2>
             <p className="rs-section-desc">
               Standard LLMs hallucinate citations and lose mathematical fidelity.
               ResearchSathi combines dual-vector memory, hybrid lexical-dense RAG, and NLI verification.
             </p>
-          </div>
+          </motion.div>
 
           <div className="rs-features-grid">
-            {/* Card 1 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <BookOpen size={24} />
-              </div>
-              <h3 className="rs-feature-title">Multi-Paper Tabbed Reader</h3>
-              <p className="rs-feature-text">
-                Read, annotate, and compare multiple PDF preprints side-by-side with CPU-safe layout extraction in &lt;150ms.
-              </p>
-            </div>
-
-            {/* Card 2 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <ShieldCheck size={24} />
-              </div>
-              <h3 className="rs-feature-title">NLI Citation Verification</h3>
-              <p className="rs-feature-text">
-                Every synthesized statement is evaluated by `cross-encoder/nli-deberta-v3-base` against extracted premises with live Crossref DOI audits.
-              </p>
-            </div>
-
-            {/* Card 3 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <Globe size={24} />
-              </div>
-              <h3 className="rs-feature-title">Cross-Lingual Literature Matrix</h3>
-              <p className="rs-feature-text">
-                50+ language semantic alignment via `MiniLM-L12-v2`. Formulate queries in any language and synthesize papers published across global repositories.
-              </p>
-            </div>
-
-            {/* Card 4 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <Layers size={24} />
-              </div>
-              <h3 className="rs-feature-title">Hybrid Dense + BM25 RAG</h3>
-              <p className="rs-feature-text">
-                Fuses 384-dimensional dense semantic cosine similarity with BM25Okapi lexical retrieval (&alpha; = 0.65) to capture both concept nuance and exact equation labels.
-              </p>
-            </div>
-
-            {/* Card 5 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <Languages size={24} />
-              </div>
-              <h3 className="rs-feature-title">Math-Preserving Translation</h3>
-              <p className="rs-feature-text">
-                Translates non-English academic literature without corrupting inline LaTeX notation, tensor indices, or scientific nomenclature.
-              </p>
-            </div>
-
-            {/* Card 6 */}
-            <div className="rs-feature-card">
-              <div className="rs-feature-icon">
-                <FileText size={24} />
-              </div>
-              <h3 className="rs-feature-title">Publication-Grade LaTeX Export</h3>
-              <p className="rs-feature-text">
-                Compile-ready IEEE, ACM, and APA 7 exports bundled with `.bib` BibTeX references, KaTeX math blocks, and extracted figure artifacts.
-              </p>
-            </div>
+            {[
+              {
+                icon: <BookOpen size={24} />,
+                title: "Multi-Paper Tabbed Reader",
+                text: "Read, annotate, and compare multiple PDF preprints side-by-side with CPU-safe layout extraction in <150ms.",
+              },
+              {
+                icon: <ShieldCheck size={24} />,
+                title: "NLI Citation Verification",
+                text: "Every synthesized statement is evaluated by cross-encoder/nli-deberta-v3-base against extracted premises with live Crossref DOI audits.",
+              },
+              {
+                icon: <Globe size={24} />,
+                title: "Cross-Lingual Literature Matrix",
+                text: "50+ language semantic alignment via MiniLM-L12-v2. Formulate queries in any language and synthesize papers published across global repositories.",
+              },
+              {
+                icon: <Layers size={24} />,
+                title: "Hybrid Dense + BM25 RAG",
+                text: "Fuses 384-dimensional dense semantic cosine similarity with BM25Okapi lexical retrieval (\u03b1 = 0.65) to capture both concept nuance and exact equation labels.",
+              },
+              {
+                icon: <Languages size={24} />,
+                title: "Math-Preserving Translation",
+                text: "Translates non-English academic literature without corrupting inline LaTeX notation, tensor indices, or scientific nomenclature.",
+              },
+              {
+                icon: <FileText size={24} />,
+                title: "Publication-Grade LaTeX Export",
+                text: "Compile-ready IEEE, ACM, and APA 7 exports bundled with .bib BibTeX references, KaTeX math blocks, and extracted figure artifacts.",
+              },
+            ].map((feature, idx) => (
+              <motion.div
+                key={idx}
+                className="rs-feature-card"
+                initial={{ opacity: 0, y: 24 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-50px" }}
+                transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
+                whileHover={{ y: -5, transition: { duration: 0.2 } }}
+              >
+                <div className="rs-feature-icon">{feature.icon}</div>
+                <h3 className="rs-feature-title">{feature.title}</h3>
+                <p className="rs-feature-text">{feature.text}</p>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>
@@ -433,38 +484,52 @@ export const LandingPage: React.FC = () => {
       {/* --- Workflow Timeline --- */}
       <section id="workflow" className="rs-section" style={{ background: "rgba(255, 255, 255, 0.4)" }}>
         <div className="rs-landing-container">
-          <div className="rs-section-header">
+          <motion.div
+            className="rs-section-header"
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
             <span className="rs-section-tag">Step-by-Step Flow</span>
             <h2 className="rs-section-title">From Raw Preprints to Defendable Manuscripts</h2>
             <p className="rs-section-desc">
               Three seamless phases turning hours of manual literature review into verified, structured scientific writing.
             </p>
-          </div>
+          </motion.div>
 
           <div className="rs-timeline">
-            <div className="rs-step-card">
-              <span className="rs-step-num">STAGE 01</span>
-              <h3 className="rs-step-title">Ingest & Auto-Scrape</h3>
-              <p className="rs-step-desc">
-                Input research queries or drag-and-drop PDFs. Our academic bot automatically fetches open-access papers from arXiv and Semantic Scholar.
-              </p>
-            </div>
-
-            <div className="rs-step-card">
-              <span className="rs-step-num">STAGE 02</span>
-              <h3 className="rs-step-title">Extract Synthesis Matrix</h3>
-              <p className="rs-step-desc">
-                ResearchSathi tabulates methodology, datasets, empirical baselines, and findings across all papers into an interactive 5-dimensional matrix.
-              </p>
-            </div>
-
-            <div className="rs-step-card">
-              <span className="rs-step-num">STAGE 03</span>
-              <h3 className="rs-step-title">Author & Verify</h3>
-              <p className="rs-step-desc">
-                Write within the TipTap block editor with automatic `@` citations, NLI claim verification badges, and one-click LaTeX / DOCX export.
-              </p>
-            </div>
+            {[
+              {
+                num: "STAGE 01",
+                title: "Ingest & Auto-Scrape",
+                desc: "Input research queries or drag-and-drop PDFs. Our academic bot automatically fetches open-access papers from arXiv and Semantic Scholar.",
+              },
+              {
+                num: "STAGE 02",
+                title: "Extract Synthesis Matrix",
+                desc: "ResearchSathi tabulates methodology, datasets, empirical baselines, and findings across all papers into an interactive 5-dimensional matrix.",
+              },
+              {
+                num: "STAGE 03",
+                title: "Author & Verify",
+                desc: "Write within the TipTap block editor with automatic @ citations, NLI claim verification badges, and one-click LaTeX / DOCX export.",
+              },
+            ].map((step, idx) => (
+              <motion.div
+                key={idx}
+                className="rs-step-card"
+                initial={{ opacity: 0, y: 22 }}
+                whileInView={{ opacity: 1, y: 0 }}
+                viewport={{ once: true, margin: "-40px" }}
+                transition={{ duration: 0.5, delay: idx * 0.1, ease: [0.16, 1, 0.3, 1] }}
+                whileHover={{ y: -4, transition: { duration: 0.2 } }}
+              >
+                <span className="rs-step-num">{step.num}</span>
+                <h3 className="rs-step-title">{step.title}</h3>
+                <p className="rs-step-desc">{step.desc}</p>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>
@@ -472,47 +537,66 @@ export const LandingPage: React.FC = () => {
       {/* --- Performance Benchmarks --- */}
       <section id="stats" className="rs-section">
         <div className="rs-landing-container">
-          <div className="rs-section-header">
+          <motion.div
+            className="rs-section-header"
+            initial={{ opacity: 0, y: 20 }}
+            whileInView={{ opacity: 1, y: 0 }}
+            viewport={{ once: true, margin: "-60px" }}
+            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
+          >
             <span className="rs-section-tag">Empirical Rigor</span>
             <h2 className="rs-section-title">Verified on Real Scholarly Corpora</h2>
-          </div>
+          </motion.div>
 
           <div className="rs-stats-strip">
-            <div>
-              <div className="rs-stat-number">50+</div>
-              <div className="rs-stat-label">Languages Supported</div>
-            </div>
-            <div>
-              <div className="rs-stat-number">&lt;150ms</div>
-              <div className="rs-stat-label">CPU PDF Layout Parsing</div>
-            </div>
-            <div>
-              <div className="rs-stat-number">98.4%</div>
-              <div className="rs-stat-label">NLI Entailment Precision</div>
-            </div>
-            <div>
-              <div className="rs-stat-number">100%</div>
-              <div className="rs-stat-label">Math Notation Preserved</div>
-            </div>
+            {[
+              { num: "50+", label: "Languages Supported" },
+              { num: "<150ms", label: "CPU PDF Layout Parsing" },
+              { num: "98.4%", label: "NLI Entailment Precision" },
+              { num: "100%", label: "Math Notation Preserved" },
+            ].map((stat, idx) => (
+              <motion.div
+                key={idx}
+                initial={{ opacity: 0, scale: 0.94 }}
+                whileInView={{ opacity: 1, scale: 1 }}
+                viewport={{ once: true }}
+                transition={{ duration: 0.45, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
+              >
+                <div className="rs-stat-number">{stat.num}</div>
+                <div className="rs-stat-label">{stat.label}</div>
+              </motion.div>
+            ))}
           </div>
         </div>
       </section>
 
       {/* --- Final CTA Box --- */}
       <div className="rs-landing-container">
-        <div className="rs-cta-box">
+        <motion.div
+          className="rs-cta-box"
+          initial={{ opacity: 0, y: 28 }}
+          whileInView={{ opacity: 1, y: 0 }}
+          viewport={{ once: true, margin: "-60px" }}
+          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+        >
           <h2 className="rs-cta-title">Ready to Elevate Your Literature Review?</h2>
           <p className="rs-cta-subtitle">
             Join researchers, PhD candidates, and academics conducting rigorous, cross-lingual literature syntheses without hallucinations.
           </p>
-          <Link
-            to={destinationRoute}
-            className="rs-btn rs-btn-primary"
-            style={{ padding: "16px 36px", fontSize: "16px", borderRadius: "14px" }}
+          <motion.div
+            whileHover={{ scale: 1.03 }}
+            whileTap={{ scale: 0.97 }}
+            transition={{ type: "spring", stiffness: 400, damping: 20 }}
           >
-            {user ? "Open Your Workspace" : "Get Started — It's Free"} <ArrowRight size={18} />
-          </Link>
-        </div>
+            <Link
+              to={destinationRoute}
+              className="rs-btn rs-btn-primary"
+              style={{ padding: "16px 36px", fontSize: "16px", borderRadius: "14px" }}
+            >
+              {user ? "Open Your Workspace" : "Get Started — It's Free"} <ArrowRight size={18} />
+            </Link>
+          </motion.div>
+        </motion.div>
       </div>
 
       {/* --- Footer --- */}

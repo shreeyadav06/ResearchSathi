@@ -63,7 +63,7 @@ export const AppShell: React.FC = () => {
 
   return (
     <div className="page-container">
-      <div className="app-shell" id="appShell">
+      <div className="app-shell" id="appShell" data-lenis-prevent>
         {/* Global Top Navigation Bar */}
         <TopBar />
 
