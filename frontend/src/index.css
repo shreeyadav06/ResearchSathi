@@ -162,6 +162,46 @@ html, body {
   background-clip: padding-box;
 }
 
+/* --- Universal Glass Back Button --- */
+.rs-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 16px;
+  border-radius: 10px;
+  background: rgba(255, 255, 255, 0.75);
+  backdrop-filter: var(--glass-blur-sm);
+  -webkit-backdrop-filter: var(--glass-blur-sm);
+  border: 1px solid var(--border-light);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.03);
+  min-height: 38px;
+  text-decoration: none;
+}
+
+.rs-back-btn:hover {
+  background: rgba(255, 255, 255, 0.95);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+  transform: translateX(-2px);
+}
+
+[data-theme="dark"] .rs-back-btn {
+  background: rgba(30, 41, 59, 0.7);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: #fff;
+}
+
+[data-theme="dark"] .rs-back-btn:hover {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: var(--brand-primary);
+  color: var(--brand-primary);
+}
+
 button {
   font-family: inherit;
   border: none;

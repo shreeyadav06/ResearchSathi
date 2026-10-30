@@ -1,5 +1,5 @@
 import React, { useState } from "react";
-import { Plus, X, MoreVertical, Sun, Moon, Trash2, FolderKanban, LogOut } from "lucide-react";
+import { Plus, X, MoreVertical, Sun, Moon, Trash2, FolderKanban, LogOut, ArrowLeft } from "lucide-react";
 import { useNavigate } from "react-router-dom";
 import { useResearch } from "../../context/ResearchContext";
 import { useAuth } from "../../context/AuthContext";
@@ -24,6 +24,17 @@ export const TopBar: React.FC = () => {
     <>
       <header className="top-bar">
         <div className="top-bar-left">
+          {/* Back to Workspaces Button */}
+          <button
+            onClick={() => navigate("/projects")}
+            className="rs-back-btn"
+            style={{ padding: "6px 12px", minHeight: "32px", fontSize: "12px", marginRight: "8px" }}
+            title="Back to All Workspaces"
+          >
+            <ArrowLeft size={14} />
+            <span>Workspaces</span>
+          </button>
+
           {/* Brand Logo - click takes to /projects */}
           <button
             onClick={() => navigate("/projects")}

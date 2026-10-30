@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useRef, useEffect } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
@@ -10,16 +10,32 @@ import {
   ArrowRight,
   Menu,
   X,
+  LogOut,
+  FolderKanban,
+  ChevronDown,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import "./LandingPage.css";
 
 export const LandingPage: React.FC = () => {
-  const { user } = useAuth();
+  const { user, logout } = useAuth();
   const navigate = useNavigate();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const [profileDropdownOpen, setProfileDropdownOpen] = useState(false);
+  const dropdownRef = useRef<HTMLDivElement>(null);
 
   const destinationRoute = user ? "/projects" : "/signup";
+
+  // Close dropdown on outside click
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (dropdownRef.current && !dropdownRef.current.contains(e.target as Node)) {
+        setProfileDropdownOpen(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
 
   return (
     <div className="rs-landing">
@@ -42,12 +58,68 @@ export const LandingPage: React.FC = () => {
           {/* Desktop & Mobile Actions */}
           <div className="rs-nav-actions">
             {user ? (
-              <button
-                onClick={() => navigate("/projects")}
-                className="rs-btn rs-btn-primary"
-              >
-                Workspace <ArrowRight size={16} />
-              </button>
+              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                <button
+                  onClick={() => navigate("/projects")}
+                  className="rs-btn rs-btn-primary"
+                  style={{ minHeight: "40px", padding: "8px 18px" }}
+                >
+                  Workspace <ArrowRight size={15} />
+                </button>
+
+                {/* Profile Pill & Dropdown */}
+                <div className="rs-profile-dropdown-wrapper" ref={dropdownRef}>
+                  <button
+                    onClick={() => setProfileDropdownOpen(!profileDropdownOpen)}
+                    className="rs-profile-btn"
+                    aria-label="User Account Menu"
+                    aria-expanded={profileDropdownOpen}
+                  >
+                    {user.photoURL ? (
+                      <img src={user.photoURL} alt="Avatar" className="rs-nav-avatar" />
+                    ) : (
+                      <div className="rs-nav-avatar-placeholder">
+                        {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
+                      </div>
+                    )}
+                    <span className="rs-nav-user-name">{user.displayName || "Scholar"}</span>
+                    <ChevronDown size={14} className={`rs-chevron ${profileDropdownOpen ? "open" : ""}`} />
+                  </button>
+
+                  {profileDropdownOpen && (
+                    <div className="rs-profile-dropdown-menu">
+                      <div className="rs-profile-dropdown-header">
+                        <div className="rs-profile-dropdown-name">{user.displayName || "Scholar"}</div>
+                        <div className="rs-profile-dropdown-email">{user.email || ""}</div>
+                      </div>
+
+                      <div className="rs-profile-dropdown-divider" />
+
+                      <button
+                        onClick={() => {
+                          setProfileDropdownOpen(false);
+                          navigate("/projects");
+                        }}
+                        className="rs-profile-dropdown-item"
+                      >
+                        <FolderKanban size={15} />
+                        <span>My Workspaces</span>
+                      </button>
+
+                      <button
+                        onClick={() => {
+                          setProfileDropdownOpen(false);
+                          logout();
+                        }}
+                        className="rs-profile-dropdown-item rs-item-danger"
+                      >
+                        <LogOut size={15} />
+                        <span>Sign Out</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              </div>
             ) : (
               <>
                 <Link to="/login" className="rs-btn rs-btn-ghost">
@@ -73,6 +145,43 @@ export const LandingPage: React.FC = () => {
         {/* Mobile Slide Drawer */}
         {mobileMenuOpen && (
           <div className="rs-mobile-drawer">
+            {user && (
+              <div
+                style={{
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "space-between",
+                  padding: "8px 0 14px",
+                  borderBottom: "1px solid rgba(0, 0, 0, 0.08)",
+                }}
+              >
+                <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
+                  {user.photoURL ? (
+                    <img src={user.photoURL} alt="Avatar" className="rs-nav-avatar" style={{ width: 34, height: 34 }} />
+                  ) : (
+                    <div className="rs-nav-avatar-placeholder" style={{ width: 34, height: 34 }}>
+                      {user.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
+                    </div>
+                  )}
+                  <div>
+                    <div style={{ fontWeight: 600, fontSize: 13 }}>{user.displayName || "Scholar"}</div>
+                    <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{user.email}</div>
+                  </div>
+                </div>
+
+                <button
+                  onClick={() => {
+                    setMobileMenuOpen(false);
+                    logout();
+                  }}
+                  className="rs-btn rs-btn-ghost"
+                  style={{ color: "#EF4444", padding: "6px 10px", minHeight: 32, fontSize: 12 }}
+                >
+                  <LogOut size={14} style={{ marginRight: 4 }} /> Sign Out
+                </button>
+              </div>
+            )}
+
             <a
               href="#features"
               className="rs-mobile-nav-link"
@@ -111,7 +220,7 @@ export const LandingPage: React.FC = () => {
                   className="rs-btn rs-btn-primary"
                   style={{ width: "100%" }}
                 >
-                  Go to Workspace
+                  Enter Workspace <ArrowRight size={15} />
                 </button>
               ) : (
                 <>

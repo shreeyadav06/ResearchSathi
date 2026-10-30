@@ -73,19 +73,13 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
     <div className="rs-auth-container">
       <div className="rs-auth-card">
         <div style={{ position: "absolute", top: 20, left: 20 }}>
-          <Link
-            to="/"
-            style={{
-              display: "inline-flex",
-              alignItems: "center",
-              gap: 4,
-              color: "var(--text-secondary)",
-              fontSize: 13,
-              textDecoration: "none",
-            }}
+          <button
+            onClick={() => navigate("/")}
+            className="rs-back-btn"
+            aria-label="Back to Home"
           >
-            <ArrowLeft size={16} /> Home
-          </Link>
+            <ArrowLeft size={15} /> Back
+          </button>
         </div>
 
         <div className="rs-auth-header" style={{ marginTop: 18 }}>

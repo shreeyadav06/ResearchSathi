@@ -1,6 +1,6 @@
 import React, { useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { ArrowRight, BookOpen, Check, ShieldCheck } from "lucide-react";
+import { ArrowLeft, ArrowRight, BookOpen, Check, ShieldCheck } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import { createProject, saveUserProfile } from "../services/firestore";
 import "./Projects.css";
@@ -59,6 +59,16 @@ export const OnboardingWizard: React.FC = () => {
   return (
     <div className="rs-onboarding-container">
       <div className="rs-onboarding-card">
+        <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 18 }}>
+          <button
+            onClick={() => navigate("/projects")}
+            className="rs-back-btn"
+            title="Back to Projects"
+          >
+            <ArrowLeft size={15} /> Back
+          </button>
+        </div>
+
         {/* Progress Bar */}
         <div className="rs-progress-bar">
           <div className={`rs-progress-segment ${step >= 1 ? "active" : ""}`} />

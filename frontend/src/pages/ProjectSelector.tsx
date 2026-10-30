@@ -8,6 +8,7 @@ import {
   Trash2,
   Plus,
   X,
+  ArrowLeft,
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import {
@@ -79,29 +80,40 @@ export const ProjectSelector: React.FC = () => {
       {/* Top Header */}
       <header className="rs-projects-header">
         <div className="rs-projects-header-inner">
-          <Link to="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "inherit" }}>
-            <div
-              style={{
-                width: 34,
-                height: 34,
-                borderRadius: 8,
-                background: "linear-gradient(135deg, var(--brand-primary) 0%, #FF7560 100%)",
-                display: "flex",
-                alignItems: "center",
-                justifyContent: "center",
-                color: "#fff",
-                fontWeight: 700,
-                fontSize: 16,
-              }}
+          <div style={{ display: "flex", alignItems: "center", gap: "14px" }}>
+            <button
+              onClick={() => navigate("/")}
+              className="rs-back-btn"
+              title="Back to Landing Page"
             >
-              RS
-            </div>
-            <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>
-              ResearchSathi
-            </span>
-          </Link>
+              <ArrowLeft size={15} />
+              <span>Back</span>
+            </button>
 
-          <div style={{ display: "flex", alignItems: "center", gap: 16 }}>
+            <Link to="/" style={{ display: "flex", alignItems: "center", gap: 10, textDecoration: "none", color: "inherit" }}>
+              <div
+                style={{
+                  width: 34,
+                  height: 34,
+                  borderRadius: 8,
+                  background: "linear-gradient(135deg, var(--brand-primary) 0%, #FF7560 100%)",
+                  display: "flex",
+                  alignItems: "center",
+                  justifyContent: "center",
+                  color: "#fff",
+                  fontWeight: 700,
+                  fontSize: 16,
+                }}
+              >
+                RS
+              </div>
+              <span style={{ fontSize: 18, fontWeight: 700, letterSpacing: "-0.01em" }}>
+                ResearchSathi
+              </span>
+            </Link>
+          </div>
+
+          <div style={{ display: "flex", alignItems: "center", gap: 14 }}>
             <div className="rs-user-badge">
               {user?.photoURL ? (
                 <img src={user.photoURL} alt="Avatar" className="rs-user-avatar" />
@@ -110,19 +122,17 @@ export const ProjectSelector: React.FC = () => {
                   {user?.displayName ? user.displayName.charAt(0).toUpperCase() : "S"}
                 </div>
               )}
-              <div style={{ display: "none" }} className="rs-user-meta-desktop">
-                <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.displayName || "Scholar"}</span>
-              </div>
+              <span style={{ fontSize: 13, fontWeight: 600 }}>{user?.displayName || "Scholar"}</span>
             </div>
 
             <button
               onClick={() => logout()}
               className="rs-btn rs-btn-ghost"
-              style={{ padding: "8px 12px", minHeight: 38 }}
+              style={{ padding: "8px 12px", minHeight: 38, color: "#EF4444" }}
               title="Sign Out"
             >
-              <LogOut size={16} />
-              <span style={{ display: "none" }}>Sign Out</span>
+              <LogOut size={15} style={{ marginRight: 4 }} />
+              <span>Sign Out</span>
             </button>
           </div>
         </div>
