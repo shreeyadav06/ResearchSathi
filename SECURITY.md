@@ -6,9 +6,7 @@ The following versions of **ResearchSathi** receive active security patches and 
 
 | Version | Branch | Python / Node | Status |
 | :--- | :--- | :--- | :--- |
-| **`v2.0.x`** | `main` | Python `3.12+` / Node `18+` | Supported (Active Production) |
-| **`v1.0.x`** | `v1-legacy` | Python `3.10+` / Node `18+` | Security Fixes Only |
-| **`< v1.0.0`** | — | — | Unsupported |
+| **``** | `main` | Python `3.12+` / Node `18+` | Supported (Active Production) |
 
 ---
 
@@ -18,7 +16,7 @@ The following versions of **ResearchSathi** receive active security patches and 
 
 To report a suspected vulnerability (such as malicious PDF payload execution, SQLite injection, SSRF in image/DOI resolution, or XSS in ProseMirror/TipTap rendering):
 
-1. Email **security@researchsathi.edu** (or contact the repository maintainer via GitHub Private Vulnerability Reporting) with the subject `[SECURITY] ResearchSathi Vulnerability Report`.
+1. Email **shettyshlok87@gmail.com** (or contact the repository maintainer via GitHub Private Vulnerability Reporting) with the subject `[SECURITY] ResearchSathi Vulnerability Report`.
 2. Include:
    - Affected module and file path (e.g., `backend/app/pdf_parser.py` or `backend/app/paper_exporter.py`).
    - Minimal reproduction payload or `curl` command.
