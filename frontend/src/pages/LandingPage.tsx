@@ -263,10 +263,10 @@ export const LandingPage: React.FC = () => {
           </p>
 
           <div className="rs-hero-cta-group">
-            <Link to={destinationRoute} className="rs-btn rs-btn-primary">
-              {user ? "Enter Your Workspace" : "Launch Free Workspace"} <ArrowRight size={16} />
+            <Link to={destinationRoute} className="rs-btn rs-btn-primary" style={{ padding: "14px 28px", fontSize: "16px" }}>
+              {user ? "Enter Your Workspace" : "Launch Free Workspace"} <ArrowRight size={18} />
             </Link>
-            <a href="#features" className="rs-btn rs-btn-secondary">
+            <a href="#features" className="rs-btn rs-btn-secondary" style={{ padding: "14px 24px", fontSize: "15px" }}>
               Explore Architecture
             </a>
           </div>
@@ -293,14 +293,14 @@ export const LandingPage: React.FC = () => {
                     CPU Extracted &lt;120ms
                   </span>
                 </div>
-                <h3 style={{ fontSize: "14px", fontWeight: 600, margin: "4px 0 6px" }}>
+                <h3 style={{ fontSize: "15px", fontWeight: 600, margin: "6px 0 10px" }}>
                   Attention Across Orthographies: Multilingual Dense Retrieval Invariance
                 </h3>
                 <div className="rs-mockup-code">
                   {`Section: Empirical Methodology (p. 4)
 "We evaluate bi-encoder cosine similarity under zero-shot transfer across Hindi, German, and English. Dense embeddings maintain an 89.2% alignment score."`}
                 </div>
-                <div style={{ marginTop: "8px", display: "flex", gap: "8px", alignItems: "center" }}>
+                <div style={{ marginTop: "12px", display: "flex", gap: "8px", alignItems: "center" }}>
                   <span className="rs-mockup-badge rs-badge-green" style={{ margin: 0 }}>
                     <ShieldCheck size={12} style={{ marginRight: 4 }} /> DeBERTa NLI: ENTAILED (98.4%)
                   </span>
@@ -318,10 +318,10 @@ export const LandingPage: React.FC = () => {
                   </span>
                   <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>IEEE Format</span>
                 </div>
-                <h3 style={{ fontSize: "14px", fontWeight: 600, margin: "4px 0 6px" }}>
+                <h3 style={{ fontSize: "15px", fontWeight: 600, margin: "6px 0 10px" }}>
                   Automated Literature Synthesis & Matrix
                 </h3>
-                <p style={{ fontSize: "12.5px", lineHeight: "1.5", color: "var(--text-secondary)", margin: 0 }}>
+                <p style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--text-secondary)", margin: 0 }}>
                   Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
                   <span
                     style={{
@@ -330,7 +330,7 @@ export const LandingPage: React.FC = () => {
                       padding: "2px 6px",
                       borderRadius: "4px",
                       fontWeight: 600,
-                      fontSize: "11.5px",
+                      fontSize: "12px",
                       fontFamily: "var(--font-mono)",
                     }}
                   >
@@ -340,13 +340,13 @@ export const LandingPage: React.FC = () => {
                 </p>
                 <div
                   style={{
-                    marginTop: "8px",
-                    padding: "6px 10px",
+                    marginTop: "14px",
+                    padding: "8px 12px",
                     background: "rgba(0,0,0,0.02)",
                     borderRadius: "6px",
                     display: "flex",
                     justifyContent: "space-between",
-                    fontSize: "11.5px",
+                    fontSize: "12px",
                   }}
                 >
                   <span>{"Equation: $E_{norm} = \\frac{v_1 \\cdot v_2}{\\|v_1\\| \\|v_2\\|}$"}</span>
