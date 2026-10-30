@@ -6,13 +6,38 @@
 .rs-auth-container {
   min-height: 100vh;
   display: flex;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
   background: var(--bg-page-gradient);
   font-family: var(--font-sans);
   color: var(--text-primary);
-  padding: 20px;
+  padding: 32px 20px;
+  position: relative;
 }
+
+.rs-auth-back-nav {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .rs-auth-container {
+    padding: 20px 16px;
+    justify-content: flex-start;
+  }
+
+  .rs-auth-back-nav {
+    position: static;
+    width: 100%;
+    max-width: 440px;
+    margin-bottom: 16px;
+  }
+}
+
+
 
 .rs-auth-card {
   width: 100%;

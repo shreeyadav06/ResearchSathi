@@ -74,7 +74,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
   return (
     <div className="rs-auth-container">
       {/* Universal Back Button */}
-      <div style={{ width: "100%", maxWidth: 440, marginBottom: "16px" }}>
+      <div className="rs-auth-back-nav">
         <motion.button
           whileHover={{ scale: 1.03 }}
           whileTap={{ scale: 0.97 }}

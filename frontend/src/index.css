@@ -2584,3 +2584,44 @@ body.dark .academic-page-divider .page-divider-badge {
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.2);
 }
 
+
+
+/* --- Universal Glassmorphism Back Button --- */
+.rs-back-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  border-radius: 9999px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.04);
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  text-decoration: none;
+}
+
+.rs-back-btn:hover {
+  background: #FFFFFF;
+  border-color: rgba(232, 67, 42, 0.3);
+  color: var(--brand-primary);
+  box-shadow: 0 4px 14px rgba(232, 67, 42, 0.12);
+}
+
+[data-theme="dark"] .rs-back-btn {
+  background: rgba(30, 41, 59, 0.8);
+  border-color: rgba(255, 255, 255, 0.1);
+  color: var(--text-primary);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.3);
+}
+
+[data-theme="dark"] .rs-back-btn:hover {
+  background: rgba(30, 41, 59, 0.95);
+  border-color: rgba(255, 90, 66, 0.4);
+  color: var(--brand-primary-light);
+}
