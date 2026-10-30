@@ -39,6 +39,8 @@ const AnimatedRoutes: React.FC = () => {
           <Route element={<ProtectedRoute />}>
             <Route path="/onboarding" element={<PageTransitionWrapper><OnboardingWizard /></PageTransitionWrapper>} />
             <Route path="/projects" element={<PageTransitionWrapper><ProjectSelector /></PageTransitionWrapper>} />
+            
+            {/* Active Workspace by Project ID */}
             <Route
               path="/workspace/:projectId"
               element={
@@ -47,12 +49,74 @@ const AnimatedRoutes: React.FC = () => {
                 </ResearchProvider>
               }
             />
-            {/* Backward compatibility for direct /workspace path */}
+            {/* Direct /workspace fallback */}
             <Route
               path="/workspace"
               element={
                 <ResearchProvider>
                   <AppShell />
+                </ResearchProvider>
+              }
+            />
+
+            {/* Dedicated Academic Workspace Pages */}
+            <Route
+              path="/split-academic-workspace"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
+                </ResearchProvider>
+              }
+            />
+            <Route
+              path="/active-document-assistant"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
+                </ResearchProvider>
+              }
+            />
+            <Route
+              path="/cross-lingual-model-evaluation"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
+                </ResearchProvider>
+              }
+            />
+            <Route
+              path="/extracted-prisma-tasks"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
+                </ResearchProvider>
+              }
+            />
+            <Route
+              path="/session-history"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
+                </ResearchProvider>
+              }
+            />
+            <Route
+              path="/corpus-search"
+              element={
+                <ResearchProvider>
+                  <PageTransitionWrapper>
+                    <AppShell />
+                  </PageTransitionWrapper>
                 </ResearchProvider>
               }
             />

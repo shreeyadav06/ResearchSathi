@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 import { 
   Clock, 
   Search, 
@@ -51,7 +52,12 @@ export const SessionHistoryView: React.FC = () => {
       }}
     >
       {/* Page Header */}
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, borderBottom: "1px solid var(--border-light)", paddingBottom: 20 }}>
+      <motion.div 
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25 }}
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", marginBottom: 28, borderBottom: "1px solid var(--border-light)", paddingBottom: 20 }}
+      >
         <div>
           <div style={{ display: "flex", alignItems: "center", gap: 10, marginBottom: 6 }}>
             <div style={{ width: 34, height: 34, borderRadius: 8, background: "rgba(232, 67, 42, 0.12)", display: "flex", alignItems: "center", justifyContent: "center", color: "var(--brand-primary)" }}>
@@ -67,7 +73,9 @@ export const SessionHistoryView: React.FC = () => {
         </div>
 
         {/* Create Session Button */}
-        <button
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
           onClick={handleCreateNew}
           style={{
             background: "var(--brand-primary)",
@@ -87,11 +95,16 @@ export const SessionHistoryView: React.FC = () => {
         >
           <Plus size={16} />
           <span>New Discussion Session</span>
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
 
       {/* Search & Overview Banner */}
-      <div style={{ display: "flex", gap: 14, marginBottom: 24 }}>
+      <motion.div 
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, delay: 0.05 }}
+        style={{ display: "flex", gap: 14, marginBottom: 24 }}
+      >
         <div 
           style={{ 
             flex: 1, 
@@ -125,7 +138,7 @@ export const SessionHistoryView: React.FC = () => {
           <span>Total Sessions:</span>
           <span style={{ color: "var(--brand-primary)" }}>{sessions.length}</span>
         </div>
-      </div>
+      </motion.div>
 
       {/* Sessions Grid */}
       <div style={{ display: "flex", flexDirection: "column", gap: 12 }}>
@@ -134,12 +147,16 @@ export const SessionHistoryView: React.FC = () => {
             No sessions match your search query.
           </div>
         ) : (
-          filteredSessions.map(session => {
+          filteredSessions.map((session, idx) => {
             const isActive = session.id === activeSession.id;
 
             return (
-              <div
+              <motion.div
                 key={session.id}
+                initial={{ opacity: 0, y: 10 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: Math.min(0.25, idx * 0.04) }}
+                whileHover={{ y: -2, transition: { duration: 0.15 } }}
                 style={{
                   display: "flex",
                   alignItems: "center",
@@ -204,7 +221,9 @@ export const SessionHistoryView: React.FC = () => {
 
                 {/* Actions */}
                 <div style={{ display: "flex", alignItems: "center", gap: 10 }}>
-                  <button
+                  <motion.button
+                    whileHover={{ scale: 1.03 }}
+                    whileTap={{ scale: 0.97 }}
                     onClick={() => handleResume(session.id)}
                     style={{
                       padding: "8px 16px",
@@ -224,10 +243,12 @@ export const SessionHistoryView: React.FC = () => {
                   >
                     <span>{isActive ? "Go to Workspace" : "Resume Session"}</span>
                     <ArrowRight size={14} />
-                  </button>
+                  </motion.button>
 
                   {sessions.length > 1 && (
-                    <button
+                    <motion.button
+                      whileHover={{ scale: 1.08 }}
+                      whileTap={{ scale: 0.92 }}
                       onClick={() => closeSession(session.id)}
                       title="Delete Session"
                       style={{
@@ -243,10 +264,10 @@ export const SessionHistoryView: React.FC = () => {
                       }}
                     >
                       <Trash2 size={15} />
-                    </button>
+                    </motion.button>
                   )}
                 </div>
-              </div>
+              </motion.div>
             );
           })
         )}

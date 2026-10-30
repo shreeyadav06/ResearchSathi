@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from "react";
+import { motion } from "framer-motion";
 import { 
   ClipboardCheck, 
   CheckSquare, 
@@ -381,7 +382,11 @@ export const PrismaTasksView: React.FC = () => {
           </div>
         ) : (
           filteredTasks.map(task => (
-            <div
+            <motion.div
+              layout
+              initial={{ opacity: 0, y: 6 }}
+              animate={{ opacity: 1, y: 0 }}
+              whileHover={{ scale: 1.005 }}
               key={task.id}
               onClick={() => toggleTask(task.id)}
               style={{
@@ -454,7 +459,7 @@ export const PrismaTasksView: React.FC = () => {
               >
                 <Trash2 size={15} />
               </button>
-            </div>
+            </motion.div>
           ))
         )}
       </div>

@@ -1,4 +1,4 @@
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 
 interface UserAvatarProps {
   photoURL?: string | null;
@@ -16,6 +16,11 @@ export const UserAvatar: React.FC<UserAvatarProps> = ({
   style,
 }) => {
   const [hasError, setHasError] = useState(false);
+
+  useEffect(() => {
+    setHasError(false);
+  }, [photoURL]);
+
   const initial = (displayName && displayName.trim())
     ? displayName.trim().charAt(0).toUpperCase()
     : "S";
