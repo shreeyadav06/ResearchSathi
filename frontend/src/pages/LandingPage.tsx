@@ -2,7 +2,6 @@ import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import {
   BookOpen,
-  Sparkles,
   ShieldCheck,
   FileText,
   Layers,
@@ -142,10 +141,6 @@ export const LandingPage: React.FC = () => {
       {/* --- Hero Section --- */}
       <section className="rs-hero">
         <div className="rs-landing-container">
-          <div className="rs-pill-badge">
-            <Sparkles size={14} />
-            <span>Hybrid Dense + BM25 RAG &middot; DeBERTa NLI Verification</span>
-          </div>
 
           <h1 className="rs-hero-title">
             The Multilingual Academic Research Assistant &{" "}
