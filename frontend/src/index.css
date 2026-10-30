@@ -317,6 +317,8 @@ input, textarea {
 
 /* --- Top Navigation Bar --- */
 .top-bar {
+  position: relative;
+  z-index: 100;
   height: var(--topbar-height);
   border-bottom: var(--glass-border-subtle);
   background: rgba(255, 255, 255, 0.6);
@@ -459,6 +461,8 @@ input, textarea {
 }
 
 .top-bar-right {
+  position: relative;
+  z-index: 101;
   display: flex;
   align-items: center;
   gap: 12px;
@@ -2634,6 +2638,7 @@ body.dark .academic-page-divider .page-divider-badge {
 .rs-profile-dropdown-wrapper {
   position: relative;
   display: inline-flex;
+  z-index: 102;
 }
 
 .rs-profile-btn {
@@ -2746,7 +2751,7 @@ body.dark .rs-profile-btn:hover {
   padding: 8px;
   display: flex;
   flex-direction: column;
-  z-index: 1002;
+  z-index: 9999;
 }
 
 [data-theme="dark"] .rs-profile-dropdown-menu,
@@ -2819,7 +2824,7 @@ body.dark .rs-profile-dropdown-item:hover {
 .rs-confirm-modal-overlay {
   position: fixed;
   inset: 0;
-  z-index: 2000;
+  z-index: 999999;
   background: rgba(0, 0, 0, 0.5);
   backdrop-filter: blur(8px);
   -webkit-backdrop-filter: blur(8px);

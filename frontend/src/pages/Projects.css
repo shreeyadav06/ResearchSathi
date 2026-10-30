@@ -12,6 +12,8 @@
 }
 
 .rs-projects-header {
+  position: relative;
+  z-index: 100;
   background: rgba(255, 255, 255, 0.78);
   backdrop-filter: var(--glass-blur-md);
   border-bottom: var(--glass-border-subtle);
