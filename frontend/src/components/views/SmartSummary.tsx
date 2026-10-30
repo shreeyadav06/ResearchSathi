@@ -4,10 +4,10 @@ export const SmartSummaryView: React.FC = () => {
   return (
     <section className="summary-container">
       <div className="smart-summary-card">
-        <h3 style={{ fontSize: "18px", fontWeight: 700, color: "#1A1A1A", marginBottom: "8px" }}>
+        <h3 style={{ fontSize: "18px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
           Multi-Lingual Executive Synopsis
         </h3>
-        <p style={{ fontSize: "14px", color: "#555555", lineHeight: "1.6" }}>
+        <p style={{ fontSize: "14px", color: "var(--text-secondary)", lineHeight: "1.6" }}>
           Automated semantic summary generated across English, German, French, and Spanish literature corpora.
         </p>
         <div className="summary-grid">

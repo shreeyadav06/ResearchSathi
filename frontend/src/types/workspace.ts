@@ -12,6 +12,12 @@ export interface DocumentSectionOutline {
   page: number;
   content?: string;
   images?: string[];
+  tables?: Array<{
+    id: string;
+    title: string;
+    headers: string[];
+    rows: string[][];
+  }>;
 }
 
 export interface CitationReference {
@@ -70,6 +76,7 @@ export interface WorkspaceStoreState {
   activeTabId: string | null;
   openPaperInTab: (paper: Omit<PaperTabState, 'currentPage' | 'zoomLevel' | 'scrollPosition'>) => void;
   closeTab: (documentId: string) => void;
+  clearAllTabs: () => void;
   setActiveTab: (documentId: string) => void;
   updateTabViewport: (
     documentId: string, 

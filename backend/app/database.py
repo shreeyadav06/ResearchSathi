@@ -10,11 +10,16 @@ import os
 import json
 import sqlite3
 import numpy as np
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 DB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
 DB_PATH = os.path.join(DB_DIR, "researchsathi.db")
+
+
+def _utc_now_iso() -> str:
+    """Returns timezone-aware UTC ISO-8601 timestamp without deprecation warnings."""
+    return datetime.now(timezone.utc).isoformat()
 
 
 def get_db_connection() -> sqlite3.Connection:
@@ -94,7 +99,7 @@ def create_session(
     active_document_id: str,
     mode: str = "qa"
 ) -> Dict[str, Any]:
-    now = datetime.utcnow().isoformat()
+    now = _utc_now_iso()
     conn = get_db_connection()
     try:
         conn.execute(
@@ -175,7 +180,7 @@ def update_session(
 ) -> Optional[Dict[str, Any]]:
     conn = get_db_connection()
     try:
-        now = datetime.utcnow().isoformat()
+        now = _utc_now_iso()
         current = get_session(session_id)
         if not current:
             return None
@@ -231,7 +236,7 @@ def add_message(
     timestamp: Optional[str] = None,
     metadata: Optional[Dict[str, Any]] = None
 ) -> Dict[str, Any]:
-    now = datetime.utcnow().isoformat()
+    now = _utc_now_iso()
     ts = timestamp or datetime.now().strftime("%I:%M %p").lstrip("0")
     conn = get_db_connection()
     try:
@@ -329,7 +334,7 @@ def save_message_vector(
     embedding: np.ndarray,
     timestamp: str
 ):
-    now = datetime.utcnow().isoformat()
+    now = _utc_now_iso()
     emb_bytes = embedding.astype(np.float32).tobytes()
     conn = get_db_connection()
     try:

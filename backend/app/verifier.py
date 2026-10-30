@@ -34,7 +34,7 @@ class ClaimVerifier:
     Evaluates draft claims against scientific literature evidence.
     """
 
-    def __init__(self, model_name: str = NLI_MODEL_ID, device: str = None):
+    def __init__(self, model_name: str = NLI_MODEL_ID, device: Optional[str] = None):
         """Initializes the NLI cross-encoder on CUDA/CPU."""
         self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
         print(f"[ClaimVerifier] Loading NLI model '{model_name}' on {self.device}...")

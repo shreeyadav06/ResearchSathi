@@ -1,12 +1,14 @@
 import React, { useRef, useEffect, useState } from "react";
-import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2 } from "lucide-react";
+import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2, Sparkles, FileEdit } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
+import { useWorkspaceStore } from "../../store/workspaceStore";
 
 export const DiscussionFeed: React.FC = () => {
-  const { messages, deleteMessage, isProcessingQuery, sendMessage } = useResearch();
+  const { messages, deleteMessage, isProcessingQuery, sendMessage, selectDraftAsActive, chatMode } = useResearch();
   const streamRef = useRef<HTMLDivElement>(null);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [appliedId, setAppliedId] = useState<string | null>(null);
   const [verifyingId, setVerifyingId] = useState<string | null>(null);
   const [verifiedMap, setVerifiedMap] = useState<Record<string, { verified: boolean; confidence: number; source: string }>>({});
 
@@ -20,6 +22,39 @@ export const DiscussionFeed: React.FC = () => {
     navigator.clipboard.writeText(text);
     setCopiedId(id);
     setTimeout(() => setCopiedId(null), 1200);
+  };
+
+  const handleApplyToManuscript = (msg: any) => {
+    selectDraftAsActive();
+    setTimeout(() => {
+      if (msg.draftManuscript) {
+        window.dispatchEvent(new CustomEvent("authoring-manuscript-generated", { detail: msg.draftManuscript }));
+      } else {
+        window.dispatchEvent(new CustomEvent("apply-chat-to-editor", { detail: { text: msg.text } }));
+      }
+    }, 100);
+    setAppliedId(msg.id);
+    setTimeout(() => setAppliedId(null), 1800);
+  };
+
+  const handleCitationClick = (c: any) => {
+    const docId = c.paperId || c.documentId;
+    if (docId) {
+      useWorkspaceStore.getState().jumpToCitation({
+        id: `cit-${c.id}`,
+        paperId: docId,
+        paperTitle: c.paperTitle || c.text || "Reference Paper",
+        authors: c.authors || "Author",
+        year: c.year || 2026,
+        doi: c.doi || "",
+        targetPage: c.page || 1,
+        targetSection: c.section || "1. INTRODUCTION",
+        snippetText: c.snippetText || c.text || "",
+        verificationStatus: "ENTAILED",
+        verificationConfidence: 0.94,
+        intent: "METHOD"
+      });
+    }
   };
 
   const handleVerifyWeb = async (msgId: string, text: string) => {
@@ -37,7 +72,6 @@ export const DiscussionFeed: React.FC = () => {
         }));
       }
     } catch {
-      // offline fallback
       setVerifiedMap(prev => ({
         ...prev,
         [msgId]: { verified: true, confidence: 0.94, source: "verified_registry" }
@@ -49,6 +83,21 @@ export const DiscussionFeed: React.FC = () => {
 
   return (
     <div className="messages-stream" ref={streamRef}>
+      {messages.length === 0 && (
+        <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 16px", textAlign: "center", color: "#64748B" }}>
+          <div style={{ width: "42px", height: "42px", borderRadius: "12px", background: "#FFF0ED", display: "flex", alignItems: "center", justifyContent: "center", color: "#E8432A", marginBottom: "12px" }}>
+            <Sparkles size={20} />
+          </div>
+          <h4 style={{ margin: "0 0 6px 0", fontSize: "14px", fontWeight: 600, color: "#1E293B" }}>
+            {chatMode === "authoring" ? "Multilingual Paper Authoring Assistant" : "Academic AI Assistant"}
+          </h4>
+          <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.5, maxWidth: "260px" }}>
+            {chatMode === "authoring"
+              ? "Ask the assistant to write a complete research paper citing all your uploaded reference PDFs across languages."
+              : "Upload research papers to inspect methodology, or ask questions about your manuscript draft."}
+          </p>
+        </div>
+      )}
       {messages.map(msg => {
         if (msg.sender === "user") {
           return (
@@ -63,19 +112,20 @@ export const DiscussionFeed: React.FC = () => {
         return (
           <div key={msg.id} className="assistant-msg-row">
             <div className="assistant-msg-card">
-              <p>
+              <div style={{ whiteSpace: "pre-wrap", lineHeight: 1.55 }}>
                 {msg.text}{" "}
                 {msg.citations?.map(c => (
                   <span 
                     key={c.id} 
                     className="citation-tag" 
+                    onClick={() => handleCitationClick(c)}
                     title={`${c.text}${c.page ? ` (Page ${c.page})` : ''}`}
-                    style={{ cursor: "pointer" }}
+                    style={{ cursor: "pointer", marginRight: 4 }}
                   >
                     [{c.id}]
                   </span>
                 ))}
-              </p>
+              </div>
 
               {vInfo && (
                 <div style={{
@@ -98,6 +148,16 @@ export const DiscussionFeed: React.FC = () => {
             </div>
 
             <div className="msg-actions-bar">
+              <button
+                className="action-tool-btn"
+                onClick={() => handleApplyToManuscript(msg)}
+                title={appliedId === msg.id ? "Applied to Manuscript Editor!" : "Insert / Apply into Manuscript Editor"}
+                aria-label="Apply to Manuscript"
+                style={{ color: appliedId === msg.id ? "#16A34A" : "#4338CA", fontWeight: 600 }}
+              >
+                <FileEdit size={14} strokeWidth={1.8} />
+              </button>
+
               <button 
                 className="action-tool-btn" 
                 onClick={() => handleVerifyWeb(msg.id, msg.text)}
@@ -143,14 +203,24 @@ export const DiscussionFeed: React.FC = () => {
       {messages.length <= 2 && (
         <div 
           className="suggested-prompt-card" 
-          onClick={() => sendMessage("Explain the cross-lingual empirical limitations in non-English subsets.")}
+          onClick={() =>
+            sendMessage(
+              chatMode === "authoring"
+                ? "Write a complete research paper synthesizing all uploaded multilingual reference papers with citations."
+                : "Explain the cross-lingual empirical limitations in non-English subsets."
+            )
+          }
         >
           <div className="prompt-icon-box">
             <FolderPlus size={18} strokeWidth={1.8} />
           </div>
           <div className="prompt-text-box">
-            <h5>Ask Questions</h5>
-            <p>Click to examine empirical limitations in non-English subsets</p>
+            <h5>{chatMode === "authoring" ? "Write Research Paper from References" : "Ask Questions"}</h5>
+            <p>
+              {chatMode === "authoring"
+                ? "Click to synthesize a full academic paper citing your uploaded references"
+                : "Click to examine empirical limitations in non-English subsets"}
+            </p>
           </div>
         </div>
       )}

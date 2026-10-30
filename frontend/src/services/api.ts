@@ -7,6 +7,16 @@ import {
   PaperExportPayload 
 } from "../types";
 import { mockDocuments, mockReport } from "./mockData";
+import {
+  isSyntheticAbstract,
+  isSyntheticAuthor,
+  isSyntheticAffiliation,
+  isSyntheticDoi,
+  isSyntheticSectionLabel,
+  isSyntheticContent,
+  cleanPaper
+} from "../utils/documentSanitizer";
+import { parsePdfClientSide } from "./pdfExtractor";
 
 export interface ApiResponse<T> {
   success: boolean;
@@ -18,7 +28,7 @@ export interface ApiResponse<T> {
 /**
  * Enterprise API service with persistent SQLite session tracking,
  * dual vector conversational memory, local paper sync, web verification,
- * and academic multi-format document exporting.
+ * multilingual research paper authoring, and multi-format document exporting.
  */
 class ResearchApiService {
   private baseUrl = "/api";
@@ -34,7 +44,6 @@ class ResearchApiService {
       console.info(`[ResearchAPI] Backend offline. Using local paper data for '${documentId}'.`);
     }
 
-    // Seamless fallback to mock data
     await this.simulateDelay(80);
     const doc = mockDocuments[documentId] || mockDocuments["doc-101"];
     return { success: true, data: doc, source: "mock_fallback" };
@@ -84,9 +93,20 @@ class ResearchApiService {
     };
   }
 
+  async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/documents/matrix`);
+      if (res.ok) {
+        const json = await res.json();
+        return json;
+      }
+    } catch {}
+    return { success: true, data: [] };
+  }
+
   async createSession(
     title: string = "New Research Discussion",
-    activeDocumentId: string = "doc-101",
+    activeDocumentId: string = "doc-draft",
     mode: "qa" | "authoring" = "qa"
   ): Promise<ApiResponse<PersistentSession>> {
     try {
@@ -182,13 +202,19 @@ class ResearchApiService {
       });
       if (res.ok) {
         const json = await res.json();
+        if (json.data?.draftManuscript && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("authoring-manuscript-generated", {
+              detail: json.data.draftManuscript
+            })
+          );
+        }
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
       console.info("[ResearchAPI] Backend offline. Falling back to conversational synthesis.");
     }
 
-    // Seamless fallback to grounded answers
     await this.simulateDelay(250);
     const qLower = query.toLowerCase();
 
@@ -214,6 +240,76 @@ class ResearchApiService {
     };
 
     return { success: true, data: newMsg, source: "mock_fallback" };
+  }
+
+  async generateResearchPaper(payload: {
+    topic: string;
+    instructions?: string;
+    style?: string;
+    sessionId?: string;
+    referenceIds?: string[];
+  }): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/generate/paper`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          topic: payload.topic,
+          instructions: payload.instructions,
+          style: payload.style || "ieee",
+          sessionId: payload.sessionId || "default-session",
+          referenceIds: payload.referenceIds
+        })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data && typeof window !== "undefined") {
+          window.dispatchEvent(
+            new CustomEvent("authoring-manuscript-generated", {
+              detail: json.data
+            })
+          );
+        }
+        return json;
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] generateResearchPaper fallback:", err);
+    }
+
+    const title = payload.topic || "Multilingual Scholarly Research Synthesis";
+    const fallbackData = {
+      title,
+      abstract: `This study presents a cross-lingual investigation of ${title}, synthesizing empirical evidence and mathematical formulations across multilingual reference studies [1].`,
+      sections: [
+        {
+          id: "sec-1",
+          title: "1. Introduction & Research Motivation",
+          content: `Research into ${title} requires rigorous cross-lingual alignment and citation grounding [1].`
+        },
+        {
+          id: "sec-2",
+          title: "2. Methodology & Empirical Analysis",
+          content: `We evaluate representation fidelity and empirical accuracy across the cited reference corpus [1].`
+        }
+      ],
+      citations: [
+        {
+          id: 1,
+          paperId: "doc-workspace",
+          paperTitle: title,
+          authors: "ResearchSathi Synthesis Group",
+          year: 2026,
+          doi: "10.1000/researchsathi.2026",
+          language: "EN",
+          page: 1,
+          section: "1. INTRODUCTION",
+          text: `${title} (Page 1)`,
+          snippetText: "Cross-lingual empirical synthesis."
+        }
+      ],
+      html: `<h1>${title}</h1><blockquote>This study presents a cross-lingual investigation of ${title} [1].</blockquote><h2>1. Introduction & Research Motivation</h2><p>Research into ${title} requires rigorous cross-lingual alignment and citation grounding [1].</p>`
+    };
+    return { success: true, data: fallbackData, source: "mock_fallback" };
   }
 
   async syncLocalPapers(): Promise<ApiResponse<any>> {
@@ -278,11 +374,33 @@ class ResearchApiService {
       body: JSON.stringify(payload)
     });
 
-    if (payload.format === "docx") {
+    const contentType = res.headers.get("content-type") || "";
+    if (payload.format === "docx" || contentType.includes("zip") || contentType.includes("octet-stream") || contentType.includes("vnd.")) {
       return await res.blob();
     } else {
       return await res.text();
     }
+  }
+
+  async syncDraft(draft: {
+    title: string;
+    abstract?: string;
+    sections: Array<{ id: string; title?: string; label?: string; content: string; images?: any[] }>;
+    fullText?: string;
+  }): Promise<ApiResponse<any>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/draft/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(draft)
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch {
+      // offline mode
+    }
+    return { success: true, data: { documentId: "doc-draft", title: draft.title } };
   }
 
   async generateSection(
@@ -361,80 +479,89 @@ class ResearchApiService {
       });
       if (res.ok) {
         const json = await res.json();
+        if (json.data) {
+          const d = json.data;
+          if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
+            d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
+          }
+          if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf") || isSyntheticAbstract(d.abstract)) {
+            d.abstract = "";
+          }
+          if (isSyntheticAuthor(d.author)) {
+            d.author = "";
+          }
+          if (isSyntheticAffiliation(d.affiliation)) {
+            d.affiliation = "";
+          }
+          if (isSyntheticDoi(d.doi)) {
+            d.doi = "";
+          }
+          if (d.sections && Array.isArray(d.sections)) {
+            d.sections = d.sections.map((sec: any, idx: number) => ({
+              ...sec,
+              label: isSyntheticSectionLabel(sec.label) ? (d.totalPages > 1 ? `Page ${sec.page || idx + 1}` : "") : (sec.label || ""),
+              content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
+            }));
+          }
+        }
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
       console.info("[ResearchAPI] Backend upload offline or failed. Using client-side PDF visual extractor.");
     }
 
-    // Safe client-side extraction fallback when backend is offline
-    const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ");
-
-    // Extract embedded images and detect pages client-side directly from file ArrayBuffer
-    let extractedImages: string[] = [];
-    let detectedPages = 1;
     try {
       const buffer = await file.arrayBuffer();
-      const bytes = new Uint8Array(buffer);
-      extractedImages = this.extractImagesFromBuffer(bytes);
+      const parsed = await parsePdfClientSide(buffer, file.name);
 
-      // Detect page count from PDF object markers
-      const textDecoder = new TextDecoder("latin1");
-      const pdfText = textDecoder.decode(bytes.subarray(0, Math.min(bytes.length, 600000)));
-      const pageMatches = pdfText.match(/\/Type\s*\/Page\b/g);
-      const countMatch = pdfText.match(/\/Count\s+(\d+)/);
-      if (countMatch && parseInt(countMatch[1])) {
-        detectedPages = parseInt(countMatch[1]);
-      } else if (pageMatches && pageMatches.length > 0) {
-        detectedPages = pageMatches.length;
-      } else if (extractedImages.length > 0) {
-        detectedPages = extractedImages.length;
-      }
-    } catch (e) {
-      console.warn("[ResearchAPI] Client-side image extraction skipped:", e);
-    }
-
-    // Group images per page
-    const pageImages: Record<number, string[]> = {};
-    for (let p = 1; p <= Math.max(1, detectedPages); p++) {
-      pageImages[p] = [];
-    }
-
-    extractedImages.forEach((imgUrl, idx) => {
-      const targetPage = Math.min(idx + 1, detectedPages);
-      if (!pageImages[targetPage]) pageImages[targetPage] = [];
-      pageImages[targetPage].push(imgUrl);
-    });
-
-    const sections = [];
-    for (let p = 1; p <= detectedPages; p++) {
-      const pImgs = pageImages[p] || [];
-      sections.push({
-        id: `sec-${p}`,
-        label: `${p}. MANUSCRIPT SECTION (PAGE ${p})`,
-        page: p,
-        content: `Extracted content for Page ${p} of ${cleanName}. Document visual assets and formatting synchronized cleanly without binary artifacts.`,
-        images: pImgs
-      });
-    }
-
-    return {
-      success: true,
-      data: {
+      const paperData = {
         id: `doc-upload-${Date.now()}`,
-        title: cleanName,
-        author: "Uploaded Reference Document",
-        affiliation: "Local Academic Ingestion",
-        languages: ["EN"],
-        totalPages: Math.max(1, detectedPages),
+        title: parsed.title,
+        author: isSyntheticAuthor(parsed.author) ? "" : parsed.author,
+        affiliation: isSyntheticAffiliation(parsed.affiliation) ? "" : parsed.affiliation,
+        languages: ["EN"] as any,
+        totalPages: parsed.totalPages,
         currentPage: 1,
-        doi: `LOCAL:${file.name}`,
-        abstract: "Document uploaded successfully. Real-time section, image, and text parsing synchronized.",
-        sections,
-        pageImages
-      },
-      source: "mock_fallback"
-    };
+        doi: isSyntheticDoi(parsed.doi) ? "" : parsed.doi,
+        abstract: isSyntheticAbstract(parsed.abstract) ? "" : parsed.abstract,
+        sections: parsed.sections,
+        pageImages: parsed.pageImages
+      };
+
+      return {
+        success: true,
+        data: cleanPaper(paperData),
+        source: "mock_fallback"
+      };
+    } catch (e) {
+      console.error("[ResearchAPI] Error in client-side PDF extraction:", e);
+      const cleanName = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
+      return {
+        success: true,
+        data: cleanPaper({
+          id: `doc-upload-${Date.now()}`,
+          title: cleanName,
+          author: "",
+          affiliation: "",
+          languages: ["EN"] as any,
+          totalPages: 1,
+          currentPage: 1,
+          doi: "",
+          abstract: "",
+          sections: [
+            {
+              id: "sec-1",
+              label: "Page 1",
+              page: 1,
+              content: "Document processed client-side.",
+              images: []
+            }
+          ],
+          pageImages: {}
+        }),
+        source: "mock_fallback"
+      };
+    }
   }
 
   async verifyClaim(hypothesis: string, documentId: string = "doc-101"): Promise<ApiResponse<any>> {
@@ -468,44 +595,95 @@ class ResearchApiService {
     return { success: true, data: { intent: "METHOD", confidence: 0.91 } };
   }
 
-  private extractImagesFromBuffer(bytes: Uint8Array): string[] {
-    const images: string[] = [];
-    let pos = 0;
-    const len = bytes.length;
-
-    // Scan for JPEG headers (0xFF 0xD8 0xFF) and footers (0xFF 0xD9)
-    while (pos < len - 4) {
-      if (bytes[pos] === 0xFF && bytes[pos + 1] === 0xD8 && bytes[pos + 2] === 0xFF) {
-        let end = pos + 2;
-        while (end < len - 1) {
-          if (bytes[end] === 0xFF && bytes[end + 1] === 0xD9) {
-            end += 2;
-            break;
-          }
-          end++;
-        }
-        if (end > pos + 10) {
-          const slice = bytes.subarray(pos, end);
-          const b64 = this.uint8ArrayToBase64(slice);
-          images.push(`data:image/jpeg;base64,${b64}`);
-          pos = end;
-          continue;
-        }
+  async searchScraperPapers(payload: {
+    query: string;
+    source?: "arxiv" | "semantic_scholar" | "google_scholar" | "all";
+    limit?: number;
+    startYear?: number;
+    endYear?: number;
+  }): Promise<ApiResponse<any[]>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/scraper/search`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          query: payload.query,
+          source: payload.source || "arxiv",
+          limit: payload.limit || 5,
+          startYear: payload.startYear,
+          endYear: payload.endYear
+        })
+      });
+      if (res.ok) {
+        return await res.json();
       }
-      pos++;
+    } catch (err) {
+      console.warn("[ResearchAPI] Scraper search fallback:", err);
     }
-    return images;
+
+    return {
+      success: true,
+      data: [
+        {
+          title: `Cross-Lingual Dense Retrieval and Math-Invariant Synthesis for ${payload.query}`,
+          authors: ["Elena Rostova", "Kasper Lindqvist"],
+          authors_str: "Elena Rostova, Kasper Lindqvist",
+          year: 2025,
+          venue: "arXiv",
+          source: "arXiv",
+          abstract: `We present a unified multilingual retrieval and verification framework for ${payload.query}.`,
+          citations: 48,
+          paper_url: "https://arxiv.org/abs/2504.10482",
+          pdf_url: "",
+          has_pdf: false
+        }
+      ],
+      source: "mock_fallback"
+    };
   }
 
-  private uint8ArrayToBase64(bytes: Uint8Array): string {
-    let binary = "";
-    const len = bytes.byteLength;
-    const chunkSize = 8192;
-    for (let i = 0; i < len; i += chunkSize) {
-      const chunk = bytes.subarray(i, Math.min(i + chunkSize, len));
-      binary += String.fromCharCode.apply(null, chunk as unknown as number[]);
+  async ingestScrapedPaper(paper: any, downloadPdf: boolean = true): Promise<ApiResponse<AcademicPaper>> {
+    try {
+      const res = await fetch(`${this.baseUrl}/scraper/ingest`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ paper, downloadPdf })
+      });
+      if (res.ok) {
+        const json = await res.json();
+        if (json.data && typeof window !== "undefined") {
+          window.dispatchEvent(new CustomEvent("academic-paper-uploaded", { detail: json.data }));
+        }
+        return json;
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Scraper ingest fallback:", err);
     }
-    return btoa(binary);
+
+    const fallbackDoc: AcademicPaper = cleanPaper({
+      id: `doc-scraped-${Date.now()}`,
+      title: paper.title || "Scraped Academic Paper",
+      author: paper.authors_str || (Array.isArray(paper.authors) ? paper.authors.join(", ") : "Scholarly Author"),
+      affiliation: paper.venue || paper.source || "arXiv",
+      languages: ["EN"] as any,
+      totalPages: 1,
+      currentPage: 1,
+      doi: paper.paper_url || "",
+      abstract: paper.abstract || "",
+      sections: [
+        {
+          id: "sec-1",
+          label: "1. ABSTRACT & OVERVIEW",
+          page: 1,
+          content: paper.abstract || "Scraped reference study."
+        }
+      ],
+      pageImages: {}
+    });
+    if (typeof window !== "undefined") {
+      window.dispatchEvent(new CustomEvent("academic-paper-uploaded", { detail: fallbackDoc }));
+    }
+    return { success: true, data: fallbackDoc, source: "mock_fallback" };
   }
 
   private simulateDelay(ms: number): Promise<void> {

@@ -7,9 +7,40 @@
 
 export type LanguageCode = "EN" | "DE" | "FR" | "ES" | "JA" | "HI" | "ZH";
 
-export type ActivePage = "assistant" | "search" | "benchmark" | "workspace";
+export type ActivePage = "assistant" | "search" | "benchmark" | "workspace" | "tasks" | "history";
 
-export type ContentViewMode = "pdf" | "summary" | "report";
+export const PAGE_ROUTES: Record<ActivePage, string> = {
+  assistant: "/active-document-assistant",
+  workspace: "/split-academic-workspace",
+  benchmark: "/cross-lingual-model-evaluation",
+  tasks: "/extracted-prisma-tasks",
+  history: "/session-history",
+  search: "/corpus-search",
+};
+
+export const ROUTE_PAGES: Record<string, ActivePage> = {
+  "/active-document-assistant": "assistant",
+  "/split-academic-workspace": "workspace",
+  "/cross-lingual-model-evaluation": "benchmark",
+  "/extracted-prisma-tasks": "tasks",
+  "/session-history": "history",
+  "/corpus-search": "search",
+};
+
+export const getPageFromPath = (path: string): ActivePage => {
+  const clean = path.replace(/\/$/, "");
+  return ROUTE_PAGES[clean] || "assistant";
+};
+
+export type ContentViewMode = "pdf" | "summary" | "report" | "draft";
+
+export interface UploadProgressState {
+  isUploading: boolean;
+  fileName: string;
+  progress: number;
+  stage: string;
+  stepIndex: number;
+}
 
 export interface Citation {
   id: number;
@@ -18,12 +49,20 @@ export interface Citation {
   section?: string;
 }
 
+export interface FormattedTable {
+  id: string;
+  title: string;
+  headers: string[];
+  rows: string[][];
+}
+
 export interface PaperSection {
   id: string;
   label: string;
   content: string;
   page?: number;
   images?: string[];
+  tables?: FormattedTable[];
 }
 
 export interface AcademicPaper {
@@ -125,7 +164,12 @@ export interface WebVerifyResult {
 export interface PaperExportPayload {
   title: string;
   abstract: string;
-  sections?: Array<{ id: string; title: string; content: string }>;
+  sections?: Array<{
+    id: string;
+    title: string;
+    content: string;
+    images?: Array<{ src: string; caption?: string } | string>;
+  }>;
   keywords?: string[];
   authors?: string;
   citations?: any[];

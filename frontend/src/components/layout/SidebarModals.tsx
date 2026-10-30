@@ -3,7 +3,9 @@ import {
   X, 
   CheckSquare, 
   Square, 
-  Plus 
+  Plus,
+  Sun,
+  Moon
 } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 
@@ -33,11 +35,13 @@ export const SidebarModals: React.FC<SidebarModalsProps> = ({ activeModal, onClo
       onClick={onClose}
     >
       <div 
+        className="sidebar-modal-card"
         style={{
-          background: '#FFFFFF',
+          background: 'var(--bg-surface)',
           borderRadius: 16,
-          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.2)',
-          border: '1px solid #E2E8F0',
+          boxShadow: '0 20px 50px rgba(0, 0, 0, 0.4)',
+          border: '1px solid var(--border-light)',
+          color: 'var(--text-primary)',
           width: '100%',
           maxWidth: 580,
           maxHeight: '85vh',
@@ -376,6 +380,7 @@ const UserProfileContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 // 4. System Settings Content
 // ==========================================
 const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
+  const { theme, toggleTheme } = useResearch();
   const [model, setModel] = useState("arc-1a");
   const [font, setFont] = useState("Newsreader");
   const [gpuEnabled, setGpuEnabled] = useState(true);
@@ -385,11 +390,11 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
     <>
       <div style={{ padding: '18px 24px', borderBottom: '1px solid #E2E8F0', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <div>
-          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: '#0F172A' }}>
+          <h3 style={{ margin: 0, fontSize: 17, fontWeight: 700, color: 'var(--text-primary)' }}>
             System Settings & Preferences
           </h3>
-          <p style={{ margin: '2px 0 0 0', fontSize: 12, color: '#64748B' }}>
-            NLP Model Selection, Editor Formatting & Verification
+          <p style={{ margin: '2px 0 0 0', fontSize: 12, color: 'var(--text-secondary)' }}>
+            Theme Appearance, NLP Models & Editor Formatting
           </p>
         </div>
         <button onClick={onClose} style={{ background: 'transparent', border: 'none', cursor: 'pointer', color: '#94A3B8' }}>
@@ -398,15 +403,65 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
       </div>
 
       <div style={{ flex: 1, overflowY: 'auto', padding: '20px 24px', display: 'flex', flexDirection: 'column', gap: 18 }}>
+        {/* Appearance Theme Switcher */}
+        <div>
+          <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
+            Interface Theme & Appearance
+          </label>
+          <div style={{ display: 'flex', gap: 10 }}>
+            <button
+              onClick={() => theme !== 'light' && toggleTheme()}
+              style={{
+                flex: 1,
+                padding: '9px 14px',
+                borderRadius: 8,
+                border: '1px solid',
+                borderColor: theme === 'light' ? '#E8432A' : '#CBD5E1',
+                background: theme === 'light' ? '#FFF5F3' : 'transparent',
+                color: theme === 'light' ? '#E8432A' : 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 12.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                cursor: 'pointer'
+              }}
+            >
+              <Sun size={14} /> Light Mode
+            </button>
+            <button
+              onClick={() => theme !== 'dark' && toggleTheme()}
+              style={{
+                flex: 1,
+                padding: '9px 14px',
+                borderRadius: 8,
+                border: '1px solid',
+                borderColor: theme === 'dark' ? '#FF5A42' : '#CBD5E1',
+                background: theme === 'dark' ? 'rgba(232, 67, 42, 0.15)' : 'transparent',
+                color: theme === 'dark' ? '#FF5A42' : 'var(--text-secondary)',
+                fontWeight: 600,
+                fontSize: 12.5,
+                display: 'flex',
+                alignItems: 'center',
+                justifyContent: 'center',
+                gap: 6,
+                cursor: 'pointer'
+              }}
+            >
+              <Moon size={14} /> Dark Mode
+            </button>
+          </div>
+        </div>
         {/* Model Selection */}
         <div>
-          <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+          <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
             Default Generative Literature Engine
           </label>
           <select
             value={model}
             onChange={(e) => setModel(e.target.value)}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13 }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border-light)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 13 }}
           >
             <option value="arc-1a">arc-1a (Qwen2.5-1.5B Scholarly Fine-Tuned)</option>
             <option value="xlm-roberta">XLM-RoBERTa (Cross-Lingual Section Classifier)</option>
@@ -416,13 +471,13 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
 
         {/* Editor Font */}
         <div>
-          <label style={{ fontSize: 13, fontWeight: 600, color: '#0F172A', display: 'block', marginBottom: 6 }}>
+          <label style={{ fontSize: 13, fontWeight: 600, color: 'var(--text-primary)', display: 'block', marginBottom: 6 }}>
             Academic Manuscript Font
           </label>
           <select
             value={font}
             onChange={(e) => setFont(e.target.value)}
-            style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid #CBD5E1', fontSize: 13 }}
+            style={{ width: '100%', padding: '8px 12px', borderRadius: 6, border: '1px solid var(--border-light)', background: 'var(--bg-surface)', color: 'var(--text-primary)', fontSize: 13 }}
           >
             <option value="Newsreader">Newsreader (Traditional Academic Serif)</option>
             <option value="Inter">Inter (Clean Modern Sans)</option>
@@ -431,9 +486,9 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
         </div>
 
         {/* Toggles */}
-        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10, borderTop: '1px solid #F1F5F9' }}>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 12, paddingTop: 10, borderTop: '1px solid var(--border-light)' }}>
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>NVIDIA GPU Acceleration</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>NVIDIA GPU Acceleration</span>
             <input
               type="checkbox"
               checked={gpuEnabled}
@@ -442,7 +497,7 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </label>
 
           <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', cursor: 'pointer' }}>
-            <span style={{ fontSize: 13, color: '#334155' }}>Auto-Verify Citations on Paste</span>
+            <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>Auto-Verify Citations on Paste</span>
             <input
               type="checkbox"
               checked={autoVerify}
@@ -451,8 +506,8 @@ const SettingsContent: React.FC<{ onClose: () => void }> = ({ onClose }) => {
           </label>
         </div>
 
-        <div style={{ marginTop: 10, padding: '12px 16px', background: '#F8FAFC', borderRadius: 8, fontSize: 12, color: '#64748B' }}>
-          Backend API connected at: <code style={{ color: '#E8432A' }}>http://localhost:8000</code>
+        <div style={{ marginTop: 10, padding: '12px 16px', background: 'var(--bg-card-subtle)', borderRadius: 8, fontSize: 12, color: 'var(--text-muted)' }}>
+          Backend API connected at: <code style={{ color: 'var(--brand-primary)' }}>http://localhost:8000</code>
         </div>
       </div>
     </>

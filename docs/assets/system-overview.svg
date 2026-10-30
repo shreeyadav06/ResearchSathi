@@ -1,0 +1,228 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1240 900" width="100%" height="100%" font-family="Inter, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0b1120"/>
+      <stop offset="50%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#1e1b4b"/>
+    </linearGradient>
+    <linearGradient id="clientGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#1e3a8a" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#1d4ed8" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="apiGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#065f46" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#047857" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="engineGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#4c1d95" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#6d28d9" stop-opacity="0.25"/>
+    </linearGradient>
+    <linearGradient id="storageGrad" x1="0%" y1="0%" x2="100%" y2="0%">
+      <stop offset="0%" stop-color="#7c2d12" stop-opacity="0.55"/>
+      <stop offset="100%" stop-color="#b45309" stop-opacity="0.25"/>
+    </linearGradient>
+    <marker id="arrowBlue" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8"/>
+    </marker>
+    <marker id="arrowGreen" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399"/>
+    </marker>
+    <marker id="arrowPurple" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#c084fc"/>
+    </marker>
+    <marker id="arrowAmber" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+      <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24"/>
+    </marker>
+  </defs>
+
+  <!-- Background -->
+  <rect width="1240" height="900" rx="14" fill="url(#bgGrad)" stroke="#334155" stroke-width="2"/>
+
+  <!-- Header Banner -->
+  <rect x="24" y="18" width="1192" height="58" rx="10" fill="#1e293b" stroke="#475569" stroke-width="1.5"/>
+  <text x="44" y="44" fill="#f8fafc" font-size="19" font-weight="700">ResearchSathi — Multilingual Academic Research, NLI Citation Verification &amp; Dual-Vector Memory Architecture</text>
+  <text x="44" y="64" fill="#94a3b8" font-size="12">React 18 + TipTap + PDF.js + Zustand (:5173)  |  FastAPI + PyTorch CUDA FP16 (:8000)  |  Hybrid Dense/BM25 RAG + SQLite Binary Vector Store</text>
+  <rect x="1055" y="30" width="142" height="32" rx="6" fill="#0f172a" stroke="#38bdf8" stroke-width="1.2"/>
+  <text x="1126" y="50" fill="#38bdf8" font-size="11" font-weight="700" text-anchor="middle">v2.0 PRODUCTION</text>
+
+  <!-- ==================== TIER 1: FRONTEND CLIENT LAYER ==================== -->
+  <rect x="24" y="90" width="1192" height="175" rx="10" fill="url(#clientGrad)" stroke="#3b82f6" stroke-width="1.5"/>
+  <text x="42" y="113" fill="#93c5fd" font-size="13" font-weight="700" letter-spacing="0.8">TIER 1: CLIENT PRESENTATION &amp; MULTI-PAPER WORKSPACE LAYER (REACT 18 + TYPESCRIPT + VITE :5173)</text>
+
+  <!-- Box 1.1: Split Authoring Editor -->
+  <rect x="42" y="125" width="275" height="124" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="56" y="146" fill="#f8fafc" font-size="13" font-weight="700">Academic TipTap Block Editor</text>
+  <text x="56" y="164" fill="#93c5fd" font-size="11">AcademicTipTapEditor.tsx + KaTeX</text>
+  <text x="56" y="182" fill="#cbd5e1" font-size="10.5">• Custom CitationNode (@[Author Year])</text>
+  <text x="56" y="198" fill="#cbd5e1" font-size="10.5">• Custom FigureNode &amp; Markdown Tables</text>
+  <text x="56" y="214" fill="#cbd5e1" font-size="10.5">• Live NLI Badge (Entailed/Contradicted)</text>
+  <text x="56" y="230" fill="#cbd5e1" font-size="10.5">• Auto Draft Sync (/api/draft/sync)</text>
+
+  <!-- Box 1.2: Multi-Tab PDF Viewer -->
+  <rect x="335" y="125" width="280" height="124" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="349" y="146" fill="#f8fafc" font-size="13" font-weight="700">Multi-Paper Tabbed PDF Viewport</text>
+  <text x="349" y="164" fill="#93c5fd" font-size="11">TabbedPdfViewer.tsx + pdfjs-dist 4.10</text>
+  <text x="349" y="182" fill="#cbd5e1" font-size="10.5">• Concurrent Multi-Paper Tab Bar</text>
+  <text x="349" y="198" fill="#cbd5e1" font-size="10.5">• Isolated Page, Zoom &amp; Scroll State</text>
+  <text x="349" y="214" fill="#cbd5e1" font-size="10.5">• Citation Backlink Jump-to-Page</text>
+  <text x="349" y="230" fill="#cbd5e1" font-size="10.5">• Drag-and-Drop PDF Upload Zone</text>
+
+  <!-- Box 1.3: Zustand Workspace Store -->
+  <rect x="633" y="125" width="275" height="124" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="647" y="146" fill="#f8fafc" font-size="13" font-weight="700">Zustand Multi-Paper State Store</text>
+  <text x="647" y="164" fill="#93c5fd" font-size="11">store/workspaceStore.ts + ResearchContext</text>
+  <text x="647" y="182" fill="#cbd5e1" font-size="10.5">• openTabs: PaperTabState[]</text>
+  <text x="647" y="198" fill="#cbd5e1" font-size="10.5">• citationsInDraft: Record&lt;id, Citation&gt;</text>
+  <text x="647" y="214" fill="#cbd5e1" font-size="10.5">• 60fps Split Ratio (20%–80% clamp)</text>
+  <text x="647" y="230" fill="#cbd5e1" font-size="10.5">• documentSanitizer.ts NFKC Guard</text>
+
+  <!-- Box 1.4: Assistant Dock & Matrix -->
+  <rect x="926" y="125" width="272" height="124" rx="8" fill="#0f172a" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="940" y="146" fill="#f8fafc" font-size="13" font-weight="700">Assistant Dock &amp; Synthesis Views</text>
+  <text x="940" y="164" fill="#93c5fd" font-size="11">ChatInputDock + DocumentMatrix</text>
+  <text x="940" y="182" fill="#cbd5e1" font-size="10.5">• Dual Mode: Grounded Q&amp;A / Authoring</text>
+  <text x="940" y="198" fill="#cbd5e1" font-size="10.5">• 5-Dimension Cross-Paper Matrix</text>
+  <text x="940" y="214" fill="#cbd5e1" font-size="10.5">• PRISMA Report &amp; Smart Summary</text>
+  <text x="940" y="230" fill="#cbd5e1" font-size="10.5">• 1-Click Export (.docx / .tex / .md)</text>
+
+  <!-- ==================== TIER 2: API GATEWAY & ORCHESTRATION ==================== -->
+  <rect x="24" y="285" width="1192" height="76" rx="10" fill="url(#apiGrad)" stroke="#10b981" stroke-width="1.5"/>
+  <text x="42" y="307" fill="#6ee7b7" font-size="13" font-weight="700" letter-spacing="0.8">TIER 2: PROCESS ORCHESTRATION, VITE DEV PROXY &amp; FASTAPI GATEWAY (CONCURRENTLY + UVICORN :8000)</text>
+
+  <rect x="42" y="317" width="350" height="34" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1.2"/>
+  <text x="217" y="338" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Vite Proxy (/api/* → http://localhost:8000) &amp; CORS</text>
+
+  <rect x="415" y="317" width="420" height="34" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1.2"/>
+  <text x="625" y="338" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">FastAPI REST Router (backend/app/main.py — 18 Validated Endpoints)</text>
+
+  <rect x="858" y="317" width="340" height="34" rx="6" fill="#0f172a" stroke="#34d399" stroke-width="1.2"/>
+  <text x="1028" y="338" fill="#e2e8f0" font-size="11.5" font-weight="600" text-anchor="middle">Hardware Auto-Detection (CUDA FP16 vs. CPU Safe Fallback)</text>
+
+  <!-- Arrows Tier 1 -> Tier 2 -->
+  <line x1="180" y1="249" x2="180" y2="315" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="475" y1="249" x2="475" y2="315" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="770" y1="249" x2="770" y2="315" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+  <line x1="1060" y1="249" x2="1060" y2="315" stroke="#38bdf8" stroke-width="2" marker-end="url(#arrowBlue)"/>
+
+  <!-- ==================== TIER 3: CORE NLP, VERIFICATION & EXPORT ENGINES ==================== -->
+  <rect x="24" y="382" width="1192" height="232" rx="10" fill="url(#engineGrad)" stroke="#a855f7" stroke-width="1.5"/>
+  <text x="42" y="405" fill="#d8b4fe" font-size="13" font-weight="700" letter-spacing="0.8">TIER 3: APPLIED NLP MICROSERVICES, MATH-PRESERVING TRANSLATION &amp; HYBRID VECTOR RAG PIPELINE</text>
+
+  <!-- Box 3.1: PDF Parser & Ingestion -->
+  <rect x="40" y="418" width="222" height="180" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="52" y="439" fill="#f8fafc" font-size="12.5" font-weight="700">1. PDF Parser &amp; Ingestion</text>
+  <text x="52" y="456" fill="#d8b4fe" font-size="10.5">pdf_parser.py + paper_ingestion.py</text>
+  <text x="52" y="476" fill="#cbd5e1" font-size="10">• Zero-GPU pypdf Layout Extraction</text>
+  <text x="52" y="492" fill="#cbd5e1" font-size="10">• Unicode NFKC &amp; Hyphen Repair</text>
+  <text x="52" y="508" fill="#cbd5e1" font-size="10">• Automated Layout Table Parser</text>
+  <text x="52" y="524" fill="#cbd5e1" font-size="10">• Embedded Figure Base64 Extraction</text>
+  <text x="52" y="540" fill="#cbd5e1" font-size="10">• Regex + XLM-RoBERTa Sectioning</text>
+  <text x="52" y="556" fill="#cbd5e1" font-size="10">• Local Folder Sync (./data/papers)</text>
+  <text x="52" y="576" fill="#34d399" font-size="10" font-weight="600">&lt;150ms CPU Deterministic Parse</text>
+
+  <!-- Box 3.2: Math-Preserving Translation -->
+  <rect x="274" y="418" width="222" height="180" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="286" y="439" fill="#f8fafc" font-size="12.5" font-weight="700">2. Translation Engine</text>
+  <text x="286" y="456" fill="#d8b4fe" font-size="10.5">translator.py + classifier.py</text>
+  <text x="286" y="476" fill="#cbd5e1" font-size="10">• ISO 639-1 Detector (EN/DE/FR/ZH/ES/JA)</text>
+  <text x="286" y="492" fill="#cbd5e1" font-size="10">• 9-Pattern LaTeX &amp; Formula Regex</text>
+  <text x="286" y="508" fill="#cbd5e1" font-size="10">• 18 Protected NLP Nomenclature Terms</text>
+  <text x="286" y="524" fill="#cbd5e1" font-size="10">• Invariant __MATH_ENTITY_N__ Masking</text>
+  <text x="286" y="540" fill="#cbd5e1" font-size="10">• Qwen2.5-1.5B / Glossary Translation</text>
+  <text x="286" y="556" fill="#cbd5e1" font-size="10">• Lossless Formula Unmasking</text>
+  <text x="286" y="576" fill="#34d399" font-size="10" font-weight="600">Zero Mathematical Drift</text>
+
+  <!-- Box 3.3: Dual Vector Memory & Hybrid RAG -->
+  <rect x="508" y="418" width="236" height="180" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="520" y="439" fill="#f8fafc" font-size="12.5" font-weight="700">3. Hybrid RAG &amp; Vector Memory</text>
+  <text x="520" y="456" fill="#d8b4fe" font-size="10.5">retriever.py + conversation_memory.py</text>
+  <text x="520" y="476" fill="#cbd5e1" font-size="10">• 384-d Multilingual MiniLM-L12-v2</text>
+  <text x="520" y="492" fill="#cbd5e1" font-size="10">• BM25Okapi Lexical Inverted Index</text>
+  <text x="520" y="508" fill="#cbd5e1" font-size="10">• Score Fusion: α·Dense + (1−α)·BM25</text>
+  <text x="520" y="524" fill="#cbd5e1" font-size="10">• 350-char Dialogue Turn Chunking</text>
+  <text x="520" y="540" fill="#cbd5e1" font-size="10">• Sliding Window (Last 4) + Top-3 Recall</text>
+  <text x="520" y="556" fill="#cbd5e1" font-size="10">• Qwen2.5 Grounded [1], [2] Synthesis</text>
+  <text x="520" y="576" fill="#34d399" font-size="10" font-weight="600">α = 0.65 Hybrid Weighting</text>
+
+  <!-- Box 3.4: Citation & Claim Verification -->
+  <rect x="756" y="418" width="222" height="180" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="768" y="439" fill="#f8fafc" font-size="12.5" font-weight="700">4. Citation &amp; NLI Verifier</text>
+  <text x="768" y="456" fill="#d8b4fe" font-size="10.5">verifier.py + web_verifier.py</text>
+  <text x="768" y="476" fill="#cbd5e1" font-size="10">• DeBERTa-v3 NLI Cross-Encoder</text>
+  <text x="768" y="492" fill="#cbd5e1" font-size="10">• Premise-Hypothesis Softmax Scoring</text>
+  <text x="768" y="508" fill="#cbd5e1" font-size="10">• ENTAILED | CONTRADICTED | NEUTRAL</text>
+  <text x="768" y="524" fill="#cbd5e1" font-size="10">• SciCite Intent (Method/Bg/Result)</text>
+  <text x="768" y="540" fill="#cbd5e1" font-size="10">• Live Crossref REST DOI Resolution</text>
+  <text x="768" y="556" fill="#cbd5e1" font-size="10">• Resilient Offline Registry Fallback</text>
+  <text x="768" y="576" fill="#34d399" font-size="10" font-weight="600">Dual-Stage NLI + Web DOI Audit</text>
+
+  <!-- Box 3.5: Academic Paper Exporter -->
+  <rect x="990" y="418" width="210" height="180" rx="8" fill="#0f172a" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="1002" y="439" fill="#f8fafc" font-size="12.5" font-weight="700">5. Multi-Format Exporter</text>
+  <text x="1002" y="456" fill="#d8b4fe" font-size="10.5">paper_exporter.py + generator.py</text>
+  <text x="1002" y="476" fill="#cbd5e1" font-size="10">• Word (.docx) 1-in Margin / TNR</text>
+  <text x="1002" y="492" fill="#cbd5e1" font-size="10">• LaTeX (IEEEtran / ACM sigconf)</text>
+  <text x="1002" y="508" fill="#cbd5e1" font-size="10">• Compile-Ready .zip Figure Bundles</text>
+  <text x="1002" y="524" fill="#cbd5e1" font-size="10">• Markdown + YAML Frontmatter</text>
+  <text x="1002" y="540" fill="#cbd5e1" font-size="10">• PIL PNG Figure Normalization</text>
+  <text x="1002" y="556" fill="#cbd5e1" font-size="10">• IEEE / APA 7 / ACM Bibliography</text>
+  <text x="1002" y="576" fill="#34d399" font-size="10" font-weight="600">Publication-Ready Output</text>
+
+  <!-- Arrows Tier 2 -> Tier 3 -->
+  <line x1="150" y1="351" x2="150" y2="416" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="385" y1="351" x2="385" y2="416" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="625" y1="351" x2="625" y2="416" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="865" y1="351" x2="865" y2="416" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+  <line x1="1095" y1="351" x2="1095" y2="416" stroke="#34d399" stroke-width="2" marker-end="url(#arrowGreen)"/>
+
+  <!-- ==================== TIER 4: PERSISTENCE, GPU MODELS & EXTERNAL REGISTRIES ==================== -->
+  <rect x="24" y="634" width="1192" height="162" rx="10" fill="url(#storageGrad)" stroke="#f59e0b" stroke-width="1.5"/>
+  <text x="42" y="657" fill="#fcd34d" font-size="13" font-weight="700" letter-spacing="0.8">TIER 4: PERSISTENT STORAGE, NEURAL ACCELERATION &amp; EXTERNAL SCHOLARLY REGISTRIES</text>
+
+  <!-- Box 4.1: SQLite Relational & Binary Vector DB -->
+  <rect x="42" y="670" width="370" height="110" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="58" y="692" fill="#f8fafc" font-size="13" font-weight="700">SQLite 3 Relational + Vector DB (researchsathi.db)</text>
+  <text x="58" y="712" fill="#fcd34d" font-size="10.5">• sessions (id, title, active_document_id, mode, updated_at)</text>
+  <text x="58" y="728" fill="#fcd34d" font-size="10.5">• messages (id, session_id, sender, text, citations_json, model)</text>
+  <text x="58" y="744" fill="#fcd34d" font-size="10.5">• conversation_vectors (text_chunk, 384-d float32 BLOB)</text>
+  <text x="58" y="762" fill="#94a3b8" font-size="10">Indexed on session_id with ON DELETE CASCADE &amp; Cosine Search</text>
+
+  <!-- Box 4.2: PyTorch CUDA Neural Checkpoints -->
+  <rect x="434" y="670" width="385" height="110" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="450" y="692" fill="#f8fafc" font-size="13" font-weight="700">PyTorch CUDA FP16 Neural Checkpoints &amp; Corpus RAM</text>
+  <text x="450" y="712" fill="#fcd34d" font-size="10.5">• LLM: Qwen/Qwen2.5-1.5B-Instruct (FP16 Grounded Synthesis)</text>
+  <text x="450" y="728" fill="#fcd34d" font-size="10.5">• Retriever: paraphrase-multilingual-MiniLM-L12-v2 (384-dim)</text>
+  <text x="450" y="744" fill="#fcd34d" font-size="10.5">• NLI &amp; Section: nli-deberta-v3-base + xlm-roberta-base</text>
+  <text x="450" y="762" fill="#94a3b8" font-size="10">PAPER_DATABASE In-Memory Corpus + ./data/papers/ PDF Store</text>
+
+  <!-- Box 4.3: External Scholarly Registries -->
+  <rect x="841" y="670" width="357" height="110" rx="8" fill="#0f172a" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="857" y="692" fill="#f8fafc" font-size="13" font-weight="700">External Scholarly APIs &amp; Offline Registry</text>
+  <text x="857" y="712" fill="#fcd34d" font-size="10.5">• Crossref REST API (https://api.crossref.org/works/{doi})</text>
+  <text x="857" y="728" fill="#fcd34d" font-size="10.5">• Crossref Bibliographic Query Search (?query=...&amp;rows=3)</text>
+  <text x="857" y="744" fill="#fcd34d" font-size="10.5">• OFFLINE_SCHOLARLY_REGISTRY (Zero-Downtime Fallback)</text>
+  <text x="857" y="762" fill="#94a3b8" font-size="10">6.0s HTTPX Timeout with Polite-Pool User-Agent Header</text>
+
+  <!-- Arrows Tier 3 -> Tier 4 -->
+  <line x1="220" y1="598" x2="220" y2="668" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)"/>
+  <line x1="625" y1="598" x2="625" y2="668" stroke="#c084fc" stroke-width="2" marker-end="url(#arrowPurple)"/>
+  <line x1="560" y1="598" x2="310" y2="668" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)"/>
+  <line x1="890" y1="598" x2="960" y2="668" stroke="#fbbf24" stroke-width="2" marker-end="url(#arrowAmber)"/>
+
+  <!-- ==================== VISUAL LEGEND BAR ==================== -->
+  <rect x="24" y="812" width="1192" height="68" rx="8" fill="#0f172a" stroke="#475569" stroke-width="1.2"/>
+  <text x="44" y="834" fill="#f8fafc" font-size="12" font-weight="700">ARCHITECTURE LEGEND &amp; SIGNAL KEY:</text>
+
+  <rect x="44" y="846" width="16" height="16" rx="3" fill="#1e3a8a" stroke="#60a5fa" stroke-width="1.2"/>
+  <text x="68" y="858" fill="#cbd5e1" font-size="11">Tier 1: React 18 / TipTap / PDF.js / Zustand</text>
+
+  <rect x="315" y="846" width="16" height="16" rx="3" fill="#065f46" stroke="#34d399" stroke-width="1.2"/>
+  <text x="339" y="858" fill="#cbd5e1" font-size="11">Tier 2: Vite Proxy &amp; FastAPI REST Gateway</text>
+
+  <rect x="590" y="846" width="16" height="16" rx="3" fill="#4c1d95" stroke="#c084fc" stroke-width="1.2"/>
+  <text x="614" y="858" fill="#cbd5e1" font-size="11">Tier 3: Applied NLP, Hybrid RAG &amp; NLI Engines</text>
+
+  <rect x="890" y="846" width="16" height="16" rx="3" fill="#7c2d12" stroke="#fbbf24" stroke-width="1.2"/>
+  <text x="914" y="858" fill="#cbd5e1" font-size="11">Tier 4: SQLite Vector Store, CUDA &amp; Crossref API</text>
+</svg>
+

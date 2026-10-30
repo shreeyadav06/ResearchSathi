@@ -4,24 +4,38 @@ import {
   X, 
   ZoomIn, 
   ZoomOut, 
-  ChevronLeft, 
-  ChevronRight, 
   List, 
   Quote, 
   FileCode,
   BookOpen,
   Upload,
-  Plus
+  Plus,
+  ImagePlus,
+  Image,
+  Check,
+  Copy,
+  Table as TableIcon,
+  Trash2
 } from 'lucide-react';
-import { apiService } from '../../services/api';
+import { useResearch } from '../../context/ResearchContext';
+import { ReferencePaperUploadZone } from '../common/ReferencePaperUploadZone';
+import {
+  isSyntheticAuthor,
+  isSyntheticAbstract,
+  isSyntheticDoi,
+  isSyntheticAffiliation,
+  isSyntheticSectionLabel,
+  isSyntheticContent
+} from '../../utils/documentSanitizer';
 
 export const TabbedPdfViewer: React.FC = () => {
+  const { uploadPaper, setCurrentPage } = useResearch();
   const { 
     openTabs, 
     activeTabId, 
     setActiveTab, 
-    openPaperInTab,
     closeTab, 
+    clearAllTabs,
     updateTabViewport,
     isOutlineDrawerOpen,
     toggleOutlineDrawer,
@@ -31,14 +45,19 @@ export const TabbedPdfViewer: React.FC = () => {
 
   const activeTab = openTabs.find(t => t.documentId === activeTabId) || openTabs[0];
 
-  // Floating text selection popover state
+  // Floating text selection popover state with section figure awareness
   const [selectionPopover, setSelectionPopover] = useState<{
     visible: boolean;
     x: number;
     y: number;
     selectedText: string;
+    sectionImage?: string;
+    sectionLabel?: string;
   }>({ visible: false, x: 0, y: 0, selectedText: '' });
 
+  const [justInsertedFigure, setJustInsertedFigure] = useState<string | null>(null);
+  const [justInsertedTable, setJustInsertedTable] = useState<string | null>(null);
+  const [copiedTableId, setCopiedTableId] = useState<string | null>(null);
   const [copiedBibtex, setCopiedBibtex] = useState(false);
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -51,35 +70,27 @@ export const TabbedPdfViewer: React.FC = () => {
 
     try {
       setIsUploading(true);
-      const res = await apiService.uploadDocument(file);
-      if (res.success && res.data) {
-        const d = res.data;
-        openPaperInTab({
-          documentId: d.id,
-          title: d.title,
-          authors: d.author || 'Uploaded Reference Document',
-          year: new Date().getFullYear(),
-          doi: d.doi,
-          totalPages: d.totalPages || 1,
-          sections: (d.sections && d.sections.length > 0) ? d.sections.map((s: any, idx: number) => ({
-            id: s.id || `sec-${idx + 1}`,
-            label: s.label || `Section ${idx + 1}`,
-            page: s.page || 1,
-            content: s.content
-          })) : [
-            { id: 'sec-1', label: '1. OVERVIEW & EXTRACTED TEXT', page: 1, content: d.abstract }
-          ],
-          abstract: d.abstract,
-          languages: d.languages || ['EN'],
-          pageImages: d.pageImages || {}
-        });
-      }
+      await uploadPaper(file);
     } catch (err) {
       console.error('[Upload] Error uploading document:', err);
     } finally {
       setIsUploading(false);
       if (fileInputRef.current) fileInputRef.current.value = '';
     }
+  };
+
+  const renderWithCitations = (text: string) => {
+    if (!text) return null;
+    return text.split(/(\[\d+\])/g).map((part, idx) => {
+      if (/^\[\d+\]$/.test(part)) {
+        return (
+          <span key={idx} className="citation-tag" title="Scholarly Citation Reference">
+            {part}
+          </span>
+        );
+      }
+      return part;
+    });
   };
 
   // Monitor text selection across document canvas
@@ -97,17 +108,45 @@ export const TabbedPdfViewer: React.FC = () => {
     const rect = range.getBoundingClientRect();
     const containerRect = containerRef.current?.getBoundingClientRect() || { left: 0, top: 0 };
 
+    // Detect if selection is inside a section with image
+    let foundImg: string | undefined;
+    let sectionLabel: string | undefined;
+
+    const node = range.commonAncestorContainer;
+    const element = (node.nodeType === 1 ? node : node.parentElement) as HTMLElement | null;
+    const sectionEl = element?.closest('.paper-section');
+    if (sectionEl) {
+      const imgEl = sectionEl.querySelector('img');
+      if (imgEl) {
+        foundImg = imgEl.getAttribute('src') || undefined;
+      }
+      const labelEl = sectionEl.querySelector('.section-label');
+      if (labelEl) {
+        sectionLabel = labelEl.textContent?.trim() || undefined;
+      }
+    }
+
+    // Fallback: if activeTab has pageImages for current page
+    if (!foundImg && activeTab?.pageImages && activeTab.currentPage) {
+      const imgsForPage = activeTab.pageImages[activeTab.currentPage] || (activeTab.pageImages as any)[String(activeTab.currentPage)];
+      if (imgsForPage && imgsForPage.length > 0) {
+        foundImg = imgsForPage[0];
+      }
+    }
+
     setSelectionPopover({
       visible: true,
       x: rect.left - containerRect.left + rect.width / 2,
       y: rect.top - containerRect.top - 44,
-      selectedText: text
+      selectedText: text,
+      sectionImage: foundImg,
+      sectionLabel: sectionLabel || 'Empirical Analysis'
     });
 
     setSelectedPdfText({
       text,
       page: activeTab?.currentPage || 1,
-      section: 'SELECTED_TEXT',
+      section: sectionLabel || 'SELECTED_TEXT',
       documentId: activeTab?.documentId || 'doc-101'
     });
   }, [activeTab, setSelectedPdfText]);
@@ -125,7 +164,7 @@ export const TabbedPdfViewer: React.FC = () => {
       year: activeTab.year,
       doi: activeTab.doi,
       targetPage: activeTab.currentPage,
-      targetSection: 'EMPIRICAL_SECTION',
+      targetSection: selectionPopover.sectionLabel || 'EMPIRICAL_SECTION',
       snippetText: selectionPopover.selectedText,
       verificationStatus: 'CHECKING',
       verificationConfidence: 0.89,
@@ -149,7 +188,7 @@ export const TabbedPdfViewer: React.FC = () => {
       year: activeTab.year,
       doi: activeTab.doi,
       targetPage: activeTab.currentPage,
-      targetSection: 'EMPIRICAL_SECTION',
+      targetSection: selectionPopover.sectionLabel || 'EMPIRICAL_SECTION',
       snippetText: selectionPopover.selectedText,
       verificationStatus: 'CHECKING' as const,
       verificationConfidence: 0.94,
@@ -161,6 +200,86 @@ export const TabbedPdfViewer: React.FC = () => {
 
     setSelectionPopover(prev => ({ ...prev, visible: false }));
     window.getSelection()?.removeAllRanges();
+  };
+
+  // Direct Insert Figure to Draft action
+  const handleInsertFigureDirectly = (imgSrc: string, caption?: string, sectionLabel?: string) => {
+    if (!activeTab) return;
+    const figureData = {
+      src: imgSrc,
+      caption: caption || `Figure: Extracted visual asset from ${sectionLabel || 'Reference Paper'}`,
+      paperTitle: activeTab.title,
+      sourceSection: sectionLabel || 'Visual Asset'
+    };
+    window.dispatchEvent(new CustomEvent('insert-figure-to-editor', { detail: figureData }));
+    setJustInsertedFigure(imgSrc);
+    setTimeout(() => setJustInsertedFigure(null), 2500);
+    setSelectionPopover(prev => ({ ...prev, visible: false }));
+  };
+
+  // Direct Insert Table to Draft action
+  const handleInsertTableDirectly = (tbl: any, sectionLabel?: string) => {
+    if (!activeTab) return;
+    const tableHtml = `
+      <div class="academic-table-wrapper" style="margin: 16px 0;">
+        <p><strong>${tbl.title}</strong></p>
+        <table border="1" cellpadding="6" style="border-collapse: collapse; width: 100%; border: 1px solid #CBD5E1;">
+          <thead>
+            <tr style="background: #F1F5F9;">
+              ${tbl.headers.map((h: string) => `<th style="border: 1px solid #CBD5E1; padding: 6px 10px; text-align: left;">${h}</th>`).join('')}
+            </tr>
+          </thead>
+          <tbody>
+            ${tbl.rows.map((r: string[]) => `
+              <tr>
+                ${r.map((cell: string) => `<td style="border: 1px solid #CBD5E1; padding: 6px 10px;">${cell}</td>`).join('')}
+              </tr>
+            `).join('')}
+          </tbody>
+        </table>
+        <p style="font-size: 11px; color: #64748B; font-style: italic;">Source: ${activeTab.title}${sectionLabel ? ` (${sectionLabel})` : ''}</p>
+      </div>
+    `;
+
+    window.dispatchEvent(new CustomEvent('insert-table-to-editor', { 
+      detail: { 
+        html: tableHtml, 
+        table: tbl, 
+        paperTitle: activeTab.title,
+        sourceSection: sectionLabel || 'Table Asset'
+      } 
+    }));
+    setJustInsertedTable(tbl.id);
+    setTimeout(() => setJustInsertedTable(null), 2500);
+  };
+
+  // Copy table as TSV to clipboard
+  const handleCopyTable = (tbl: any) => {
+    const headerRow = tbl.headers.join('\t');
+    const dataRows = tbl.rows.map((r: string[]) => r.join('\t')).join('\n');
+    const fullTsv = `${tbl.title}\n${headerRow}\n${dataRows}`;
+    navigator.clipboard.writeText(fullTsv);
+    setCopiedTableId(tbl.id);
+    setTimeout(() => setCopiedTableId(null), 2000);
+  };
+
+  // Insert both text evidence quote AND section figure into draft
+  const handleInsertWithFigure = () => {
+    if (!selectionPopover.selectedText || !activeTab) return;
+    const imgSrc = selectionPopover.sectionImage;
+    const secLabel = selectionPopover.sectionLabel;
+
+    handleInsertToDraftDirectly();
+
+    if (imgSrc) {
+      setTimeout(() => {
+        handleInsertFigureDirectly(
+          imgSrc,
+          `Figure: Extracted visual asset from ${secLabel || 'Reference'} (${activeTab.title})`,
+          secLabel
+        );
+      }, 80);
+    }
   };
 
   // Generate BibTeX Citation action
@@ -184,23 +303,25 @@ export const TabbedPdfViewer: React.FC = () => {
     updateTabViewport(activeTab.documentId, { zoomLevel: activeTab.zoomLevel - 10 });
   };
 
-  const handlePageNext = () => {
-    if (!activeTab || activeTab.currentPage >= activeTab.totalPages) return;
-    updateTabViewport(activeTab.documentId, { currentPage: activeTab.currentPage + 1 });
-  };
-
-  const handlePagePrev = () => {
-    if (!activeTab || activeTab.currentPage <= 1) return;
-    updateTabViewport(activeTab.documentId, { currentPage: activeTab.currentPage - 1 });
-  };
-
-  const handleJumpToSection = (page: number) => {
+  const handleJumpToSection = (page: number, secId?: string) => {
     if (!activeTab) return;
     updateTabViewport(activeTab.documentId, { currentPage: page });
+    setCurrentPage(page);
+    if (secId) {
+      const el = document.getElementById(secId);
+      if (el) {
+        el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+        return;
+      }
+    }
+    const pageEl = document.querySelector(`[data-page="${page}"]`);
+    if (pageEl) {
+      pageEl.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }
   };
 
   if (!activeTab) {
-    return <div style={{ padding: 32, color: '#64748B' }}>No research papers open.</div>;
+    return <ReferencePaperUploadZone />;
   }
 
   return (
@@ -302,6 +423,34 @@ export const TabbedPdfViewer: React.FC = () => {
           <span>{isUploading ? 'Extracting Text...' : '+ Upload Paper'}</span>
         </button>
 
+        {openTabs.length > 0 && (
+          <button
+            onClick={() => {
+              if (window.confirm("Remove all reference papers from workspace?")) {
+                clearAllTabs();
+              }
+            }}
+            title="Remove all reference papers"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '5px 9px',
+              borderRadius: 6,
+              background: '#FFFFFF',
+              border: '1px solid #E2E8F0',
+              color: '#64748B',
+              fontSize: 11.5,
+              cursor: 'pointer',
+              marginLeft: 4,
+              transition: 'all 0.15s ease'
+            }}
+          >
+            <Trash2 size={12} />
+            <span>Clear All</span>
+          </button>
+        )}
+
         <input
           type="file"
           ref={fileInputRef}
@@ -313,13 +462,14 @@ export const TabbedPdfViewer: React.FC = () => {
 
       {/* 2. PDF Viewer Sub-Toolbar */}
       <div 
+        className="pdf-subtoolbar"
         style={{
           display: 'flex',
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '6px 16px',
-          background: '#FFFFFF',
-          borderBottom: '1px solid #E2E8F0',
+          background: 'var(--bg-surface)',
+          borderBottom: '1px solid var(--border-light)',
           fontSize: 12
         }}
       >
@@ -351,27 +501,6 @@ export const TabbedPdfViewer: React.FC = () => {
           <span style={{ fontSize: 11.5, color: '#64748B' }}>
             DOI: <strong>{activeTab.doi}</strong>
           </span>
-        </div>
-
-        {/* Center: Pagination */}
-        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-          <button
-            onClick={handlePagePrev}
-            disabled={activeTab.currentPage <= 1}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 3, opacity: activeTab.currentPage <= 1 ? 0.3 : 1 }}
-          >
-            <ChevronLeft size={16} />
-          </button>
-          <span style={{ fontSize: 12, fontWeight: 500, color: '#334155' }}>
-            Page {activeTab.currentPage} of {activeTab.totalPages}
-          </span>
-          <button
-            onClick={handlePageNext}
-            disabled={activeTab.currentPage >= activeTab.totalPages}
-            style={{ background: 'transparent', border: 'none', cursor: 'pointer', padding: 3, opacity: activeTab.currentPage >= activeTab.totalPages ? 0.3 : 1 }}
-          >
-            <ChevronRight size={16} />
-          </button>
         </div>
 
         {/* Right: Zoom Controls */}
@@ -406,29 +535,64 @@ export const TabbedPdfViewer: React.FC = () => {
             <div style={{ fontSize: 11, fontWeight: 700, color: '#94A3B8', textTransform: 'uppercase', marginBottom: 8, letterSpacing: '0.04em' }}>
               Sections & TOC
             </div>
-            {activeTab.sections.map(sec => (
-              <div
-                key={sec.id}
-                onClick={() => handleJumpToSection(sec.page)}
-                style={{
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                  padding: '6px 8px',
-                  borderRadius: 6,
-                  cursor: 'pointer',
-                  color: sec.page === activeTab.currentPage ? '#E8432A' : '#334155',
-                  background: sec.page === activeTab.currentPage ? '#FFF5F3' : 'transparent',
-                  fontWeight: sec.page === activeTab.currentPage ? 600 : 400,
-                  marginBottom: 2
-                }}
-              >
-                <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
-                  {sec.label}
-                </span>
-                <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{sec.page}</span>
-              </div>
-            ))}
+            {(() => {
+              const visibleSections = (activeTab.sections || []).filter(
+                sec => sec.label && !isSyntheticSectionLabel(sec.label)
+              );
+              if (visibleSections.length === 0 && activeTab.totalPages <= 1) {
+                return (
+                  <div style={{ color: '#94A3B8', fontSize: 11, fontStyle: 'italic', padding: '8px 4px' }}>
+                    Single-page document
+                  </div>
+                );
+              }
+              if (visibleSections.length === 0 && activeTab.totalPages > 1) {
+                return Array.from({ length: activeTab.totalPages }, (_, i) => i + 1).map(p => (
+                  <div
+                    key={`page-${p}`}
+                    onClick={() => handleJumpToSection(p)}
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      padding: '6px 8px',
+                      borderRadius: 6,
+                      cursor: 'pointer',
+                      color: p === activeTab.currentPage ? '#E8432A' : '#334155',
+                      background: p === activeTab.currentPage ? '#FFF5F3' : 'transparent',
+                      fontWeight: p === activeTab.currentPage ? 600 : 400,
+                      marginBottom: 2
+                    }}
+                  >
+                    <span>Page {p}</span>
+                    <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{p}</span>
+                  </div>
+                ));
+              }
+              return visibleSections.map(sec => (
+                <div
+                  key={sec.id}
+                  onClick={() => handleJumpToSection(sec.page, sec.id)}
+                  style={{
+                    display: 'flex',
+                    justifyContent: 'space-between',
+                    alignItems: 'center',
+                    padding: '6px 8px',
+                    borderRadius: 6,
+                    cursor: 'pointer',
+                    color: sec.page === activeTab.currentPage ? '#E8432A' : '#334155',
+                    background: sec.page === activeTab.currentPage ? '#FFF5F3' : 'transparent',
+                    fontWeight: sec.page === activeTab.currentPage ? 600 : 400,
+                    marginBottom: 2
+                  }}
+                >
+                  <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                    {sec.label}
+                  </span>
+                  <span style={{ fontSize: 10.5, color: '#94A3B8' }}>p.{sec.page}</span>
+                </div>
+              ));
+            })()}
           </aside>
         )}
 
@@ -438,161 +602,328 @@ export const TabbedPdfViewer: React.FC = () => {
           style={{
             flex: 1,
             overflowY: 'auto',
-            background: '#F1F5F9',
+            overflowX: 'auto',
+            background: 'var(--canvas-bg, #F8FAFC)',
             display: 'flex',
             justifyContent: 'center',
-            padding: '24px 16px'
+            padding: '24px 20px',
+            scrollBehavior: 'smooth'
           }}
         >
-          <div
-            className="academic-manuscript-sheet"
-            style={{
-              width: '100%',
-              maxWidth: 720,
-              background: '#FFFFFF',
-              boxShadow: '0 4px 12px rgba(0,0,0,0.06), 0 1px 3px rgba(0,0,0,0.03)',
-              borderRadius: 4,
-              padding: '48px 54px',
-              transform: `scale(${activeTab.zoomLevel / 100})`,
-              transformOrigin: 'top center',
-              fontFamily: "'Newsreader', 'Georgia', serif",
-              lineHeight: 1.7,
-              color: '#1E293B',
-              minHeight: 900
+          <article 
+            className="academic-paper-card" 
+            style={{ 
+              transform: `scale(${activeTab.zoomLevel / 100})`, 
+              transformOrigin: "top center",
+              margin: '0 auto 48px auto'
             }}
           >
-            {/* Header Metadata */}
-            <div style={{ borderBottom: '1px solid #E2E8F0', paddingBottom: 16, marginBottom: 24 }}>
-              <div style={{ fontSize: 11.5, color: '#64748B', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
-                {activeTab.authors} ({activeTab.year})
+            {/* Paper Top Metadata (only if real author exists) */}
+            {activeTab.authors && !isSyntheticAuthor(activeTab.authors) ? (
+              <div className="paper-meta-top">
+                <span className="paper-author">{activeTab.authors}</span>
+                {activeTab.languages && activeTab.languages.length > 0 && activeTab.languages[0] !== "EN" && (
+                  <span className="paper-lang-badge">
+                    {activeTab.languages.join(" / ")}
+                  </span>
+                )}
               </div>
-              <h1 style={{ fontSize: 21, fontWeight: 700, margin: '8px 0', lineHeight: 1.3, color: '#0F172A' }}>
-                {activeTab.title}
-              </h1>
-              <div style={{ fontSize: 11.5, color: '#94A3B8' }}>
-                DOI: {activeTab.doi} | Page {activeTab.currentPage} of {activeTab.totalPages}
-              </div>
-            </div>
+            ) : null}
 
-            {/* Abstract */}
-            {activeTab.abstract && (
-              <div style={{ background: '#F8FAFC', padding: '16px 20px', borderRadius: 6, marginBottom: 24, borderLeft: '3px solid #E8432A' }}>
-                <h4 style={{ margin: '0 0 6px 0', fontSize: 12, fontWeight: 700, color: '#E8432A', letterSpacing: '0.04em' }}>
-                  ABSTRACT
-                </h4>
-                <p style={{ margin: 0, fontSize: 13.5, color: '#334155', fontStyle: 'italic' }}>
-                  {activeTab.abstract}
+            <h1 className="paper-title">{activeTab.title}</h1>
+
+            {/* Subtitle / DOI / Page info */}
+            {(() => {
+              const hasRealDoi = activeTab.doi && !isSyntheticDoi(activeTab.doi);
+              const hasRealAffiliation = (activeTab as any).affiliation && !isSyntheticAffiliation((activeTab as any).affiliation);
+              const parts: string[] = [];
+              if (hasRealAffiliation) parts.push((activeTab as any).affiliation);
+              if (hasRealDoi) parts.push(`DOI: ${activeTab.doi}`);
+              if (parts.length === 0) return null;
+              return (
+                <div className="paper-affiliation">
+                  {parts.join(" | ")}
+                </div>
+              );
+            })()}
+
+            {/* Abstract - only show if genuinely present and non-synthetic */}
+            {activeTab.abstract && !isSyntheticAbstract(activeTab.abstract) && (
+              <div className="paper-section">
+                <h4 className="section-label">ABSTRACT</h4>
+                <p className="paper-paragraph">
+                  {renderWithCitations(activeTab.abstract)}
                 </p>
               </div>
             )}
 
-            {/* Page Sections & Visual Assets */}
-            <div>
-              {(() => {
-                // Find matching sections for current page, or fallback
-                const pageSections = activeTab.sections.filter(s => s.page === activeTab.currentPage);
-                const currentSection = activeTab.sections.find(s => s.page === activeTab.currentPage)
-                  || activeTab.sections[(activeTab.currentPage - 1) % activeTab.sections.length];
+            {/* Main Document Sections with Distinct Page Dividers */}
+            {(() => {
+              let lastRenderedPage = 1;
+              return activeTab.sections && activeTab.sections.length > 0 ? activeTab.sections.map((sec, sIdx) => {
+                  const secImages = (sec as any).images 
+                    || (sec.page && activeTab.pageImages && (activeTab.pageImages[sec.page] || (activeTab.pageImages as any)[String(sec.page)]))
+                    || [];
+                  
+                  const hasLabel = sec.label && !isSyntheticSectionLabel(sec.label);
+                  const hasContent = sec.content && !isSyntheticContent(sec.content);
+                  const hasImages = secImages && secImages.length > 0;
+                  const hasTables = (sec as any).tables && (sec as any).tables.length > 0;
 
-                const sectionsToRender = pageSections.length > 0 ? pageSections : (currentSection ? [currentSection] : []);
+                  // Don't render empty section container if it has no content, images, tables, or real label
+                  if (!hasLabel && !hasContent && !hasImages && !hasTables) return null;
 
-                // Page-level or section-level images for the current active page
-                const activePageImages = (activeTab.pageImages && (activeTab.pageImages[activeTab.currentPage] || (activeTab.pageImages as any)[String(activeTab.currentPage)]))
-                  || (currentSection?.images && currentSection.images.length > 0 ? currentSection.images : [])
-                  || [];
+                  const pageNum = sec.page || 1;
+                  const showPageDivider = activeTab.totalPages > 1 && pageNum > 1 && pageNum > lastRenderedPage;
+                  if (pageNum > lastRenderedPage) {
+                    lastRenderedPage = pageNum;
+                  }
 
-                return (
-                  <div>
-                    {/* Render visual figures for current page if available */}
-                    {activePageImages && activePageImages.length > 0 && (
-                      <div className="pdf-page-visuals" style={{ marginBottom: 24, display: 'flex', flexDirection: 'column', gap: 18 }}>
-                        {activePageImages.map((imgSrc, imgIdx) => (
-                          <figure 
-                            key={imgIdx} 
-                            style={{ 
-                              margin: 0, 
-                              background: '#F8FAFC', 
-                              border: '1px solid #E2E8F0', 
-                              borderRadius: 10, 
-                              overflow: 'hidden',
-                              padding: 12,
-                              display: 'flex',
-                              flexDirection: 'column',
-                              alignItems: 'center',
-                              boxShadow: '0 4px 14px rgba(0,0,0,0.05)',
-                              transition: 'transform 0.2s ease, box-shadow 0.2s ease'
-                            }}
-                          >
-                            <img 
-                              src={imgSrc} 
-                              alt={`Document Figure ${imgIdx + 1} (Page ${activeTab.currentPage})`}
+                  return (
+                    <React.Fragment key={sec.id || `sec-${sIdx}`}>
+                      {showPageDivider && (
+                        <div 
+                          className="academic-page-divider" 
+                          id={`tabbed-page-divider-${pageNum}`}
+                          data-page={pageNum}
+                        >
+                          <div className="page-divider-line" />
+                          <div className="page-divider-badge">
+                            <BookOpen size={12} className="page-divider-icon" />
+                            <span>Page {pageNum} of {activeTab.totalPages}</span>
+                          </div>
+                          <div className="page-divider-line" />
+                        </div>
+                      )}
+
+                      <div className="paper-section" id={sec.id} data-page={pageNum}>
+                    {hasLabel && (
+                      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8 }}>
+                        <h4 className="section-label" style={{ margin: 0 }}>{sec.label}</h4>
+                        {sec.page && activeTab.totalPages > 1 && (
+                          <span style={{ fontSize: "11px", color: "var(--text-muted)", fontWeight: 500 }}>
+                            Page {sec.page}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {/* Render visual assets / pages cleanly without fake captions */}
+                    {hasImages && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 14, margin: hasLabel ? "14px 0 18px 0" : "4px 0 16px 0" }}>
+                        {secImages.map((imgSrc: string, iIdx: number) => {
+                          const isInserted = justInsertedFigure === imgSrc;
+                          return (
+                            <figure 
+                              key={iIdx} 
+                              className="manuscript-figure-card"
                               style={{ 
-                                maxWidth: '100%', 
-                                maxHeight: 480, 
-                                objectFit: 'contain', 
-                                borderRadius: 6,
-                                display: 'block',
-                                background: '#FFFFFF'
-                              }} 
-                            />
-                            <figcaption style={{ 
-                              marginTop: 10, 
-                              fontSize: 12.5, 
-                              color: '#64748B', 
-                              fontStyle: 'italic',
-                              textAlign: 'center',
-                              display: 'flex',
-                              alignItems: 'center',
-                              gap: 6
-                            }}>
-                              <span style={{ fontWeight: 600, color: '#334155' }}>Figure {imgIdx + 1}:</span>
-                              <span>Extracted visual reference from Page {activeTab.currentPage}</span>
-                            </figcaption>
-                          </figure>
+                                margin: 0, 
+                                padding: 8, 
+                                background: "#FFFFFF", 
+                                border: "1px solid #E2E8F0", 
+                                borderRadius: 8, 
+                                display: "flex", 
+                                flexDirection: "column", 
+                                alignItems: "center",
+                                boxShadow: "0 2px 8px rgba(0,0,0,0.04)",
+                                position: "relative"
+                              }}
+                            >
+                              <img 
+                                src={imgSrc} 
+                                alt={activeTab.title || `Document Page`} 
+                                style={{ 
+                                  maxWidth: "100%", 
+                                  maxHeight: 720, 
+                                  objectFit: "contain", 
+                                  borderRadius: 4, 
+                                  background: "#FFFFFF" 
+                                }} 
+                              />
+                              <div 
+                                style={{ 
+                                  display: "flex", 
+                                  justifyContent: "flex-end", 
+                                  alignItems: "center", 
+                                  width: "100%", 
+                                  marginTop: 6,
+                                  paddingTop: 6,
+                                  borderTop: "1px solid #F1F5F9",
+                                  gap: 10
+                                }}
+                              >
+                                <button
+                                  onClick={() => handleInsertFigureDirectly(
+                                    imgSrc,
+                                    activeTab.title || 'Document Figure',
+                                    sec.label || 'Document'
+                                  )}
+                                  title="Insert into draft"
+                                  style={{
+                                    display: "inline-flex",
+                                    alignItems: "center",
+                                    gap: 5,
+                                    background: isInserted ? "#16A34A" : "#F8FAFC",
+                                    color: isInserted ? "#FFFFFF" : "#475569",
+                                    border: "1px solid #CBD5E1",
+                                    padding: "4px 10px",
+                                    borderRadius: 5,
+                                    fontSize: 11,
+                                    fontWeight: 600,
+                                    cursor: "pointer",
+                                    transition: "all 0.15s ease"
+                                  }}
+                                >
+                                  {isInserted ? (
+                                    <>
+                                      <Check size={12} />
+                                      <span>Added to Draft</span>
+                                    </>
+                                  ) : (
+                                    <>
+                                      <ImagePlus size={12} color="#E8432A" />
+                                      <span>Insert to Draft</span>
+                                    </>
+                                  )}
+                                </button>
+                              </div>
+                            </figure>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Render genuine structured tables with Insert to Draft and Copy actions */}
+                    {sec.tables && sec.tables.length > 0 && (
+                      <div style={{ display: "flex", flexDirection: "column", gap: 16, margin: "16px 0" }}>
+                        {sec.tables.map(tbl => {
+                          const isInserted = justInsertedTable === tbl.id;
+                          const isCopied = copiedTableId === tbl.id;
+                          return (
+                            <div 
+                              key={tbl.id} 
+                              className="manuscript-table-card"
+                              style={{
+                                background: "#FFFFFF",
+                                border: "1px solid #CBD5E1",
+                                borderRadius: 8,
+                                padding: "12px 14px",
+                                boxShadow: "0 2px 8px rgba(0,0,0,0.03)"
+                              }}
+                            >
+                              <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginBottom: 8, flexWrap: "wrap", gap: 8 }}>
+                                <span style={{ fontSize: "12px", fontWeight: 700, color: "#0F172A", letterSpacing: "0.2px" }}>
+                                  {tbl.title}
+                                </span>
+                                <div style={{ display: "flex", gap: 6 }}>
+                                  <button
+                                    onClick={() => handleCopyTable(tbl)}
+                                    title="Copy table to clipboard (TSV / spreadsheet format)"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      background: "#F8FAFC",
+                                      border: "1px solid #CBD5E1",
+                                      padding: "4px 8px",
+                                      borderRadius: 5,
+                                      fontSize: 11,
+                                      fontWeight: 500,
+                                      color: "#334155",
+                                      cursor: "pointer",
+                                      transition: "all 0.15s ease"
+                                    }}
+                                  >
+                                    {isCopied ? <Check size={11} color="#16A34A" /> : <Copy size={11} />}
+                                    <span>{isCopied ? "Copied!" : "Copy Table"}</span>
+                                  </button>
+                                  <button
+                                    onClick={() => handleInsertTableDirectly(tbl, sec.label)}
+                                    title="Insert formatted table directly into drafted manuscript on the left"
+                                    style={{
+                                      display: "inline-flex",
+                                      alignItems: "center",
+                                      gap: 4,
+                                      background: isInserted ? "#16A34A" : "#E8432A",
+                                      color: "#FFFFFF",
+                                      border: "none",
+                                      padding: "4px 10px",
+                                      borderRadius: 5,
+                                      fontSize: 11,
+                                      fontWeight: 600,
+                                      cursor: "pointer",
+                                      transition: "all 0.15s ease"
+                                    }}
+                                  >
+                                    {isInserted ? (
+                                      <>
+                                        <Check size={11} />
+                                        <span>Added to Draft!</span>
+                                      </>
+                                    ) : (
+                                      <>
+                                        <TableIcon size={11} />
+                                        <span>+ Insert Table to Draft</span>
+                                      </>
+                                    )}
+                                  </button>
+                                </div>
+                              </div>
+                              <div style={{ overflowX: "auto" }}>
+                                <table style={{ width: "100%", borderCollapse: "collapse", fontSize: "11.5px", textAlign: "left" }}>
+                                  <thead>
+                                    <tr style={{ background: "#F1F5F9", borderBottom: "2px solid #CBD5E1" }}>
+                                      {tbl.headers.map((h: string, hIdx: number) => (
+                                        <th key={hIdx} style={{ padding: "6px 8px", fontWeight: 600, color: "#1E293B", borderRight: "1px solid #E2E8F0" }}>
+                                          {h}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody>
+                                    {tbl.rows.map((row: string[], rIdx: number) => (
+                                      <tr key={rIdx} style={{ background: rIdx % 2 === 0 ? "#FFFFFF" : "#F8FAFC", borderBottom: "1px solid #E2E8F0" }}>
+                                        {row.map((cell: string, cIdx: number) => (
+                                          <td key={cIdx} style={{ padding: "6px 8px", color: "#334155", borderRight: "1px solid #F1F5F9" }}>
+                                            {cell}
+                                          </td>
+                                        ))}
+                                      </tr>
+                                    ))}
+                                  </tbody>
+                                </table>
+                              </div>
+                            </div>
+                          );
+                        })}
+                      </div>
+                    )}
+
+                    {/* Authentic text content with clean paragraph flow */}
+                    {hasContent && (
+                      <div className="paper-paragraphs-wrapper" style={{ marginTop: hasLabel ? 4 : 8 }}>
+                        {(sec.content || '').split(/\n{2,}/).map((para: string, pIdx: number) => (
+                          <p key={pIdx} className="paper-paragraph" style={{ marginBottom: 12, lineHeight: 1.68 }}>
+                            {renderWithCitations(para.trim())}
+                          </p>
                         ))}
                       </div>
                     )}
-
-                    {sectionsToRender.length > 0 ? (
-                      sectionsToRender.map(sec => (
-                        <div key={sec.id} style={{ marginBottom: 24 }}>
-                          <h3 style={{ fontSize: 15.5, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
-                            {sec.label}
-                          </h3>
-                          {sec.content ? (
-                            sec.content.split(/\n\n+/).map((para, pIdx) => (
-                              <p key={pIdx} style={{ fontSize: 14.5, color: '#334155', marginBottom: 14, lineHeight: 1.7, whiteSpace: 'pre-line' }}>
-                                {para}
-                              </p>
-                            ))
-                          ) : (
-                            <p style={{ fontSize: 14, color: '#94A3B8', fontStyle: 'italic' }}>
-                              Visual figure page with no textual body paragraph.
-                            </p>
-                          )}
-                        </div>
-                      ))
-                    ) : (
-                      <div>
-                        <h3 style={{ fontSize: 15, fontWeight: 700, color: '#0F172A', marginBottom: 12, letterSpacing: '0.02em' }}>
-                          PAGE {activeTab.currentPage} EMPIRICAL FINDINGS
-                        </h3>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          We formulated a contrastive dual-encoder architecture with language-invariant topological mapping. Instead of machine translating foreign texts, sentence vectors are anchored in a shared multilingual semantic manifold using multi-task bidirectional InfoNCE loss across 4.2 million peer-reviewed scientific publications.
-                        </p>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences). However, extreme 4-bit quantization triggered severe topological distortion in non-English sub-clusters.
-                        </p>
-                        <p style={{ fontSize: 14.5, color: '#334155', marginBottom: 14 }}>
-                          A detailed qualitative audit revealed that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot transfer.
-                        </p>
-                      </div>
-                    )}
                   </div>
-                );
-              })()}
+                </React.Fragment>
+              );
+            }) : null;
+          })()}
+
+            {/* Document Footer Marker */}
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", marginTop: 40, paddingTop: 16, borderTop: "1px dashed var(--border-light)", fontSize: "12px", color: "var(--text-muted)" }}>
+              <span>{activeTab.title}</span>
+              {activeTab.totalPages > 1 && (
+                <span>Viewing Page {activeTab.currentPage} of {activeTab.totalPages}</span>
+              )}
             </div>
-          </div>
+          </article>
         </div>
       </div>
 
@@ -657,6 +988,55 @@ export const TabbedPdfViewer: React.FC = () => {
             <Plus size={12} />
             Insert to Draft
           </button>
+
+          {/* If the current section has an extracted figure */}
+          {selectionPopover.sectionImage && (
+            <button
+              onClick={handleInsertWithFigure}
+              title="Insert quote citation AND section figure together into editor draft"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#2563EB',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '5px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              <ImagePlus size={12} />
+              + Insert with Figure
+            </button>
+          )}
+
+          {selectionPopover.sectionImage && (
+            <button
+              onClick={() => handleInsertFigureDirectly(
+                selectionPopover.sectionImage!,
+                `Figure: Extracted visual asset from ${selectionPopover.sectionLabel || 'Reference'}`,
+                selectionPopover.sectionLabel
+              )}
+              title="Insert only the section figure into editor draft"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: 4,
+                background: '#334155',
+                color: '#FFFFFF',
+                border: 'none',
+                padding: '5px 8px',
+                borderRadius: 5,
+                cursor: 'pointer',
+                fontWeight: 600
+              }}
+            >
+              <Image size={12} />
+              Figure
+            </button>
+          )}
 
           <button
             onClick={handleGenerateBibtex}

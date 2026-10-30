@@ -7,56 +7,62 @@ PURPOSE:
   Serves the REST API endpoints consumed by the React 18 / Vite frontend:
   - GET  /api/documents/{id}     -> Returns academic paper manuscript & sections
   - GET  /api/documents/matrix   -> Returns cross-paper matrix
-  - POST /api/documents/upload   -> Uploads and indexes an academic PDF
+  - POST /api/documents/upload   -> Uploads and indexes an academic PDF (with multilingual math-safe translation)
   - POST /api/papers/sync        -> Ingests papers from local ./papers/ & ./data/papers/
   - GET  /api/reports/{id}       -> Returns structured PRISMA synthesis report
   - POST /api/chat/sessions      -> Multi-session tracking & creation
   - GET  /api/chat/sessions      -> List persistent conversation sessions
   - GET  /api/chat/sessions/{id} -> Loads persistent session history
-  - POST /api/chat/query         -> Executes hybrid retrieval, conversational memory & grounded Q&A
+  - POST /api/chat/query         -> Executes hybrid retrieval, conversational memory & grounded Q&A / Authoring
   - POST /api/verify/claim       -> Automated DeBERTa NLI hypothesis verification
   - POST /api/verify/web         -> Web verification & scholarly DOI validation
   - POST /api/citations/format   -> Formats bibliographies in IEEE, APA 7, or ACM
   - POST /api/export/paper       -> Exports paper into .docx, LaTeX, or Markdown
   - POST /api/generate/section   -> Drafts complete academic sections for Authoring mode
+  - POST /api/generate/paper     -> Synthesizes a full research paper citing all uploaded multilingual references
+  - POST /api/scraper/search     -> Searches arXiv, Semantic Scholar & Google Scholar via Scraper Bot
+  - POST /api/scraper/ingest     -> Downloads & indexes scraped research papers into workspace
 """
 
 import os
+import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Body, UploadFile, File, Query, Response
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
 # AI modules with optional loading for CPU/iGPU environments without PyTorch/CUDA
 try:
     from app.classifier import SectionClassifier
-except Exception as e:
+except Exception:
     SectionClassifier = None
 
 try:
-    from app.retriever import SemanticRetriever
-except Exception as e:
+    from app.retriever import SemanticRetriever, tokenize_for_bm25
+except Exception:
     SemanticRetriever = None
+    def tokenize_for_bm25(text: str) -> List[str]:
+        return [w.lower() for w in re.findall(r'\b[a-zA-Z0-9_-]+\b', text)]
 
 try:
-    from app.generator import LiteratureAssistant
-except Exception as e:
+    from app.generator import LiteratureAssistant, synthesize_multilingual_research_paper
+except Exception:
     LiteratureAssistant = None
+    synthesize_multilingual_research_paper = None
 
 try:
     from app.verifier import ClaimVerifier
-except Exception as e:
+except Exception:
     ClaimVerifier = None
 
 try:
     from app.intent_classifier import CitationIntentClassifier
-except Exception as e:
+except Exception:
     CitationIntentClassifier = None
 
 from app.pdf_parser import extract_metadata_and_text
 from app.database import (
-    init_db,
     create_session,
     list_sessions,
     get_session,
@@ -66,10 +72,11 @@ from app.database import (
     get_messages
 )
 from app.conversation_memory import ConversationMemoryManager
-from app.translator import AcademicTranslator, detect_language
-from app.paper_ingestion import scan_and_ingest_local_papers
+from app.translator import AcademicTranslator
+from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper
 from app.web_verifier import ScholarlyVerifier
 from app.paper_exporter import AcademicPaperExporter
+from app.scraper_service import AcademicScraperService
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
@@ -77,7 +84,7 @@ from app.paper_exporter import AcademicPaperExporter
 app = FastAPI(
     title="ResearchSathi Academic Engine",
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
-    version="2.0.0"
+    version="2.1.0"
 )
 
 # Allow React 18 / Vite dev server (http://localhost:5173) to communicate with API
@@ -102,7 +109,7 @@ class CitationItem(BaseModel):
 
 class ChatQueryRequest(BaseModel):
     query: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
     sessionId: Optional[str] = "default-session"
     model: str = "arc-1a"
     language: Optional[str] = "auto"
@@ -111,7 +118,7 @@ class ChatQueryRequest(BaseModel):
 
 class CreateSessionRequest(BaseModel):
     title: Optional[str] = "New Research Discussion"
-    activeDocumentId: Optional[str] = "doc-101"
+    activeDocumentId: Optional[str] = "doc-draft"
     mode: Optional[str] = "qa"
 
 
@@ -131,7 +138,7 @@ class GenerateReportRequest(BaseModel):
 
 class ClaimVerificationRequest(BaseModel):
     hypothesis: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
 
 
 class IntentClassificationRequest(BaseModel):
@@ -161,189 +168,189 @@ class ExportPaperRequest(BaseModel):
 
 class GenerateSectionRequest(BaseModel):
     sectionTitle: str
-    documentId: str = "doc-101"
+    documentId: Optional[str] = "doc-draft"
     instructions: Optional[str] = None
     sessionId: Optional[str] = "default-session"
 
 
+class GeneratePaperRequest(BaseModel):
+    topic: str = "Multilingual Scholarly Research Synthesis"
+    instructions: Optional[str] = None
+    style: str = "ieee"
+    sessionId: Optional[str] = "default-session"
+    referenceIds: Optional[List[str]] = None
+
+
+class DraftSyncRequest(BaseModel):
+    title: Optional[str] = "Manuscript Draft"
+    abstract: Optional[str] = ""
+    sections: List[Dict[str, Any]] = []
+    fullText: Optional[str] = ""
+
+
+class ScraperSearchRequest(BaseModel):
+    query: str
+    source: str = "arxiv"  # "arxiv" | "semantic_scholar" | "google_scholar" | "all"
+    limit: int = 5
+    startYear: Optional[int] = None
+    endYear: Optional[int] = None
+
+
+class ScraperIngestRequest(BaseModel):
+    paper: Optional[Dict[str, Any]] = None
+    papers: Optional[List[Dict[str, Any]]] = None
+    downloadPdf: bool = True
+
+
 # ---------------------------------------------------------------------------
-# 3. CORPUS DATABASE (Standard Multilingual Scientific Papers)
+# 3. CORPUS DATABASE (Dynamic Corpus populated via Uploads & Synced Drafts)
 # ---------------------------------------------------------------------------
-PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
-    "doc-101": {
-        "id": "doc-101",
-        "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature: Analysis of Cross-Domain Transferability",
-        "author": "By: Dr. Elena Rostova & K. Lindqvist",
-        "affiliation": "Department of Computational Linguistics & Artificial Intelligence - Stockholm & Zurich Research Labs",
-        "languages": ["EN", "DE", "FR", "ES", "ZH"],
-        "totalPages": 122,
-        "currentPage": 1,
-        "doi": "10.1145/3618480.3624012",
-        "abstract": "Cross-lingual representation learning has emerged as a cornerstone for democratizing access to scientific discoveries published across heterogeneous linguistic corpora [1]. In this investigation, we present an empirical evaluation of contrastive cross-lingual sentence encoders trained over multilingual academic repositories spanning English, German, French, Spanish, and Chinese [2]. Our findings reveal that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual specialized baselines, while mitigating the catastrophic forgetting commonly observed in zero-shot cross-lingual transfer [3].",
-        "sections": [
-            {
-                "id": "sec-intro",
-                "label": "1. INTRODUCTION & CROSS-LINGUAL METHODOLOGY",
-                "page": 1,
-                "content": "The exponential growth of multilingual scientific repositories poses significant indexing and retrieval hurdles for modern researchers. Traditional translation pipelines introduce semantic drift and lexical distortion, particularly when handling specialized academic jargon and mathematical formulation [1]. To circumvent lexical degradation, we formulate a dual-encoder architecture with language-invariant topological mapping. By anchoring vector embeddings in a shared semantic manifold, our system facilitates direct semantic retrieval across language boundaries without requiring exhaustive bilingual dictionaries."
-            },
-            {
-                "id": "sec-alignment",
-                "label": "2. CROSS-LINGUAL KNOWLEDGE ALIGNMENT & CONTRASTIVE OBJECTIVE",
-                "page": 2,
-                "content": "We evaluated cross-lingual token alignment across 4.2 million peer-reviewed conference proceedings from Europarl, arXiv, and PubMed multi-lingual subsets [2]. Sentence embeddings are calibrated using multi-task bidirectional contrastive loss with InfoNCE formulation: L = -log(exp(sim(q, k+)/tau) / sum(exp(sim(q, k)/tau))). Sub-token vocabularies were dynamically balanced across Germanic, Romance, and Sino-Tibetan language stems to eliminate tokenization skewness."
-            },
-            {
-                "id": "sec-architecture",
-                "label": "3. DUAL-ENCODER ARCHITECTURE & TOPOLOGICAL MANIFOLD MAPPING",
-                "page": 2,
-                "content": "Our deep neural architecture incorporates a 24-layer transformer backbone with shared cross-attention projections. By regularizing the latent space via Wasserstein distance constraints, we force representations of semantic equivalents into identical topological neighborhoods within 1024-dimensional hyperspherical space."
-            },
-            {
-                "id": "sec-results",
-                "label": "5. EMPIRICAL RESULTS & DOMAIN TRANSFERABILITY",
-                "page": 4,
-                "content": "Across 14 evaluation tasks including multi-lingual document summarization, cross-lingual citation linking, and semantic question answering, the multilingual encoder exceeded monolingual baselines by 4.8 BLEURT points [3]. Most notably, zero-shot transfer from English training sets to German technical literature yielded an F1 score of 87.2%, establishing a robust foundation for automated cross-lingual academic assistants."
-            },
-            {
-                "id": "sec-ablation",
-                "label": "7. ABLATION STUDY: QUANTIZATION THRESHOLDS & INFERENCE LATENCY",
-                "page": 6,
-                "content": "We conducted systematic ablation experiments measuring embedding fidelity under post-training dynamic quantization [5]. When compressing the dense model from 32-bit floating point (FP32) to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4% (from 378ms to 142ms per batch of 64 sentences)."
-            },
-            {
-                "id": "sec-limitations",
-                "label": "8. LIMITATIONS & VOCABULARY EMBEDDING DRIFT",
-                "page": 7,
-                "content": "A detailed qualitative audit of 500 retrieval failures revealed three recurring failure modes: (1) compound German nominal compounds misaligned with periphrastic English constructions, (2) polysemous technical acronyms across disparate sub-disciplines, and (3) mathematical equation representation drift where LaTeX syntax dominates natural language semantic grounding [6]."
-            }
-        ]
-    },
-    "doc-102": {
-        "id": "doc-102",
-        "title": "Designing with Generative AI: Co-Creation Dynamics in Multilingual Semantic Retrieval",
-        "author": "By: Marcus Vance, A. Tanaka & P. Moreau",
-        "affiliation": "HCI Laboratory, University of Tokyo & Inria Paris",
-        "languages": ["EN", "JA", "FR"],
-        "totalPages": 14,
-        "currentPage": 1,
-        "doi": "10.1145/3544548.3581234",
-        "abstract": "Investigating interaction patterns when researchers co-create scholarly queries alongside generative retrieval agents in cross-domain environments. Through a controlled user study of 36 researchers analyzing foreign-language papers, we document that integrated cross-lingual synthesis panels reduce cognitive fatigue by 42% while improving extraction accuracy.",
-        "sections": [
-            {
-                "id": "sec-102-intro",
-                "label": "1. CO-CREATIVE SEARCH INTERFACES",
-                "page": 1,
-                "content": "Interactive search requires continuous alignment between the researcher's mental model and the retrieval engine's latent space. We examine how real-time translation previews and structured synthesis cards bridge domain discrepancies in cross-lingual literature discovery."
-            },
-            {
-                "id": "sec-102-method",
-                "label": "2. QUALITATIVE CO-DESIGN STUDY",
-                "page": 3,
-                "content": "We observed 36 senior research fellows conducting comparative literature reviews across English and Japanese proceedings. Participants using generative query scaffolding formulated 3.2x more diverse domain queries with 42% lower cognitive load."
-            },
-            {
-                "id": "sec-102-results",
-                "label": "3. INTERACTION DYNAMICS & CO-ADAPTATION",
-                "page": 7,
-                "content": "Participants demonstrated iterative prompt reformulation, relying on citation anchor previews to verify model claims before synthesis insertion. Verification latency averaged 3.4 seconds per synthesized claim."
-            }
-        ]
-    },
-    "doc-103": {
-        "id": "doc-103",
-        "title": "SPECTER: Document-level Representation Learning using Citation-informed Transformers",
-        "author": "By: Arman Cohan, Sergey Feldman, Iz Beltagy et al.",
-        "affiliation": "Allen Institute for AI & University of Washington",
-        "languages": ["EN"],
-        "totalPages": 12,
-        "currentPage": 1,
-        "doi": "10.18653/v1/2020.acl-main.207",
-        "abstract": "Scientific paper representation learning relies on inter-document citation networks to construct dense topological embeddings for document classification, recommendation, and link prediction without requiring paper full texts during inference.",
-        "sections": [
-            {
-                "id": "sec-103-intro",
-                "label": "1. INTRODUCTION & MOTIVATION",
-                "page": 1,
-                "content": "Scientific documents present unique representation challenges: titles and abstracts contain dense terminology while explicit citation graphs encode expert-curated relatedness. SPECTER pre-trains transformer models using citation graphs as a natural supervision signal."
-            },
-            {
-                "id": "sec-103-method",
-                "label": "2. CITATION-INFORMED TRIPLET OBJECTIVE",
-                "page": 3,
-                "content": "We construct training triplets consisting of a query paper, a cited paper (positive), and a non-cited paper (negative). The transformer is trained with margin triplet loss to project cited papers closer in Euclidean space."
-            },
-            {
-                "id": "sec-103-results",
-                "label": "3. SCIENTIFIC DOWNSTREAM BENCHMARKS",
-                "page": 6,
-                "content": "Across document classification, citation recommendation, and topic clustering on the SciDocs benchmark, SPECTER substantially outperforms SciBERT and RoBERTa baselines by up to 3.4 F1 points on average."
-            }
-        ]
-    },
-    "doc-104": {
-        "id": "doc-104",
-        "title": "SciFact: Automated Verification of Scientific Claims against Scholarly Evidence",
-        "author": "By: David Wadden, Shanchuan Lin, Kyle Lo et al.",
-        "affiliation": "Allen Institute for AI & University of Washington",
-        "languages": ["EN", "DE"],
-        "totalPages": 16,
-        "currentPage": 1,
-        "doi": "10.18653/v1/2020.emnlp-main.256",
-        "abstract": "We introduce the task of scientific claim verification: given an academic hypothesis, systems retrieve relevant rationale abstracts and classify the claim as Supported, Refuted, or Not Enough Info.",
-        "sections": [
-            {
-                "id": "sec-104-task",
-                "label": "1. SCIENTIFIC CLAIM VERIFICATION TASK",
-                "page": 1,
-                "content": "Scientific claim verification evaluates whether an asserted hypothesis is rigorously supported or contradicted by empirical findings in peer-reviewed rationales. The pipeline combines dense abstract retrieval with cross-encoder textual entailment."
-            },
-            {
-                "id": "sec-104-nli",
-                "label": "2. CROSS-ENCODER NLI CLASSIFICATION",
-                "page": 4,
-                "content": "Using DeBERTa-v3 cross-encoders, the model jointly reads hypothesis and evidence premise sentences. Cross-attention layers capture subtle negations, statistical qualifications, and hedge words typical of scholarly discourse."
-            },
-            {
-                "id": "sec-104-results",
-                "label": "3. FACTUAL VERIFICATION ACCURACY",
-                "page": 8,
-                "content": "The DeBERTa-v3 architecture achieves 84.1% F1 on SciFact rationale selection and 79.6% F1 on sentence-level entailment/contradiction classification, outperforming standard bi-encoder baselines by a significant margin."
-            }
-        ]
-    },
-    "doc-105": {
-        "id": "doc-105",
-        "title": "SciCite: Categorizing Citations by Intent in Academic Literature",
-        "author": "By: Arman Cohan, Waleed Ammar, Madeleine van Zuylen et al.",
-        "affiliation": "Allen Institute for AI",
-        "languages": ["EN"],
-        "totalPages": 11,
-        "currentPage": 1,
-        "doi": "10.18653/v1/n19-1099",
-        "abstract": "Citing behavior carries distinct academic intentions. We categorize citation contexts into Method, Background, and Result Comparison using contextualized representations and scientific scaffolding.",
-        "sections": [
-            {
-                "id": "sec-105-intro",
-                "label": "1. CITATION INTENT ONTOLOGY",
-                "page": 1,
-                "content": "Scholarly citation is not uniform: citing an author to adopt their methodology fundamentally differs from citing them as prior background or disputing their findings. We formulate a 3-class intent ontology: Method, Background, and Result Comparison."
-            },
-            {
-                "id": "sec-105-method",
-                "label": "2. INTENT CLASSIFIER ARCHITECTURE",
-                "page": 3,
-                "content": "Contextualized representations of the citing sentence and surrounding paragraph are fed into a classification head with class-weighted cross-entropy to handle class imbalance across scholarly domains."
-            },
-            {
-                "id": "sec-105-results",
-                "label": "3. EMPIRICAL INTENT RECOGNITION",
-                "page": 6,
-                "content": "Evaluation on ACL Anthology and PubMed subsets demonstrates 86.8% macro F1 score in distinguishing Methodological citations from Background context and comparative evaluations."
-            }
-        ]
+PAPER_DATABASE: Dict[str, Dict[str, Any]] = {}
+
+
+def get_paper_or_default(document_id: Optional[str] = None) -> Dict[str, Any]:
+    """Retrieves target paper or falls back safely when database is empty."""
+    if document_id and document_id in PAPER_DATABASE:
+        return PAPER_DATABASE[document_id]
+    non_draft = [p for k, p in PAPER_DATABASE.items() if k != "doc-draft" and not p.get("isDraft")]
+    if non_draft:
+        return non_draft[0]
+    if PAPER_DATABASE:
+        return list(PAPER_DATABASE.values())[0]
+    return {
+        "id": document_id or "doc-workspace",
+        "title": "Scholarly Research Workspace",
+        "author": "Research Author",
+        "affiliation": "Academic Workspace",
+        "abstract": "Upload an academic PDF reference paper or draft a manuscript to begin scientific literature synthesis.",
+        "sections": [],
+        "totalPages": 1,
+        "languages": ["EN"]
     }
-}
+
+
+def get_reference_papers(reference_ids: Optional[List[str]] = None) -> List[Dict[str, Any]]:
+    """
+    Returns all uploaded/ingested reference papers in PAPER_DATABASE (excluding the editable draft).
+    """
+    refs: List[Dict[str, Any]] = []
+    for doc_id, paper in PAPER_DATABASE.items():
+        if doc_id == "doc-draft" or paper.get("isDraft"):
+            continue
+        if reference_ids and doc_id not in reference_ids:
+            continue
+        refs.append(paper)
+    return refs
+
+
+def retrieve_corpus_evidence(
+    query: str,
+    top_k: int = 4,
+    document_id: Optional[str] = None,
+    exclude_draft: bool = False
+) -> List[Dict[str, Any]]:
+    """
+    Retrieves evidence chunks across PAPER_DATABASE using Hybrid Dense+BM25 when
+    retriever_service is loaded, or a deterministic CPU lexical/translated chunk ranker
+    when running in lightweight CPU mode.
+    When exclude_draft=True (Authoring Mode), ensures all uploaded reference papers are represented.
+    """
+    results: List[Dict[str, Any]] = []
+    excl_id = "doc-draft" if exclude_draft else None
+
+    if retriever_service is not None:
+        try:
+            results = retriever_service.hybrid_retrieve(
+                query=query,
+                top_k=top_k,
+                document_id=document_id,
+                exclude_document_id=excl_id,
+                alpha=0.65
+            )
+        except Exception as e:
+            print(f"[Retriever] Hybrid retrieve fallback: {e}")
+
+    # CPU fallback or supplement when retriever_service is None or returned fewer chunks than uploaded papers
+    q_tokens = set(tokenize_for_bm25(query))
+    candidate_chunks: List[Dict[str, Any]] = []
+
+    for doc_id, paper in PAPER_DATABASE.items():
+        if exclude_draft and (doc_id == "doc-draft" or paper.get("isDraft")):
+            continue
+        if document_id and document_id != "all" and doc_id != document_id:
+            continue
+
+        langs = paper.get("languages", ["EN"])
+        lang_str = langs[0].upper() if isinstance(langs, list) and langs else "EN"
+        secs = paper.get("sections", [])
+        if not secs and paper.get("abstract"):
+            secs = [{
+                "label": "ABSTRACT",
+                "page": 1,
+                "content": paper.get("abstract", ""),
+                "translated_content": paper.get("translated_abstract", "")
+            }]
+
+        for sec in secs:
+            label = sec.get("label") or sec.get("title") or "1. INTRODUCTION"
+            page = sec.get("page", 1)
+            raw_content = sec.get("translated_content") or sec.get("content") or ""
+            orig_content = sec.get("content") or ""
+            combined_text = raw_content if raw_content == orig_content else f"{raw_content}\n(Original [{lang_str}]: {orig_content[:180]})"
+            if not combined_text.strip():
+                continue
+
+            c_tokens = set(tokenize_for_bm25(combined_text))
+            overlap = len(q_tokens.intersection(c_tokens))
+            score = (overlap / max(1, len(q_tokens))) if q_tokens else 0.5
+
+            candidate_chunks.append({
+                "raw_text": combined_text.strip(),
+                "section": label,
+                "page": page,
+                "score": round(float(score), 4),
+                "document_id": doc_id,
+                "paper_title": paper.get("title", "Reference Paper"),
+                "authors": paper.get("author", "Scholarly Author"),
+                "year": paper.get("year", 2026),
+                "doi": paper.get("doi", ""),
+                "language": sec.get("source_language", lang_str).upper()
+            })
+
+    if not results and candidate_chunks:
+        candidate_chunks.sort(key=lambda x: x["score"], reverse=True)
+        results = candidate_chunks[:top_k]
+
+    # In Authoring Mode (exclude_draft=True), guarantee every uploaded reference paper has at least 1 chunk cited
+    if exclude_draft and candidate_chunks:
+        represented_docs = {r.get("document_id") for r in results}
+        for ch in candidate_chunks:
+            d_id = ch["document_id"]
+            if d_id not in represented_docs:
+                results.append(ch)
+                represented_docs.add(d_id)
+
+    # Re-number citation IDs sequentially [1..K]
+    for idx, item in enumerate(results):
+        cid = idx + 1
+        p_title = item.get("paper_title", "")
+        prefix = f"{p_title} — " if p_title else ""
+        item["citation"] = {
+            "id": cid,
+            "documentId": item.get("document_id", ""),
+            "paperId": item.get("document_id", ""),
+            "paperTitle": p_title,
+            "authors": item.get("authors", ""),
+            "year": item.get("year", 2026),
+            "doi": item.get("doi", ""),
+            "language": item.get("language", "EN"),
+            "text": f"{prefix}Section {item.get('section', 'GENERAL')} (Page {item.get('page', 1)})",
+            "page": item.get("page", 1),
+            "section": item.get("section", "GENERAL"),
+            "score": item.get("score", 0.85)
+        }
+
+    return results
 
 
 # ---------------------------------------------------------------------------
@@ -351,8 +358,9 @@ PAPER_DATABASE: Dict[str, Dict[str, Any]] = {
 # ---------------------------------------------------------------------------
 print("\n[Server Startup] Checking hardware acceleration...")
 try:
-    import torch
-    has_cuda = torch.cuda.is_available() or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+    import importlib
+    _torch = importlib.import_module("torch")
+    has_cuda = bool(_torch.cuda.is_available()) or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
 except Exception:
     has_cuda = False
 
@@ -375,7 +383,7 @@ if has_cuda:
         try:
             retriever_service = SemanticRetriever()
             for doc_id, paper in PAPER_DATABASE.items():
-                retriever_service.index_paper(doc_id, paper["sections"])
+                retriever_service.index_paper(doc_id, paper["sections"], paper_metadata=paper)
         except Exception as e:
             print(f"[Server Startup] SemanticRetriever deferred: {e}")
 
@@ -407,6 +415,7 @@ if retriever_service:
 translator_service = AcademicTranslator(generator_llm=generator_service)
 web_verifier_engine = ScholarlyVerifier()
 paper_exporter_service = AcademicPaperExporter()
+scraper_bot_service = AcademicScraperService()
 
 # Ingest any local reference papers in ./data/papers/ or ./papers/
 try:
@@ -435,7 +444,7 @@ def root():
         "microservices": [
             "PdfParser", "SectionClassifier", "HybridRetrieverBM25",
             "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier",
-            "ConversationMemory", "WebVerifier", "AcademicExporter"
+            "ConversationMemory", "WebVerifier", "AcademicExporter", "AcademicScraperBot"
         ]
     }
 
@@ -458,7 +467,7 @@ def create_new_session(payload: CreateSessionRequest):
     new_sess = create_session(
         session_id=sess_id,
         title=payload.title or "New Research Discussion",
-        active_document_id=payload.activeDocumentId or "doc-101",
+        active_document_id=payload.activeDocumentId or "doc-draft",
         mode=payload.mode or "qa"
     )
     return {"success": True, "data": new_sess}
@@ -469,8 +478,7 @@ def get_session_history(session_id: str):
     """Retrieves session metadata and full chronological conversation history."""
     sess = get_session(session_id)
     if not sess:
-        # Create on demand if requested
-        sess = create_session(session_id, "Active Research Discussion", "doc-101", "qa")
+        sess = create_session(session_id, "Active Research Discussion", "doc-draft", "qa")
 
     messages = get_messages(session_id, limit=150)
     return {
@@ -527,42 +535,49 @@ def sync_papers():
 async def upload_document(file: UploadFile = File(...)):
     """
     Parses and indexes an uploaded academic PDF reference paper.
-    Runs 100% on CPU without requiring GPU model execution.
+    Detects non-English passages (DE, FR, ZH, ES, JA) and performs math-preserving
+    translation so cross-lingual Q&A and Authoring Mode work seamlessly.
     """
-    if not file.filename.lower().endswith(".pdf"):
+    filename = file.filename or ""
+    if not filename.lower().endswith(".pdf"):
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
-    
+
     try:
         contents = await file.read()
         if len(contents) < 50:
             raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted.")
-        
-        parsed = extract_metadata_and_text(contents, filename=file.filename)
-        
+
+        parsed = extract_metadata_and_text(contents, filename=filename)
+        parsed = enrich_multilingual_paper(parsed, translator=translator_service)
+
         doc_id = f"doc-upload-{int(time.time() * 1000)}"
         paper_data = {
             "id": doc_id,
             "title": parsed["title"],
             "author": parsed["authors"],
-            "affiliation": "Uploaded Scholarly Reference Document",
-            "languages": ["EN"],
+            "affiliation": "",
+            "year": 2026,
+            "languages": parsed.get("languages", ["EN"]),
             "totalPages": parsed["totalPages"],
             "currentPage": 1,
             "doi": parsed["doi"],
             "abstract": parsed["abstract"],
+            "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
             "sections": parsed["sections"],
             "pageImages": parsed.get("pageImages", {})
         }
-        
+
         PAPER_DATABASE[doc_id] = paper_data
-        
+
         if retriever_service is not None:
             try:
-                retriever_service.index_paper(doc_id, parsed["sections"])
+                retriever_service.index_paper(doc_id, parsed["sections"], paper_metadata=paper_data)
             except Exception as e:
                 print(f"[Upload] Vector indexing skipped: {e}")
-                
+
         return {"success": True, "data": paper_data}
+    except HTTPException:
+        raise
     except Exception as e:
         raise HTTPException(status_code=500, detail=f"Failed to parse PDF document: {str(e)}")
 
@@ -579,7 +594,7 @@ def get_document_matrix():
             "id": doc_id,
             "title": paper["title"],
             "authors": paper["author"],
-            "year": 2026,
+            "year": paper.get("year", 2026),
             "doi": paper["doi"],
             "keyFindings": findings,
             "methodology": method,
@@ -619,24 +634,33 @@ def get_report(document_id: str):
 
 
 # ---------------------------------------------------------------------------
-# CORE CONVERSATION & HYBRID RAG ENDPOINT
+# CORE CONVERSATION, AUTHORING MODE & HYBRID RAG ENDPOINT
 # ---------------------------------------------------------------------------
 
 @app.post("/api/chat/query")
 def chat_query(payload: ChatQueryRequest):
     """
-    Core conversational endpoint:
+    Core conversational & authoring endpoint:
     1. Persists user query into SQLite database.
     2. Vectorizes user turn into conversation memory.
     3. Retrieves dual conversation context (sliding window + semantic past turns).
-    4. Performs hybrid search (BM25 keyword + dense vector) over papers.
-    5. Runs Qwen2.5-1.5B (or smart grounded synthesis) with citation constraints.
-    6. Persists assistant reply & citations into database.
-    7. Vectorizes assistant turn for future conversational recall.
+    4. In Authoring Mode (mode='authoring'), retrieves across ALL uploaded multilingual
+       reference papers, synthesizes a full research paper or scholarly section with [1], [2]
+       citations, and updates the editable draft manuscript.
+    5. In Q&A Mode (mode='qa'), performs hybrid search and grounded Q&A.
+    6. Persists assistant reply & citations into database and conversation memory.
     """
     session_id = payload.sessionId or "default-session"
     current_time = time.strftime("%I:%M %p").lstrip("0")
     user_msg_id = f"msg-usr-{int(time.time() * 1000)}"
+    active_mode = (payload.mode or "qa").lower()
+
+    # Detect authoring intent if user explicitly asks to write/draft a research paper
+    q_lower = payload.query.lower()
+    is_paper_writing_request = (
+        active_mode == "authoring" or
+        bool(re.search(r'\b(write|draft|synthesize|create|generate)\s+(a\s+|an\s+|the\s+|full\s+|complete\s+|proper\s+)?(research\s+paper|manuscript|paper|article|literature\s+review)\b', q_lower))
+    )
 
     # 1. Record user turn in SQLite database
     add_message(
@@ -669,62 +693,128 @@ def chat_query(payload: ChatQueryRequest):
     )
     conv_memory_prompt = memory_manager.format_prompt_memory(recent_dialogue, recalled_memories)
 
-    # 4. Resolve paper & hybrid search
-    target_doc_id = payload.documentId if payload.documentId != "all" else None
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    draft_manuscript: Optional[Dict[str, Any]] = None
+    result: Optional[Dict[str, Any]] = None
 
-    retrieved_chunks = []
-    if retriever_service is not None:
-        retrieved_chunks = retriever_service.hybrid_retrieve(
+    # 4A. AUTHORING MODE: Write a research paper or section citing all uploaded multilingual references
+    if is_paper_writing_request and synthesize_multilingual_research_paper is not None:
+        ref_papers = get_reference_papers()
+        retrieved_chunks = retrieve_corpus_evidence(
+            query=payload.query,
+            top_k=max(4, len(ref_papers) * 2),
+            document_id="all",
+            exclude_draft=True
+        )
+
+        draft_manuscript = synthesize_multilingual_research_paper(
+            topic=payload.query,
+            reference_papers=ref_papers,
+            retrieved_contexts=retrieved_chunks,
+            generator_service=generator_service,
+            style="ieee",
+            instructions=payload.query
+        )
+
+        # Sync the generated research paper into PAPER_DATABASE["doc-draft"]
+        PAPER_DATABASE["doc-draft"] = {
+            "id": "doc-draft",
+            "title": draft_manuscript["title"],
+            "author": "Manuscript Draft (Author)",
+            "affiliation": "Active Research Workspace",
+            "doi": "draft/local-workspace",
+            "totalPages": max(1, len(draft_manuscript["sections"])),
+            "abstract": draft_manuscript["abstract"],
+            "sections": draft_manuscript["sections"],
+            "languages": ["EN"],
+            "isDraft": True
+        }
+
+        result = {
+            "text": str(draft_manuscript.get("markdown", "")),
+            "citations": list(draft_manuscript.get("citations", [])),
+            "model": payload.model
+        }
+    else:
+        # 4B. Q&A MODE: Resolve target paper & hybrid search
+        target_doc_id = payload.documentId if payload.documentId not in ("all", "doc-draft") else None
+        # If user is on doc-draft in Q&A mode and other reference papers exist, search across all papers
+        if payload.documentId == "doc-draft" and not PAPER_DATABASE.get("doc-draft", {}).get("sections"):
+            target_doc_id = None
+
+        paper = get_paper_or_default(payload.documentId)
+        retrieved_chunks = retrieve_corpus_evidence(
             query=payload.query,
             top_k=3,
             document_id=target_doc_id,
-            alpha=0.65
+            exclude_draft=False
         )
 
-    # 5. Generative Synthesis with Citation Constraints
-    if generator_service and retrieved_chunks:
-        try:
-            result = generator_service.answer_query(
-                query=payload.query,
-                retrieved_contexts=retrieved_chunks,
-                conversation_memory_text=conv_memory_prompt,
-                model_name=payload.model
-            )
-        except Exception as e:
-            print(f"[ChatQuery] Generation error: {e}")
-            result = None
-    else:
-        result = None
-
-    # Deterministic grounded fallback if GPU inference was bypassed or deferred
-    if not result:
-        citations = []
-        if retrieved_chunks:
-            for idx, ch in enumerate(retrieved_chunks):
-                citations.append({
-                    "id": idx + 1,
-                    "text": f"Section {ch.get('section', 'GENERAL')} (Page {ch.get('page', 1)})",
-                    "page": ch.get("page", 1),
-                    "section": ch.get("section", "GENERAL")
-                })
-            primary_evidence = retrieved_chunks[0]["raw_text"]
-            resp_text = f"Based on the empirical evidence in {paper['title']}, {primary_evidence[:280]} [1]."
+        # 5. Generative Synthesis with Citation Constraints
+        if generator_service and retrieved_chunks:
+            try:
+                result = generator_service.answer_query(
+                    query=payload.query,
+                    retrieved_contexts=retrieved_chunks,
+                    conversation_memory_text=conv_memory_prompt,
+                    model_name=payload.model,
+                    mode=active_mode
+                )
+            except Exception as e:
+                print(f"[ChatQuery] Generation error: {e}")
+                result = None
         else:
-            abstract_text = paper.get("abstract", "")
-            citations.append({
-                "id": 1,
-                "text": f"Abstract & Introduction, Page 1",
-                "page": 1,
-                "section": "ABSTRACT"
-            })
-            resp_text = f"Analysis of {paper['title']}: {abstract_text[:240]} [1]."
+            result = None
 
-        result = {
-            "text": resp_text,
-            "citations": citations,
-            "model": payload.model
-        }
+        # Deterministic grounded fallback if GPU inference was bypassed or deferred
+        if not result:
+            citations: List[Dict[str, Any]] = []
+            if retrieved_chunks:
+                for idx, ch in enumerate(retrieved_chunks):
+                    p_title = ch.get("paper_title") or paper.get("title", "")
+                    prefix = f"{p_title} — " if p_title else ""
+                    citations.append({
+                        "id": idx + 1,
+                        "documentId": ch.get("document_id", paper.get("id", "")),
+                        "paperId": ch.get("document_id", paper.get("id", "")),
+                        "paperTitle": p_title,
+                        "authors": ch.get("authors", paper.get("author", "")),
+                        "year": ch.get("year", 2026),
+                        "doi": ch.get("doi", paper.get("doi", "")),
+                        "language": ch.get("language", "EN"),
+                        "text": f"{prefix}Section {ch.get('section', 'GENERAL')} (Page {ch.get('page', 1)})",
+                        "page": ch.get("page", 1),
+                        "section": ch.get("section", "GENERAL"),
+                        "snippetText": ch.get("raw_text", "")[:200]
+                    })
+                primary_evidence = retrieved_chunks[0]["raw_text"]
+                lead_title = retrieved_chunks[0].get("paper_title") or paper["title"]
+                resp_text = f"Based on the empirical evidence in {lead_title}, {primary_evidence[:280]} [1]."
+            else:
+                abstract_text = paper.get("translated_abstract") or paper.get("abstract", "")
+                citations.append({
+                    "id": 1,
+                    "documentId": paper.get("id", ""),
+                    "paperId": paper.get("id", ""),
+                    "paperTitle": paper.get("title", ""),
+                    "authors": paper.get("author", ""),
+                    "year": 2026,
+                    "doi": paper.get("doi", ""),
+                    "language": "EN",
+                    "text": "Abstract & Introduction, Page 1",
+                    "page": 1,
+                    "section": "ABSTRACT"
+                })
+                resp_text = f"Analysis of {paper['title']}: {abstract_text[:240]} [1]."
+
+            result = {
+                "text": resp_text,
+                "citations": citations,
+                "model": payload.model
+            }
+
+    reply_text: str = str(result.get("text", ""))
+    raw_citations = result.get("citations", [])
+    reply_citations: List[Dict[str, Any]] = list(raw_citations) if isinstance(raw_citations, list) else []
 
     # 6. Record assistant turn in SQLite database
     asst_msg_id = f"msg-asst-{int(time.time() * 1000)}"
@@ -732,12 +822,12 @@ def chat_query(payload: ChatQueryRequest):
         session_id=session_id,
         message_id=asst_msg_id,
         sender="assistant",
-        text=result["text"],
-        citations=result["citations"],
+        text=reply_text,
+        citations=reply_citations,
         model=payload.model,
         detected_language=payload.language or "auto",
         timestamp=current_time,
-        metadata={"recalledTurnsCount": len(recalled_memories)}
+        metadata={"recalledTurnsCount": len(recalled_memories), "mode": active_mode}
     )
 
     # 7. Vectorize assistant turn for future semantic retrieval
@@ -746,23 +836,27 @@ def chat_query(payload: ChatQueryRequest):
         message_id=asst_msg_id,
         sender="assistant",
         turn_index=2,
-        text=result["text"],
+        text=reply_text,
         timestamp=current_time
     )
 
+    response_data: Dict[str, Any] = {
+        "id": asst_msg_id,
+        "sessionId": session_id,
+        "sender": "assistant",
+        "timestamp": current_time,
+        "text": reply_text,
+        "citations": reply_citations,
+        "model": payload.model,
+        "detectedLanguage": payload.language,
+        "recalledMemories": recalled_memories
+    }
+    if draft_manuscript:
+        response_data["draftManuscript"] = draft_manuscript
+
     return {
         "success": True,
-        "data": {
-            "id": asst_msg_id,
-            "sessionId": session_id,
-            "sender": "assistant",
-            "timestamp": current_time,
-            "text": result["text"],
-            "citations": result["citations"],
-            "model": payload.model,
-            "detectedLanguage": payload.language,
-            "recalledMemories": recalled_memories
-        }
+        "data": response_data
     }
 
 
@@ -787,7 +881,6 @@ def verify_web_claim(payload: WebVerifyRequest):
             }
         }
 
-    # If no DOI in string, search scholarly repositories
     search_hits = web_verifier_engine.search_and_verify(payload.claim)
     verified = len(search_hits) > 0
     return {
@@ -846,6 +939,13 @@ def export_paper_document(payload: ExportPaperRequest):
         )
 
     elif fmt == "latex" or fmt == "tex":
+        if paper_exporter_service.has_figures(full_paper):
+            zip_io = paper_exporter_service.export_latex_bundle(full_paper)
+            return Response(
+                content=zip_io.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_latex.zip"}
+            )
         tex_content = paper_exporter_service.export_latex(full_paper)
         return Response(
             content=tex_content,
@@ -854,7 +954,13 @@ def export_paper_document(payload: ExportPaperRequest):
         )
 
     else:
-        # Default markdown
+        if paper_exporter_service.has_figures(full_paper):
+            zip_io = paper_exporter_service.export_markdown_bundle(full_paper)
+            return Response(
+                content=zip_io.getvalue(),
+                media_type="application/zip",
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_markdown.zip"}
+            )
         md_content = paper_exporter_service.export_markdown(full_paper)
         return Response(
             content=md_content,
@@ -863,28 +969,90 @@ def export_paper_document(payload: ExportPaperRequest):
         )
 
 
+@app.post("/api/draft/sync")
+def sync_draft_document(payload: DraftSyncRequest):
+    """
+    Syncs the active editable draft from authoring editor to the backend corpus & hybrid retriever.
+    """
+    doc_id = "doc-draft"
+    paper_data = {
+        "id": doc_id,
+        "title": payload.title or "Editable Draft Manuscript",
+        "author": "Manuscript Draft (Author)",
+        "affiliation": "Active Research Workspace",
+        "doi": "draft/local-workspace",
+        "totalPages": max(1, len(payload.sections)),
+        "abstract": payload.abstract or "",
+        "sections": payload.sections,
+        "languages": ["EN"],
+        "isDraft": True
+    }
+    PAPER_DATABASE[doc_id] = paper_data
+    if retriever_service is not None and payload.sections:
+        try:
+            retriever_service.index_paper(doc_id, payload.sections, paper_metadata=paper_data)
+        except Exception as e:
+            print(f"[DraftSync] Retriever indexing note: {e}")
+    return {
+        "success": True,
+        "data": {
+            "documentId": doc_id,
+            "title": paper_data["title"],
+            "sectionsCount": len(payload.sections)
+        }
+    }
+
+
 @app.post("/api/generate/section")
 def generate_section_content(payload: GenerateSectionRequest):
-    """Generates a complete academic manuscript section grounded in evidence."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
-    
+    """
+    Generates a complete academic manuscript section grounded across all uploaded
+    multilingual reference papers (or a specific target document).
+    """
+    ref_papers = get_reference_papers()
+    exclude_draft = len(ref_papers) > 0 and (payload.documentId in (None, "doc-draft", "all"))
+    target_doc = None if exclude_draft or payload.documentId == "all" else payload.documentId
+
     query = f"Synthesize academic section for: '{payload.sectionTitle}'. {payload.instructions or ''}"
-    retrieved = []
-    if retriever_service:
-        retrieved = retriever_service.hybrid_retrieve(query, top_k=3, document_id=payload.documentId)
+    retrieved = retrieve_corpus_evidence(
+        query=query,
+        top_k=max(3, len(ref_papers)),
+        document_id=target_doc,
+        exclude_draft=exclude_draft
+    )
 
     if generator_service and retrieved:
         res = generator_service.answer_query(
-            query=f"Draft an academic section for '{payload.sectionTitle}'. Ground every claim in [1], [2].",
+            query=f"Draft a comprehensive academic section for '{payload.sectionTitle}'. Ground every claim in the reference papers using [1], [2]. {payload.instructions or ''}",
             retrieved_contexts=retrieved,
-            model_name="arc-1a"
+            model_name="arc-1a",
+            mode="authoring",
+            reference_papers=ref_papers
         )
         content = res["text"]
         citations = res["citations"]
+    elif ref_papers and synthesize_multilingual_research_paper is not None:
+        paper_syn = synthesize_multilingual_research_paper(
+            topic=payload.sectionTitle,
+            reference_papers=ref_papers,
+            retrieved_contexts=retrieved,
+            generator_service=None,
+            instructions=payload.instructions
+        )
+        # Pick the best matching section from the synthesized paper
+        sec_lower = payload.sectionTitle.lower()
+        matched_sec = paper_syn["sections"][0]
+        for s in paper_syn["sections"]:
+            if any(w in s["title"].lower() for w in sec_lower.split() if len(w) > 3):
+                matched_sec = s
+                break
+        content = matched_sec["content"]
+        citations = paper_syn["citations"]
     else:
+        paper = get_paper_or_default(payload.documentId)
         sec_sample = paper.get("sections", [{}])[0].get("content", paper.get("abstract", ""))
         content = f"Regarding {payload.sectionTitle}: Empirical findings confirm that {sec_sample[:280]} [1]."
-        citations = [{"id": 1, "text": f"Section 1 (Page 1)", "page": 1, "section": "INTRODUCTION"}]
+        citations = [{"id": 1, "text": "Section 1 (Page 1)", "page": 1, "section": "INTRODUCTION"}]
 
     return {
         "success": True,
@@ -896,6 +1064,54 @@ def generate_section_content(payload: GenerateSectionRequest):
     }
 
 
+@app.post("/api/generate/paper")
+def generate_full_research_paper(payload: GeneratePaperRequest):
+    """
+    Synthesizes a complete, publication-ready academic research paper that refers to,
+    compares, and cites all uploaded multilingual reference papers ([1], [2], ...).
+    Automatically updates the active manuscript draft (doc-draft) and returns
+    structured sections, citations, TipTap HTML, and Markdown.
+    """
+    if synthesize_multilingual_research_paper is None:
+        raise HTTPException(status_code=500, detail="Authoring synthesis engine unavailable.")
+
+    ref_papers = get_reference_papers(payload.referenceIds)
+    retrieved = retrieve_corpus_evidence(
+        query=f"{payload.topic} {payload.instructions or ''}",
+        top_k=max(6, len(ref_papers) * 2),
+        document_id="all",
+        exclude_draft=True
+    )
+
+    synthesized = synthesize_multilingual_research_paper(
+        topic=payload.topic,
+        reference_papers=ref_papers,
+        retrieved_contexts=retrieved,
+        generator_service=generator_service,
+        style=payload.style,
+        instructions=payload.instructions
+    )
+
+    # Sync into PAPER_DATABASE["doc-draft"]
+    PAPER_DATABASE["doc-draft"] = {
+        "id": "doc-draft",
+        "title": synthesized["title"],
+        "author": "Manuscript Draft (Author)",
+        "affiliation": "Active Research Workspace",
+        "doi": "draft/local-workspace",
+        "totalPages": max(1, len(synthesized["sections"])),
+        "abstract": synthesized["abstract"],
+        "sections": synthesized["sections"],
+        "languages": ["EN"],
+        "isDraft": True
+    }
+
+    return {
+        "success": True,
+        "data": synthesized
+    }
+
+
 # ---------------------------------------------------------------------------
 # NLI CLAIM VERIFICATION & CITATION INTENT
 # ---------------------------------------------------------------------------
@@ -903,8 +1119,8 @@ def generate_section_content(payload: GenerateSectionRequest):
 @app.post("/api/verify/claim")
 def verify_claim(payload: ClaimVerificationRequest):
     """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
-    
+    paper = get_paper_or_default(payload.documentId)
+
     if verifier_service and retriever_service:
         retrieved = retriever_service.retrieve(payload.hypothesis, top_k=3)
         candidate_premises = [
@@ -938,7 +1154,7 @@ def classify_intent(payload: IntentClassificationRequest):
 @app.post("/api/reports/generate")
 def generate_report(payload: GenerateReportRequest):
     """Triggers automated literature synthesis for a document."""
-    paper = PAPER_DATABASE.get(payload.documentId, PAPER_DATABASE.get("doc-101", list(PAPER_DATABASE.values())[0]))
+    paper = get_paper_or_default(payload.documentId)
     if generator_service:
         report = generator_service.generate_prisma_report(paper)
     else:
@@ -960,6 +1176,69 @@ def classify_text(payload: ClassifyRequest):
     else:
         result = {"section": "METHODOLOGY", "confidence": 0.89}
     return {"success": True, "data": result}
+
+
+# ---------------------------------------------------------------------------
+# ACADEMIC PAPER SCRAPING BOT ENDPOINTS (arXiv / Semantic Scholar / Google Scholar)
+# ---------------------------------------------------------------------------
+
+@app.post("/api/scraper/search")
+def search_academic_scraper(payload: ScraperSearchRequest):
+    """
+    Searches arXiv, Semantic Scholar, and Google Scholar via the integrated
+    scraper bot and returns structured paper metadata & open-access PDF links.
+    """
+    if not payload.query or not payload.query.strip():
+        raise HTTPException(status_code=400, detail="Search query must not be empty.")
+
+    results = scraper_bot_service.search_papers(
+        query=payload.query.strip(),
+        source=payload.source,
+        limit=payload.limit,
+        start_year=payload.startYear,
+        end_year=payload.endYear
+    )
+    return {
+        "success": True,
+        "count": len(results),
+        "source": payload.source,
+        "data": results
+    }
+
+
+@app.post("/api/scraper/ingest")
+def ingest_scraped_papers(payload: ScraperIngestRequest):
+    """
+    Downloads (if open-access PDF is available) and ingests one or more scraped
+    research papers into PAPER_DATABASE, runs math-preserving multilingual
+    translation, and indexes chunks into SemanticRetriever.
+    """
+    targets: List[Dict[str, Any]] = []
+    if payload.paper:
+        targets.append(payload.paper)
+    if payload.papers:
+        targets.extend(payload.papers)
+
+    if not targets:
+        raise HTTPException(status_code=400, detail="Provide 'paper' or 'papers' to ingest.")
+
+    ingested_docs = []
+    for p_dict in targets:
+        doc = scraper_bot_service.ingest_scraped_paper(
+            paper_dict=p_dict,
+            paper_database=PAPER_DATABASE,
+            retriever_service=retriever_service,
+            translator=translator_service,
+            download_pdf=payload.downloadPdf
+        )
+        ingested_docs.append(doc)
+
+    return {
+        "success": True,
+        "ingestedCount": len(ingested_docs),
+        "data": ingested_docs[0] if len(ingested_docs) == 1 and payload.paper else ingested_docs,
+        "papers": ingested_docs
+    }
 
 
 # ---------------------------------------------------------------------------

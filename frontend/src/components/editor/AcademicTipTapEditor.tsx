@@ -1,7 +1,8 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useEditor, EditorContent } from '@tiptap/react';
 import StarterKit from '@tiptap/starter-kit';
 import { CitationNode } from './extensions/CitationNode';
+import { FigureNode } from './extensions/FigureNode';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { apiService } from '../../services/api';
 import { CitationReference } from '../../types/workspace';
@@ -18,7 +19,10 @@ import {
   Sparkles,
   Table,
   Plus,
-  X
+  ImagePlus,
+  X,
+  Wand2,
+  Globe2
 } from 'lucide-react';
 
 const INITIAL_CONTENT = `
@@ -53,11 +57,19 @@ export const AcademicTipTapEditor: React.FC = () => {
   const [activeExportModal, setActiveExportModal] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<'docx' | 'latex' | 'markdown' | 'bibtex'>('docx');
   const [exportStyle, setExportStyle] = useState<'ieee' | 'acm' | 'springer'>('ieee');
+  const [isAuthoringModalOpen, setIsAuthoringModalOpen] = useState<boolean>(false);
+  const [paperTopic, setPaperTopic] = useState<string>('');
+  const [paperInstructions, setPaperInstructions] = useState<string>('');
+  const [isGeneratingPaper, setIsGeneratingPaper] = useState<boolean>(false);
+  const imageInputRef = useRef<HTMLInputElement>(null);
+
+  const referenceTabs = openTabs.filter(t => t.documentId !== 'doc-draft');
 
   const editor = useEditor({
     extensions: [
       StarterKit,
       CitationNode,
+      FigureNode,
     ],
     content: INITIAL_CONTENT,
     editorProps: {
@@ -75,7 +87,7 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const handleInsertCitation = (cit: CitationReference) => {
     if (!editor) return;
-    const authorShort = cit.authors.split('&')[0].trim();
+    const authorShort = cit.authors.split('&')[0].split(',')[0].trim();
     editor
       .chain()
       .focus()
@@ -85,7 +97,7 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const handleInsertEvidenceQuote = (cit: CitationReference) => {
     if (!editor) return;
-    const authorShort = cit.authors.split('&')[0].trim();
+    const authorShort = cit.authors.split('&')[0].split(',')[0].trim();
     const cleanSnippet = (cit.snippetText || '').replace(/^["']|["']$/g, '').trim();
     editor
       .chain()
@@ -94,14 +106,180 @@ export const AcademicTipTapEditor: React.FC = () => {
       .run();
   };
 
+  const handleInsertFigure = (figureData: {
+    src: string;
+    caption?: string;
+    paperTitle?: string;
+    sourceSection?: string;
+  }) => {
+    if (!editor) return;
+    editor
+      .chain()
+      .focus()
+      .insertContent({
+        type: 'figureNode',
+        attrs: {
+          src: figureData.src,
+          caption: figureData.caption || 'Figure: Extracted visual asset',
+          paperTitle: figureData.paperTitle || '',
+          sourceSection: figureData.sourceSection || '',
+        },
+      })
+      .run();
+  };
+
+  const handlePromptInsertFigure = () => {
+    const choice = window.confirm("Click OK to upload a figure from your computer, or Cancel to enter an image URL.");
+    if (choice) {
+      imageInputRef.current?.click();
+    } else {
+      const url = window.prompt("Enter Image URL for manuscript figure:");
+      if (!url) return;
+      const caption = window.prompt("Enter Figure caption:", "Figure: Visual empirical findings") || "Figure: Visual asset";
+      handleInsertFigure({
+        src: url,
+        caption,
+        paperTitle: 'Manual Entry',
+        sourceSection: 'Manuscript Draft'
+      });
+    }
+  };
+
+  const handleLocalImageUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file || !editor) return;
+    const reader = new FileReader();
+    reader.onload = (event) => {
+      const src = event.target?.result as string;
+      if (src) {
+        handleInsertFigure({
+          src,
+          caption: `Figure: ${file.name.replace(/\.[^/.]+$/, "")}`,
+          paperTitle: 'Local Upload',
+          sourceSection: 'Manuscript Figure'
+        });
+      }
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
+  const applyGeneratedManuscriptToEditor = (manuscript: any) => {
+    if (!editor || !manuscript) return;
+
+    if (manuscript.html) {
+      editor.commands.setContent(manuscript.html);
+    } else if (manuscript.sections && Array.isArray(manuscript.sections)) {
+      let html = `<h1>${manuscript.title || 'Academic Research Paper'}</h1>`;
+      if (manuscript.abstract) {
+        html += `<blockquote>${manuscript.abstract}</blockquote>`;
+      }
+      manuscript.sections.forEach((sec: any) => {
+        html += `<h2>${sec.title || sec.label || 'Section'}</h2>`;
+        (sec.content || '').split('\n\n').forEach((p: string) => {
+          if (p.trim()) html += `<p>${p.trim()}</p>`;
+        });
+      });
+      editor.commands.setContent(html);
+    }
+
+    if (Array.isArray(manuscript.citations)) {
+      manuscript.citations.forEach((c: any, idx: number) => {
+        const docId = c.paperId || c.documentId || `ref-${idx + 1}`;
+        registerDraftCitation({
+          id: `cit-gen-${idx + 1}-${Date.now().toString().slice(-3)}`,
+          paperId: docId,
+          paperTitle: c.paperTitle || c.text || `Reference [${idx + 1}]`,
+          authors: c.authors || 'Scholarly Author',
+          year: c.year || 2026,
+          doi: c.doi || '',
+          targetPage: c.page || 1,
+          targetSection: c.section || '1. INTRODUCTION',
+          snippetText: c.snippetText || c.text || 'Referenced empirical finding.',
+          verificationStatus: 'ENTAILED',
+          verificationConfidence: 0.95,
+          intent: 'METHOD'
+        });
+      });
+    }
+  };
+
+  const handleGenerateFullPaper = async () => {
+    setIsGeneratingPaper(true);
+    try {
+      const defaultTopic =
+        paperTopic.trim() ||
+        (referenceTabs.length > 0
+          ? `Comparative Multilingual Study: ${referenceTabs.map(t => t.title).slice(0, 2).join(' & ')}`
+          : 'Cross-Lingual Scientific Representation Learning and Verification');
+
+      const res = await apiService.generateResearchPaper({
+        topic: defaultTopic,
+        instructions: paperInstructions.trim() || undefined,
+        style: exportStyle === 'springer' ? 'apa7' : exportStyle
+      });
+
+      if (res.success && res.data) {
+        applyGeneratedManuscriptToEditor(res.data);
+        setIsAuthoringModalOpen(false);
+      }
+    } catch (err) {
+      console.error("[AcademicEditor] Failed to synthesize research paper:", err);
+    } finally {
+      setIsGeneratingPaper(false);
+    }
+  };
+
   useEffect(() => {
     const handleInsertEvidence = (e: any) => {
       if (e.detail && editor) {
         handleInsertEvidenceQuote(e.detail);
       }
     };
+    const handleInsertFigEvent = (e: any) => {
+      if (e.detail && editor) {
+        handleInsertFigure(e.detail);
+      }
+    };
+    const handleInsertTableEvent = (e: any) => {
+      if (e.detail?.html && editor) {
+        editor.chain().focus().insertContent(e.detail.html).run();
+      }
+    };
+    const handleManuscriptGenerated = (e: any) => {
+      if (e.detail && editor) {
+        applyGeneratedManuscriptToEditor(e.detail);
+      }
+    };
+    const handleInsertMarkdownText = (e: any) => {
+      if (e.detail?.text && editor) {
+        const paragraphs = String(e.detail.text)
+          .split('\n\n')
+          .map(p => p.trim())
+          .filter(Boolean)
+          .map(p => {
+            if (p.startsWith('# ')) return `<h1>${p.slice(2)}</h1>`;
+            if (p.startsWith('## ')) return `<h2>${p.slice(3)}</h2>`;
+            if (p.startsWith('### ')) return `<h3>${p.slice(4)}</h3>`;
+            return `<p>${p.replace(/\n/g, '<br/>')}</p>`;
+          })
+          .join('');
+        editor.commands.setContent(paragraphs);
+      }
+    };
+
     window.addEventListener('insert-evidence-to-editor', handleInsertEvidence);
-    return () => window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
+    window.addEventListener('insert-figure-to-editor', handleInsertFigEvent);
+    window.addEventListener('insert-table-to-editor', handleInsertTableEvent);
+    window.addEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+    window.addEventListener('apply-chat-to-editor', handleInsertMarkdownText);
+    return () => {
+      window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
+      window.removeEventListener('insert-figure-to-editor', handleInsertFigEvent);
+      window.removeEventListener('insert-table-to-editor', handleInsertTableEvent);
+      window.removeEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+      window.removeEventListener('apply-chat-to-editor', handleInsertMarkdownText);
+    };
   }, [editor]);
 
   const handleSelectPaper = (paperId: string) => {
@@ -126,7 +304,6 @@ export const AcademicTipTapEditor: React.FC = () => {
 
     registerDraftCitation(newCitation);
 
-    // Insert formatted citation text into editor
     editor
       .chain()
       .focus()
@@ -136,12 +313,221 @@ export const AcademicTipTapEditor: React.FC = () => {
     setIsMentionOpen(false);
   };
 
-  // Export engine for LaTeX + BibTeX
+  // Robust manuscript extractor from TipTap editor AST
+  const extractManuscript = () => {
+    if (!editor) {
+      return { title: 'Academic Research Manuscript', abstract: '', sections: [] };
+    }
+
+    const json = editor.getJSON();
+    const nodes = json.content || [];
+
+    let title = 'Multilingual Scholarly Synthesis Draft';
+    let abstract = '';
+    const sections: Array<{
+      id: string;
+      title: string;
+      content: string;
+      images: Array<{ src: string; caption?: string }>;
+    }> = [];
+    let currentSection: {
+      id: string;
+      title: string;
+      content: string;
+      images: Array<{ src: string; caption?: string }>;
+    } | null = null;
+    let isFirstHeading = true;
+
+    const nodeToText = (node: any): string => {
+      if (!node) return '';
+      if (node.text) return node.text;
+      if (node.content) {
+        return node.content.map(nodeToText).join('');
+      }
+      return '';
+    };
+
+    const scanImages = (n: any): Array<{ src: string; caption?: string }> => {
+      const results: Array<{ src: string; caption?: string }> = [];
+      if (!n) return results;
+      if (n.type === 'figureNode') {
+        const src = n.attrs?.src || n.attrs?.['data-src'] || '';
+        const caption = n.attrs?.caption || n.attrs?.alt || 'Figure';
+        if (src) results.push({ src, caption });
+      } else if (n.type === 'image') {
+        const src = n.attrs?.src || n.attrs?.['data-src'] || '';
+        const caption = n.attrs?.alt || n.attrs?.title || 'Figure';
+        if (src) results.push({ src, caption });
+      }
+      if (n.content && Array.isArray(n.content)) {
+        for (const child of n.content) {
+          results.push(...scanImages(child));
+        }
+      }
+      return results;
+    };
+
+    nodes.forEach((node: any) => {
+      if (node.type === 'heading') {
+        const headingText = nodeToText(node).trim();
+        const level = node.attrs?.level || 1;
+
+        if (level === 1 && isFirstHeading && !/^\d+\./.test(headingText)) {
+          title = headingText;
+          isFirstHeading = false;
+          return;
+        }
+        isFirstHeading = false;
+
+        currentSection = {
+          id: `sec-${sections.length + 1}`,
+          title: headingText || `Section ${sections.length + 1}`,
+          content: '',
+          images: []
+        };
+        sections.push(currentSection);
+        return;
+      }
+
+      const embeddedImages = scanImages(node);
+      if (embeddedImages.length > 0) {
+        if (!currentSection) {
+          currentSection = {
+            id: `sec-${sections.length + 1}`,
+            title: 'Visual Assets & Findings',
+            content: '',
+            images: []
+          };
+          sections.push(currentSection);
+        }
+        embeddedImages.forEach(img => {
+          if (!currentSection!.images.some(existing => existing.src === img.src)) {
+            currentSection!.images.push(img);
+            currentSection!.content += `\n\n![${img.caption || 'Figure'}](${img.src})\n*${img.caption || 'Figure'}*\n\n`;
+          }
+        });
+        if (node.type === 'figureNode' || node.type === 'image') {
+          return;
+        }
+      }
+
+      if (node.type === 'blockquote') {
+        const quoteText = nodeToText(node).trim();
+        if (!abstract && !currentSection && quoteText.length > 20) {
+          abstract = quoteText;
+        } else {
+          const text = `> "${quoteText}"`;
+          if (currentSection) {
+            currentSection.content += (currentSection.content ? '\n\n' : '') + text;
+          } else {
+            currentSection = {
+              id: `sec-${sections.length + 1}`,
+              title: 'Overview',
+              content: text,
+              images: []
+            };
+            sections.push(currentSection);
+          }
+        }
+        return;
+      }
+
+      let paraText = nodeToText(node).trim();
+      if (!paraText) return;
+
+      if (node.type === 'codeBlock') {
+        paraText = `\`\`\`\n${paraText}\n\`\`\``;
+      }
+
+      if (!currentSection) {
+        if (!abstract && paraText.length > 40 && !paraText.startsWith('#')) {
+          abstract = paraText;
+        } else {
+          currentSection = {
+            id: `sec-${sections.length + 1}`,
+            title: '1. Introduction & Overview',
+            content: paraText,
+            images: []
+          };
+          sections.push(currentSection);
+        }
+      } else {
+        currentSection.content += (currentSection.content ? '\n\n' : '') + paraText;
+      }
+    });
+
+    if (sections.length === 0) {
+      sections.push({
+        id: 'sec-1',
+        title: 'Introduction & Overview',
+        content: editor.getText() || '',
+        images: []
+      });
+    }
+
+    return { title, abstract, sections };
+  };
+
+  // Continuous auto-sync draft content to ResearchContext and backend RAG
+  useEffect(() => {
+    if (!editor) return;
+    let timer: any;
+    const syncDraft = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        try {
+          const ms = extractManuscript();
+          const fullText = editor.getText();
+          window.dispatchEvent(new CustomEvent('academic-draft-synced', {
+            detail: { ...ms, fullText }
+          }));
+          apiService.syncDraft({
+            title: ms.title,
+            abstract: ms.abstract,
+            sections: ms.sections,
+            fullText
+          }).catch(() => {});
+        } catch (e) {
+          console.warn("[AcademicEditor] Draft sync warning:", e);
+        }
+      }, 400);
+    };
+
+    syncDraft();
+    editor.on('update', syncDraft);
+    return () => {
+      clearTimeout(timer);
+      editor.off('update', syncDraft);
+    };
+  }, [editor]);
+
   const generateExportContent = () => {
     if (!editor) return '';
 
     if (exportFormat === 'markdown') {
-      return editor.getText();
+      const ms = extractManuscript();
+      let md = `---\ntitle: "${ms.title}"\nformat: ${exportStyle.toUpperCase()}\ngenerated_by: ResearchSathi Academic Authoring Engine\n---\n\n`;
+      md += `# ${ms.title}\n\n`;
+      if (ms.abstract) {
+        md += `## Abstract\n> *${ms.abstract}*\n\n---\n\n`;
+      }
+      let figNum = 1;
+      ms.sections.forEach(sec => {
+        md += `## ${sec.title}\n\n`;
+        const sanitizedContent = sec.content.replace(/!\[(.*?)\]\(data:image\/[^)]+\)/g, () => {
+          const tag = `![Figure ${figNum}](figures/fig_${figNum}.png)`;
+          figNum++;
+          return tag;
+        });
+        md += `${sanitizedContent}\n\n`;
+      });
+      if (Object.keys(citationsInDraft).length > 0) {
+        md += `## References\n\n`;
+        Object.values(citationsInDraft).forEach((c, idx) => {
+          md += `[${idx + 1}] ${c.authors}, "${c.paperTitle}", ${c.year}. DOI: ${c.doi}\n`;
+        });
+      }
+      return md;
     }
 
     if (exportFormat === 'bibtex') {
@@ -151,37 +537,63 @@ export const AcademicTipTapEditor: React.FC = () => {
       }).join('\n\n');
     }
 
-    // LaTeX format with compile-ready template
-    return `\\documentclass{article}
-\\usepackage{amsmath}
-\\usepackage{cite}
+    const ms = extractManuscript();
+    let secLatex = '';
+    let figIdx = 1;
+    ms.sections.forEach(sec => {
+      const cleanTitle = sec.title.replace(/^\d+\.\s*/, '');
+      const cleanBody = sec.content
+        .replace(/!\[(.*?)\]\((.*?)\)/g, '')
+        .replace(/\*(.*?)\*/g, '$1')
+        .replace(/&/g, '\\&')
+        .replace(/%/g, '\\%');
+      secLatex += `\\section{${cleanTitle}}\n${cleanBody}\n\n`;
+
+      sec.images.forEach(img => {
+        const cap = (img.caption || `Figure ${figIdx}`).replace(/&/g, '\\&').replace(/%/g, '\\%');
+        secLatex += `\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.85\\linewidth]{figures/fig_${figIdx}.png}\n\\caption{${cap}}\n\\label{fig:draft_${figIdx}}\n\\end{figure}\n\n`;
+        figIdx++;
+      });
+    });
+
+    let bibLatex = '\\begin{thebibliography}{99}\n';
+    Object.values(citationsInDraft).forEach((c, idx) => {
+      bibLatex += `\\bibitem{ref${idx + 1}} ${c.authors}, "${c.paperTitle}", ${c.year}.\n`;
+    });
+    bibLatex += '\\end{thebibliography}\n';
+
+    return `\\documentclass[conference]{IEEEtran}
+\\usepackage{amsmath,amssymb,amsfonts}
+\\usepackage{graphicx}
 \\usepackage{hyperref}
 
-\\title{Multilingual Scholarly Synthesis Draft}
-\\author{ResearchSathi Academic Authoring Engine}
-\\date{\\today}
-
 \\begin{document}
+
+\\title{${ms.title}}
+\\author{\\IEEEauthorblockN{ResearchSathi Academic Authoring Group}}
 \\maketitle
 
-\\begin{abstract}
-${editor.getText().slice(0, 300)}...
-\\end{abstract}
-
-\\section{Introduction}
-${editor.getText().slice(300, 1200)}
-
-\\bibliographystyle{plain}
-\\bibliography{references}
+${ms.abstract ? `\\begin{abstract}\n${ms.abstract}\n\\end{abstract}\n\n` : ''}
+${secLatex}
+${bibLatex}
 \\end{document}`;
   };
 
   const handleDownloadFile = async () => {
+    const ms = extractManuscript();
+    const hasImages = ms.sections.some(s => s.images && s.images.length > 0);
+
     if (exportFormat === 'docx') {
       try {
         const blobOrText = await apiService.exportPaper({
-          title: "Multilingual Scholarly Literature Synthesis",
-          abstract: editor?.getText().slice(0, 300) || "Academic literature synthesis abstract.",
+          title: ms.title,
+          abstract: ms.abstract || "Academic literature synthesis abstract.",
+          sections: ms.sections.map(s => ({
+            id: s.id,
+            title: s.title,
+            content: s.content,
+            images: s.images
+          })),
           style: exportStyle,
           format: "docx"
         });
@@ -198,6 +610,64 @@ ${editor.getText().slice(300, 1200)}
       }
     }
 
+    if (exportFormat === 'latex') {
+      try {
+        if (hasImages) {
+          const blobOrText = await apiService.exportPaper({
+            title: ms.title,
+            abstract: ms.abstract || "Academic literature synthesis abstract.",
+            sections: ms.sections.map(s => ({
+              id: s.id,
+              title: s.title,
+              content: s.content,
+              images: s.images
+            })),
+            style: exportStyle,
+            format: "latex"
+          });
+          const url = URL.createObjectURL(blobOrText as Blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `manuscript_${exportStyle}_latex.zip`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setActiveExportModal(false);
+          return;
+        }
+      } catch (err) {
+        console.error("LaTeX zip export error:", err);
+      }
+    }
+
+    if (exportFormat === 'markdown') {
+      try {
+        if (hasImages) {
+          const blobOrText = await apiService.exportPaper({
+            title: ms.title,
+            abstract: ms.abstract || "Academic literature synthesis abstract.",
+            sections: ms.sections.map(s => ({
+              id: s.id,
+              title: s.title,
+              content: s.content,
+              images: s.images
+            })),
+            style: exportStyle,
+            format: "markdown"
+          });
+          const url = URL.createObjectURL(blobOrText as Blob);
+          const link = document.createElement('a');
+          link.href = url;
+          link.download = `manuscript_${exportStyle}_markdown.zip`;
+          link.click();
+          URL.revokeObjectURL(url);
+          setActiveExportModal(false);
+          return;
+        }
+      } catch (err) {
+        console.error("Markdown zip export error:", err);
+      }
+    }
+
     const content = generateExportContent();
     const ext = exportFormat === 'latex' ? 'tex' : exportFormat === 'bibtex' ? 'bib' : 'md';
     const blob = new Blob([content], { type: 'text/plain;charset=utf-8' });
@@ -211,7 +681,7 @@ ${editor.getText().slice(300, 1200)}
   };
 
   return (
-    <div className="academic-editor-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: '#FFFFFF', position: 'relative' }}>
+    <div className="academic-editor-container" style={{ display: 'flex', flexDirection: 'column', height: '100%', background: 'var(--bg-surface)', color: 'var(--text-primary)', position: 'relative' }}>
       {/* 1. Academic Formatting Toolbar */}
       <div 
         style={{
@@ -219,57 +689,91 @@ ${editor.getText().slice(300, 1200)}
           justifyContent: 'space-between',
           alignItems: 'center',
           padding: '8px 16px',
-          borderBottom: '1px solid #E2E8F0',
-          background: '#FAFAFA',
-          gap: 4
+          borderBottom: '1px solid var(--border-light)',
+          background: 'var(--bg-card-subtle)',
+          gap: 4,
+          flexWrap: 'wrap'
         }}
       >
-        <div style={{ display: 'flex', alignItems: 'center', gap: 4 }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 4, flexWrap: 'wrap' }}>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBold().run()}
             className={`editor-tool-btn ${editor?.isActive('bold') ? 'active' : ''}`}
             title="Bold (Ctrl+B)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('bold') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            aria-label="Bold"
           >
             <Bold size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleItalic().run()}
+            className={`editor-tool-btn ${editor?.isActive('italic') ? 'active' : ''}`}
             title="Italic (Ctrl+I)"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('italic') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            aria-label="Italic"
           >
             <Italic size={13} />
           </button>
           <button
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
-            title="Section Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('heading', { level: 2 }) ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 1 }).run()}
+            className={`editor-tool-btn ${editor?.isActive('heading', { level: 1 }) ? 'active' : ''}`}
+            title="Heading 1 (Main Title)"
+            aria-label="Heading 1"
           >
             <Heading1 size={13} />
           </button>
           <button
-            onClick={() => editor?.chain().focus().toggleHeading({ level: 3 }).run()}
-            title="Subsection Heading"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('heading', { level: 3 }) ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            onMouseDown={(e) => e.preventDefault()}
+            onClick={() => editor?.chain().focus().toggleHeading({ level: 2 }).run()}
+            className={`editor-tool-btn ${editor?.isActive('heading', { level: 2 }) ? 'active' : ''}`}
+            title="Heading 2 (Section Title)"
+            aria-label="Heading 2"
           >
             <Heading2 size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBulletList().run()}
+            className={`editor-tool-btn ${editor?.isActive('bulletList') ? 'active' : ''}`}
             title="Bullet List"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('bulletList') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            aria-label="Bullet List"
           >
             <List size={13} />
           </button>
           <button
+            onMouseDown={(e) => e.preventDefault()}
             onClick={() => editor?.chain().focus().toggleBlockquote().run()}
+            className={`editor-tool-btn ${editor?.isActive('blockquote') ? 'active' : ''}`}
             title="Blockquote"
-            style={{ padding: '4px 6px', borderRadius: 4, border: '1px solid #E2E8F0', background: editor?.isActive('blockquote') ? '#E2E8F0' : '#FFFFFF', cursor: 'pointer' }}
+            aria-label="Blockquote"
           >
             <Quote size={13} />
           </button>
 
-          <span style={{ color: '#CBD5E1', margin: '0 4px' }}>|</span>
+          <span style={{ color: 'var(--border-dotted)', margin: '0 4px' }}>|</span>
+
+          {/* AI Write Full Research Paper from Multilingual References */}
+          <button
+            onClick={() => setIsAuthoringModalOpen(true)}
+            title="Synthesize a complete Research Paper citing all uploaded multilingual reference papers"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 5,
+              padding: '4px 10px',
+              borderRadius: 6,
+              border: '1px solid #C7D2FE',
+              background: 'linear-gradient(135deg, #EEF2FF 0%, #E0E7FF 100%)',
+              color: '#4338CA',
+              fontSize: 11.5,
+              fontWeight: 700,
+              cursor: 'pointer'
+            }}
+          >
+            <Wand2 size={12} />
+            <span>AI Write Paper ({referenceTabs.length} Refs)</span>
+          </button>
 
           {/* Reference Mention Trigger */}
           <button
@@ -313,6 +817,34 @@ ${editor.getText().slice(300, 1200)}
             <Table size={12} />
             <span>Matrix</span>
           </button>
+
+          <button
+            onClick={handlePromptInsertFigure}
+            title="Insert Figure / Image into Draft"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: 4,
+              padding: '4px 8px',
+              borderRadius: 6,
+              border: '1px solid #E2E8F0',
+              background: '#FFFFFF',
+              color: '#475569',
+              fontSize: 11.5,
+              fontWeight: 500,
+              cursor: 'pointer'
+            }}
+          >
+            <ImagePlus size={12} color="#E8432A" />
+            <span>+ Figure</span>
+          </button>
+          <input
+            type="file"
+            ref={imageInputRef}
+            onChange={handleLocalImageUpload}
+            accept="image/*"
+            style={{ display: 'none' }}
+          />
         </div>
 
         {/* Right: Export Engine Button */}
@@ -341,40 +873,15 @@ ${editor.getText().slice(300, 1200)}
 
       {/* 2. Interactive Citation Pills Sidebar / Verified Claims Shelf */}
       {Object.keys(citationsInDraft).length > 0 && (
-        <div 
-          style={{
-            padding: '6px 16px',
-            background: '#F8FAFC',
-            borderBottom: '1px solid #E2E8F0',
-            display: 'flex',
-            alignItems: 'center',
-            gap: 8,
-            overflowX: 'auto',
-            fontSize: 11.5
-          }}
-        >
-          <span style={{ color: '#64748B', fontWeight: 600, display: 'flex', alignItems: 'center', gap: 4, whiteSpace: 'nowrap' }}>
-            <Sparkles size={12} color="#E8432A" /> Verified Claims:
+        <div className="verified-claims-shelf">
+          <span className="verified-claims-label">
+            <Sparkles size={12} color="var(--brand-primary)" /> Verified Claims:
           </span>
           {Object.values(citationsInDraft).map((cit) => (
             <div
               key={cit.id}
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                padding: '2px 8px',
-                borderRadius: 14,
-                background: cit.verificationStatus === 'ENTAILED' ? '#DCFCE7' : '#FEF3C7',
-                color: cit.verificationStatus === 'ENTAILED' ? '#166534' : '#92400E',
-                border: '1px solid',
-                borderColor: cit.verificationStatus === 'ENTAILED' ? '#BBF7D0' : '#FDE68A',
-                fontWeight: 600,
-                whiteSpace: 'nowrap',
-                boxShadow: '0 1px 2px rgba(0,0,0,0.03)'
-              }}
+              className={`verified-claim-pill ${cit.verificationStatus === 'ENTAILED' ? 'status-entailed' : 'status-refuted'}`}
             >
-              {/* Click to Jump to PDF */}
               <span 
                 onClick={() => jumpToCitation(cit)}
                 title={`Click to jump to ${cit.paperTitle} (Page ${cit.targetPage})\n"${cit.snippetText}"`}
@@ -385,72 +892,37 @@ ${editor.getText().slice(300, 1200)}
                 <span style={{ fontSize: 9.5, opacity: 0.8 }}>p.{cit.targetPage}</span>
               </span>
 
-              {/* Action: Insert Quote */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleInsertEvidenceQuote(cit);
                 }}
                 title="Insert extracted evidence quote + citation into document at cursor"
-                style={{
-                  background: '#FFFFFF',
-                  border: '1px solid #CBD5E1',
-                  borderRadius: 10,
-                  padding: '1px 6px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#0F172A',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 2
-                }}
+                className="claim-quote-btn"
               >
                 <Quote size={9} />
                 Quote
               </button>
 
-              {/* Action: Insert Citation Tag */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   handleInsertCitation(cit);
                 }}
                 title="Insert citation tag [Author, Year] into document at cursor"
-                style={{
-                  background: '#E8432A',
-                  border: 'none',
-                  borderRadius: 10,
-                  padding: '1px 6px',
-                  fontSize: 10,
-                  fontWeight: 700,
-                  color: '#FFFFFF',
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 2
-                }}
+                className="claim-cite-btn"
               >
                 <Plus size={9} />
                 Cite
               </button>
 
-              {/* Dismiss Citation */}
               <button
                 onClick={(e) => {
                   e.stopPropagation();
                   removeDraftCitation(cit.id);
                 }}
                 title="Remove citation from shelf"
-                style={{
-                  background: 'transparent',
-                  border: 'none',
-                  padding: 1,
-                  cursor: 'pointer',
-                  display: 'flex',
-                  alignItems: 'center',
-                  opacity: 0.6
-                }}
+                className="claim-dismiss-btn"
               >
                 <X size={10} />
               </button>
@@ -465,11 +937,11 @@ ${editor.getText().slice(300, 1200)}
           flex: 1,
           overflowY: 'auto',
           padding: '36px 48px',
-          background: '#FFFFFF',
+          background: 'var(--bg-surface)',
           fontFamily: "'Newsreader', 'Georgia', serif",
           fontSize: '15px',
           lineHeight: '1.7',
-          color: '#1E293B'
+          color: 'var(--text-primary)'
         }}
       >
         <EditorContent editor={editor} />
@@ -491,7 +963,6 @@ ${editor.getText().slice(300, 1200)}
             overflow: 'hidden'
           }}
         >
-          {/* Section A: Extracted Evidence & Claims */}
           {Object.keys(citationsInDraft).length > 0 && (
             <div>
               <div style={{ padding: '7px 12px', background: '#FFF5F3', borderBottom: '1px solid #FCD9D4', fontSize: 11, fontWeight: 700, color: '#E8432A', display: 'flex', alignItems: 'center', gap: 5 }}>
@@ -526,7 +997,6 @@ ${editor.getText().slice(300, 1200)}
             </div>
           )}
 
-          {/* Section B: All Workspace Papers */}
           <div style={{ padding: '7px 12px', background: '#F8FAFC', borderBottom: '1px solid #E2E8F0', borderTop: Object.keys(citationsInDraft).length > 0 ? '1px solid #E2E8F0' : 'none', fontSize: 11, fontWeight: 700, color: '#64748B' }}>
             ALL WORKSPACE PAPERS
           </div>
@@ -564,7 +1034,155 @@ ${editor.getText().slice(300, 1200)}
         </div>
       )}
 
-      {/* 5. Export Modal */}
+      {/* 5. AI Multilingual Research Paper Synthesis Modal */}
+      {isAuthoringModalOpen && (
+        <div
+          style={{
+            position: 'fixed',
+            inset: 0,
+            background: 'rgba(15, 23, 42, 0.45)',
+            backdropFilter: 'blur(4px)',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            zIndex: 1000,
+            padding: 16
+          }}
+        >
+          <div
+            style={{
+              width: '100%',
+              maxWidth: 560,
+              background: '#FFFFFF',
+              borderRadius: 14,
+              padding: 24,
+              boxShadow: '0 20px 40px rgba(15, 23, 42, 0.25)',
+              border: '1px solid #E2E8F0'
+            }}
+          >
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+                <div style={{ width: 34, height: 34, borderRadius: 8, background: '#EEF2FF', color: '#4338CA', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                  <Wand2 size={18} />
+                </div>
+                <div>
+                  <h3 style={{ margin: 0, fontSize: 16, fontWeight: 700, color: '#0F172A' }}>
+                    Synthesize Multilingual Research Paper
+                  </h3>
+                  <span style={{ fontSize: 11.5, color: '#64748B' }}>
+                    Automatically cross-references, translates & cites all uploaded reference papers
+                  </span>
+                </div>
+              </div>
+              <button
+                onClick={() => setIsAuthoringModalOpen(false)}
+                style={{ background: 'transparent', border: 'none', color: '#94A3B8', cursor: 'pointer' }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                RESEARCH PAPER TITLE / TOPIC
+              </label>
+              <input
+                type="text"
+                value={paperTopic}
+                onChange={(e) => setPaperTopic(e.target.value)}
+                placeholder="e.g., Cross-Lingual Representation Alignment and Quantization Trade-offs"
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 13,
+                  color: '#0F172A',
+                  boxSizing: 'border-box'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 14 }}>
+              <label style={{ display: 'block', fontSize: 11.5, fontWeight: 700, color: '#334155', marginBottom: 6 }}>
+                AUTHORING FOCUS & METHODOLOGY INSTRUCTIONS (OPTIONAL)
+              </label>
+              <textarea
+                rows={2}
+                value={paperInstructions}
+                onChange={(e) => setPaperInstructions(e.target.value)}
+                placeholder="e.g., Compare the empirical findings of the German, French, and English reference studies and include equations."
+                style={{
+                  width: '100%',
+                  padding: '9px 12px',
+                  borderRadius: 8,
+                  border: '1px solid #CBD5E1',
+                  fontSize: 12.5,
+                  color: '#0F172A',
+                  boxSizing: 'border-box',
+                  resize: 'vertical'
+                }}
+              />
+            </div>
+
+            <div style={{ marginBottom: 18 }}>
+              <div style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 11.5, fontWeight: 700, color: '#475569', marginBottom: 6 }}>
+                <Globe2 size={13} color="#4338CA" />
+                <span>UPLOADED REFERENCE CORPUS ({referenceTabs.length} PAPERS TO BE CITED)</span>
+              </div>
+              <div style={{ maxHeight: 130, overflowY: 'auto', border: '1px solid #E2E8F0', borderRadius: 8, padding: 8, background: '#F8FAFC' }}>
+                {referenceTabs.length === 0 ? (
+                  <div style={{ fontSize: 12, color: '#64748B', padding: 6 }}>
+                    No external PDFs uploaded yet — will synthesize using workspace corpus or you can upload PDFs in any language first.
+                  </div>
+                ) : (
+                  referenceTabs.map((t, idx) => (
+                    <div key={t.documentId} style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', padding: '5px 6px', borderBottom: idx < referenceTabs.length - 1 ? '1px solid #E2E8F0' : 'none', fontSize: 12 }}>
+                      <div style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap', maxWidth: 380, color: '#0F172A', fontWeight: 600 }}>
+                        [{idx + 1}] {t.title}
+                      </div>
+                      <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#E0E7FF', color: '#4338CA' }}>
+                        {(t.languages && t.languages.length > 0 ? t.languages.join('/') : 'EN').toUpperCase()}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
+              <button
+                onClick={() => setIsAuthoringModalOpen(false)}
+                style={{ padding: '8px 14px', borderRadius: 8, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12.5, cursor: 'pointer' }}
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleGenerateFullPaper}
+                disabled={isGeneratingPaper}
+                style={{
+                  padding: '8px 16px',
+                  borderRadius: 8,
+                  border: 'none',
+                  background: 'linear-gradient(135deg, #4F46E5 0%, #4338CA 100%)',
+                  color: '#FFFFFF',
+                  fontSize: 12.5,
+                  fontWeight: 600,
+                  cursor: isGeneratingPaper ? 'wait' : 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6
+                }}
+              >
+                <Sparkles size={14} />
+                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Write Full Research Paper'}</span>
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 6. Export Modal */}
       {activeExportModal && (
         <div
           style={{

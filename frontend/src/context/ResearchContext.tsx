@@ -4,7 +4,10 @@ import {
   ResearchSession, 
   ChatMessage, 
   ActivePage, 
-  ContentViewMode 
+  ContentViewMode,
+  PAGE_ROUTES,
+  getPageFromPath,
+  UploadProgressState
 } from "../types";
 import { 
   initialSessions, 
@@ -12,14 +15,18 @@ import {
   initialChatHistory 
 } from "../services/mockData";
 import { apiService } from "../services/api";
+import { useWorkspaceStore } from "../store/workspaceStore";
+import { cleanPaper, sanitizeDocumentsMap } from "../utils/documentSanitizer";
 
 interface ResearchContextType {
   activeSession: ResearchSession;
   sessions: ResearchSession[];
   switchSession: (sessionId: string) => void;
   closeSession: (sessionId: string) => void;
+  clearAllSessions: () => void;
   createSession: (title?: string, mode?: "qa" | "authoring") => Promise<void>;
   uploadPaper: (file: File) => Promise<void>;
+  uploadProgress: UploadProgressState | null;
   chatMode: "qa" | "authoring";
   setChatMode: (mode: "qa" | "authoring") => void;
   activeDocument: AcademicPaper;
@@ -28,6 +35,7 @@ interface ResearchContextType {
   contentView: ContentViewMode;
   setContentView: (mode: ContentViewMode) => void;
   currentPage: number;
+  setCurrentPage: (page: number) => void;
   totalPages: number;
   nextPage: () => void;
   prevPage: () => void;
@@ -39,23 +47,181 @@ interface ResearchContextType {
   deleteMessage: (id: string) => void;
   isProcessingQuery: boolean;
   refreshSessions: () => Promise<void>;
+  allPapers: AcademicPaper[];
+  openPaperInAssistant: (paperId: string) => void;
+  syncedDraft: AcademicPaper;
+  selectDraftAsActive: () => void;
+  theme: "light" | "dark";
+  toggleTheme: () => void;
 }
 
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
   const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
-  const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>({});
+  const [syncedDraft, setSyncedDraft] = useState<AcademicPaper>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("researchsathi_editable_draft");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return cleanPaper(parsed);
+        }
+      } catch {}
+    }
+    return {
+      id: "doc-draft",
+      title: "Untitled Manuscript Draft",
+      author: "Author (Manuscript Draft)",
+      affiliation: "Active Authoring Workspace",
+      languages: ["EN"] as any,
+      totalPages: 1,
+      currentPage: 1,
+      doi: "draft/local-authoring",
+      abstract: "Abstract of the proposed academic study.",
+      sections: [
+        {
+          id: "sec-1",
+          label: "1. Introduction",
+          page: 1,
+          content: "Begin drafting your manuscript here or use the AI assistant to outline your sections..."
+        }
+      ]
+    };
+  });
+
+  const [theme, setTheme] = useState<"light" | "dark">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("researchsathi_theme");
+      if (saved === "dark" || saved === "light") return saved;
+      if (window.matchMedia && window.matchMedia("(prefers-color-scheme: dark)").matches) {
+        return "dark";
+      }
+    }
+    return "light";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-theme", theme);
+    if (theme === "dark") {
+      document.body.classList.add("dark");
+    } else {
+      document.body.classList.remove("dark");
+    }
+    localStorage.setItem("researchsathi_theme", theme);
+  }, [theme]);
+
+  const toggleTheme = () => {
+    setTheme(prev => (prev === "light" ? "dark" : "light"));
+  };
+  const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>(() => {
+    if (typeof window !== "undefined") {
+      try {
+        const saved = localStorage.getItem("researchsathi_custom_documents");
+        if (saved) {
+          const parsed = JSON.parse(saved);
+          return sanitizeDocumentsMap(parsed);
+        }
+      } catch (err) {
+        console.warn("Error restoring customDocuments from localStorage:", err);
+      }
+    }
+    return {};
+  });
+
+  // Sync customDocuments to localStorage
+  useEffect(() => {
+    if (typeof window !== "undefined") {
+      try {
+        localStorage.setItem("researchsathi_custom_documents", JSON.stringify(customDocuments));
+      } catch (err) {
+        console.warn("Error saving customDocuments to localStorage:", err);
+      }
+    }
+  }, [customDocuments]);
+
+  // Restore custom documents into workspace store on startup
+  useEffect(() => {
+    const list = Object.values(customDocuments);
+    if (list.length > 0) {
+      list.forEach(d => {
+        try {
+          const cleanDoc = cleanPaper(d);
+          useWorkspaceStore.getState().openPaperInTab({
+            documentId: cleanDoc.id,
+            title: cleanDoc.title,
+            authors: cleanDoc.author || "",
+            year: new Date().getFullYear(),
+            doi: cleanDoc.doi || "",
+            totalPages: cleanDoc.totalPages || 1,
+            sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
+              id: s.id || `sec-${idx + 1}`,
+              label: s.label || "",
+              page: s.page || idx + 1,
+              content: s.content,
+              images: s.images,
+              tables: s.tables
+            })),
+            abstract: cleanDoc.abstract || "",
+            languages: cleanDoc.languages || [],
+            pageImages: cleanDoc.pageImages || {}
+          });
+        } catch (e) {
+          console.warn("Failed to sync custom document to workspace store:", e);
+        }
+      });
+    }
+  }, []);
+
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
-    return localStorage.getItem("researchsathi_active_session") || "session-1";
+    const saved = localStorage.getItem("researchsathi_active_session");
+    if (saved === "session-1" || saved === "session-2" || saved === "session-doc-101") {
+      localStorage.removeItem("researchsathi_active_session");
+      return "";
+    }
+    return saved || "";
   });
   const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
-  const [activePage, setActivePage] = useState<ActivePage>("assistant");
+  const [activePage, setActivePageState] = useState<ActivePage>(() => {
+    if (typeof window !== "undefined") {
+      return getPageFromPath(window.location.pathname);
+    }
+    return "assistant";
+  });
+
+  const setActivePage = (page: ActivePage) => {
+    setActivePageState(page);
+    if (typeof window !== "undefined") {
+      const targetPath = PAGE_ROUTES[page] || "/active-document-assistant";
+      if (window.location.pathname !== targetPath) {
+        window.history.pushState({ page }, "", targetPath);
+      }
+    }
+  };
+
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+
+    // Normalizing URL on root or initial visit
+    if (window.location.pathname === "/" || window.location.pathname === "") {
+      window.history.replaceState({ page: "assistant" }, "", "/active-document-assistant");
+    }
+
+    const handlePopState = () => {
+      const page = getPageFromPath(window.location.pathname);
+      setActivePageState(page);
+    };
+
+    window.addEventListener("popstate", handlePopState);
+    return () => window.removeEventListener("popstate", handlePopState);
+  }, []);
+
   const [contentView, setContentView] = useState<ContentViewMode>("pdf");
   const [currentPage, setCurrentPage] = useState<number>(1);
   const [zoomLevel, setZoomLevel] = useState<number>(100);
   const [messages, setMessages] = useState<ChatMessage[]>(initialChatHistory);
   const [isProcessingQuery, setIsProcessingQuery] = useState<boolean>(false);
+  const [uploadProgress, setUploadProgress] = useState<UploadProgressState | null>(null);
 
   // Sync activeSessionId with localStorage
   useEffect(() => {
@@ -65,42 +231,121 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, [activeSessionId]);
 
   const uploadPaper = async (file: File) => {
+    setUploadProgress({
+      isUploading: true,
+      fileName: file.name,
+      progress: 15,
+      stage: "Reading PDF bytes & extracting document structure...",
+      stepIndex: 1
+    });
+
+    let currentProgress = 15;
+    const progressTimer = setInterval(() => {
+      currentProgress += Math.floor(Math.random() * 8) + 4;
+      if (currentProgress > 92) {
+        currentProgress = 92;
+        clearInterval(progressTimer);
+      }
+
+      let stage = "Reading PDF stream & extracting document structure...";
+      let stepIndex = 1;
+      if (currentProgress >= 28 && currentProgress < 58) {
+        stage = "Parsing scholarly metadata, authors & section hierarchy...";
+        stepIndex = 2;
+      } else if (currentProgress >= 58 && currentProgress < 85) {
+        stage = "Extracting high-resolution figures & scientific diagrams...";
+        stepIndex = 3;
+      } else if (currentProgress >= 85) {
+        stage = "Indexing into multi-lingual corpus & synchronizing workspace...";
+        stepIndex = 4;
+      }
+
+      setUploadProgress({
+        isUploading: true,
+        fileName: file.name,
+        progress: currentProgress,
+        stage,
+        stepIndex
+      });
+    }, 180);
+
     try {
       const res = await apiService.uploadDocument(file);
+      clearInterval(progressTimer);
+
       if (res.success && res.data) {
-        const d = res.data;
+        const cleanDoc = cleanPaper(res.data);
         const newPaper: AcademicPaper = {
-          id: d.id,
-          title: d.title,
-          author: d.author || "Uploaded Reference Document",
-          affiliation: d.affiliation || "Local Academic Ingestion",
-          languages: (d.languages || ["EN"]) as any,
-          totalPages: d.totalPages || 1,
+          id: cleanDoc.id,
+          title: cleanDoc.title,
+          author: cleanDoc.author || "",
+          affiliation: cleanDoc.affiliation || "",
+          languages: (cleanDoc.languages || ["EN"]) as any,
+          totalPages: cleanDoc.totalPages || 1,
           currentPage: 1,
-          doi: d.doi,
-          abstract: d.abstract,
-          sections: d.sections || [],
-          pageImages: d.pageImages || {}
+          doi: cleanDoc.doi || "",
+          abstract: cleanDoc.abstract || "",
+          sections: cleanDoc.sections || [],
+          pageImages: cleanDoc.pageImages || {}
         };
 
-        setCustomDocuments(prev => ({ ...prev, [d.id]: newPaper }));
+        setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
+
+        // Bidirectional sync: Immediately open uploaded paper in Split Workspace tabs
+        try {
+          useWorkspaceStore.getState().openPaperInTab({
+            documentId: cleanDoc.id,
+            title: cleanDoc.title,
+            authors: cleanDoc.author || "",
+            year: new Date().getFullYear(),
+            doi: cleanDoc.doi || "",
+            totalPages: cleanDoc.totalPages || 1,
+            sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
+              id: s.id || `sec-${idx + 1}`,
+              label: s.label || "",
+              page: s.page || idx + 1,
+              content: s.content,
+              images: s.images,
+              tables: s.tables
+            })),
+            abstract: cleanDoc.abstract || "",
+            languages: cleanDoc.languages || [],
+            pageImages: cleanDoc.pageImages || {}
+          });
+        } catch (syncErr) {
+          console.warn("[ResearchContext] Error syncing with workspace store:", syncErr);
+        }
 
         const newSessionId = `session-${Date.now()}`;
         const newSession: ResearchSession = {
           id: newSessionId,
-          title: d.title.length > 25 ? d.title.slice(0, 24) + "..." : d.title,
-          fullTitle: d.title,
+          title: cleanDoc.title.length > 25 ? cleanDoc.title.slice(0, 24) + "..." : cleanDoc.title,
+          fullTitle: cleanDoc.title,
           status: "active",
-          documentId: d.id
+          documentId: cleanDoc.id
         };
 
         setSessions(prev => [newSession, ...prev]);
         setActiveSessionId(newSessionId);
         setCurrentPage(1);
         setContentView("pdf");
+
+        // Flash 100% completion screen
+        setUploadProgress({
+          isUploading: true,
+          fileName: file.name,
+          progress: 100,
+          stage: "Ingestion complete! Loading workspace...",
+          stepIndex: 4
+        });
+        await new Promise(resolve => setTimeout(resolve, 600));
       }
     } catch (err) {
+      clearInterval(progressTimer);
       console.error("[ResearchContext] Error uploading paper:", err);
+    } finally {
+      clearInterval(progressTimer);
+      setUploadProgress(null);
     }
   };
 
@@ -144,35 +389,268 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     refreshSessions();
+
+    const handleUploadedSync = (e: Event) => {
+      const customEvent = e as CustomEvent;
+      const raw = customEvent.detail;
+      if (!raw || !raw.id) return;
+      const cleanDoc = cleanPaper(raw);
+      const newPaper: AcademicPaper = {
+        id: cleanDoc.id,
+        title: cleanDoc.title,
+        author: cleanDoc.author || "",
+        affiliation: cleanDoc.affiliation || "",
+        languages: (cleanDoc.languages || ["EN"]) as any,
+        totalPages: cleanDoc.totalPages || 1,
+        currentPage: 1,
+        doi: cleanDoc.doi || "",
+        abstract: cleanDoc.abstract || "",
+        sections: cleanDoc.sections || [],
+        pageImages: cleanDoc.pageImages || {}
+      };
+      setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
+      const newSessionId = `session-${Date.now()}`;
+      const newSession: ResearchSession = {
+        id: newSessionId,
+        title: cleanDoc.title.length > 25 ? cleanDoc.title.slice(0, 24) + "..." : cleanDoc.title,
+        fullTitle: cleanDoc.title,
+        status: "active",
+        documentId: cleanDoc.id
+      };
+      setSessions(prev => [newSession, ...prev]);
+      setActiveSessionId(newSessionId);
+    };
+
+    const handleDraftSynced = (e: Event) => {
+      const detail = (e as CustomEvent).detail;
+      if (!detail) return;
+      const draftPaper: AcademicPaper = {
+        id: "doc-draft",
+        title: detail.title || "Multilingual Scholarly Synthesis Draft",
+        author: "Author (Manuscript Draft)",
+        affiliation: "Active Authoring Workspace",
+        languages: ["EN"] as any,
+        totalPages: Math.max(1, detail.sections?.length || 1),
+        currentPage: 1,
+        doi: "draft/local-workspace",
+        abstract: detail.abstract || "",
+        sections: (detail.sections || []).map((s: any, idx: number) => ({
+          id: s.id || `sec-${idx + 1}`,
+          label: s.title || s.label || `Section ${idx + 1}`,
+          page: idx + 1,
+          content: s.content || "",
+          images: s.images || []
+        }))
+      };
+      setSyncedDraft(draftPaper);
+      setCustomDocuments(prev => ({ ...prev, "doc-draft": draftPaper }));
+      try {
+        localStorage.setItem("researchsathi_editable_draft", JSON.stringify(draftPaper));
+      } catch {}
+    };
+
+    window.addEventListener('academic-paper-uploaded', handleUploadedSync);
+    window.addEventListener('academic-draft-synced', handleDraftSynced);
+    return () => {
+      window.removeEventListener('academic-paper-uploaded', handleUploadedSync);
+      window.removeEventListener('academic-draft-synced', handleDraftSynced);
+    };
   }, []);
 
-  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || initialSessions[0];
-  const activeDocument = customDocuments[activeSession?.documentId || ""] 
-    || mockDocuments[activeSession?.documentId || "doc-101"] 
-    || mockDocuments["doc-101"];
+  const EMPTY_DOCUMENT: AcademicPaper = React.useMemo(() => ({
+    id: "",
+    title: "",
+    author: "",
+    affiliation: "",
+    languages: [],
+    totalPages: 1,
+    currentPage: 1,
+    doi: "",
+    abstract: "",
+    sections: []
+  }), []);
+
+  const activeSession = sessions.find(s => s.id === activeSessionId) || sessions[0] || {
+    id: "",
+    title: "New Discussion",
+    fullTitle: "New Research Discussion",
+    status: "inactive",
+    documentId: ""
+  };
+
+  const activeDocument: AcademicPaper = React.useMemo(() => {
+    if (contentView === "draft" || activeSession?.documentId === "doc-draft") {
+      return customDocuments["doc-draft"] || syncedDraft;
+    }
+    if (activeSession?.documentId && customDocuments[activeSession.documentId]) {
+      return customDocuments[activeSession.documentId];
+    }
+    const uploadedDocs = Object.values(customDocuments).filter(d => d.id && d.id !== "doc-draft");
+    if (uploadedDocs.length > 0) {
+      return uploadedDocs[0];
+    }
+    return EMPTY_DOCUMENT;
+  }, [contentView, activeSession, customDocuments, syncedDraft, EMPTY_DOCUMENT]);
+
   const totalPages = activeDocument.totalPages || 1;
+
+  // Reactive unified paper registry for all tabs (Corpus Library, Assistant, Split Workspace)
+  const allPapers: AcademicPaper[] = React.useMemo(() => {
+    const paperMap = new Map<string, AcademicPaper>();
+
+    // 1. User uploaded documents
+    Object.values(customDocuments).forEach(p => {
+      if (p.id) paperMap.set(p.id, p);
+    });
+
+    // 2. Current active manuscript draft
+    const draft = customDocuments["doc-draft"] || syncedDraft;
+    if (draft && draft.id) {
+      paperMap.set("doc-draft", draft);
+    }
+
+    return Array.from(paperMap.values());
+  }, [customDocuments, syncedDraft]);
+
+  const selectDraftAsActive = () => {
+    let draftSession = sessions.find(s => s.documentId === "doc-draft");
+    if (!draftSession) {
+      draftSession = {
+        id: "session-draft",
+        title: "Draft Manuscript",
+        fullTitle: syncedDraft.title || "Editable Draft Manuscript",
+        status: "active",
+        documentId: "doc-draft"
+      };
+      setSessions(prev => [draftSession!, ...prev]);
+    }
+    setActiveSessionId(draftSession.id);
+    setContentView("draft");
+  };
+
+  const isSyncingFromStoreRef = React.useRef(false);
+  const isSyncingToStoreRef = React.useRef(false);
+
+
+  // Synchronize from ResearchContext (Active Document Assistant / TopBar) to useWorkspaceStore (Split Workspace)
+  useEffect(() => {
+    if (isSyncingFromStoreRef.current) return;
+    const currentSession = sessions.find(s => s.id === activeSessionId);
+    const targetDocId = currentSession?.documentId;
+    if (targetDocId) {
+      isSyncingToStoreRef.current = true;
+      const store = useWorkspaceStore.getState();
+      if (store.activeTabId !== targetDocId) {
+        const isOpen = store.openTabs.some(t => t.documentId === targetDocId);
+        if (!isOpen) {
+          const doc = customDocuments[targetDocId] || mockDocuments[targetDocId] || allPapers.find(p => p.id === targetDocId);
+          if (doc) {
+            store.openPaperInTab({
+              documentId: doc.id,
+              title: doc.title,
+              authors: doc.author || "",
+              year: new Date().getFullYear(),
+              doi: doc.doi || "",
+              totalPages: doc.totalPages || 1,
+              sections: (doc.sections || []).map((s: any, idx: number) => ({
+                id: s.id || `sec-${idx + 1}`,
+                label: s.label || "",
+                page: s.page || 1,
+                content: s.content,
+                images: s.images,
+                tables: s.tables
+              })),
+              abstract: doc.abstract || "",
+              languages: doc.languages || [],
+              pageImages: doc.pageImages || {}
+            });
+          }
+        }
+        store.setActiveTab(targetDocId);
+      }
+      setTimeout(() => {
+        isSyncingToStoreRef.current = false;
+      }, 120);
+    }
+  }, [activeSessionId, sessions, customDocuments, allPapers]);
+
+  // Synchronize page viewport changes between assistant and workspace store
+  useEffect(() => {
+    const store = useWorkspaceStore.getState();
+    const currentTab = store.openTabs.find(t => t.documentId === store.activeTabId);
+    if (store.activeTabId && currentTab && currentTab.currentPage !== currentPage) {
+      store.updateTabViewport(store.activeTabId, { currentPage });
+    }
+  }, [currentPage]);
+
+  const openPaperInAssistant = (paperId: string) => {
+    let targetSession = sessions.find(s => s.documentId === paperId);
+    if (!targetSession) {
+      const paper = allPapers.find(p => p.id === paperId);
+      const newSessionId = `session-${Date.now()}`;
+      const newSession: ResearchSession = {
+        id: newSessionId,
+        title: paper?.title ? (paper.title.length > 25 ? paper.title.slice(0, 24) + "..." : paper.title) : "Research Session",
+        fullTitle: paper?.title || "Research Session",
+        status: "active",
+        documentId: paperId
+      };
+      setSessions(prev => [newSession, ...prev]);
+      targetSession = newSession;
+    }
+
+    switchSession(targetSession.id);
+    setActivePage("assistant");
+  };
 
   const switchSession = async (sessionId: string) => {
     setActiveSessionId(sessionId);
     setCurrentPage(1);
     setContentView("pdf");
+    const target = sessions.find(s => s.id === sessionId);
+    if (target?.documentId) {
+      useWorkspaceStore.getState().setActiveTab(target.documentId);
+    }
     await loadSessionMessages(sessionId);
   };
 
   const closeSession = async (sessionId: string) => {
-    if (sessions.length <= 1) return;
+    const sessionToClose = sessions.find(s => s.id === sessionId);
     const remaining = sessions.filter(s => s.id !== sessionId);
     setSessions(remaining);
+    if (sessionToClose?.documentId) {
+      useWorkspaceStore.getState().closeTab(sessionToClose.documentId);
+    }
     try {
       await apiService.deleteSession(sessionId);
     } catch {
       // offline
     }
     if (activeSessionId === sessionId) {
-      const nextId = remaining[0].id;
-      setActiveSessionId(nextId);
-      await loadSessionMessages(nextId);
+      if (remaining.length > 0) {
+        const nextId = remaining[0].id;
+        setActiveSessionId(nextId);
+        await loadSessionMessages(nextId);
+      } else {
+        setActiveSessionId("");
+        setMessages([]);
+      }
     }
+  };
+
+  const clearAllSessions = async () => {
+    setSessions([]);
+    setActiveSessionId("");
+    setMessages([]);
+    setCustomDocuments({});
+    useWorkspaceStore.getState().clearAllTabs();
+    try {
+      if (typeof window !== "undefined") {
+        localStorage.removeItem("researchsathi_active_session");
+        localStorage.removeItem("researchsathi_custom_documents");
+        localStorage.removeItem("researchsathi_sessions");
+      }
+    } catch {}
   };
 
   const createSession = async (title?: string, mode: "qa" | "authoring" = "qa") => {
@@ -269,6 +747,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sessions,
         switchSession,
         closeSession,
+        clearAllSessions,
         createSession,
         chatMode,
         setChatMode,
@@ -279,6 +758,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         contentView,
         setContentView,
         currentPage,
+        setCurrentPage,
         totalPages,
         nextPage,
         prevPage,
@@ -289,7 +769,14 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         sendMessage,
         deleteMessage,
         isProcessingQuery,
-        refreshSessions
+        refreshSessions,
+        allPapers,
+        openPaperInAssistant,
+        uploadProgress,
+        syncedDraft,
+        selectDraftAsActive,
+        theme,
+        toggleTheme
       }}
     >
       {children}

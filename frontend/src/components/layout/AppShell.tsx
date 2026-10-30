@@ -1,13 +1,17 @@
 import React, { Suspense, lazy } from "react";
-import { FileText, Sparkles } from "lucide-react";
+import { FileText, Sparkles, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
 import { DocumentViewer } from "../views/DocumentViewer";
 import { AssistantPanel } from "../assistant/AssistantPanel";
+import { UploadProgressModal } from "../common/UploadProgressModal";
 import { useResearch } from "../../context/ResearchContext";
 
 // Lazy-loaded views to reduce initial bundle parse time
+const AcademicTipTapEditor = lazy(() =>
+  import("../editor/AcademicTipTapEditor").then((m) => ({ default: m.AcademicTipTapEditor }))
+);
 const SplitWorkspace = lazy(() =>
   import("../workspace/SplitWorkspace").then((m) => ({ default: m.SplitWorkspace }))
 );
@@ -22,6 +26,12 @@ const CorpusSearchView = lazy(() =>
 );
 const ModelBenchmarkView = lazy(() =>
   import("../views/ModelBenchmark").then((m) => ({ default: m.ModelBenchmarkView }))
+);
+const PrismaTasksView = lazy(() =>
+  import("../views/PrismaTasksView").then((m) => ({ default: m.PrismaTasksView }))
+);
+const SessionHistoryView = lazy(() =>
+  import("../views/SessionHistoryView").then((m) => ({ default: m.SessionHistoryView }))
 );
 
 const ViewSkeleton: React.FC = () => (
@@ -73,7 +83,15 @@ export const AppShell: React.FC = () => {
                     onClick={() => setContentView("pdf")}
                   >
                     <FileText size={15} strokeWidth={1.8} />
-                    <span>PDF Document</span>
+                    <span>Reference Paper</span>
+                  </button>
+
+                  <button
+                    className={`content-tab-btn ${contentView === "draft" ? "active" : ""}`}
+                    onClick={() => setContentView("draft")}
+                  >
+                    <FileEdit size={15} strokeWidth={1.8} />
+                    <span>Editable Draft</span>
                   </button>
 
                   <button
@@ -85,20 +103,28 @@ export const AppShell: React.FC = () => {
                   </button>
                 </nav>
 
-                {/* Toolbar */}
-                <DocumentToolbar />
+                {/* Toolbar (shown for PDF view) */}
+                {contentView === "pdf" && <DocumentToolbar />}
               </>
             )}
 
             {/* Scrollable Viewport Canvas */}
-            <div className="document-viewport" style={{ padding: activePage === "workspace" ? 0 : undefined }}>
+            <div 
+              className="document-viewport" 
+              style={{ 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined 
+              }}
+            >
               <Suspense fallback={<ViewSkeleton />}>
                 {activePage === "workspace" && <SplitWorkspace />}
                 {activePage === "search" && <CorpusSearchView />}
                 {activePage === "benchmark" && <ModelBenchmarkView />}
+                {activePage === "tasks" && <PrismaTasksView />}
+                {activePage === "history" && <SessionHistoryView />}
                 {activePage === "assistant" && (
                   <>
                     {contentView === "pdf" && <DocumentViewer />}
+                    {contentView === "draft" && <AcademicTipTapEditor />}
                     {contentView === "report" && <ResearchReportView />}
                     {contentView === "summary" && <SmartSummaryView />}
                   </>
@@ -107,10 +133,13 @@ export const AppShell: React.FC = () => {
             </div>
           </section>
 
-          {/* Right Assistant Panel */}
-          {activePage !== "workspace" && <AssistantPanel />}
+          {/* Right Assistant Panel (Docked for Active Document Assistant) */}
+          {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>
+
+      {/* Global Academic Paper Ingestion Progress Overlay */}
+      <UploadProgressModal />
     </div>
   );
 };
