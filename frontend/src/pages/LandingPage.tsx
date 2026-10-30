@@ -241,7 +241,8 @@ export const LandingPage: React.FC = () => {
         <div className="rs-landing-container">
 
           <h1 className="rs-hero-title">
-            The Multilingual Academic Research Assistant &{" "}
+            The Multilingual Academic{" "}
+            <span className="rs-hero-title-highlight">Research Assistant</span> &{" "}
             <span className="rs-hero-title-highlight">Synthesis Engine</span>
           </h1>
 
