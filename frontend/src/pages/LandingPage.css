@@ -79,7 +79,7 @@
   width: 36px;
   height: 36px;
   border-radius: 10px;
-  background: linear-gradient(135deg, var(--brand-primary) 0%, #FF7560 100%);
+  background: var(--brand-primary);
   display: flex;
   align-items: center;
   justify-content: center;
@@ -93,9 +93,7 @@
   font-size: 20px;
   font-weight: 700;
   letter-spacing: -0.02em;
-  background: linear-gradient(90deg, var(--text-primary) 0%, var(--brand-primary) 100%);
-  -webkit-background-clip: text;
-  -webkit-text-fill-color: transparent;
+  color: var(--text-primary);
 }
 
 .rs-nav-links {

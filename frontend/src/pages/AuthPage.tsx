@@ -89,7 +89,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
                 width: 38,
                 height: 38,
                 borderRadius: 10,
-                background: "linear-gradient(135deg, var(--brand-primary) 0%, #FF7560 100%)",
+                background: "var(--brand-primary)",
                 display: "flex",
                 alignItems: "center",
                 justifyContent: "center",
