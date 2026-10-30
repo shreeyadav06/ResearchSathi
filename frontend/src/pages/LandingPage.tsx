@@ -50,7 +50,6 @@ export const LandingPage: React.FC = () => {
             <a href="#features" className="rs-nav-link">Capabilities</a>
             <a href="#workflow" className="rs-nav-link">Workflow</a>
             <a href="#architecture" className="rs-nav-link">Neural Core</a>
-            <a href="#stats" className="rs-nav-link">Benchmarks</a>
           </div>
 
           {/* Desktop & Mobile Actions */}
@@ -159,13 +158,6 @@ export const LandingPage: React.FC = () => {
                 onClick={() => setMobileMenuOpen(false)}
               >
                 Neural Core
-              </a>
-              <a
-                href="#stats"
-                className="rs-mobile-nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Benchmarks
               </a>
               <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
                 {user ? (
@@ -470,41 +462,6 @@ export const LandingPage: React.FC = () => {
         </div>
       </section>
 
-      {/* --- Performance Benchmarks --- */}
-      <section id="stats" className="rs-section">
-        <div className="rs-landing-container">
-          <motion.div
-            className="rs-section-header"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <span className="rs-section-tag">Empirical Rigor</span>
-            <h2 className="rs-section-title">Verified on Real Scholarly Corpora</h2>
-          </motion.div>
-
-          <div className="rs-stats-strip">
-            {[
-              { num: "50+", label: "Languages Supported" },
-              { num: "<150ms", label: "CPU PDF Layout Parsing" },
-              { num: "98.4%", label: "NLI Entailment Precision" },
-              { num: "100%", label: "Math Notation Preserved" },
-            ].map((stat, idx) => (
-              <motion.div
-                key={idx}
-                initial={{ opacity: 0, scale: 0.94 }}
-                whileInView={{ opacity: 1, scale: 1 }}
-                viewport={{ once: true }}
-                transition={{ duration: 0.45, delay: idx * 0.08, ease: [0.16, 1, 0.3, 1] }}
-              >
-                <div className="rs-stat-number">{stat.num}</div>
-                <div className="rs-stat-label">{stat.label}</div>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
 
       {/* --- Final CTA Box --- */}
       <div className="rs-landing-container">
@@ -572,9 +529,9 @@ export const LandingPage: React.FC = () => {
             <div className="rs-footer-col">
               <h4>Academic Ethics</h4>
               <ul className="rs-footer-links">
-                <li><a href="#stats">Zero Hallucination Policy</a></li>
-                <li><a href="#stats">DOI Grounding Standard</a></li>
-                <li><a href="#stats">Open Source MIT</a></li>
+                <li><a href="#features">Zero Hallucination Policy</a></li>
+                <li><a href="#features">DOI Grounding Standard</a></li>
+                <li><a href="#features">Open Source MIT</a></li>
               </ul>
             </div>
           </div>
