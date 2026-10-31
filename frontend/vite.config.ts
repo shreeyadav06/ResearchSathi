@@ -7,6 +7,11 @@ export default defineConfig({
   server: {
     port: 5173,
     open: false,
+    hmr: {
+      protocol: 'ws',
+      host: 'localhost',
+      port: 5173
+    },
     proxy: {
       '/api': {
         target: 'http://localhost:8000',
