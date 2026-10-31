@@ -19,7 +19,7 @@ export interface AuthUserProfile {
   isGuest?: boolean;
 }
 
-interface AuthContextType {
+export interface AuthContextType {
   user: AuthUserProfile | null;
   loading: boolean;
   isConfigured: boolean;
@@ -30,7 +30,18 @@ interface AuthContextType {
   demoLogin: (name?: string, email?: string) => void;
 }
 
-const AuthContext = createContext<AuthContextType | undefined>(undefined);
+const defaultAuthContext: AuthContextType = {
+  user: null,
+  loading: false,
+  isConfigured: isFirebaseConfigured,
+  signInWithGoogle: async () => {},
+  signInWithEmail: async () => {},
+  signUpWithEmail: async () => {},
+  logout: async () => {},
+  demoLogin: () => {},
+};
+
+const AuthContext = createContext<AuthContextType>(defaultAuthContext);
 
 const LOCAL_STORAGE_KEY = "researchsathi_demo_user";
 
@@ -165,10 +176,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   );
 };
 
-export const useAuth = () => {
+export const useAuth = (): AuthContextType => {
   const context = useContext(AuthContext);
-  if (!context) {
-    throw new Error("useAuth must be used within an AuthProvider");
-  }
-  return context;
+  return context || defaultAuthContext;
 };
