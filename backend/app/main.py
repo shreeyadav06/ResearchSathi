@@ -28,7 +28,7 @@ import os
 import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, UploadFile, File, Response
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -77,6 +77,7 @@ from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingua
 from app.web_verifier import ScholarlyVerifier
 from app.paper_exporter import AcademicPaperExporter
 from app.scraper_service import AcademicScraperService
+from app.auth import get_current_user, require_authenticated_user
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
@@ -450,6 +451,23 @@ def root():
 
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# AUTHENTICATION & STATUS ENDPOINTS
+# ---------------------------------------------------------------------------
+
+@app.get("/api/auth/me")
+def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """
+    Returns current authenticated Firebase user or guest profile.
+    Used by frontend to verify that its Firebase Auth ID token is validated by the backend.
+    """
+    return {
+        "success": True,
+        "authenticated": not current_user.get("is_guest", False),
+        "data": current_user
+    }
+
+
 # SESSION MANAGEMENT ENDPOINTS
 # ---------------------------------------------------------------------------
 
@@ -461,7 +479,7 @@ def get_sessions():
 
 
 @app.post("/api/chat/sessions")
-def create_new_session(payload: CreateSessionRequest):
+def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
     """Creates a new tracking session."""
     sess_id = f"sess-{int(time.time() * 1000)}"
     new_sess = create_session(
@@ -532,7 +550,7 @@ def sync_papers():
 
 
 @app.post("/api/documents/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...), user: Dict[str, Any] = Depends(get_current_user)):
     """
     Parses and indexes an uploaded academic PDF reference paper.
     Detects non-English passages (DE, FR, ZH, ES, JA) and performs math-preserving
@@ -638,7 +656,7 @@ def get_report(document_id: str):
 # ---------------------------------------------------------------------------
 
 @app.post("/api/chat/query")
-def chat_query(payload: ChatQueryRequest):
+def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_current_user)):
     """
     Core conversational & authoring endpoint:
     1. Persists user query into SQLite database.

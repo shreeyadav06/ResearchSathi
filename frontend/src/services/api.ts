@@ -1,3 +1,4 @@
+import { auth } from "../lib/firebase";
 import { 
   AcademicPaper, 
   ResearchReport, 
@@ -33,9 +34,64 @@ export interface ApiResponse<T> {
 class ResearchApiService {
   private baseUrl = "/api";
 
+  private async getAuthHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {};
+    try {
+      if (auth && auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Error obtaining Firebase ID token:", err);
+    }
+    return headers;
+  }
+
+  private async fetchWithAuth(url: string, init?: RequestInit): Promise<Response> {
+    const authHeaders = await this.getAuthHeaders();
+    let mergedHeaders: HeadersInit;
+    if (init?.headers instanceof Headers) {
+      mergedHeaders = new Headers(init.headers);
+      for (const [k, v] of Object.entries(authHeaders)) {
+        mergedHeaders.set(k, v);
+      }
+    } else if (Array.isArray(init?.headers)) {
+      mergedHeaders = [...init.headers, ...Object.entries(authHeaders)];
+    } else {
+      mergedHeaders = {
+        ...authHeaders,
+        ...(init?.headers || {})
+      };
+    }
+    return fetch(url, { ...init, headers: mergedHeaders });
+  }
+
+  async checkAuth(): Promise<ApiResponse<{ uid: string; email: string | null; name: string; is_guest: boolean }>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/auth/me`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.info("[ResearchAPI] Auth verification check offline.");
+    }
+    return {
+      success: true,
+      data: {
+        uid: "guest-user",
+        email: null,
+        name: "Guest Scholar",
+        is_guest: true
+      }
+    };
+  }
+
+
   async getDocument(documentId: string): Promise<ApiResponse<AcademicPaper>> {
     try {
-      const res = await fetch(`${this.baseUrl}/documents/${documentId}`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/${documentId}`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
@@ -51,7 +107,7 @@ class ResearchApiService {
 
   async getReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
     try {
-      const res = await fetch(`${this.baseUrl}/reports/${documentId}`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/reports/${documentId}`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
@@ -66,7 +122,7 @@ class ResearchApiService {
 
   async getSessions(): Promise<ApiResponse<PersistentSession[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
@@ -95,7 +151,7 @@ class ResearchApiService {
 
   async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/documents/matrix`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/matrix`);
       if (res.ok) {
         const json = await res.json();
         return json;
@@ -110,7 +166,7 @@ class ResearchApiService {
     mode: "qa" | "authoring" = "qa"
   ): Promise<ApiResponse<PersistentSession>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ title, activeDocumentId, mode })
@@ -141,7 +197,7 @@ class ResearchApiService {
 
   async getSessionHistory(sessionId: string): Promise<ApiResponse<PersistentSession>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions/${sessionId}`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions/${sessionId}`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
@@ -167,7 +223,7 @@ class ResearchApiService {
 
   async deleteSession(sessionId: string): Promise<ApiResponse<boolean>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions/${sessionId}`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions/${sessionId}`, {
         method: "DELETE"
       });
       if (res.ok) {
@@ -188,7 +244,7 @@ class ResearchApiService {
     mode: "qa" | "authoring" = "qa"
   ): Promise<ApiResponse<ChatMessage>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/query`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -250,7 +306,7 @@ class ResearchApiService {
     referenceIds?: string[];
   }): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/generate/paper`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/generate/paper`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -314,7 +370,7 @@ class ResearchApiService {
 
   async syncLocalPapers(): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/papers/sync`, { method: "POST" });
+      const res = await this.fetchWithAuth(`${this.baseUrl}/papers/sync`, { method: "POST" });
       if (res.ok) {
         return await res.json();
       }
@@ -326,7 +382,7 @@ class ResearchApiService {
 
   async verifyWebClaim(claim: string, doi?: string): Promise<ApiResponse<WebVerifyResult>> {
     try {
-      const res = await fetch(`${this.baseUrl}/verify/web`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/verify/web`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ claim, doi })
@@ -351,7 +407,7 @@ class ResearchApiService {
 
   async formatCitations(items: any[], style: "ieee" | "apa" | "acm" = "ieee"): Promise<ApiResponse<string[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/citations/format`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/citations/format`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items, style })
@@ -368,7 +424,7 @@ class ResearchApiService {
   }
 
   async exportPaper(payload: PaperExportPayload): Promise<Blob | string> {
-    const res = await fetch(`${this.baseUrl}/export/paper`, {
+    const res = await this.fetchWithAuth(`${this.baseUrl}/export/paper`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -389,7 +445,7 @@ class ResearchApiService {
     fullText?: string;
   }): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/draft/sync`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/draft/sync`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft)
@@ -410,7 +466,7 @@ class ResearchApiService {
     sessionId: string = "default-session"
   ): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/generate/section`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/generate/section`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sectionTitle, documentId, instructions, sessionId })
@@ -434,7 +490,7 @@ class ResearchApiService {
 
   async generateReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
     try {
-      const res = await fetch(`${this.baseUrl}/reports/generate`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/reports/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documentId })
@@ -455,7 +511,7 @@ class ResearchApiService {
     const formData = new FormData();
     formData.append("file", file);
 
-    const res = await fetch(`${this.baseUrl}/documents/upload`, {
+    const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
       method: "POST",
       body: formData
     });
@@ -473,7 +529,7 @@ class ResearchApiService {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch(`${this.baseUrl}/documents/upload`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
         method: "POST",
         body: formData
       });
@@ -566,7 +622,7 @@ class ResearchApiService {
 
   async verifyClaim(hypothesis: string, documentId: string = "doc-101"): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/verify/claim`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/verify/claim`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hypothesis, documentId })
@@ -583,7 +639,7 @@ class ResearchApiService {
 
   async classifyIntent(sentence: string): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/classify/intent`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/classify/intent`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sentence })
@@ -603,7 +659,7 @@ class ResearchApiService {
     endYear?: number;
   }): Promise<ApiResponse<any[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/scraper/search`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/scraper/search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -644,7 +700,7 @@ class ResearchApiService {
 
   async ingestScrapedPaper(paper: any, downloadPdf: boolean = true): Promise<ApiResponse<AcademicPaper>> {
     try {
-      const res = await fetch(`${this.baseUrl}/scraper/ingest`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/scraper/ingest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paper, downloadPdf })
