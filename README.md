@@ -166,7 +166,7 @@ npm test
 
 - **[System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**: Deep-dive into multi-paper Zustand state, multilingual authoring engine, academic paper scraper bot, hybrid dense/BM25 retrieval, dual-vector conversational memory, math-preserving translation, NLI verification, and SQLite schema.
 - **[API Reference (`docs/API.md`)](docs/API.md)**: Complete contract specifications, request payloads, and JSON responses for all 21 FastAPI endpoints.
-- **[Development Guide (`DEVELOPMENT.md`)](DEVELOPMENT.md)**: Local setup, CPU vs. GPU modes, database inspection, fixture generation, and `pytest` / TypeScript test workflows.
-- **[Contributing Guidelines (`CONTRIBUTING.md`)](CONTRIBUTING.md)**: Branching model, Conventional Commits, and pull request verification standards.
-- **[Security Policy (`SECURITY.md`)](SECURITY.md)**: Supported versions, vulnerability disclosure SLA, and PDF sanitization safeguards.
-- **[Support & FAQ (`SUPPORT.md`)](SUPPORT.md)** | **[Changelog (`CHANGELOG.md`)](CHANGELOG.md)** | **[Roadmap (`ROADMAP.md`)](ROADMAP.md)** | **[Vision (`VISION.md`)](VISION.md)**
+- **[Development Guide (`DEVELOPMENT.md`)](docs/DEVELOPMENT.md)**: Local setup, CPU vs. GPU modes, database inspection, fixture generation, and `pytest` / TypeScript test workflows.
+- **[Contributing Guidelines (`CONTRIBUTING.md`)](docs/CONTRIBUTING.md)**: Branching model, Conventional Commits, and pull request verification standards.
+- **[Security Policy (`SECURITY.md`)](docs/SECURITY.md)**: Supported versions, vulnerability disclosure SLA, and PDF sanitization safeguards.
+- **[Support & FAQ (`SUPPORT.md`)](docs/SUPPORT.md)** | **[Changelog (`CHANGELOG.md`)](docs/CHANGELOG.md)** | **[Roadmap (`ROADMAP.md`)](docs/ROADMAP.md)** | **[Vision (`VISION.md`)](docs/VISION.md)**

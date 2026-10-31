@@ -196,12 +196,353 @@ Synthesizes a complete, publication-grade 6-section research paper (Title, Abstr
 
 Executes the 7-stage conversational memory and hybrid dense/BM25 retrieval pipeline. When `mode == "authoring"`, retrieves evidence across all uploaded/scraped reference papers (`exclude_document_id="doc-draft"`), synthesizes grounded research paper prose citing `[1]`, `[2]`, `[3]`, synchronizes `PAPER_DATABASE["doc-draft"]`, and returns `draftManuscript` for immediate editor population.
 
+**Request Body (`ChatQueryRequest`):**
+```json
+{
+  "query": "How does 8-bit quantization affect retrieval latency and accuracy?",
+  "documentId": "doc-upload-1730134200123",
+  "sessionId": "sess-1730134250000",
+  "model": "arc-1a",
+  "language": "en",
+  "mode": "qa"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "msg-asst-1730134265102",
+    "sessionId": "sess-1730134250000",
+    "sender": "assistant",
+    "timestamp": "10:21 PM",
+    "text": "When compressing the dense model from FP32 to INT8, cross-lingual retrieval accuracy degrades by less than 0.7% while inference latency decreases by 62.4% [1].",
+    "citations": [
+      {
+        "id": 1,
+        "text": "Section 7. ABLATION STUDY (Page 6)",
+        "page": 6,
+        "section": "7. ABLATION STUDY"
+      }
+    ],
+    "model": "arc-1a",
+    "detectedLanguage": "en",
+    "recalledMemories": [
+      {
+        "id": "vec-msg-usr-1730134000000-0",
+        "messageId": "msg-usr-1730134000000",
+        "sender": "user",
+        "turnIndex": 1,
+        "text": "We are benchmarking INT8 quantization on RTX 4050.",
+        "timestamp": "10:15 PM",
+        "score": 0.6842
+      }
+    ]
+  }
+}
+```
+
 ---
 
-### 3.5 Claim Verification, Citation Intent & Multi-Format Export
+### 3.5 Session Management Endpoints
 
-- **`POST /api/verify/claim`**: Evaluates a drafted hypothesis against top-3 retrieved premises from `documentId` using `cross-encoder/nli-deberta-v3-base` (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`).
-- **`POST /api/verify/web`**: Verifies a claim or DOI against the live Crossref REST API (`https://api.crossref.org/works/{doi}`) with fallback to `OFFLINE_SCHOLARLY_REGISTRY`.
-- **`POST /api/classify/intent`**: Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`).
-- **`POST /api/citations/format`**: Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
-- **`POST /api/export/paper`**: Compiles and returns a downloadable manuscript file in `docx`, `latex` (`.tex` or `.zip` with `figures/` and `references.bib`), or `markdown` (`.md` or `.zip`).
+#### `POST /api/chat/sessions`
+Creates a new persistent conversation session in SQLite.
+
+**Request Body (`CreateSessionRequest`):**
+```json
+{
+  "title": "Cross-Lingual Quantization Ablation",
+  "activeDocumentId": "doc-upload-1730134200123",
+  "mode": "qa"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "sess-1730134250000",
+    "title": "Cross-Lingual Quantization Ablation",
+    "activeDocumentId": "doc-upload-1730134200123",
+    "mode": "qa",
+    "createdAt": "2026-10-28T16:50:50.000000",
+    "updatedAt": "2026-10-28T16:50:50.000000",
+    "messageCount": 0
+  }
+}
+```
+
+#### `GET /api/chat/sessions/{session_id}`
+Returns session metadata and chronological `messages` array. Auto-creates the session if `session_id` does not yet exist.
+
+#### `PATCH /api/chat/sessions/{session_id}`
+Updates `title`, `activeDocumentId`, or `mode`. Returns `404 Not Found` if `session_id` does not exist.
+
+#### `DELETE /api/chat/sessions/{session_id}`
+Deletes the session and cascades deletion to all associated rows in `messages` and `conversation_vectors`.
+
+---
+
+### 3.6 Document Ingestion, Matrix & Draft Sync
+
+#### `POST /api/documents/upload`
+Uploads a `.pdf` file via `multipart/form-data` (`file` field), extracts layout text, tables, embedded Base64 images, and sections, and indexes the chunks into `SemanticRetriever`.
+
+**Example `curl` Request:**
+```bash
+curl -X POST http://localhost:8000/api/documents/upload \
+  -F "file=@./sample_paper.pdf"
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "id": "doc-upload-1730134200123",
+    "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
+    "author": "Elena Rostova, K. Lindqvist",
+    "affiliation": "",
+    "languages": ["EN"],
+    "totalPages": 8,
+    "currentPage": 1,
+    "doi": "10.1145/3618480.3624012",
+    "abstract": "We investigate cross-lingual representation manifolds that preserve domain-specific terminology...",
+    "sections": [
+      {
+        "id": "sec-1",
+        "label": "1. INTRODUCTION",
+        "page": 1,
+        "content": "The rapid expansion of global scientific repositories...",
+        "images": [],
+        "tables": []
+      }
+    ],
+    "pageImages": {
+      "1": []
+    }
+  }
+}
+```
+**Error Codes:** `400 Bad Request` (non-PDF extension or `<50` bytes), `500 Internal Server Error` (corrupted PDF stream).
+
+#### `POST /api/papers/sync`
+Scans `./data/papers/` and `./papers/`, translates non-English sections with math token masking, and indexes all PDFs.
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "syncedCount": 2,
+  "totalPapers": 3,
+  "papers": ["doc-upload-1730134200123", "doc-local-1", "doc-local-2"]
+}
+```
+
+#### `GET /api/documents/matrix`
+Returns the cross-paper synthesis matrix for all indexed manuscripts.
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": [
+    {
+      "id": "doc-upload-1730134200123",
+      "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
+      "authors": "Elena Rostova, K. Lindqvist",
+      "year": 2026,
+      "doi": "10.1145/3618480.3624012",
+      "keyFindings": "Under 8-bit dynamic quantization, cross-lingual retrieval accuracy degrades by less than 0.7%...",
+      "methodology": "Bidirectional InfoNCE contrastive objective across 1024-dimensional shared embedding manifolds...",
+      "citationSentiment": "Supportive",
+      "sentimentScore": 0.94,
+      "language": "EN"
+    }
+  ]
+}
+```
+
+#### `POST /api/draft/sync`
+Synchronizes the user's active TipTap manuscript into `PAPER_DATABASE["doc-draft"]` and indexes its sections into the hybrid retriever.
+
+**Request Body (`DraftSyncRequest`):**
+```json
+{
+  "title": "Parameter-Efficient Multilingual Alignment",
+  "abstract": "Draft abstract investigating quantized cross-lingual retrieval.",
+  "sections": [
+    {
+      "id": "sec-1",
+      "label": "1. Introduction",
+      "page": 1,
+      "content": "Multilingual scientific discovery requires math-preserving translation."
+    }
+  ],
+  "fullText": "Multilingual scientific discovery requires math-preserving translation."
+}
+```
+
+#### `POST /api/generate/section`
+Synthesizes a grounded academic manuscript section across all reference papers with citation badges.
+
+---
+
+### 3.7 Claim Verification, Citation Intent & Web DOI Audit
+
+#### `POST /api/verify/claim`
+Evaluates a drafted hypothesis against top-3 retrieved premises from `documentId` using `cross-encoder/nli-deberta-v3-base`.
+
+**Request Body (`ClaimVerificationRequest`):**
+```json
+{
+  "hypothesis": "Dynamic 8-bit quantization reduces inference latency by over 60% with negligible accuracy loss.",
+  "documentId": "doc-upload-1730134200123"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "status": "ENTAILED",
+    "confidence": 0.9412,
+    "best_premise": "When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4%.",
+    "source_page": 6,
+    "source_section": "7. ABLATION STUDY",
+    "all_scores": {
+      "ENTAILED": 0.9412,
+      "NEUTRAL": 0.0481,
+      "CONTRADICTION": 0.0107
+    }
+  }
+}
+```
+
+#### `POST /api/verify/web`
+Verifies a claim or DOI against the live Crossref REST API (`https://api.crossref.org/works/{doi}`) with fallback to `OFFLINE_SCHOLARLY_REGISTRY`.
+
+**Request Body (`WebVerifyRequest`):**
+```json
+{
+  "claim": "SPECTER document-level representation learning using citation-informed transformers",
+  "doi": "10.18653/v1/2020.acl-main.207"
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "claim": "SPECTER document-level representation learning using citation-informed transformers",
+    "verified": true,
+    "source": "verified_registry",
+    "details": {
+      "verified": true,
+      "source": "verified_registry",
+      "doi": "10.18653/v1/2020.acl-main.207",
+      "title": "SPECTER: Document-level Representation Learning using Citation-informed Transformers",
+      "authors": ["Arman Cohan", "Sergey Feldman", "Iz Beltagy", "Doug Downey", "Daniel S. Weld"],
+      "venue": "Proceedings of the 58th Annual Meeting of the Association for Computational Linguistics (ACL)",
+      "year": 2020,
+      "confidence": 0.99
+    },
+    "confidence": 0.99
+  }
+}
+```
+
+#### `POST /api/classify/intent`
+Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`).
+
+**Request Body (`IntentClassificationRequest`):**
+```json
+{
+  "sentence": "We adopt the bidirectional InfoNCE contrastive objective introduced by Rostova et al. [1]."
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "data": {
+    "intent": "METHOD",
+    "confidence": 0.91
+  }
+}
+```
+
+---
+
+### 3.8 Bibliography Formatting & Multi-Format Manuscript Export
+
+#### `POST /api/citations/format`
+Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
+
+**Request Body (`FormatCitationRequest`):**
+```json
+{
+  "style": "ieee",
+  "items": [
+    {
+      "authors": ["Elena Rostova", "K. Lindqvist"],
+      "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
+      "venue": "ACM Transactions on Information Systems",
+      "year": 2026,
+      "doi": "10.1145/3618480.3624012"
+    }
+  ]
+}
+```
+
+**Response (`200 OK`):**
+```json
+{
+  "success": true,
+  "style": "IEEE",
+  "data": [
+    "[1] Elena Rostova and K. Lindqvist, \"Cross-Lingual Representation Learning for Multilingual Scientific Literature,\" ACM Transactions on Information Systems, 2026. https://doi.org/10.1145/3618480.3624012"
+  ]
+}
+```
+
+#### `POST /api/export/paper`
+Compiles and returns a downloadable manuscript file.
+- `format`: `"docx"` | `"latex"` (`"tex"`) | `"markdown"` (`"md"`)
+- `style`: `"ieee"` | `"acm"` | `"apa7"`
+- Note: When `format` is `"latex"` or `"markdown"` and sections contain embedded figures (`images` array or `![caption](src)` markdown), the endpoint automatically returns a `.zip` archive containing the manuscript (`manuscript.tex` + `references.bib` or `manuscript.md`) alongside normalized `figures/fig_N.png` files.
+
+**Request Body (`ExportPaperRequest`):**
+```json
+{
+  "title": "Cross-Lingual Scientific Literature Synthesis",
+  "abstract": "This paper investigates cross-lingual representation learning for scientific discovery.",
+  "authors": "Elena Rostova, K. Lindqvist",
+  "keywords": ["Multilingual NLP", "Semantic Retrieval", "NLI Verification"],
+  "style": "ieee",
+  "format": "docx",
+  "sections": [
+    {
+      "id": "sec-intro",
+      "title": "1. Introduction",
+      "content": "Traditional translation pipelines induce semantic drift [1].",
+      "images": []
+    }
+  ],
+  "citations": [
+    {
+      "authors": ["Elena Rostova", "K. Lindqvist"],
+      "title": "Cross-Lingual Representation Learning",
+      "venue": "ACM TOIS",
+      "year": 2026,
+      "doi": "10.1145/3618480.3624012"
+    }
+  ]
+}
+```
