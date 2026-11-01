@@ -94,6 +94,7 @@ export const SplitWorkspace: React.FC = () => {
       {workspaceMode !== 'reader-only' && (
         <div
           className="editor-panel-wrapper"
+          data-lenis-prevent
           style={{
             width: workspaceMode === 'editor-only' ? '100%' : `${editorPanelRatio}%`,
             height: '100%',
@@ -140,6 +141,7 @@ export const SplitWorkspace: React.FC = () => {
       {workspaceMode !== 'editor-only' && (
         <div
           className="pdf-panel-wrapper"
+          data-lenis-prevent
           style={{
             width: workspaceMode === 'reader-only' ? '100%' : `${100 - editorPanelRatio}%`,
             height: '100%',

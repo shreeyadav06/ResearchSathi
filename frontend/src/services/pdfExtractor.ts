@@ -1,3 +1,96 @@
+
+function stripAccents(s: string): string {
+  return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+}
+
+const ES_STOPWORDS = new Set([
+  'el', 'los', 'las', 'del', 'al', 'un', 'una', 'unos', 'unas',
+  'para', 'por', 'con', 'como', 'su', 'sus', 'mas', 'pero', 'sobre', 'entre',
+  'este', 'esta', 'estos', 'estas', 'esto', 'que', 'se', 'son', 'fue', 'fueron',
+  'era', 'eran', 'ha', 'han', 'sido', 'hay', 'resumen', 'palabras', 'clave',
+  'articulo', 'investigacion', 'metodologia', 'metodos', 'analisis', 'resultados',
+  'estudio', 'tambien', 'desarrollo', 'conclusiones', 'conclusion', 'introduccion',
+  'trabajo', 'trabajos', 'datos', 'sistema', 'mediante', 'ademas', 'segun',
+  'propuesta', 'propuesto', 'rendimiento', 'aprendizaje', 'evaluacion', 'nuestro',
+  'nuestra', 'nuestros', 'nuestras', 'mayor', 'menor', 'ambos', 'tanto'
+]);
+
+const EN_STOPWORDS = new Set([
+  'the', 'this', 'that', 'these', 'those', 'which', 'with', 'from',
+  'were', 'been', 'their', 'our', 'have', 'has', 'would', 'should',
+  'could', 'using', 'between', 'through', 'each', 'such', 'also',
+  'we', 'paper', 'abstract', 'results', 'model', 'data', 'introduction',
+  'method', 'methods', 'conclusion', 'study', 'under', 'into', 'both'
+]);
+
+const DE_STOPWORDS = new Set([
+  'der', 'die', 'das', 'dem', 'den', 'des', 'ein', 'eine', 'einer',
+  'eines', 'einem', 'einen', 'und', 'fur', 'nicht', 'mit', 'sind',
+  'wurde', 'werden', 'auch', 'nach', 'uber', 'zwischen', 'durch',
+  'zusammenfassung', 'einleitung', 'ergebnisse', 'untersuchung', 'schlussfolgerung'
+]);
+
+const FR_STOPWORDS = new Set([
+  'le', 'les', 'des', 'dans', 'avec', 'pour', 'sur', 'une', 'sont',
+  'nous', 'cette', 'ces', 'qui', 'que', 'plus', 'par', 'resume',
+  'donnees', 'etude', 'recherche', 'developpement', 'notre', 'leurs'
+]);
+
+export function detectClientLanguage(text: string): string {
+  if (!text || !text.trim()) return "EN";
+  if (/[\u3040-\u30ff]/.test(text)) return "JA";
+  if (/[\u4e00-\u9fff]/.test(text)) return "ZH";
+  if (/[\u0900-\u097F]/.test(text)) return "HI";
+
+  const lower = text.toLowerCase();
+
+  let esCharBonus = (lower.match(/[ñ¿¡]/g) || []).length * 4;
+  if (lower.includes("palabras clave") || lower.includes("resumen")) esCharBonus += 6;
+
+  let deCharBonus = (lower.match(/[ß]/g) || []).length * 4;
+  if (lower.includes("zusammenfassung")) deCharBonus += 6;
+
+  let frCharBonus = (lower.match(/[œç]/g) || []).length * 4;
+  if (lower.includes("résumé") || lower.includes("resume")) frCharBonus += 6;
+
+  const rawTokens = lower.match(/[a-záéíóúüñ¿¡äöüßàèùâêîôûëïç]+/g) || [];
+  if (rawTokens.length === 0) return "EN";
+
+  let esScore = esCharBonus;
+  let enScore = 0;
+  let deScore = deCharBonus;
+  let frScore = frCharBonus;
+
+  for (const t of rawTokens) {
+    const norm = stripAccents(t);
+    if (ES_STOPWORDS.has(norm)) esScore++;
+    if (EN_STOPWORDS.has(norm)) enScore++;
+    if (DE_STOPWORDS.has(norm)) deScore++;
+    if (FR_STOPWORDS.has(norm)) frScore++;
+  }
+
+  if (esScore >= 3 && esScore > deScore && esScore > frScore) {
+    if (esScore >= enScore * 0.45 || esCharBonus >= 4 || esScore > enScore) {
+      return "ES";
+    }
+  }
+
+  if (deScore >= 3 && deScore > enScore * 0.5 && deScore > esScore && deScore > frScore) {
+    return "DE";
+  }
+
+  if (frScore >= 3 && frScore > enScore * 0.5 && frScore > esScore && frScore > deScore) {
+    return "FR";
+  }
+
+  if (enScore >= 2) return "EN";
+  if (esScore > 0 && esScore >= deScore && esScore >= frScore) return "ES";
+  if (deScore > 0) return "DE";
+  if (frScore > 0) return "FR";
+
+  return "EN";
+}
+
 import * as pdfjsLib from 'pdfjs-dist';
 
 // @ts-ignore
@@ -23,6 +116,7 @@ export interface ExtractedPdfData {
   title: string;
   author: string;
   affiliation: string;
+  languages?: string[];
   totalPages: number;
   doi: string;
   abstract: string;
@@ -33,8 +127,12 @@ export interface ExtractedPdfData {
     content: string;
     images: string[];
     tables?: FormattedTable[];
+    orientation?: 'portrait' | 'landscape';
+    aspectRatio?: number;
   }>;
   pageImages: Record<number, string[]>;
+  orientation?: 'portrait' | 'landscape';
+  aspectRatio?: number;
 }
 
 /**
@@ -79,7 +177,7 @@ export function extractEmbeddedImages(bytes: Uint8Array): string[] {
  * Extracts structured tables from text lines.
  * Detects headers like TABLE I, TABLE II, TABLE III and parses headers/rows.
  */
-export function extractTablesFromPage(lines: string[], pageNum: number): { cleanedLines: string[]; tables: FormattedTable[] } {
+export function extractTablesFromPage(lines: string[], pageNum: number, isLandscape: boolean = false): { cleanedLines: string[]; tables: FormattedTable[] } {
   const tables: FormattedTable[] = [];
   const cleanedLines: string[] = [];
   let i = 0;
@@ -157,7 +255,8 @@ export function extractTablesFromPage(lines: string[], pageNum: number): { clean
         if (i < lines.length) {
           const rawHeaderLine = lines[i].trim();
           const colCandidates = rawHeaderLine.split(/\s{2,}|\t/);
-          if (colCandidates.length >= 2) {
+          const maxCols = isLandscape ? 12 : 8;
+          if (colCandidates.length >= 2 && colCandidates.length <= maxCols) {
             headers.push(...colCandidates);
             i++;
           }
@@ -248,46 +347,72 @@ export async function parsePdfClientSide(
     });
   }
 
-  // 3. Extract text lines and detect tables per page
+  // 3. Extract text lines and detect tables per page with orientation normalization
   const pageSections: ExtractedPdfData['sections'] = [];
   let extractedTitle = fileName.replace(/\.[^/.]+$/, '').replace(/[^a-zA-Z0-9\s_-]/g, ' ').trim();
   let extractedAbstract = '';
+  let landscapePagesCount = 0;
+  let firstPageAspectRatio = 0.707;
 
   for (let pageNum = 1; pageNum <= numPages; pageNum++) {
     const page = await pdfDoc.getPage(pageNum);
+    const viewport = page.getViewport({ scale: 1.0 });
+    const isPageLandscape = viewport.width > viewport.height;
+    if (isPageLandscape) landscapePagesCount++;
+    const pageAspectRatio = Number((viewport.width / (viewport.height || 1)).toFixed(3));
+    if (pageNum === 1) {
+      firstPageAspectRatio = pageAspectRatio;
+    }
+
     const textContent = await page.getTextContent();
 
+    // Map each text item using viewport.convertToViewportPoint
+    // This normalizes any page rotation (90, 180, 270) into visual top-to-bottom, left-to-right reading order
+    const items: Array<{ str: string; vx: number; vy: number }> = [];
+    for (const item of textContent.items) {
+      if ('str' in item && item.str) {
+        const [vx, vy] = viewport.convertToViewportPoint(item.transform[4], item.transform[5]);
+        items.push({ str: item.str, vx, vy });
+      }
+    }
+
+    // Sort items: primarily visual top-to-bottom (vy), secondarily visual left-to-right (vx)
+    items.sort((a, b) => {
+      const yDiff = a.vy - b.vy;
+      if (Math.abs(yDiff) > 4) {
+        return yDiff;
+      }
+      return a.vx - b.vx;
+    });
+
     let pageText = '';
-    let lastY: number | null = null;
+    let lastVy: number | null = null;
     const lines: string[] = [];
     let currentLine = '';
 
-    for (const item of textContent.items) {
-      if ('str' in item) {
-        const str = item.str;
-        const y = item.transform[5];
-
-        if (lastY !== null && Math.abs(y - lastY) > 5) {
-          if (currentLine.trim()) lines.push(currentLine.trim());
-          pageText += '\n';
-          currentLine = str;
-        } else {
-          if (currentLine && !currentLine.endsWith(' ') && !str.startsWith(' ')) {
-            currentLine += ' ';
-          }
-          currentLine += str;
-          if (pageText && !pageText.endsWith('\n') && !pageText.endsWith(' ') && !str.startsWith(' ')) {
-            pageText += ' ';
-          }
+    for (const item of items) {
+      const str = item.str;
+      if (lastVy !== null && Math.abs(item.vy - lastVy) > 5) {
+        if (currentLine.trim()) lines.push(currentLine.trim());
+        pageText += '\n';
+        currentLine = str;
+        lastVy = item.vy;
+      } else {
+        if (currentLine && !currentLine.endsWith(' ') && !str.startsWith(' ')) {
+          currentLine += ' ';
         }
-        pageText += str;
-        lastY = y;
+        currentLine += str;
+        if (pageText && !pageText.endsWith('\n') && !pageText.endsWith(' ') && !str.startsWith(' ')) {
+          pageText += ' ';
+        }
+        if (lastVy === null) lastVy = item.vy;
       }
+      pageText += str;
     }
     if (currentLine.trim()) lines.push(currentLine.trim());
 
-    // Extract structured tables from this page's text lines
-    const { cleanedLines, tables } = extractTablesFromPage(lines, pageNum);
+    // Extract structured tables from this page's text lines with landscape threshold awareness
+    const { cleanedLines, tables } = extractTablesFromPage(lines, pageNum, isPageLandscape);
 
     // Discover authentic title & abstract from Page 1
     if (pageNum === 1) {
@@ -296,15 +421,15 @@ export async function parsePdfClientSide(
       const abstractLines: string[] = [];
 
       for (const line of lines) {
-        if (/^abstract\b/i.test(line)) {
+        if (/^(?:abstract|resumen|r[eé]sum[eé]|zusammenfassung)\b/i.test(line)) {
           foundAbstract = true;
-          const after = line.replace(/^abstract\s*[—–-]?\s*/i, '').trim();
+          const after = line.replace(/^(?:abstract|resumen|r[eé]sum[eé]|zusammenfassung)\s*[—–-]?\s*/i, '').trim();
           if (after) abstractLines.push(after);
           continue;
         }
 
         if (foundAbstract) {
-          if (/^(?:1\.?|I\.?)\s+(?:INTRODUCTION|OVERVIEW)\b/i.test(line) || abstractLines.length > 20) {
+          if (/^(?:(?:1\.?|I\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG|OVERVIEW)\b/i.test(line) || abstractLines.length > 20) {
             break;
           }
           abstractLines.push(line);
@@ -329,7 +454,7 @@ export async function parsePdfClientSide(
     for (const line of cleanedLines.slice(0, 5)) {
       if (
         /^\s*(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)[A-Za-z0-9_ -]{3,60}/i.test(line) ||
-        /^(ABSTRACT|INTRODUCTION|BACKGROUND|RELATED WORK|METHODOLOGY|METHODS|EXPERIMENTS|RESULTS|DISCUSSION|CONCLUSION|REFERENCES)\b/i.test(line)
+        /^(ABSTRACT|RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG|INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG|BACKGROUND|ESTADO DEL ARTE|RELATED WORK|TRABAJOS RELACIONADOS|METHODOLOGY|METODOLOG[IÍ]A|M[EÉ]TODOS|METHODS|EXPERIMENTS|EXPERIMENTOS|RESULTS|RESULTADOS|ERGEBNISSE|DISCUSSION|DISCUSI[OÓ]N|CONCLUSION|CONCLUSIONES|REFERENCES|REFERENCIAS)\b/i.test(line)
       ) {
         sectionLabel = line.trim();
         break;
@@ -353,14 +478,21 @@ export async function parsePdfClientSide(
     extractedAbstract = p1.length > 350 ? p1.slice(0, 350) + '...' : p1;
   }
 
+  const docOrientation: 'portrait' | 'landscape' = landscapePagesCount >= Math.ceil(numPages / 2) ? 'landscape' : 'portrait';
+  const sampleText = `${extractedAbstract} ${pageSections[0]?.content || ''}`;
+  const detectedLang = detectClientLanguage(sampleText);
+
   return {
     title: extractedTitle,
     author: '',
     affiliation: '',
+    languages: [detectedLang],
     totalPages: Math.max(1, numPages),
     doi: '',
     abstract: extractedAbstract,
     sections: pageSections,
-    pageImages
+    pageImages,
+    orientation: docOrientation,
+    aspectRatio: firstPageAspectRatio
   };
 }

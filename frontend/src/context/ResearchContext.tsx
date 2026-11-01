@@ -10,7 +10,6 @@ import {
   UploadProgressState
 } from "../types";
 import { 
-  initialSessions, 
   mockDocuments, 
   initialChatHistory 
 } from "../services/mockData";
@@ -58,11 +57,42 @@ interface ResearchContextType {
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
 
 export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ children }) => {
-  const [sessions, setSessions] = useState<ResearchSession[]>(initialSessions);
+  // Extract and persist workspace project ID for isolated workspace storage
+  const currentProjectId = React.useMemo(() => {
+    if (typeof window !== "undefined") {
+      const match = window.location.pathname.match(/\/workspace\/([^\/]+)/);
+      if (match && match[1]) {
+        try {
+          sessionStorage.setItem("rs_active_project_id", match[1]);
+        } catch {}
+        return match[1];
+      }
+      try {
+        const stored = sessionStorage.getItem("rs_active_project_id");
+        if (stored) return stored;
+      } catch {}
+    }
+    return "";
+  }, []);
+
+  const getStorageKey = React.useCallback((base: string) => {
+    return currentProjectId ? `${base}_${currentProjectId}` : base;
+  }, [currentProjectId]);
+  const [sessions, setSessions] = useState<ResearchSession[]>(() => {
+    return [
+      {
+        id: "session-init",
+        title: "New Research Discussion",
+        fullTitle: "New Research Discussion",
+        status: "active",
+        documentId: "doc-draft"
+      }
+    ];
+  });
   const [syncedDraft, setSyncedDraft] = useState<AcademicPaper>(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = localStorage.getItem("researchsathi_editable_draft");
+        const saved = localStorage.getItem(getStorageKey("researchsathi_editable_draft"));
         if (saved) {
           const parsed = JSON.parse(saved);
           return cleanPaper(parsed);
@@ -117,13 +147,14 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>(() => {
     if (typeof window !== "undefined") {
       try {
-        const saved = localStorage.getItem("researchsathi_custom_documents");
+        const key = currentProjectId ? `researchsathi_custom_documents_${currentProjectId}` : "researchsathi_custom_documents";
+        const saved = localStorage.getItem(key);
         if (saved) {
           const parsed = JSON.parse(saved);
           return sanitizeDocumentsMap(parsed);
         }
       } catch (err) {
-        console.warn("Error restoring customDocuments from localStorage:", err);
+        console.warn("Error restoring customDocuments:", err);
       }
     }
     return {};
@@ -133,17 +164,18 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   useEffect(() => {
     if (typeof window !== "undefined") {
       try {
-        localStorage.setItem("researchsathi_custom_documents", JSON.stringify(customDocuments));
+        localStorage.setItem(getStorageKey("researchsathi_custom_documents"), JSON.stringify(customDocuments));
       } catch (err) {
         console.warn("Error saving customDocuments to localStorage:", err);
       }
     }
   }, [customDocuments]);
 
-  // Restore custom documents into workspace store on startup
+  // Restore custom documents into workspace store and sync with backend
   useEffect(() => {
     const list = Object.values(customDocuments);
     if (list.length > 0) {
+      apiService.syncDocuments(list).catch(() => {});
       list.forEach(d => {
         try {
           const cleanDoc = cleanPaper(d);
@@ -154,6 +186,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             year: new Date().getFullYear(),
             doi: cleanDoc.doi || "",
             totalPages: cleanDoc.totalPages || 1,
+            orientation: cleanDoc.orientation || "portrait",
+            aspectRatio: cleanDoc.aspectRatio || 0.707,
             sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
               id: s.id || `sec-${idx + 1}`,
               label: s.label || "",
@@ -163,7 +197,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               tables: s.tables
             })),
             abstract: cleanDoc.abstract || "",
-            languages: cleanDoc.languages || [],
+            languages: (cleanDoc.languages && cleanDoc.languages.length > 0) ? cleanDoc.languages : ["EN"],
             pageImages: cleanDoc.pageImages || {}
           });
         } catch (e) {
@@ -174,12 +208,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   }, []);
 
   const [activeSessionId, setActiveSessionId] = useState<string>(() => {
-    const saved = localStorage.getItem("researchsathi_active_session");
-    if (saved === "session-1" || saved === "session-2" || saved === "session-doc-101") {
-      localStorage.removeItem("researchsathi_active_session");
-      return "";
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem(getStorageKey("researchsathi_active_session"));
+      if (saved && saved !== "session-1" && saved !== "session-2" && saved !== "session-doc-101") {
+        return saved;
+      }
     }
-    return saved || "";
+    return "session-init";
   });
   const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
   const [activePage, setActivePageState] = useState<ActivePage>(() => {
@@ -226,7 +261,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   // Sync activeSessionId with localStorage
   useEffect(() => {
     if (activeSessionId) {
-      localStorage.setItem("researchsathi_active_session", activeSessionId);
+      localStorage.setItem(getStorageKey("researchsathi_active_session"), activeSessionId);
     }
   }, [activeSessionId]);
 
@@ -286,7 +321,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           doi: cleanDoc.doi || "",
           abstract: cleanDoc.abstract || "",
           sections: cleanDoc.sections || [],
-          pageImages: cleanDoc.pageImages || {}
+          pageImages: cleanDoc.pageImages || {},
+          orientation: cleanDoc.orientation || "portrait",
+          aspectRatio: cleanDoc.aspectRatio || 0.707
         };
 
         setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
@@ -300,6 +337,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
             year: new Date().getFullYear(),
             doi: cleanDoc.doi || "",
             totalPages: cleanDoc.totalPages || 1,
+            orientation: cleanDoc.orientation || "portrait",
+            aspectRatio: cleanDoc.aspectRatio || 0.707,
             sections: (cleanDoc.sections || []).map((s: any, idx: number) => ({
               id: s.id || `sec-${idx + 1}`,
               label: s.label || "",
@@ -309,7 +348,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               tables: s.tables
             })),
             abstract: cleanDoc.abstract || "",
-            languages: cleanDoc.languages || [],
+            languages: (cleanDoc.languages && cleanDoc.languages.length > 0) ? cleanDoc.languages : ["EN"],
             pageImages: cleanDoc.pageImages || {}
           });
         } catch (syncErr) {
@@ -325,10 +364,19 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           documentId: cleanDoc.id
         };
 
+        // Persist session to backend scoped to current project
+        apiService.createSession(
+          newSession.title,
+          cleanDoc.id,
+          "qa",
+          currentProjectId || undefined
+        ).catch(() => {});
+
         setSessions(prev => [newSession, ...prev]);
         setActiveSessionId(newSessionId);
         setCurrentPage(1);
         setContentView("pdf");
+        setMessages([]);
 
         // Flash 100% completion screen
         setUploadProgress({
@@ -349,17 +397,17 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   };
 
-  // Initial load: Fetch sessions from SQLite backend
+  // Initial load: Fetch sessions from SQLite backend scoped to current project
   const refreshSessions = async () => {
     try {
-      const res = await apiService.getSessions();
+      const res = await apiService.getSessions(currentProjectId || undefined);
       if (res.success && res.data && res.data.length > 0) {
         const mappedSessions: ResearchSession[] = res.data.map(s => ({
           id: s.id,
           title: s.title,
           fullTitle: s.title,
           status: "active",
-          documentId: s.activeDocumentId || "doc-101"
+          documentId: s.activeDocumentId || "doc-draft"
         }));
         setSessions(mappedSessions);
 
@@ -370,6 +418,18 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         
         setActiveSessionId(targetId);
         loadSessionMessages(targetId);
+      } else {
+        // Clean default session for a new workspace
+        const initSess: ResearchSession = {
+          id: "session-init",
+          title: "New Research Discussion",
+          fullTitle: "New Research Discussion",
+          status: "active",
+          documentId: "doc-draft"
+        };
+        setSessions([initSess]);
+        setActiveSessionId("session-init");
+        setMessages([]);
       }
     } catch (err) {
       console.info("[ResearchContext] Loaded initial local session state.");
@@ -406,7 +466,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         doi: cleanDoc.doi || "",
         abstract: cleanDoc.abstract || "",
         sections: cleanDoc.sections || [],
-        pageImages: cleanDoc.pageImages || {}
+        pageImages: cleanDoc.pageImages || {},
+        orientation: cleanDoc.orientation || "portrait",
+        aspectRatio: cleanDoc.aspectRatio || 0.707
       };
       setCustomDocuments(prev => ({ ...prev, [cleanDoc.id]: newPaper }));
       const newSessionId = `session-${Date.now()}`;
@@ -552,6 +614,8 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
               year: new Date().getFullYear(),
               doi: doc.doi || "",
               totalPages: doc.totalPages || 1,
+              orientation: doc.orientation || "portrait",
+              aspectRatio: doc.aspectRatio || 0.707,
               sections: (doc.sections || []).map((s: any, idx: number) => ({
                 id: s.id || `sec-${idx + 1}`,
                 label: s.label || "",
@@ -561,7 +625,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
                 tables: s.tables
               })),
               abstract: doc.abstract || "",
-              languages: doc.languages || [],
+              languages: (doc.languages && doc.languages.length > 0) ? doc.languages : ["EN"],
               pageImages: doc.pageImages || {}
             });
           }
@@ -639,31 +703,45 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   };
 
   const clearAllSessions = async () => {
-    setSessions([]);
+    setSessions([
+      {
+        id: `session-${Date.now()}`,
+        title: "New Research Discussion",
+        fullTitle: "New Research Discussion",
+        status: "active",
+        documentId: "doc-draft"
+      }
+    ]);
     setActiveSessionId("");
     setMessages([]);
     setCustomDocuments({});
     useWorkspaceStore.getState().clearAllTabs();
     try {
       if (typeof window !== "undefined") {
-        localStorage.removeItem("researchsathi_active_session");
+        localStorage.removeItem(getStorageKey("researchsathi_active_session"));
+        localStorage.removeItem(getStorageKey("researchsathi_custom_documents"));
+        localStorage.removeItem(getStorageKey("researchsathi_sessions"));
         localStorage.removeItem("researchsathi_custom_documents");
+        localStorage.removeItem("researchsathi_active_session");
         localStorage.removeItem("researchsathi_sessions");
+        localStorage.removeItem("researchsathi_prisma_tasks");
       }
+      await apiService.syncDocuments([], true);
     } catch {}
   };
 
   const createSession = async (title?: string, mode: "qa" | "authoring" = "qa") => {
-    const sessTitle = title || "New Research Discussion";
+    const sessTitle = title || (mode === "authoring" ? "New Manuscript Synthesis" : "New Research Discussion");
+    const activeDocId = (activeDocument?.id && activeDocument.id !== "") ? activeDocument.id : "doc-draft";
     try {
-      const res = await apiService.createSession(sessTitle, activeDocument.id, mode);
+      const res = await apiService.createSession(sessTitle, activeDocId, mode, currentProjectId || undefined);
       if (res.success && res.data) {
         const newSession: ResearchSession = {
           id: res.data.id,
           title: res.data.title,
           fullTitle: res.data.title,
           status: "active",
-          documentId: res.data.activeDocumentId || activeDocument.id
+          documentId: res.data.activeDocumentId || activeDocId
         };
         setSessions(prev => [newSession, ...prev]);
         setActiveSessionId(newSession.id);
@@ -681,7 +759,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
       title: sessTitle,
       fullTitle: sessTitle,
       status: "active",
-      documentId: activeDocument.id
+      documentId: activeDocId
     };
     setSessions(prev => [localSession, ...prev]);
     setActiveSessionId(newId);
@@ -719,12 +797,26 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     setIsProcessingQuery(true);
 
     try {
+      const docCtx = activeDocument && activeDocument.id && activeDocument.id !== "doc-workspace" ? {
+        id: activeDocument.id,
+        title: activeDocument.title,
+        author: activeDocument.author,
+        abstract: activeDocument.abstract,
+        sections: (activeDocument.sections || []).slice(0, 6).map((s: any) => ({
+          label: s.label || "",
+          page: s.page || 1,
+          content: s.content || ""
+        })),
+        languages: activeDocument.languages || ["EN"]
+      } : undefined;
+
       const res = await apiService.askQuestion(
         text.trim(), 
-        activeDocument.id, 
+        activeDocument.id || "all", 
         "arc-1a", 
-        activeSession.id, 
-        chatMode
+        activeSession.id || "default-session", 
+        chatMode,
+        docCtx
       );
       if (res.success && res.data) {
         setMessages(prev => [...prev, res.data]);

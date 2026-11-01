@@ -18,6 +18,12 @@ import unicodedata
 from typing import Dict, List, Any, Optional, Tuple
 from pypdf import PdfReader
 
+try:
+    from app.translator import detect_language
+except Exception:
+    def detect_language(text: str) -> str:
+        return "en"
+
 
 # Standard scholarly section headers & numbered assignment sections
 SECTION_HEADER_PATTERN = re.compile(
@@ -25,11 +31,17 @@ SECTION_HEADER_PATTERN = re.compile(
     r'([A-Za-z0-9_ -]{3,60}:?)$'
     r'|'
     r'^\s*(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)?'
-    r'(ABSTRACT|INTRODUCTION|BACKGROUND|RELATED WORK|LITERATURE REVIEW|'
-    r'METHODOLOGY|METHODS|MATERIALS AND METHODS|SYSTEM ARCHITECTURE|SYSTEM MODEL|'
-    r'EXPERIMENTS|EXPERIMENTAL SETUP|RESULTS|FINDINGS|EVALUATION|'
-    r'DISCUSSION|ANALYSIS|LIMITATIONS|CONCLUSION|CONCLUDING REMARKS|'
-    r'REFERENCES|BIBLIOGRAPHY)\b:?\s*$',
+    r'(ABSTRACT|RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG|'
+    r'INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG|'
+    r'BACKGROUND|ESTADO DEL ARTE|ANTECEDENTES|'
+    r'RELATED WORK|TRABAJOS RELACIONADOS|LITERATURE REVIEW|'
+    r'METHODOLOGY|METODOLOG[IÍ]A|M[EÉ]TODOS|METHODS|MATERIALS AND METHODS|METHODIK|M[EÉ]THODOLOGIE|'
+    r'SYSTEM ARCHITECTURE|SYSTEM MODEL|'
+    r'EXPERIMENTS|EXPERIMENTOS|EXPERIMENTAL SETUP|'
+    r'RESULTS|RESULTADOS|ERGEBNISSE|R[EÉ]SULTATS|FINDINGS|EVALUATION|EVALUACI[OÓ]N|'
+    r'DISCUSSION|DISCUSI[OÓ]N|DISKUSSION|ANALYSIS|AN[AÁ]LISIS|LIMITATIONS|LIMITACIONES|'
+    r'CONCLUSION|CONCLUSIONES|CONCLUDING REMARKS|SCHLUSSFOLGERUNG|'
+    r'REFERENCES|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAF[IÍ]A|LITERATURVERZEICHNIS)\b:?\s*$',
     re.IGNORECASE | re.MULTILINE
 )
 
@@ -69,10 +81,11 @@ def clean_scholarly_text(text: str) -> str:
     return cleaned.strip()
 
 
-def extract_tables_from_layout(raw_text: str, page_num: int = 1) -> Tuple[str, List[Dict[str, Any]]]:
+def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: bool = False) -> Tuple[str, List[Dict[str, Any]]]:
     """
     Detects tabular columns in PDF layout text, extracts structured table objects
     (headers & rows), and injects clean markdown tables into the text.
+    Adapts column thresholds dynamically for landscape vs portrait layouts.
     """
     if not raw_text:
         return "", []
@@ -81,6 +94,9 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1) -> Tuple[str, L
     tables: List[Dict[str, Any]] = []
     cleaned_lines: List[str] = []
 
+    max_table_cols = 12 if is_landscape else 7
+    max_col_char_len = 80 if is_landscape else 60
+
     i = 0
     tbl_idx = 1
     while i < len(lines):
@@ -88,10 +104,10 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1) -> Tuple[str, L
         # Split by 2+ spaces or tab
         cols = [c.strip() for c in re.split(r'\s{2,}|\t', line.strip()) if c.strip()]
 
-        # Candidate table header: 2 to 6 columns, short column names, next line exists
+        # Candidate table header: 2 to max_table_cols columns, short column names, next line exists
         is_header_candidate = (
-            2 <= len(cols) <= 6
-            and all(len(c) < 60 for c in cols)
+            2 <= len(cols) <= max_table_cols
+            and all(len(c) < max_col_char_len for c in cols)
             and i + 1 < len(lines)
             and not re.match(r'^(?:[0-9]+[\.)]|[ivxlcdmIVXLCDM]+\.)', cols[0], re.I)
         )
@@ -257,12 +273,44 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     full_text_list: List[str] = []
     page_images: Dict[int, List[str]] = {}
     page_tables: Dict[int, List[Dict[str, Any]]] = {}
+    page_orientations: Dict[int, str] = {}
+    page_dimensions: Dict[int, Dict[str, float]] = {}
+    landscape_count = 0
+    portrait_count = 0
 
     # Extract clean text, images, and tables from each page
     for idx, page in enumerate(reader.pages):
         page_num = idx + 1
         page_images[page_num] = []
         page_tables[page_num] = []
+
+        # 0. Detect rotation, normalize upright layout coordinates, and determine orientation
+        rotation = int(page.rotation or 0) % 360
+        mediabox = page.mediabox
+        raw_w = float(mediabox.width) if mediabox else 612.0
+        raw_h = float(mediabox.height) if mediabox else 792.0
+
+        if rotation != 0:
+            try:
+                page.transfer_rotation_to_content()
+                effective_w = float(page.mediabox.width)
+                effective_h = float(page.mediabox.height)
+            except Exception:
+                effective_w = raw_h if rotation in (90, 270) else raw_w
+                effective_h = raw_w if rotation in (90, 270) else raw_h
+        else:
+            effective_w = raw_w
+            effective_h = raw_h
+
+        is_page_landscape = effective_w > effective_h
+        page_orientation = "landscape" if is_page_landscape else "portrait"
+        page_orientations[page_num] = page_orientation
+        page_dimensions[page_num] = {"width": round(effective_w, 1), "height": round(effective_h, 1)}
+
+        if is_page_landscape:
+            landscape_count += 1
+        else:
+            portrait_count += 1
 
         # 1. Safely extract embedded page images as base64 URIs
         try:
@@ -290,7 +338,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                 raw_page_text = ""
 
         # 3. Detect & extract tables from layout text before whitespace normalization
-        text_with_tables, tables = extract_tables_from_layout(raw_page_text, page_num=page_num)
+        text_with_tables, tables = extract_tables_from_layout(raw_page_text, page_num=page_num, is_landscape=is_page_landscape)
         page_tables[page_num] = tables
 
         clean_page = clean_scholarly_text(text_with_tables)
@@ -325,7 +373,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                 continue
             if re.match(r'^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$', line) or re.search(r'\b(arxiv|doi|proceedings|vol|issue|issn|copyright|page\s+\d+)\b', line, re.I):
                 continue
-            if re.match(r'^(abstract|introduction)\b', line, re.I):
+            if re.match(r'^(abstract|resumen|r[eé]sum[eé]|zusammenfassung|introduction|introducci[oó]n|einleitung)\b', line, re.I):
                 break
             title_lines.append(line)
             if len(" ".join(title_lines)) > 40:
@@ -353,17 +401,26 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     else:
         authors = author_candidate
 
-    # 4. Extract Abstract
+    # 4. Extract Abstract (multilingual: Spanish RESUMEN, French RÉSUMÉ, German ZUSAMMENFASSUNG, English ABSTRACT)
     abstract = ""
-    abstract_match = re.search(
-        r'\bABSTRACT\b[:\s]*(.+?)(?=\n\s*(?:(?:1\.?\s+)?INTRODUCTION|TABLE OF CONTENTS|KEYWORDS|1\b)|\Z)',
+    native_abs_match = re.search(
+        r'\b(?:RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG)\b[:\s\-—]*(.+?)(?=\n\s*(?:ABSTRACT|(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCCI[OÓ]N|INTRODUCTION|EINLEITUNG)|PALABRAS CLAVE|KEYWORDS|TABLE OF CONTENTS|1\b)|\Z)',
         first_two_pages,
         re.DOTALL | re.IGNORECASE
     )
-    if abstract_match:
-        abstract = clean_scholarly_text(abstract_match.group(1))
-        if len(abstract) > 1500:
-            abstract = abstract[:1500] + "..."
+    if native_abs_match:
+        abstract = clean_scholarly_text(native_abs_match.group(1))
+    else:
+        abs_match = re.search(
+            r'\bABSTRACT\b[:\s\-—]*(.+?)(?=\n\s*(?:(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG)|KEYWORDS|PALABRAS CLAVE|TABLE OF CONTENTS|1\b)|\Z)',
+            first_two_pages,
+            re.DOTALL | re.IGNORECASE
+        )
+        if abs_match:
+            abstract = clean_scholarly_text(abs_match.group(1))
+
+    if len(abstract) > 1500:
+        abstract = abstract[:1500] + "..."
 
     if not abstract or abstract.startswith("%") or "obj <</" in abstract or "%PDF" in abstract:
         abstract = ""
@@ -415,7 +472,8 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                     "page": page_num,
                     "content": p_sec["content"],
                     "images": p_imgs if s_idx == 0 else [],
-                    "tables": p_tbls if s_idx == 0 else []
+                    "tables": p_tbls if s_idx == 0 else [],
+                    "orientation": page_orientations.get(page_num, "portrait")
                 })
         else:
             # Fallback per-page section
@@ -427,7 +485,8 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                     "page": page_num,
                     "content": p_text,
                     "images": p_imgs,
-                    "tables": p_tbls
+                    "tables": p_tbls,
+                    "orientation": page_orientations.get(page_num, "portrait")
                 })
 
     # Ensure at least one section exists
@@ -438,19 +497,33 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             "page": 1,
             "content": full_text if full_text else "",
             "images": page_images.get(1, []),
-            "tables": page_tables.get(1, [])
+            "tables": page_tables.get(1, []),
+            "orientation": page_orientations.get(1, "portrait")
         })
+
+    doc_orientation = "landscape" if landscape_count > portrait_count else "portrait"
+    avg_w = sum(d["width"] for d in page_dimensions.values()) / max(1, len(page_dimensions)) if page_dimensions else 612.0
+    avg_h = sum(d["height"] for d in page_dimensions.values()) / max(1, len(page_dimensions)) if page_dimensions else 792.0
+    aspect_ratio = round(avg_w / avg_h, 2) if avg_h > 0 else (1.33 if doc_orientation == "landscape" else 0.77)
+
+    sample_text = (first_two_pages + " " + abstract).strip()
+    detected_lang = detect_language(sample_text).upper() if sample_text else "EN"
 
     return {
         "title": title,
         "authors": authors,
         "doi": doi,
+        "languages": [detected_lang],
         "totalPages": max(1, total_pages),
         "abstract": abstract,
         "sections": sections,
         "pageImages": page_images,
         "pageTables": page_tables,
-        "fullTextLength": len(full_text)
+        "fullTextLength": len(full_text),
+        "orientation": doc_orientation,
+        "aspectRatio": aspect_ratio,
+        "pageOrientations": page_orientations,
+        "dimensions": {"width": round(avg_w, 1), "height": round(avg_h, 1)}
     }
 
 

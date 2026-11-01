@@ -1,4 +1,5 @@
 import React, { useState } from "react";
+import { motion } from "framer-motion";
 import { 
   Columns3, 
   FileText, 
@@ -19,7 +20,9 @@ export const Sidebar: React.FC = () => {
       <aside className="sidebar-rail" aria-label="Workspace Navigation">
         <div className="sidebar-nav-group">
           {/* 1. Active Document Assistant Dedicated Page */}
-          <a
+          <motion.a
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/active-document-assistant"
             className={`sidebar-icon-btn ${activePage === "assistant" ? "active" : ""}`}
             onClick={(e) => {
@@ -30,10 +33,12 @@ export const Sidebar: React.FC = () => {
             aria-label="Active Document Assistant"
           >
             <FileText size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
 
           {/* 2. Split Academic Workspace Dedicated Page */}
-          <a
+          <motion.a
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/split-academic-workspace"
             className={`sidebar-icon-btn ${activePage === "workspace" ? "active" : ""}`}
             onClick={(e) => {
@@ -44,10 +49,12 @@ export const Sidebar: React.FC = () => {
             aria-label="Split Workspace"
           >
             <Columns3 size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
 
           {/* 3. Cross-Lingual Model Evaluation Dedicated Page */}
-          <a
+          <motion.a
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/cross-lingual-model-evaluation"
             className={`sidebar-icon-btn ${activePage === "benchmark" ? "active" : ""}`}
             onClick={(e) => {
@@ -58,10 +65,12 @@ export const Sidebar: React.FC = () => {
             aria-label="Model Benchmark"
           >
             <SlidersHorizontal size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
 
           {/* 4. Extracted PRISMA Tasks Dedicated Page */}
-          <a 
+          <motion.a 
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/extracted-prisma-tasks"
             className={`sidebar-icon-btn ${activePage === "tasks" ? "active" : ""}`}
             onClick={(e) => {
@@ -72,10 +81,12 @@ export const Sidebar: React.FC = () => {
             aria-label="PRISMA Tasks"
           >
             <ClipboardCheck size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
 
           {/* 5. Session History Dedicated Page */}
-          <a 
+          <motion.a 
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/session-history"
             className={`sidebar-icon-btn ${activePage === "history" ? "active" : ""}`}
             onClick={(e) => {
@@ -86,12 +97,14 @@ export const Sidebar: React.FC = () => {
             aria-label="Session History"
           >
             <Clock size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
 
           <div className="sidebar-divider" />
 
           {/* Corpus Search & Paper Library */}
-          <a
+          <motion.a
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             href="/corpus-search"
             className={`sidebar-icon-btn ${activePage === "search" ? "active" : ""}`}
             onClick={(e) => {
@@ -102,29 +115,33 @@ export const Sidebar: React.FC = () => {
             aria-label="Corpus Search"
           >
             <Columns3 size={20} strokeWidth={1.6} />
-          </a>
+          </motion.a>
         </div>
 
         <div className="sidebar-spacer" />
 
         <div className="sidebar-footer">
-          <div 
+          <motion.div 
+            whileHover={{ scale: 1.06 }}
+            whileTap={{ scale: 0.94 }}
             className="user-avatar-pill" 
             onClick={() => setActiveModal("profile")}
-            title="Research Profile: Elena R." 
+            title="Research Profile: Scholar" 
             aria-label="User Profile"
             style={{ cursor: "pointer" }}
           >
-            <span>ER</span>
-          </div>
-          <button 
+            <span>RS</span>
+          </motion.div>
+          <motion.button 
+            whileHover={{ scale: 1.08 }}
+            whileTap={{ scale: 0.92 }}
             className="sidebar-icon-btn" 
             onClick={() => setActiveModal("settings")}
             title="System Settings" 
             aria-label="Settings"
           >
             <Settings size={20} strokeWidth={1.6} />
-          </button>
+          </motion.button>
         </div>
       </aside>
 

@@ -138,6 +138,14 @@ class SemanticRetriever:
         self.tokenized_corpus: List[List[str]] = []
         print(f"[SemanticRetriever] Hybrid encoder ready on {self.device}.")
 
+    def clear(self):
+        """Clears all indexed document chunks, embeddings, and BM25 index."""
+        self.chunks = []
+        self.embeddings = None
+        self.bm25_index = None
+        self.tokenized_corpus = []
+        print("[SemanticRetriever] Index cleared.")
+
     def encode_text(self, text: str) -> np.ndarray:
         """Computes dense vector representation for arbitrary text (used by Conversation Memory)."""
         emb = self.model.encode(text, convert_to_numpy=True, show_progress_bar=False)

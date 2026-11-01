@@ -22,7 +22,7 @@ export const DocumentMatrix: React.FC = () => {
 
   useEffect(() => {
     let isMounted = true;
-    apiService.getDocumentMatrix().then(res => {
+    apiService.getDocumentMatrix().then((res: any) => {
       if (isMounted && res.success && res.data) {
         setMatrixData(res.data);
       }
@@ -82,6 +82,7 @@ export const DocumentMatrix: React.FC = () => {
       authors: item.authors,
       year: item.year,
       doi: item.doi,
+      languages: [item.language || 'EN'],
       totalPages: 10,
       sections: [
         { id: `${item.id}-abs`, label: 'ABSTRACT', page: 1 },
@@ -175,7 +176,14 @@ export const DocumentMatrix: React.FC = () => {
             {filteredData.map((row) => (
               <tr key={row.id} style={{ borderBottom: '1px solid #F1F5F9', verticalAlign: 'top' }}>
                 <td style={{ padding: '14px 16px' }}>
-                  <div style={{ fontWeight: 600, color: '#0F172A', marginBottom: 4 }}>{row.title}</div>
+                  <div style={{ display: 'flex', alignItems: 'flex-start', justifyContent: 'space-between', gap: 6, marginBottom: 4 }}>
+                    <span style={{ fontWeight: 600, color: '#0F172A' }}>{row.title}</span>
+                    {row.language && (
+                      <span className="paper-lang-badge" style={{ flexShrink: 0 }}>
+                        {row.language}
+                      </span>
+                    )}
+                  </div>
                   <div style={{ fontSize: 11.5, color: '#64748B' }}>{row.authors}</div>
                   <div style={{ fontSize: 10.5, color: '#94A3B8', marginTop: 4 }}>DOI: {row.doi}</div>
                 </td>

@@ -28,7 +28,7 @@ import os
 import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, UploadFile, File, Response
+from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -73,10 +73,11 @@ from app.database import (
 )
 from app.conversation_memory import ConversationMemoryManager
 from app.translator import AcademicTranslator
-from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper
+from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper, ensure_local_papers_dir
 from app.web_verifier import ScholarlyVerifier
 from app.paper_exporter import AcademicPaperExporter
 from app.scraper_service import AcademicScraperService
+from app.auth import get_current_user, require_authenticated_user
 
 # ---------------------------------------------------------------------------
 # 1. FASTAPI APPLICATION SETUP & CORS CONFIGURATION
@@ -114,12 +115,14 @@ class ChatQueryRequest(BaseModel):
     model: str = "arc-1a"
     language: Optional[str] = "auto"
     mode: Optional[str] = "qa"  # "qa" or "authoring"
+    documentContext: Optional[Dict[str, Any]] = None
 
 
 class CreateSessionRequest(BaseModel):
     title: Optional[str] = "New Research Discussion"
     activeDocumentId: Optional[str] = "doc-draft"
     mode: Optional[str] = "qa"
+    projectId: Optional[str] = None
 
 
 class UpdateSessionRequest(BaseModel):
@@ -417,13 +420,14 @@ web_verifier_engine = ScholarlyVerifier()
 paper_exporter_service = AcademicPaperExporter()
 scraper_bot_service = AcademicScraperService()
 
-# Ingest any local reference papers in ./data/papers/ or ./papers/
+# Ingest any local reference papers in ./data/papers/ or ./papers/ only if explicitly requested
 try:
-    scan_and_ingest_local_papers(
-        paper_database=PAPER_DATABASE,
-        retriever_service=retriever_service,
-        translator=translator_service
-    )
+    if os.environ.get("ENABLE_AUTO_SEED") == "1":
+        scan_and_ingest_local_papers(
+            paper_database=PAPER_DATABASE,
+            retriever_service=retriever_service,
+            translator=translator_service
+        )
 except Exception as e:
     print(f"[Server Startup] Initial local papers scan deferred: {e}")
 
@@ -450,25 +454,49 @@ def root():
 
 
 # ---------------------------------------------------------------------------
+# ---------------------------------------------------------------------------
+# AUTHENTICATION & STATUS ENDPOINTS
+# ---------------------------------------------------------------------------
+
+@app.get("/api/auth/me")
+def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
+    """
+    Returns current authenticated Firebase user or guest profile.
+    Used by frontend to verify that its Firebase Auth ID token is validated by the backend.
+    """
+    return {
+        "success": True,
+        "authenticated": not current_user.get("is_guest", False),
+        "data": current_user
+    }
+
+
 # SESSION MANAGEMENT ENDPOINTS
 # ---------------------------------------------------------------------------
 
 @app.get("/api/chat/sessions")
-def get_sessions():
-    """Lists all stored conversation sessions with message counts and previews."""
-    sessions = list_sessions()
+def get_sessions(
+    projectId: Optional[str] = Query(None),
+    user: Dict[str, Any] = Depends(get_current_user)
+):
+    """Lists conversation sessions filtered by workspace project and user."""
+    user_id = user.get("uid") if (user and not user.get("is_guest")) else None
+    sessions = list_sessions(project_id=projectId, user_id=user_id)
     return {"success": True, "data": sessions}
 
 
 @app.post("/api/chat/sessions")
-def create_new_session(payload: CreateSessionRequest):
-    """Creates a new tracking session."""
+def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
+    """Creates a new tracking session scoped to project and user."""
     sess_id = f"sess-{int(time.time() * 1000)}"
+    user_id = user.get("uid") if (user and not user.get("is_guest")) else ""
     new_sess = create_session(
         session_id=sess_id,
         title=payload.title or "New Research Discussion",
         active_document_id=payload.activeDocumentId or "doc-draft",
-        mode=payload.mode or "qa"
+        mode=payload.mode or "qa",
+        project_id=payload.projectId or "",
+        user_id=user_id or ""
     )
     return {"success": True, "data": new_sess}
 
@@ -515,6 +543,54 @@ def remove_session(session_id: str):
 # LOCAL PAPERS INGESTION & UPLOAD
 # ---------------------------------------------------------------------------
 
+
+class DocumentSyncRequest(BaseModel):
+    documents: List[Dict[str, Any]]
+    clearExisting: Optional[bool] = False
+
+
+@app.post("/api/documents/sync")
+def sync_client_documents(payload: DocumentSyncRequest):
+    """
+    Syncs documents from the client workspace (e.g. restored from localStorage)
+    into PAPER_DATABASE and indexes them into SemanticRetriever.
+    If clearExisting is True, flushes foreign documents first.
+    """
+    if payload.clearExisting:
+        PAPER_DATABASE.clear()
+        if retriever_service is not None:
+            retriever_service.clear()
+
+    synced_ids = []
+    for doc in payload.documents:
+        doc_id = doc.get("id")
+        if not doc_id:
+            continue
+        if doc_id not in PAPER_DATABASE:
+            PAPER_DATABASE[doc_id] = doc
+            if retriever_service is not None and doc.get("sections"):
+                try:
+                    retriever_service.index_paper(doc_id, doc["sections"], paper_metadata=doc)
+                except Exception as e:
+                    print(f"[DocSync] Indexing warning for {doc_id}: {e}")
+            synced_ids.append(doc_id)
+    return {
+        "success": True,
+        "syncedCount": len(synced_ids),
+        "synced": synced_ids,
+        "totalPapers": len(PAPER_DATABASE),
+        "papers": list(PAPER_DATABASE.keys())
+    }
+
+
+@app.delete("/api/documents")
+def clear_documents():
+    """Flushes in-memory papers database and index for a clean workspace."""
+    PAPER_DATABASE.clear()
+    if retriever_service is not None:
+        retriever_service.clear()
+    return {"success": True, "message": "Corpus database cleared."}
+
 @app.post("/api/papers/sync")
 def sync_papers():
     """Scans ./data/papers/ and ./papers/, parses PDFs, and embeds them."""
@@ -532,7 +608,7 @@ def sync_papers():
 
 
 @app.post("/api/documents/upload")
-async def upload_document(file: UploadFile = File(...)):
+async def upload_document(file: UploadFile = File(...), user: Dict[str, Any] = Depends(get_current_user)):
     """
     Parses and indexes an uploaded academic PDF reference paper.
     Detects non-English passages (DE, FR, ZH, ES, JA) and performs math-preserving
@@ -551,20 +627,32 @@ async def upload_document(file: UploadFile = File(...)):
         parsed = enrich_multilingual_paper(parsed, translator=translator_service)
 
         doc_id = f"doc-upload-{int(time.time() * 1000)}"
+        save_dir = ensure_local_papers_dir()
+        safe_fname = re.sub(r'[^a-zA-Z0-9_\.-]', '_', filename)
+        save_path = os.path.join(save_dir, f"{doc_id}_{safe_fname}")
+        try:
+            with open(save_path, "wb") as pf:
+                pf.write(contents)
+        except Exception as se:
+            print(f"[Upload] Persist file warning: {se}")
+
         paper_data = {
             "id": doc_id,
             "title": parsed["title"],
             "author": parsed["authors"],
             "affiliation": "",
             "year": 2026,
-            "languages": parsed.get("languages", ["EN"]),
+            "languages": parsed.get("languages", ["EN"])[:1],
             "totalPages": parsed["totalPages"],
             "currentPage": 1,
             "doi": parsed["doi"],
             "abstract": parsed["abstract"],
             "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
             "sections": parsed["sections"],
-            "pageImages": parsed.get("pageImages", {})
+            "pageImages": parsed.get("pageImages", {}),
+            "orientation": parsed.get("orientation", "portrait"),
+            "aspectRatio": parsed.get("aspectRatio", 0.77),
+            "dimensions": parsed.get("dimensions", {"width": 612, "height": 792})
         }
 
         PAPER_DATABASE[doc_id] = paper_data
@@ -600,7 +688,7 @@ def get_document_matrix():
             "methodology": method,
             "citationSentiment": "Supportive",
             "sentimentScore": 0.94,
-            "language": " / ".join(paper.get("languages", ["EN"]))
+            "language": (paper.get("languages") or ["EN"])[0]
         })
     return {"success": True, "data": matrix_list}
 
@@ -638,7 +726,7 @@ def get_report(document_id: str):
 # ---------------------------------------------------------------------------
 
 @app.post("/api/chat/query")
-def chat_query(payload: ChatQueryRequest):
+def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_current_user)):
     """
     Core conversational & authoring endpoint:
     1. Persists user query into SQLite database.
@@ -736,6 +824,29 @@ def chat_query(payload: ChatQueryRequest):
         }
     else:
         # 4B. Q&A MODE: Resolve target paper & hybrid search
+        # If client provided documentContext on the fly, register/index it if missing
+        if payload.documentContext and isinstance(payload.documentContext, dict):
+            ctx_doc = payload.documentContext
+            ctx_id = ctx_doc.get("id") or payload.documentId
+            if ctx_id and ctx_id not in ("all", "doc-draft") and ctx_id not in PAPER_DATABASE:
+                PAPER_DATABASE[ctx_id] = {
+                    "id": ctx_id,
+                    "title": ctx_doc.get("title") or "Referenced Document",
+                    "author": ctx_doc.get("author") or "Academic Author",
+                    "affiliation": ctx_doc.get("affiliation", ""),
+                    "doi": ctx_doc.get("doi", ""),
+                    "totalPages": ctx_doc.get("totalPages", 1),
+                    "abstract": ctx_doc.get("abstract", ""),
+                    "translated_abstract": ctx_doc.get("translated_abstract", ctx_doc.get("abstract", "")),
+                    "sections": ctx_doc.get("sections", []),
+                    "languages": ctx_doc.get("languages", ["EN"])
+                }
+                if retriever_service is not None and ctx_doc.get("sections"):
+                    try:
+                        retriever_service.index_paper(ctx_id, ctx_doc["sections"], paper_metadata=PAPER_DATABASE[ctx_id])
+                    except Exception as e:
+                        print(f"[ChatQuery] On-the-fly index warning: {e}")
+
         target_doc_id = payload.documentId if payload.documentId not in ("all", "doc-draft") else None
         # If user is on doc-draft in Q&A mode and other reference papers exist, search across all papers
         if payload.documentId == "doc-draft" and not PAPER_DATABASE.get("doc-draft", {}).get("sections"):
@@ -749,15 +860,62 @@ def chat_query(payload: ChatQueryRequest):
             exclude_draft=False
         )
 
-        # 5. Generative Synthesis with Citation Constraints
-        if generator_service and retrieved_chunks:
+        # Fallback 1: If searching specific target doc returned 0 chunks, search across all papers
+        if not retrieved_chunks and target_doc_id is not None:
+            retrieved_chunks = retrieve_corpus_evidence(
+                query=payload.query,
+                top_k=3,
+                document_id=None,
+                exclude_draft=False
+            )
+
+        # Fallback 2: If still empty, construct evidence contexts from target paper's sections or abstract
+        if not retrieved_chunks:
+            paper_secs = paper.get("sections", [])
+            paper_abstract = paper.get("translated_abstract") or paper.get("abstract", "")
+            if paper_secs:
+                for idx, sec in enumerate(paper_secs[:3]):
+                    content = sec.get("translated_content") or sec.get("content") or ""
+                    if content.strip():
+                        retrieved_chunks.append({
+                            "chunk_id": f"{paper.get('id', 'doc')}-chunk-{idx+1}",
+                            "document_id": paper.get("id", "doc"),
+                            "paper_title": paper.get("title", "Scholarly Paper"),
+                            "authors": paper.get("author", "Academic Author"),
+                            "year": paper.get("year", 2026),
+                            "doi": paper.get("doi", ""),
+                            "language": paper.get("languages", ["EN"])[0] if paper.get("languages") else "EN",
+                            "section": sec.get("label") or f"Section {idx+1}",
+                            "page": sec.get("page", 1),
+                            "score": 0.5,
+                            "raw_text": content[:600]
+                        })
+            elif paper_abstract.strip() and paper.get("id") != "doc-workspace":
+                retrieved_chunks.append({
+                    "chunk_id": f"{paper.get('id', 'doc')}-chunk-abs",
+                    "document_id": paper.get("id", "doc"),
+                    "paper_title": paper.get("title", "Scholarly Paper"),
+                    "authors": paper.get("author", "Academic Author"),
+                    "year": paper.get("year", 2026),
+                    "doi": paper.get("doi", ""),
+                    "language": paper.get("languages", ["EN"])[0] if paper.get("languages") else "EN",
+                    "section": "ABSTRACT",
+                    "page": 1,
+                    "score": 0.5,
+                    "raw_text": paper_abstract[:600]
+                })
+
+        # 5. Generative Synthesis with Citation Constraints (Always call GPU model when loaded!)
+        if generator_service:
             try:
+                ref_papers = get_reference_papers()
                 result = generator_service.answer_query(
                     query=payload.query,
                     retrieved_contexts=retrieved_chunks,
                     conversation_memory_text=conv_memory_prompt,
                     model_name=payload.model,
-                    mode=active_mode
+                    mode=active_mode,
+                    reference_papers=ref_papers
                 )
             except Exception as e:
                 print(f"[ChatQuery] Generation error: {e}")

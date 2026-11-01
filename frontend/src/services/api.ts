@@ -1,3 +1,4 @@
+import { auth } from "../lib/firebase";
 import { 
   AcademicPaper, 
   ResearchReport, 
@@ -6,7 +7,7 @@ import {
   WebVerifyResult, 
   PaperExportPayload 
 } from "../types";
-import { mockDocuments, mockReport } from "./mockData";
+import { mockReport } from "./mockData";
 import {
   isSyntheticAbstract,
   isSyntheticAuthor,
@@ -31,117 +32,158 @@ export interface ApiResponse<T> {
  * multilingual research paper authoring, and multi-format document exporting.
  */
 class ResearchApiService {
-  private baseUrl = "/api";
-
-  async getDocument(documentId: string): Promise<ApiResponse<AcademicPaper>> {
-    try {
-      const res = await fetch(`${this.baseUrl}/documents/${documentId}`);
-      if (res.ok) {
-        const json = await res.json();
-        return { ...json, source: "live_gpu_model" };
-      }
-    } catch {
-      console.info(`[ResearchAPI] Backend offline. Using local paper data for '${documentId}'.`);
-    }
-
-    await this.simulateDelay(80);
-    const doc = mockDocuments[documentId] || mockDocuments["doc-101"];
-    return { success: true, data: doc, source: "mock_fallback" };
-  }
-
-  async getReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
-    try {
-      const res = await fetch(`${this.baseUrl}/reports/${documentId}`);
-      if (res.ok) {
-        const json = await res.json();
-        return { ...json, source: "live_gpu_model" };
-      }
-    } catch {
-      console.info(`[ResearchAPI] Backend offline. Using local synthesis report for '${documentId}'.`);
-    }
-
-    await this.simulateDelay(100);
-    return { success: true, data: mockReport, source: "mock_fallback" };
-  }
-
-  async getSessions(): Promise<ApiResponse<PersistentSession[]>> {
-    try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions`);
-      if (res.ok) {
-        const json = await res.json();
-        return { ...json, source: "live_gpu_model" };
-      }
-    } catch {
-      console.info("[ResearchAPI] Offline: Using local storage sessions fallback.");
-    }
-
-    return {
-      success: true,
-      data: [
-        {
-          id: "default-session",
-          title: "Cross-Lingual Representation Analysis",
-          activeDocumentId: "doc-101",
-          mode: "qa",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          messageCount: 3,
-          lastMessagePreview: "8-bit quantization maintains 91.4% semantic fidelity."
-        }
-      ],
-      source: "mock_fallback"
-    };
-  }
-
   async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/documents/matrix`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/matrix`);
       if (res.ok) {
-        const json = await res.json();
-        return json;
+        return await res.json();
       }
-    } catch {}
+    } catch (err) {
+      console.warn("[ResearchAPI] getDocumentMatrix fallback:", err);
+    }
     return { success: true, data: [] };
   }
 
   async createSession(
     title: string = "New Research Discussion",
     activeDocumentId: string = "doc-draft",
-    mode: "qa" | "authoring" = "qa"
+    mode: string = "qa",
+    projectId?: string
   ): Promise<ApiResponse<PersistentSession>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, activeDocumentId, mode })
+        body: JSON.stringify({ title, activeDocumentId, mode, projectId })
       });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] createSession error:", err);
+    }
+    return {
+      success: true,
+      data: {
+        id: `session-${Date.now()}`,
+        title,
+        activeDocumentId,
+        mode: mode as any,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        messages: []
+      }
+    };
+  }
+  private baseUrl = "/api";
+
+  private async getAuthHeaders(): Promise<Record<string, string>> {
+    const headers: Record<string, string> = {};
+    try {
+      if (auth && auth.currentUser) {
+        const token = await auth.currentUser.getIdToken();
+        if (token) {
+          headers["Authorization"] = `Bearer ${token}`;
+        }
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Error obtaining Firebase ID token:", err);
+    }
+    return headers;
+  }
+
+  private async fetchWithAuth(url: string, init?: RequestInit): Promise<Response> {
+    const authHeaders = await this.getAuthHeaders();
+    let mergedHeaders: HeadersInit;
+    if (init?.headers instanceof Headers) {
+      mergedHeaders = new Headers(init.headers);
+      for (const [k, v] of Object.entries(authHeaders)) {
+        mergedHeaders.set(k, v);
+      }
+    } else if (Array.isArray(init?.headers)) {
+      mergedHeaders = [...init.headers, ...Object.entries(authHeaders)];
+    } else {
+      mergedHeaders = {
+        ...authHeaders,
+        ...(init?.headers || {})
+      };
+    }
+    return fetch(url, { ...init, headers: mergedHeaders });
+  }
+
+  async checkAuth(): Promise<ApiResponse<{ uid: string; email: string | null; name: string; is_guest: boolean }>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/auth/me`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.info("[ResearchAPI] Auth verification check offline.");
+    }
+    return {
+      success: true,
+      data: {
+        uid: "guest-user",
+        email: null,
+        name: "Guest Scholar",
+        is_guest: true
+      }
+    };
+  }
+
+
+  async getDocument(documentId: string): Promise<ApiResponse<AcademicPaper>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/${documentId}`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
-      console.info("[ResearchAPI] Backend offline. Created local session stub.");
+      console.info(`[ResearchAPI] Live document fetch skipped for ${documentId}.`);
     }
 
-    const sessId = `sess-${Date.now()}`;
+    return { success: false, data: null as any, message: `Document '${documentId}' not found.` };
+  }
+
+  async getReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/reports/${documentId}`);
+      if (res.ok) {
+        const json = await res.json();
+        return { ...json, source: "live_gpu_model" };
+      }
+    } catch {
+      console.info(`[ResearchAPI] Live report fetch skipped for ${documentId}.`);
+    }
+
+    return { success: false, data: null as any, message: "Report not found." };
+  }
+
+  async getSessions(projectId?: string): Promise<ApiResponse<PersistentSession[]>> {
+    try {
+      const url = projectId 
+        ? `${this.baseUrl}/chat/sessions?projectId=${encodeURIComponent(projectId)}`
+        : `${this.baseUrl}/chat/sessions`;
+      const res = await this.fetchWithAuth(url);
+      if (res.ok) {
+        const json = await res.json();
+        return { ...json, source: "live_gpu_model" };
+      }
+    } catch {
+      console.info("[ResearchAPI] Live sessions fetch skipped.");
+    }
+
     return {
       success: true,
-      data: {
-        id: sessId,
-        title,
-        activeDocumentId,
-        mode,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        messageCount: 0
-      },
+      data: [],
       source: "mock_fallback"
     };
   }
 
   async getSessionHistory(sessionId: string): Promise<ApiResponse<PersistentSession>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions/${sessionId}`);
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions/${sessionId}`);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
@@ -167,7 +209,7 @@ class ResearchApiService {
 
   async deleteSession(sessionId: string): Promise<ApiResponse<boolean>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/sessions/${sessionId}`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions/${sessionId}`, {
         method: "DELETE"
       });
       if (res.ok) {
@@ -180,15 +222,32 @@ class ResearchApiService {
     return { success: true, data: true };
   }
 
+  async syncDocuments(documents: any[], clearExisting: boolean = false): Promise<ApiResponse<any>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documents, clearExisting })
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Documents sync deferred:", err);
+    }
+    return { success: false, data: null };
+  }
+
   async askQuestion(
     query: string, 
     documentId: string, 
     model: string = "arc-1a",
     sessionId: string = "default-session",
-    mode: "qa" | "authoring" = "qa"
+    mode: "qa" | "authoring" = "qa",
+    documentContext?: any
   ): Promise<ApiResponse<ChatMessage>> {
     try {
-      const res = await fetch(`${this.baseUrl}/chat/query`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/query`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ 
@@ -197,7 +256,8 @@ class ResearchApiService {
           model, 
           sessionId, 
           mode, 
-          language: "auto" 
+          language: "auto",
+          documentContext
         })
       });
       if (res.ok) {
@@ -210,36 +270,26 @@ class ResearchApiService {
           );
         }
         return { ...json, source: "live_gpu_model" };
+      } else {
+        const errText = await res.text();
+        console.error(`[ResearchAPI] /chat/query returned HTTP ${res.status}:`, errText);
       }
-    } catch {
-      console.info("[ResearchAPI] Backend offline. Falling back to conversational synthesis.");
+    } catch (fetchErr) {
+      console.warn("[ResearchAPI] Backend connection error at /api/chat/query:", fetchErr);
     }
 
     await this.simulateDelay(250);
-    const qLower = query.toLowerCase();
 
-    let answer = "Empirical analysis indicates that cross-lingual representation alignment anchors sentence vectors in a shared semantic manifold, preserving mathematical formulas and domain nomenclature [1].";
-
-    if (qLower.includes("loss") || qLower.includes("infonce") || qLower.includes("equation") || qLower.includes("formula")) {
-      answer = "The training objective optimizes the InfoNCE contrastive formulation: L = -log( exp(sim(q, k+) / tau) / sum(exp(sim(q, k) / tau)) ), balancing representations across multilingual stems [1].";
-    } else if (qLower.includes("limitation") || qLower.includes("drawback")) {
-      answer = "Primary limitations include: (1) lexical drift in sub-token stems below 8-bit quantization, (2) compound German nominal syntax misalignments, and (3) mathematical equation representation drift where LaTeX syntax dominates natural language grounding [1].";
-    } else if (qLower.includes("earlier") || qLower.includes("discussed") || qLower.includes("before")) {
-      answer = "Recalling our prior discussion: we examined the 8-bit dynamic quantization ablation study where inference latency dropped by 62.4% with under 0.7% accuracy degradation [1].";
-    }
-
+    const errAnswer = "Unable to connect to the backend neural reasoning engine at http://localhost:8000. Please ensure the backend server is active and try again.";
     const newMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
       sender: "assistant",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: answer,
+      text: errAnswer,
       model,
-      citations: [
-        { id: 1, text: "Section 2: Knowledge Alignment & InfoNCE, Page 2", page: 2, section: "METHODOLOGY" }
-      ]
+      citations: []
     };
-
-    return { success: true, data: newMsg, source: "mock_fallback" };
+    return { success: false, data: newMsg, source: "mock_fallback" };
   }
 
   async generateResearchPaper(payload: {
@@ -250,7 +300,7 @@ class ResearchApiService {
     referenceIds?: string[];
   }): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/generate/paper`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/generate/paper`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -314,7 +364,7 @@ class ResearchApiService {
 
   async syncLocalPapers(): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/papers/sync`, { method: "POST" });
+      const res = await this.fetchWithAuth(`${this.baseUrl}/papers/sync`, { method: "POST" });
       if (res.ok) {
         return await res.json();
       }
@@ -326,7 +376,7 @@ class ResearchApiService {
 
   async verifyWebClaim(claim: string, doi?: string): Promise<ApiResponse<WebVerifyResult>> {
     try {
-      const res = await fetch(`${this.baseUrl}/verify/web`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/verify/web`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ claim, doi })
@@ -351,7 +401,7 @@ class ResearchApiService {
 
   async formatCitations(items: any[], style: "ieee" | "apa" | "acm" = "ieee"): Promise<ApiResponse<string[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/citations/format`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/citations/format`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ items, style })
@@ -368,7 +418,7 @@ class ResearchApiService {
   }
 
   async exportPaper(payload: PaperExportPayload): Promise<Blob | string> {
-    const res = await fetch(`${this.baseUrl}/export/paper`, {
+    const res = await this.fetchWithAuth(`${this.baseUrl}/export/paper`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(payload)
@@ -389,7 +439,7 @@ class ResearchApiService {
     fullText?: string;
   }): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/draft/sync`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/draft/sync`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify(draft)
@@ -410,7 +460,7 @@ class ResearchApiService {
     sessionId: string = "default-session"
   ): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/generate/section`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/generate/section`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sectionTitle, documentId, instructions, sessionId })
@@ -434,7 +484,7 @@ class ResearchApiService {
 
   async generateReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
     try {
-      const res = await fetch(`${this.baseUrl}/reports/generate`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/reports/generate`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ documentId })
@@ -455,7 +505,7 @@ class ResearchApiService {
     const formData = new FormData();
     formData.append("file", file);
 
-    const res = await fetch(`${this.baseUrl}/documents/upload`, {
+    const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
       method: "POST",
       body: formData
     });
@@ -473,7 +523,7 @@ class ResearchApiService {
     try {
       const formData = new FormData();
       formData.append("file", file);
-      const res = await fetch(`${this.baseUrl}/documents/upload`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
         method: "POST",
         body: formData
       });
@@ -503,6 +553,9 @@ class ResearchApiService {
               content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
             }));
           }
+          if (!d.languages || !Array.isArray(d.languages) || d.languages.length === 0) {
+            d.languages = ["EN"];
+          }
         }
         return { ...json, source: "live_gpu_model" };
       }
@@ -519,13 +572,15 @@ class ResearchApiService {
         title: parsed.title,
         author: isSyntheticAuthor(parsed.author) ? "" : parsed.author,
         affiliation: isSyntheticAffiliation(parsed.affiliation) ? "" : parsed.affiliation,
-        languages: ["EN"] as any,
+        languages: (parsed as any).languages || ["EN"] as any,
         totalPages: parsed.totalPages,
         currentPage: 1,
         doi: isSyntheticDoi(parsed.doi) ? "" : parsed.doi,
         abstract: isSyntheticAbstract(parsed.abstract) ? "" : parsed.abstract,
         sections: parsed.sections,
-        pageImages: parsed.pageImages
+        pageImages: parsed.pageImages,
+        orientation: parsed.orientation,
+        aspectRatio: parsed.aspectRatio
       };
 
       return {
@@ -566,7 +621,7 @@ class ResearchApiService {
 
   async verifyClaim(hypothesis: string, documentId: string = "doc-101"): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/verify/claim`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/verify/claim`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ hypothesis, documentId })
@@ -583,7 +638,7 @@ class ResearchApiService {
 
   async classifyIntent(sentence: string): Promise<ApiResponse<any>> {
     try {
-      const res = await fetch(`${this.baseUrl}/classify/intent`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/classify/intent`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ sentence })
@@ -603,7 +658,7 @@ class ResearchApiService {
     endYear?: number;
   }): Promise<ApiResponse<any[]>> {
     try {
-      const res = await fetch(`${this.baseUrl}/scraper/search`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/scraper/search`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
@@ -644,7 +699,7 @@ class ResearchApiService {
 
   async ingestScrapedPaper(paper: any, downloadPdf: boolean = true): Promise<ApiResponse<AcademicPaper>> {
     try {
-      const res = await fetch(`${this.baseUrl}/scraper/ingest`, {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/scraper/ingest`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ paper, downloadPdf })

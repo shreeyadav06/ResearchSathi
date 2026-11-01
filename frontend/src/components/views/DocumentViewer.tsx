@@ -47,6 +47,7 @@ export const DocumentViewer: React.FC = () => {
   const hasRealAffiliation = activeDocument.affiliation && !isSyntheticAffiliation(activeDocument.affiliation);
   const hasRealDoi = activeDocument.doi && !isSyntheticDoi(activeDocument.doi);
   const hasRealAbstract = activeDocument.abstract && !isSyntheticAbstract(activeDocument.abstract);
+  const isLandscape = activeDocument.orientation === "landscape" || (activeDocument.aspectRatio != null && activeDocument.aspectRatio > 1.1);
 
   const metaSubtitleParts: string[] = [];
   if (hasRealAffiliation) metaSubtitleParts.push(activeDocument.affiliation);
@@ -54,23 +55,33 @@ export const DocumentViewer: React.FC = () => {
 
   return (
     <article 
-      className="academic-paper-card" 
+      className={`academic-paper-card ${isLandscape ? "landscape" : ""}`}
       style={{ 
         transform: `scale(${zoomLevel / 100})`, 
-        transformOrigin: "top center" 
+        transformOrigin: "top center",
+        maxWidth: isLandscape ? "1140px" : undefined
       }}
     >
-      {/* Paper Top Metadata (only if authentic author exists) */}
-      {hasRealAuthor && (
-        <div className="paper-meta-top">
+      {/* Paper Top Metadata */}
+      <div className="paper-meta-top">
+        {hasRealAuthor ? (
           <span className="paper-author">{activeDocument.author}</span>
-          {activeDocument.languages && activeDocument.languages.length > 0 && activeDocument.languages[0] !== "EN" && (
-            <span className="paper-lang-badge">
-              {activeDocument.languages.join(" / ")}
+        ) : (
+          <div />
+        )}
+        <div className="paper-meta-badges" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
+          {isLandscape && (
+            <span className="paper-orientation-badge" title="Landscape format (wide layout)">
+              LANDSCAPE
             </span>
           )}
+          <span className="paper-lang-badge" title={`Primary Language: ${(activeDocument.languages && activeDocument.languages.length > 0) ? activeDocument.languages[0] : 'EN'}`}>
+            {(activeDocument.languages && activeDocument.languages.length > 0)
+              ? activeDocument.languages[0]
+              : "EN"}
+          </span>
         </div>
-      )}
+      </div>
 
       <h1 className="paper-title">{activeDocument.title}</h1>
 

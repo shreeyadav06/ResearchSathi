@@ -26,21 +26,10 @@ import {
 } from 'lucide-react';
 
 const INITIAL_CONTENT = `
-<h2>1. Introduction to Multilingual Scholarly Synthesis</h2>
+<h2>1. Introduction</h2>
 <p>
-The exponential growth of multilingual scientific repositories presents severe indexing hurdles for researchers. Traditional translation pipelines introduce semantic drift and lexical distortion, particularly when handling specialized academic terminology.
+Start drafting your research manuscript here, or upload reference papers in any language and use the AI Literature Assistant to synthesize evidence and cite claims.
 </p>
-<p>
-To mitigate catastrophic forgetting, our empirical findings reveal that parameter-efficient cross-lingual alignment maintains upwards of 91.4% semantic fidelity compared to monolingual baselines, while 8-bit dynamic quantization decreases latency by 62.4% without topological distortion.
-</p>
-<blockquote>
-"Anchor embeddings in a shared semantic manifold to facilitate direct semantic retrieval across language boundaries."
-</blockquote>
-<h3>2. Mathematical Formulation & Contrastive Loss</h3>
-<p>
-The dual-encoder loss is formulated via the InfoNCE bidirectional contrastive objective:
-</p>
-<p><code>L = -log( exp(sim(q, k+) / tau) / sum(exp(sim(q, k) / tau)) )</code></p>
 `;
 
 export const AcademicTipTapEditor: React.FC = () => {
@@ -1142,7 +1131,7 @@ ${bibLatex}
                         [{idx + 1}] {t.title}
                       </div>
                       <span style={{ fontSize: 10.5, fontWeight: 700, padding: '2px 6px', borderRadius: 4, background: '#E0E7FF', color: '#4338CA' }}>
-                        {(t.languages && t.languages.length > 0 ? t.languages.join('/') : 'EN').toUpperCase()}
+                        {(t.languages && t.languages.length > 0 ? t.languages[0] : 'EN').toUpperCase()}
                       </span>
                     </div>
                   ))

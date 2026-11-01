@@ -1,4 +1,5 @@
 import React, { useState, useRef } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { Search, Globe2, BookOpen, ArrowUpRight, UploadCloud, FileText, CheckCircle2 } from "lucide-react";
 import { mockDocuments } from "../../services/mockData";
 import { useResearch } from "../../context/ResearchContext";
@@ -63,7 +64,12 @@ export const CorpusSearchView: React.FC = () => {
         onChange={handleFileUpload}
       />
 
-      <div style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}>
+      <motion.div 
+        initial={{ opacity: 0, y: 10 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25 }}
+        style={{ display: "flex", justifyContent: "space-between", alignItems: "flex-start", gap: 16, flexWrap: "wrap" }}
+      >
         <div>
           <h2 style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
             Multi-Lingual Corpus & Paper Library
@@ -73,7 +79,9 @@ export const CorpusSearchView: React.FC = () => {
           </p>
         </div>
 
-        <button
+        <motion.button
+          whileHover={{ scale: 1.03 }}
+          whileTap={{ scale: 0.97 }}
           onClick={() => fileInputRef.current?.click()}
           disabled={isUploading}
           style={{
@@ -96,29 +104,41 @@ export const CorpusSearchView: React.FC = () => {
         >
           <UploadCloud size={16} />
           <span>{isUploading ? "Uploading Paper..." : "Upload Reference Paper"}</span>
-        </button>
-      </div>
+        </motion.button>
+      </motion.div>
 
-      {uploadSuccess && (
-        <div style={{
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          padding: "8px 12px",
-          borderRadius: 8,
-          background: "#ECFDF5",
-          border: "1px solid #A7F3D0",
-          color: "#065F46",
-          fontSize: "12.5px",
-          fontWeight: 500
-        }}>
-          <CheckCircle2 size={16} color="#059669" />
-          <span>{uploadSuccess}</span>
-        </div>
-      )}
+      <AnimatePresence>
+        {uploadSuccess && (
+          <motion.div 
+            initial={{ opacity: 0, y: -8, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -6, scale: 0.98 }}
+            style={{
+              display: "flex",
+              alignItems: "center",
+              gap: 8,
+              padding: "8px 12px",
+              borderRadius: 8,
+              background: "#ECFDF5",
+              border: "1px solid #A7F3D0",
+              color: "#065F46",
+              fontSize: "12.5px",
+              fontWeight: 500
+            }}
+          >
+            <CheckCircle2 size={16} color="#059669" />
+            <span>{uploadSuccess}</span>
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       {/* Search Input Bar */}
-      <div className="corpus-search-bar">
+      <motion.div 
+        className="corpus-search-bar"
+        initial={{ opacity: 0, y: 8 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.25, delay: 0.05 }}
+      >
         <Search size={18} strokeWidth={1.8} color="#888888" />
         <input
           type="text"
@@ -127,7 +147,7 @@ export const CorpusSearchView: React.FC = () => {
           value={searchTerm}
           onChange={(e) => setSearchTerm(e.target.value)}
         />
-      </div>
+      </motion.div>
 
       {/* Language Filter Chips */}
       <div className="corpus-filter-row">
@@ -135,13 +155,15 @@ export const CorpusSearchView: React.FC = () => {
           Language Filter:
         </span>
         {["ALL", "EN", "DE", "FR", "ES", "HI", "JA"].map(lang => (
-          <button
+          <motion.button
             key={lang}
+            whileHover={{ scale: 1.05 }}
+            whileTap={{ scale: 0.95 }}
             className={`filter-chip ${selectedLang === lang ? "active" : ""}`}
             onClick={() => setSelectedLang(lang)}
           >
             {lang === "ALL" ? "All Languages" : lang}
-          </button>
+          </motion.button>
         ))}
       </div>
 
@@ -163,7 +185,7 @@ export const CorpusSearchView: React.FC = () => {
             </p>
           </div>
         ) : (
-          filteredPapers.map(paper => {
+          filteredPapers.map((paper, idx) => {
             const isCustom = !mockDocuments[paper.id] || paper.affiliation === "Local Academic Ingestion";
             const languages = paper.languages || ["EN"];
             const realAuthor = paper.author && !isSyntheticAuthor(paper.author) ? paper.author : (isCustom ? "Uploaded Document" : "Academic Researcher");
@@ -175,9 +197,13 @@ export const CorpusSearchView: React.FC = () => {
             const hasRealDoi = paper.doi && !isSyntheticDoi(paper.doi);
 
             return (
-              <div 
+              <motion.div 
                 key={paper.id} 
                 className="corpus-paper-card"
+                initial={{ opacity: 0, y: 12 }}
+                animate={{ opacity: 1, y: 0 }}
+                transition={{ duration: 0.25, delay: Math.min(0.25, idx * 0.04) }}
+                whileHover={{ y: -3, transition: { duration: 0.15 } }}
                 onClick={() => openPaperInAssistant(paper.id)}
                 style={{ cursor: "pointer" }}
               >
@@ -201,8 +227,8 @@ export const CorpusSearchView: React.FC = () => {
                     )}
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
-                    {languages.filter(l => l !== "EN" || !isCustom).map(l => (
-                      <span key={l} className="paper-lang-badge">
+                    {languages.map(l => (
+                      <span key={l} className="paper-lang-badge" title={`Language: ${l}`}>
                         <Globe2 size={11} strokeWidth={2} />
                         {l}
                       </span>
@@ -237,7 +263,7 @@ export const CorpusSearchView: React.FC = () => {
                     <ArrowUpRight size={13} strokeWidth={2} />
                   </span>
                 </div>
-              </div>
+              </motion.div>
             );
           })
         )}
@@ -245,4 +271,3 @@ export const CorpusSearchView: React.FC = () => {
     </div>
   );
 };
-

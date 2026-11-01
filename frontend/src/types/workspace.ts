@@ -51,6 +51,8 @@ export interface PaperTabState {
   abstract?: string;
   languages?: string[];
   pageImages?: Record<number, string[]>;
+  orientation?: "portrait" | "landscape";
+  aspectRatio?: number;
 }
 
 export interface DocumentMatrixItem {

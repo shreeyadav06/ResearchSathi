@@ -1,48 +1,70 @@
 import React from "react";
+import { motion } from "framer-motion";
 import { SlidersHorizontal, Zap, Award } from "lucide-react";
 import { mockBenchmarks } from "../../services/mockData";
 
 export const ModelBenchmarkView: React.FC = () => {
   return (
     <div className="benchmark-container">
-      <div>
+      <motion.div
+        initial={{ opacity: 0, y: 12 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.3 }}
+      >
         <h2 style={{ fontSize: "22px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "6px" }}>
           Cross-Lingual Model Evaluation & Latency Benchmarks
         </h2>
         <p style={{ fontSize: "14px", color: "var(--text-secondary)" }}>
           Comparative empirical performance metrics across cross-lingual retrieval models on multi-lingual scientific corpora.
         </p>
-      </div>
+      </motion.div>
 
       {/* Summary Highlights */}
       <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(240px, 1fr))", gap: 16 }}>
-        <div className="summary-metric-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "var(--brand-primary)", marginBottom: 4 }}>
-            <Award size={16} strokeWidth={2} />
-            <h6 style={{ margin: 0 }}>Top Zero-Shot Transfer</h6>
-          </div>
-          <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>91.4% (arc-1a)</p>
-        </div>
-
-        <div className="summary-metric-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#2B825B", marginBottom: 4 }}>
-            <Zap size={16} strokeWidth={2} />
-            <h6 style={{ margin: 0 }}>Mean Query Latency</h6>
-          </div>
-          <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>142 ms / inference</p>
-        </div>
-
-        <div className="summary-metric-card">
-          <div style={{ display: "flex", alignItems: "center", gap: 8, color: "#4A6FA5", marginBottom: 4 }}>
-            <SlidersHorizontal size={16} strokeWidth={2} />
-            <h6 style={{ margin: 0 }}>Evaluation Split Families</h6>
-          </div>
-          <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>Germanic, Romance, Indic, CJK</p>
-        </div>
+        {[
+          {
+            icon: <Award size={16} strokeWidth={2} />,
+            color: "var(--brand-primary)",
+            title: "Top Zero-Shot Transfer",
+            value: "91.4% (arc-1a)",
+          },
+          {
+            icon: <Zap size={16} strokeWidth={2} />,
+            color: "#2B825B",
+            title: "Mean Query Latency",
+            value: "142 ms / inference",
+          },
+          {
+            icon: <SlidersHorizontal size={16} strokeWidth={2} />,
+            color: "#4A6FA5",
+            title: "Evaluation Split Families",
+            value: "Germanic, Romance, Indic, CJK",
+          },
+        ].map((item, idx) => (
+          <motion.div
+            key={idx}
+            className="summary-metric-card"
+            initial={{ opacity: 0, scale: 0.95 }}
+            animate={{ opacity: 1, scale: 1 }}
+            transition={{ duration: 0.3, delay: idx * 0.08 }}
+            whileHover={{ y: -3, transition: { duration: 0.2 } }}
+          >
+            <div style={{ display: "flex", alignItems: "center", gap: 8, color: item.color, marginBottom: 4 }}>
+              {item.icon}
+              <h6 style={{ margin: 0 }}>{item.title}</h6>
+            </div>
+            <p style={{ fontSize: "16px", margin: "4px 0 0 0" }}>{item.value}</p>
+          </motion.div>
+        ))}
       </div>
 
       {/* Benchmark Table */}
-      <table className="benchmark-table">
+      <motion.table
+        className="benchmark-table"
+        initial={{ opacity: 0, y: 14 }}
+        animate={{ opacity: 1, y: 0 }}
+        transition={{ duration: 0.35, delay: 0.15 }}
+      >
         <thead>
           <tr>
             <th>Model Architecture</th>
@@ -65,7 +87,7 @@ export const ModelBenchmarkView: React.FC = () => {
             </tr>
           ))}
         </tbody>
-      </table>
+      </motion.table>
     </div>
   );
 };

@@ -123,6 +123,23 @@ export function cleanPaper<T extends Record<string, any>>(paper: T): T {
     affiliation: isSyntheticAffiliation(paper.affiliation) ? "" : paper.affiliation,
     doi: isSyntheticDoi(paper.doi) ? "" : paper.doi,
     abstract: isSyntheticAbstract(paper.abstract) ? "" : paper.abstract,
+    languages: (() => {
+      let raw: string[] = [];
+      if (Array.isArray(paper.languages) && paper.languages.length > 0) {
+        raw = paper.languages;
+      } else if (typeof paper.language === "string" && paper.language.trim()) {
+        raw = paper.language.split(/[\/,]/).map(s => s.trim());
+      } else if (typeof paper.languages === "string" && (paper.languages as any).trim()) {
+        raw = (paper.languages as any).split(/[\/,]/).map((s: string) => s.trim());
+      }
+      const upper = raw.map(l => String(l).trim().toUpperCase()).filter(Boolean);
+      // Strictly 1 dominant language: prioritize authentic non-EN body language if citations or abstracts included English
+      if (upper.length > 1) {
+        const nonEn = upper.find(l => l !== "EN");
+        return nonEn ? [nonEn] : [upper[0]];
+      }
+      return upper.length > 0 ? [upper[0]] : ["EN"];
+    })(),
     sections: cleanSections
   };
 }

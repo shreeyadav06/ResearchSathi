@@ -1,4 +1,5 @@
 import React, { Suspense, lazy } from "react";
+import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Sparkles, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
@@ -63,7 +64,7 @@ export const AppShell: React.FC = () => {
 
   return (
     <div className="page-container">
-      <div className="app-shell" id="appShell">
+      <div className="app-shell" id="appShell" data-lenis-prevent>
         {/* Global Top Navigation Bar */}
         <TopBar />
 
@@ -116,6 +117,15 @@ export const AppShell: React.FC = () => {
               }}
             >
               <Suspense fallback={<ViewSkeleton />}>
+                <AnimatePresence mode="wait">
+                  <motion.div
+                    key={`${activePage}-${contentView}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ width: "100%", height: "100%" }}
+                  >
                 {activePage === "workspace" && <SplitWorkspace />}
                 {activePage === "search" && <CorpusSearchView />}
                 {activePage === "benchmark" && <ModelBenchmarkView />}
@@ -129,6 +139,8 @@ export const AppShell: React.FC = () => {
                     {contentView === "summary" && <SmartSummaryView />}
                   </>
                 )}
+                  </motion.div>
+                </AnimatePresence>
               </Suspense>
             </div>
           </section>

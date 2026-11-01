@@ -78,6 +78,8 @@ export interface AcademicPaper {
   sections: PaperSection[];
   references?: string[];
   pageImages?: Record<number, string[]>;
+  orientation?: "portrait" | "landscape";
+  aspectRatio?: number;
 }
 
 export interface ReportSubSection {
@@ -139,6 +141,8 @@ export interface PersistentSession {
   mode: "qa" | "authoring";
   createdAt: string;
   updatedAt: string;
+  projectId?: string;
+  userId?: string;
   messageCount?: number;
   lastMessagePreview?: string;
   messages?: ChatMessage[];

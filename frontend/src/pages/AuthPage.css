@@ -1,0 +1,244 @@
+/* ==========================================================================
+   ResearchSathi — Auth Page Stylesheet (Login & Registration)
+   Glassmorphic Split Screen & Mobile Centered Card
+   ========================================================================== */
+
+.rs-auth-container {
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  background: var(--bg-page-gradient);
+  font-family: var(--font-sans);
+  color: var(--text-primary);
+  padding: 32px 20px;
+  position: relative;
+}
+
+.rs-auth-back-nav {
+  position: absolute;
+  top: 28px;
+  left: 28px;
+  z-index: 10;
+}
+
+@media (max-width: 640px) {
+  .rs-auth-container {
+    padding: 20px 16px;
+    justify-content: flex-start;
+  }
+
+  .rs-auth-back-nav {
+    position: static;
+    width: 100%;
+    max-width: 440px;
+    margin-bottom: 16px;
+  }
+}
+
+
+
+.rs-auth-card {
+  width: 100%;
+  max-width: 440px;
+  background: rgba(255, 255, 255, 0.85);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border-radius: 24px;
+  padding: 36px 32px;
+  border: var(--glass-border-specular);
+  box-shadow: var(--glass-shadow);
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+}
+
+[data-theme="dark"] .rs-auth-card {
+  background: rgba(15, 23, 42, 0.88);
+  border-color: rgba(255, 255, 255, 0.1);
+}
+
+.rs-auth-header {
+  text-align: center;
+  margin-bottom: 28px;
+}
+
+.rs-auth-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  margin-bottom: 16px;
+}
+
+.rs-auth-title {
+  font-family: var(--font-serif);
+  font-size: 26px;
+  font-weight: 700;
+  margin-bottom: 6px;
+  letter-spacing: -0.01em;
+}
+
+.rs-auth-subtitle {
+  font-size: 14px;
+  color: var(--text-secondary);
+}
+
+.rs-auth-google-btn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  width: 100%;
+  min-height: 48px;
+  padding: 12px 20px;
+  border-radius: 12px;
+  background: #FFFFFF;
+  border: 1px solid var(--border-light);
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--text-primary);
+  cursor: pointer;
+  transition: all 0.2s ease;
+  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.04);
+}
+
+.rs-auth-google-btn:hover {
+  background: #F8F9FA;
+  border-color: #D1D5DB;
+  transform: translateY(-1px);
+}
+
+.rs-auth-divider {
+  display: flex;
+  align-items: center;
+  margin: 22px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+}
+
+.rs-auth-divider::before,
+.rs-auth-divider::after {
+  content: "";
+  flex: 1;
+  height: 1px;
+  background: var(--border-light);
+}
+
+.rs-auth-divider::before {
+  margin-right: 14px;
+}
+
+.rs-auth-divider::after {
+  margin-left: 14px;
+}
+
+.rs-auth-form {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
+
+.rs-auth-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  text-align: left;
+}
+
+.rs-auth-field label {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text-primary);
+}
+
+.rs-auth-field input {
+  min-height: 46px;
+  padding: 10px 14px;
+  border-radius: 10px;
+  border: 1px solid var(--border-light);
+  background: var(--glass-input-bg);
+  font-size: 16px; /* 16px prevents iOS safari zoom */
+  font-family: inherit;
+  color: var(--text-primary);
+  transition: border-color 0.2s, box-shadow 0.2s;
+  outline: none;
+}
+
+.rs-auth-field input:focus {
+  border-color: var(--brand-primary);
+  box-shadow: 0 0 0 3px var(--brand-primary-subtle);
+}
+
+.rs-auth-error {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(239, 68, 68, 0.1);
+  border: 1px solid rgba(239, 68, 68, 0.25);
+  color: #DC2626;
+  font-size: 13px;
+  line-height: 1.4;
+  margin-bottom: 8px;
+}
+
+.rs-auth-notice {
+  padding: 10px 14px;
+  border-radius: 10px;
+  background: rgba(234, 179, 8, 0.1);
+  border: 1px solid rgba(234, 179, 8, 0.3);
+  color: #B45309;
+  font-size: 12px;
+  line-height: 1.4;
+  margin-bottom: 12px;
+}
+
+.rs-auth-submit {
+  min-height: 48px;
+  margin-top: 6px;
+  width: 100%;
+}
+
+.rs-auth-toggle {
+  text-align: center;
+  margin-top: 20px;
+  font-size: 13px;
+  color: var(--text-secondary);
+}
+
+.rs-auth-toggle-btn {
+  background: none;
+  border: none;
+  color: var(--brand-primary);
+  font-weight: 600;
+  cursor: pointer;
+  padding: 0 4px;
+  text-decoration: underline;
+}
+
+.rs-auth-demo-box {
+  margin-top: 18px;
+  padding-top: 16px;
+  border-top: 1px dashed var(--border-light);
+  text-align: center;
+}
+
+.rs-auth-demo-btn {
+  background: transparent;
+  border: 1px dashed var(--brand-primary);
+  color: var(--brand-primary);
+  border-radius: 10px;
+  padding: 8px 16px;
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+  transition: all 0.2s;
+  width: 100%;
+}
+
+.rs-auth-demo-btn:hover {
+  background: var(--brand-primary-subtle);
+}
