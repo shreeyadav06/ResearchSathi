@@ -1,4 +1,4 @@
-const { spawn } = require('child_process');
+const { spawn, execSync } = require('child_process');
 const path = require('path');
 const fs = require('fs');
 
@@ -10,25 +10,43 @@ console.log('\x1b[36m%s\x1b[0m', '==============================================
 console.log('\x1b[36m%s\x1b[0m', '  ResearchSathi - Starting Frontend & Backend Together');
 console.log('\x1b[36m%s\x1b[0m', '======================================================\n');
 
-// 1. Determine Python executable
-let pythonExe = 'python';
-const venvPythonWin = path.join(backendDir, 'venv', 'Scripts', 'python.exe');
-const venvPythonUnix = path.join(backendDir, 'venv', 'bin', 'python');
+// 1. Determine Backend runner (prefer uv to avoid Windows Device Guard blocks on venv shims)
+let backendCmd = 'python';
+let backendArgs = ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload'];
 
-if (fs.existsSync(venvPythonWin)) {
-  pythonExe = venvPythonWin;
-} else if (fs.existsSync(venvPythonUnix)) {
-  pythonExe = venvPythonUnix;
+const venvPath = path.join(backendDir, 'venv');
+const venvPythonWin = path.join(venvPath, 'Scripts', 'python.exe');
+const venvPythonUnix = path.join(venvPath, 'bin', 'python');
+
+let uvAvailable = false;
+try {
+  execSync('uv --version', { stdio: 'ignore' });
+  uvAvailable = true;
+} catch (err) {
+  uvAvailable = false;
 }
 
-console.log(`\x1b[34m[RUNNER]\x1b[0m Using Python: ${pythonExe}`);
+if (uvAvailable && fs.existsSync(venvPath)) {
+  backendCmd = process.platform === 'win32' ? 'uv.exe' : 'uv';
+  backendArgs = ['run', '--python', venvPath, 'python', '-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload'];
+  console.log(`\x1b[34m[RUNNER]\x1b[0m Runner Strategy: 'uv run' with backend/venv (Device Guard safe)`);
+} else if (fs.existsSync(venvPythonWin)) {
+  backendCmd = venvPythonWin;
+  console.log(`\x1b[34m[RUNNER]\x1b[0m Using Python: ${backendCmd}`);
+} else if (fs.existsSync(venvPythonUnix)) {
+  backendCmd = venvPythonUnix;
+  console.log(`\x1b[34m[RUNNER]\x1b[0m Using Python: ${backendCmd}`);
+} else {
+  console.log(`\x1b[34m[RUNNER]\x1b[0m Using System Python: ${backendCmd}`);
+}
+
 console.log(`\x1b[34m[RUNNER]\x1b[0m Starting Backend on port 8000...`);
 console.log(`\x1b[34m[RUNNER]\x1b[0m Starting Frontend on port 5173...\n`);
 
 // 2. Spawn Backend process
-const backendProcess = spawn(pythonExe, ['-m', 'uvicorn', 'app.main:app', '--host', '0.0.0.0', '--port', '8000', '--reload'], {
+const backendProcess = spawn(backendCmd, backendArgs, {
   cwd: backendDir,
-  shell: false,
+  shell: process.platform === 'win32',
   env: { ...process.env, PYTHONUNBUFFERED: '1' }
 });
 
