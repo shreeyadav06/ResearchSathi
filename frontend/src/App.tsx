@@ -29,7 +29,7 @@ const AnimatedRoutes: React.FC = () => {
   return (
     <SmoothScrollProvider>
       <AnimatePresence mode="wait">
-        <Routes location={location} key={location.pathname.startsWith("/workspace") ? "workspace" : location.pathname}>
+        <Routes location={location} key={location.pathname}>
           {/* Public Landing & Authentication */}
           <Route path="/" element={<PageTransitionWrapper><LandingPage /></PageTransitionWrapper>} />
           <Route path="/login" element={<PageTransitionWrapper><AuthPage initialMode="login" /></PageTransitionWrapper>} />

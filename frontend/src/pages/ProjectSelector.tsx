@@ -31,6 +31,9 @@ export const ProjectSelector: React.FC = () => {
   const [creating, setCreating] = useState(false);
 
   useEffect(() => {
+    try {
+      sessionStorage.removeItem("rs_active_project_id");
+    } catch {}
     if (user?.uid) {
       const unsub = subscribeProjects(user.uid, (list) => {
         setProjects(list);
@@ -60,6 +63,7 @@ export const ProjectSelector: React.FC = () => {
       setNewTitle("");
       setNewDesc("");
       setNewTags("");
+      try { sessionStorage.setItem("rs_active_project_id", projectId); } catch {}
       navigate(`/workspace/${projectId}`);
     } catch (err) {
       console.error("Create project failed:", err);
@@ -185,7 +189,10 @@ export const ProjectSelector: React.FC = () => {
                 whileTap={{ scale: 0.98 }}
                 transition={{ duration: 0.2 }}
                 className="rs-project-card"
-                onClick={() => navigate(`/workspace/${proj.id}`)}
+                onClick={() => {
+                  try { sessionStorage.setItem("rs_active_project_id", proj.id); } catch {}
+                  navigate(`/workspace/${proj.id}`);
+                }}
                 role="button"
                 tabIndex={0}
               >

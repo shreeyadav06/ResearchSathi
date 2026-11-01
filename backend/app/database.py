@@ -14,7 +14,7 @@ from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 
 DB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
-DB_PATH = os.path.join(DB_DIR, "researchsathi.db")
+DB_PATH = os.environ.get("RESEARCHSATHI_DB_PATH", os.path.join(DB_DIR, "researchsathi.db"))
 
 
 def _utc_now_iso() -> str:
@@ -24,7 +24,7 @@ def _utc_now_iso() -> str:
 
 def get_db_connection() -> sqlite3.Connection:
     """Provides a thread-safe connection with dictionary row factory."""
-    os.makedirs(DB_DIR, exist_ok=True)
+    os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
     conn = sqlite3.connect(DB_PATH, check_same_thread=False)
     conn.row_factory = sqlite3.Row
     return conn
@@ -41,10 +41,18 @@ def init_db():
         title TEXT NOT NULL,
         active_document_id TEXT NOT NULL,
         mode TEXT NOT NULL DEFAULT 'qa',
+        project_id TEXT DEFAULT '',
+        user_id TEXT DEFAULT '',
         created_at TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )
     """)
+    cursor.execute("PRAGMA table_info(sessions)")
+    cols = [col[1] for col in cursor.fetchall()]
+    if "project_id" not in cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN project_id TEXT DEFAULT ''")
+    if "user_id" not in cols:
+        cursor.execute("ALTER TABLE sessions ADD COLUMN user_id TEXT DEFAULT ''")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS messages (
@@ -97,17 +105,19 @@ def create_session(
     session_id: str,
     title: str,
     active_document_id: str,
-    mode: str = "qa"
+    mode: str = "qa",
+    project_id: str = "",
+    user_id: str = ""
 ) -> Dict[str, Any]:
     now = _utc_now_iso()
     conn = get_db_connection()
     try:
         conn.execute(
             """
-            INSERT INTO sessions (id, title, active_document_id, mode, created_at, updated_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO sessions (id, title, active_document_id, mode, project_id, user_id, created_at, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             """,
-            (session_id, title, active_document_id, mode, now, now)
+            (session_id, title, active_document_id, mode, project_id or "", user_id or "", now, now)
         )
         conn.commit()
         return {
@@ -115,6 +125,8 @@ def create_session(
             "title": title,
             "activeDocumentId": active_document_id,
             "mode": mode,
+            "projectId": project_id or "",
+            "userId": user_id or "",
             "createdAt": now,
             "updatedAt": now,
             "messageCount": 0
@@ -123,29 +135,46 @@ def create_session(
         conn.close()
 
 
-def list_sessions() -> List[Dict[str, Any]]:
+def list_sessions(project_id: Optional[str] = None, user_id: Optional[str] = None) -> List[Dict[str, Any]]:
     conn = get_db_connection()
     try:
         cursor = conn.cursor()
-        cursor.execute("""
+        query = """
             SELECT s.*, 
                    (SELECT COUNT(*) FROM messages m WHERE m.session_id = s.id) AS message_count,
                    (SELECT text FROM messages m WHERE m.session_id = s.id ORDER BY m.created_at DESC LIMIT 1) AS last_message
             FROM sessions s
-            ORDER BY s.updated_at DESC
-        """)
+        """
+        conditions = []
+        params = []
+        if project_id is not None:
+            if project_id == "":
+                conditions.append("(s.project_id = '' OR s.project_id IS NULL)")
+            else:
+                conditions.append("s.project_id = ?")
+                params.append(project_id)
+        if user_id:
+            conditions.append("s.user_id = ?")
+            params.append(user_id)
+        if conditions:
+            query += " WHERE " + " AND ".join(conditions)
+        query += " ORDER BY s.updated_at DESC"
+        cursor.execute(query, params)
         rows = cursor.fetchall()
         result = []
         for r in rows:
+            row_dict = dict(r)
             result.append({
-                "id": r["id"],
-                "title": r["title"],
-                "activeDocumentId": r["active_document_id"],
-                "mode": r["mode"],
-                "createdAt": r["created_at"],
-                "updatedAt": r["updated_at"],
-                "messageCount": r["message_count"],
-                "lastMessagePreview": (r["last_message"][:80] + "...") if r["last_message"] else None
+                "id": row_dict["id"],
+                "title": row_dict["title"],
+                "activeDocumentId": row_dict["active_document_id"],
+                "mode": row_dict["mode"],
+                "projectId": row_dict.get("project_id", ""),
+                "userId": row_dict.get("user_id", ""),
+                "createdAt": row_dict["created_at"],
+                "updatedAt": row_dict["updated_at"],
+                "messageCount": row_dict["message_count"],
+                "lastMessagePreview": (row_dict["last_message"][:80] + "...") if row_dict.get("last_message") else None
             })
         return result
     finally:

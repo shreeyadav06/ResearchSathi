@@ -94,22 +94,7 @@ export const useWorkspaceStore = create<WorkspaceStoreState>()(
         });
       },
 
-      citationsInDraft: {
-        'cit-1': {
-          id: 'cit-1',
-          paperId: 'doc-101',
-          paperTitle: 'Cross-Lingual Representation Learning for Multilingual Scientific Literature',
-          authors: 'Rostova & Lindqvist',
-          year: 2026,
-          doi: '10.1145/3618480.3624012',
-          targetPage: 6,
-          targetSection: '7. ABLATION STUDY',
-          snippetText: 'When compressing the dense model from 32-bit floating point to 8-bit integer (INT8), cross-lingual retrieval accuracy degraded by less than 0.7% while inference latency decreased by 62.4%.',
-          verificationStatus: 'ENTAILED',
-          verificationConfidence: 0.94,
-          intent: 'METHOD'
-        }
-      },
+      citationsInDraft: {},
 
       registerDraftCitation: (citation) => {
         set((state) => ({

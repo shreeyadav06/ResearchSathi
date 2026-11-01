@@ -33,44 +33,117 @@ PROTECTED_TERMS = [
 ]
 
 
+def strip_accents(s: str) -> str:
+    accents = {
+        'á': 'a', 'é': 'e', 'í': 'i', 'ó': 'o', 'ú': 'u', 'ñ': 'n', 'ü': 'u',
+        'ä': 'a', 'ö': 'o', 'ß': 'ss', 'à': 'a', 'è': 'e', 'ù': 'u', 'â': 'a',
+        'ê': 'e', 'î': 'i', 'ô': 'o', 'û': 'u', 'ë': 'e', 'ï': 'i', 'ç': 'c'
+    }
+    for k, v in accents.items():
+        s = s.replace(k, v)
+    return s
+
+ES_STOPWORDS = {
+    'el', 'la', 'los', 'las', 'del', 'al', 'un', 'una', 'unos', 'unas',
+    'de', 'y', 'para', 'por', 'con', 'como', 'su', 'sus', 'mas', 'pero', 'sobre', 'entre',
+    'este', 'esta', 'estos', 'estas', 'esto', 'que', 'se', 'son', 'fue', 'fueron',
+    'era', 'eran', 'ha', 'han', 'sido', 'hay', 'palabras', 'clave',
+    'articulo', 'investigacion', 'metodologia', 'metodos', 'analisis', 'resultados',
+    'estudio', 'tambien', 'desarrollo', 'conclusiones', 'conclusion', 'introduccion',
+    'trabajo', 'trabajos', 'datos', 'sistema', 'mediante', 'ademas', 'segun',
+    'propuesta', 'propuesto', 'rendimiento', 'aprendizaje', 'evaluacion', 'nuestro',
+    'nuestra', 'nuestros', 'nuestras', 'mayor', 'menor', 'ambos', 'tanto'
+}
+
+EN_STOPWORDS = {
+    'the', 'this', 'that', 'these', 'those', 'which', 'with', 'from',
+    'were', 'been', 'their', 'our', 'have', 'has', 'would', 'should',
+    'could', 'using', 'between', 'through', 'each', 'such', 'also',
+    'we', 'paper', 'abstract', 'results', 'model', 'data', 'introduction',
+    'method', 'methods', 'conclusion', 'study', 'under', 'into', 'both',
+    'of', 'in', 'to', 'for', 'on', 'and', 'is', 'are', 'as', 'by', 'at', 'an', 'a',
+    'via', 'across', 'show', 'shows', 'approach', 'experiments', 'performance',
+    'classification', 'transfer', 'downstream', 'benchmarks', 'objectives', 'bilingual'
+}
+
+DE_STOPWORDS = {
+    'der', 'die', 'das', 'dem', 'den', 'des', 'ein', 'eine', 'einer',
+    'eines', 'einem', 'einen', 'und', 'fur', 'nicht', 'mit', 'sind',
+    'wurde', 'werden', 'auch', 'nach', 'uber', 'zwischen', 'durch',
+    'zusammenfassung', 'einleitung', 'ergebnisse', 'untersuchung', 'schlussfolgerung'
+}
+
+FR_STOPWORDS = {
+    'le', 'la', 'les', 'des', 'dans', 'avec', 'pour', 'sur', 'une', 'un', 'sont',
+    'nous', 'cette', 'ces', 'cet', 'qui', 'que', 'plus', 'par', 'resume',
+    'donnees', 'etude', 'recherche', 'developpement', 'notre', 'leurs',
+    'langue', 'modele', 'modeles', 'comparative', 'scientifiques'
+}
+
+
 def detect_language(text: str) -> str:
     """
-    Lightweight, fast language detector for scientific text.
-    Returns ISO 639-1 code: 'en', 'de', 'fr', 'zh', 'es', 'ja', etc.
+    High-precision, fast language detector for academic scientific literature.
+    Accurately distinguishes Spanish, English, German, French, Chinese, Japanese,
+    and Hindi without false-positive English bias from citations or publisher headers.
+    Returns lowercase ISO 639-1 code: 'en', 'es', 'de', 'fr', 'zh', 'ja', 'hi'.
     """
     if not text or not text.strip():
         return "en"
 
-    # Check for CJK characters (Chinese)
-    if re.search(r'[\u4e00-\u9fff]', text):
-        return "zh"
-
-    # Check for Japanese kana
+    # 1. Non-Latin scripts (Check Japanese kana before Chinese ideographs)
     if re.search(r'[\u3040-\u30ff]', text):
         return "ja"
+    if re.search(r'[\u4e00-\u9fff]', text):
+        return "zh"
+    if re.search(r'[\u0900-\u097F]', text):
+        return "hi"
 
-    words = re.findall(r'\b[a-zA-ZäöüÄÖÜßéàèùâêîôûëïüçñáíóúüñ¿¡]+\b', text.lower())
-    if not words:
+    lower = text.lower()
+
+    # 2. Distinctive character & keyphrase bonuses
+    es_char_bonus = len(re.findall(r'[ñ¿¡]', lower)) * 5 + len(re.findall(r'[áíóú]', lower)) * 3
+    if 'palabras clave' in lower or 'resumen' in lower:
+        es_char_bonus += 8
+
+    de_char_bonus = len(re.findall(r'[ßäöü]', lower)) * 4
+    if 'zusammenfassung' in lower or 'einleitung' in lower:
+        de_char_bonus += 8
+
+    fr_char_bonus = len(re.findall(r'[œçèêëàâîïôûù]', lower)) * 4
+    if 'résumé' in lower or 'resume' in lower:
+        fr_char_bonus += 8
+
+    # 3. Tokenize with Unicode awareness
+    raw_tokens = re.findall(r'\b[a-zA-Záéíóúüñ¿¡ÄÖÜßàèùâêîôûëïç]+\b', lower)
+    if not raw_tokens:
         return "en"
 
-    word_set = set(words)
+    norm_tokens = [strip_accents(t) for t in raw_tokens]
+    counts = {}
+    for t in norm_tokens:
+        counts[t] = counts.get(t, 0) + 1
 
-    # German markers
-    de_markers = {"der", "die", "das", "und", "für", "nicht", "eine", "einer", "eines", "mit", "sind", "wurde", "werden", "untersuchung", "ergebnisse"}
-    if len(word_set.intersection(de_markers)) >= 2:
-        return "de"
+    es_score = sum(counts.get(w, 0) for w in ES_STOPWORDS) + es_char_bonus
+    en_score = sum(counts.get(w, 0) for w in EN_STOPWORDS)
+    de_score = sum(counts.get(w, 0) for w in DE_STOPWORDS) + de_char_bonus
+    fr_score = sum(counts.get(w, 0) for w in FR_STOPWORDS) + fr_char_bonus
 
-    # French markers
-    fr_markers = {"le", "la", "les", "des", "dans", "avec", "pour", "sur", "une", "sont", "nous", "cette", "résumé", "données"}
-    if len(word_set.intersection(fr_markers)) >= 2:
-        return "fr"
+    scores = {'es': es_score, 'de': de_score, 'fr': fr_score, 'en': en_score}
 
-    # Spanish markers
-    es_markers = {"el", "la", "los", "las", "por", "para", "con", "una", "este", "son", "como", "investigación", "resultados"}
-    if len(word_set.intersection(es_markers)) >= 2:
-        return "es"
+    # 4. Multi-language comparative evaluation
+    if 'résumé' in lower or 'resume—' in lower:
+        if fr_score >= 8:
+            return 'fr'
+    if 'zusammenfassung' in lower:
+        if de_score >= 8:
+            return 'de'
+    if 'resumen' in lower or 'palabras clave' in lower:
+        if es_score >= en_score * 0.4:
+            return 'es'
 
-    return "en"
+    top_lang = max(scores.items(), key=lambda x: x[1])[0]
+    return top_lang
 
 
 def mask_math_and_entities(text: str) -> Tuple[str, Dict[str, str]]:
@@ -125,7 +198,7 @@ class AcademicTranslator:
     def __init__(self, generator_llm=None):
         self.generator_llm = generator_llm
 
-    def translate_passage(self, text: str) -> Dict[str, Any]:
+    def translate_passage(self, text: str, use_llm: bool = False) -> Dict[str, Any]:
         """
         Translates passage if non-English.
         Returns dict with:
@@ -146,9 +219,9 @@ class AcademicTranslator:
 
         masked_text, placeholders = mask_math_and_entities(text)
 
-        # Translation via generator LLM if available
+        # Translation via generator LLM only when explicitly requested (to prevent blocking upload pipelines)
         translated_masked = None
-        if self.generator_llm and hasattr(self.generator_llm, "model"):
+        if use_llm and self.generator_llm and hasattr(self.generator_llm, "model"):
             try:
                 system_prompt = (
                     "You are a professional academic translator specializing in scientific literature.\n"

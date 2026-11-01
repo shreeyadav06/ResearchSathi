@@ -19,6 +19,10 @@ import warnings
 import numpy as np
 
 warnings.filterwarnings("ignore", category=DeprecationWarning)
+import tempfile
+import uuid
+if "RESEARCHSATHI_DB_PATH" not in os.environ:
+    os.environ["RESEARCHSATHI_DB_PATH"] = os.path.join(tempfile.gettempdir(), f"test_e2e_{uuid.uuid4().hex}.db")
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(__file__), "..")))
 
 from app.database import (

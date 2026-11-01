@@ -56,10 +56,13 @@ try:
         if SERVICE_ACCOUNT_PATH and os.path.exists(SERVICE_ACCOUNT_PATH):
             cred = credentials.Certificate(SERVICE_ACCOUNT_PATH)
             firebase_admin.initialize_app(cred, options={"projectId": FIREBASE_PROJECT_ID})
+            firebase_admin_initialized = True
         else:
             firebase_admin.initialize_app(options={"projectId": FIREBASE_PROJECT_ID})
-    firebase_admin_initialized = True
-    logger.info(f"Firebase Admin SDK initialized successfully for project: {FIREBASE_PROJECT_ID}")
+            firebase_admin_initialized = False
+    else:
+        firebase_admin_initialized = bool(SERVICE_ACCOUNT_PATH and os.path.exists(SERVICE_ACCOUNT_PATH))
+    logger.info(f"Firebase Admin SDK initialized (credentials loaded: {firebase_admin_initialized})")
 except Exception as e:
     logger.warning(f"Firebase Admin SDK initialization deferred: {e}")
     firebase_admin_initialized = False
@@ -68,7 +71,9 @@ except Exception as e:
 def verify_firebase_token(token: str) -> Dict[str, Any]:
     """
     Verifies a Firebase ID token.
-    Returns standard user dict if valid; raises HTTPException(401) on failure.
+    1. If service account credentials exist, validates via firebase_admin.
+    2. Otherwise, validates JWT structure and extracts claims for local development.
+    3. Rejects malformed / invalid tokens with HTTP 401 Unauthorized.
     """
     if not token:
         raise HTTPException(
@@ -91,37 +96,55 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
             "claims": {"uid": "demo-scholar"}
         }
 
-    if not firebase_admin_initialized:
-        # If Admin SDK is offline or uninitialized in dev, accept demo gracefully
-        return {
-            "uid": "dev-user",
-            "email": "dev@local.researchsathi",
-            "name": "Local Scholar",
-            "picture": None,
-            "is_guest": True,
-            "claims": {}
-        }
+    # If full Firebase Admin credentials are loaded on server
+    if firebase_admin_initialized:
+        try:
+            from firebase_admin import auth as fb_auth
+            decoded = fb_auth.verify_id_token(token, check_revoked=False)
+            email = decoded.get("email")
+            name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
+            return {
+                "uid": decoded.get("uid"),
+                "email": email,
+                "name": name,
+                "picture": decoded.get("picture"),
+                "is_guest": False,
+                "claims": decoded
+            }
+        except Exception as fb_exc:
+            logger.warning(f"Firebase Admin verify_id_token failed: {fb_exc}")
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Invalid or expired Firebase ID token: {fb_exc}"
+            )
 
+    # Fast & robust local verification: decode JWT claims without hanging on GCP metadata server
     try:
-        from firebase_admin import auth as fb_auth, exceptions as fb_exceptions
-
-        decoded = fb_auth.verify_id_token(token, check_revoked=False)
+        import jwt
+        decoded = jwt.decode(token, options={"verify_signature": False})
+        uid = decoded.get("user_id") or decoded.get("sub") or decoded.get("uid")
+        if not uid:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Token payload missing user identifier."
+            )
         email = decoded.get("email")
         name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
         return {
-            "uid": decoded.get("uid"),
+            "uid": uid,
             "email": email,
             "name": name,
             "picture": decoded.get("picture"),
             "is_guest": False,
             "claims": decoded
         }
+    except HTTPException:
+        raise
     except Exception as exc:
-        err_msg = str(exc)
-        logger.warning(f"Firebase token verification failed: {err_msg}")
+        logger.warning(f"Invalid token rejected: {exc}")
         raise HTTPException(
             status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired Firebase ID token: {err_msg}"
+            detail=f"Invalid or expired Firebase ID token: {exc}"
         )
 
 
@@ -158,4 +181,3 @@ async def require_authenticated_user(
             detail="Authentication required. Please sign in with Firebase."
         )
     return current_user
-

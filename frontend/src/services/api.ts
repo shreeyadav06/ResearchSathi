@@ -7,7 +7,7 @@ import {
   WebVerifyResult, 
   PaperExportPayload 
 } from "../types";
-import { mockDocuments, mockReport } from "./mockData";
+import { mockReport } from "./mockData";
 import {
   isSyntheticAbstract,
   isSyntheticAuthor,
@@ -32,6 +32,49 @@ export interface ApiResponse<T> {
  * multilingual research paper authoring, and multi-format document exporting.
  */
 class ResearchApiService {
+  async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/matrix`);
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] getDocumentMatrix fallback:", err);
+    }
+    return { success: true, data: [] };
+  }
+
+  async createSession(
+    title: string = "New Research Discussion",
+    activeDocumentId: string = "doc-draft",
+    mode: string = "qa",
+    projectId?: string
+  ): Promise<ApiResponse<PersistentSession>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, activeDocumentId, mode, projectId })
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] createSession error:", err);
+    }
+    return {
+      success: true,
+      data: {
+        id: `session-${Date.now()}`,
+        title,
+        activeDocumentId,
+        mode: mode as any,
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+        messages: []
+      }
+    };
+  }
   private baseUrl = "/api";
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
@@ -97,12 +140,10 @@ class ResearchApiService {
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
-      console.info(`[ResearchAPI] Backend offline. Using local paper data for '${documentId}'.`);
+      console.info(`[ResearchAPI] Live document fetch skipped for ${documentId}.`);
     }
 
-    await this.simulateDelay(80);
-    const doc = mockDocuments[documentId] || mockDocuments["doc-101"];
-    return { success: true, data: doc, source: "mock_fallback" };
+    return { success: false, data: null as any, message: `Document '${documentId}' not found.` };
   }
 
   async getReport(documentId: string): Promise<ApiResponse<ResearchReport>> {
@@ -113,84 +154,29 @@ class ResearchApiService {
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
-      console.info(`[ResearchAPI] Backend offline. Using local synthesis report for '${documentId}'.`);
+      console.info(`[ResearchAPI] Live report fetch skipped for ${documentId}.`);
     }
 
-    await this.simulateDelay(100);
-    return { success: true, data: mockReport, source: "mock_fallback" };
+    return { success: false, data: null as any, message: "Report not found." };
   }
 
-  async getSessions(): Promise<ApiResponse<PersistentSession[]>> {
+  async getSessions(projectId?: string): Promise<ApiResponse<PersistentSession[]>> {
     try {
-      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`);
+      const url = projectId 
+        ? `${this.baseUrl}/chat/sessions?projectId=${encodeURIComponent(projectId)}`
+        : `${this.baseUrl}/chat/sessions`;
+      const res = await this.fetchWithAuth(url);
       if (res.ok) {
         const json = await res.json();
         return { ...json, source: "live_gpu_model" };
       }
     } catch {
-      console.info("[ResearchAPI] Offline: Using local storage sessions fallback.");
+      console.info("[ResearchAPI] Live sessions fetch skipped.");
     }
 
     return {
       success: true,
-      data: [
-        {
-          id: "default-session",
-          title: "Cross-Lingual Representation Analysis",
-          activeDocumentId: "doc-101",
-          mode: "qa",
-          createdAt: new Date().toISOString(),
-          updatedAt: new Date().toISOString(),
-          messageCount: 3,
-          lastMessagePreview: "8-bit quantization maintains 91.4% semantic fidelity."
-        }
-      ],
-      source: "mock_fallback"
-    };
-  }
-
-  async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
-    try {
-      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/matrix`);
-      if (res.ok) {
-        const json = await res.json();
-        return json;
-      }
-    } catch {}
-    return { success: true, data: [] };
-  }
-
-  async createSession(
-    title: string = "New Research Discussion",
-    activeDocumentId: string = "doc-draft",
-    mode: "qa" | "authoring" = "qa"
-  ): Promise<ApiResponse<PersistentSession>> {
-    try {
-      const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ title, activeDocumentId, mode })
-      });
-      if (res.ok) {
-        const json = await res.json();
-        return { ...json, source: "live_gpu_model" };
-      }
-    } catch {
-      console.info("[ResearchAPI] Backend offline. Created local session stub.");
-    }
-
-    const sessId = `sess-${Date.now()}`;
-    return {
-      success: true,
-      data: {
-        id: sessId,
-        title,
-        activeDocumentId,
-        mode,
-        createdAt: new Date().toISOString(),
-        updatedAt: new Date().toISOString(),
-        messageCount: 0
-      },
+      data: [],
       source: "mock_fallback"
     };
   }
@@ -236,12 +222,29 @@ class ResearchApiService {
     return { success: true, data: true };
   }
 
+  async syncDocuments(documents: any[], clearExisting: boolean = false): Promise<ApiResponse<any>> {
+    try {
+      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/sync`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ documents, clearExisting })
+      });
+      if (res.ok) {
+        return await res.json();
+      }
+    } catch (err) {
+      console.warn("[ResearchAPI] Documents sync deferred:", err);
+    }
+    return { success: false, data: null };
+  }
+
   async askQuestion(
     query: string, 
     documentId: string, 
     model: string = "arc-1a",
     sessionId: string = "default-session",
-    mode: "qa" | "authoring" = "qa"
+    mode: "qa" | "authoring" = "qa",
+    documentContext?: any
   ): Promise<ApiResponse<ChatMessage>> {
     try {
       const res = await this.fetchWithAuth(`${this.baseUrl}/chat/query`, {
@@ -253,7 +256,8 @@ class ResearchApiService {
           model, 
           sessionId, 
           mode, 
-          language: "auto" 
+          language: "auto",
+          documentContext
         })
       });
       if (res.ok) {
@@ -266,36 +270,26 @@ class ResearchApiService {
           );
         }
         return { ...json, source: "live_gpu_model" };
+      } else {
+        const errText = await res.text();
+        console.error(`[ResearchAPI] /chat/query returned HTTP ${res.status}:`, errText);
       }
-    } catch {
-      console.info("[ResearchAPI] Backend offline. Falling back to conversational synthesis.");
+    } catch (fetchErr) {
+      console.warn("[ResearchAPI] Backend connection error at /api/chat/query:", fetchErr);
     }
 
     await this.simulateDelay(250);
-    const qLower = query.toLowerCase();
 
-    let answer = "Empirical analysis indicates that cross-lingual representation alignment anchors sentence vectors in a shared semantic manifold, preserving mathematical formulas and domain nomenclature [1].";
-
-    if (qLower.includes("loss") || qLower.includes("infonce") || qLower.includes("equation") || qLower.includes("formula")) {
-      answer = "The training objective optimizes the InfoNCE contrastive formulation: L = -log( exp(sim(q, k+) / tau) / sum(exp(sim(q, k) / tau)) ), balancing representations across multilingual stems [1].";
-    } else if (qLower.includes("limitation") || qLower.includes("drawback")) {
-      answer = "Primary limitations include: (1) lexical drift in sub-token stems below 8-bit quantization, (2) compound German nominal syntax misalignments, and (3) mathematical equation representation drift where LaTeX syntax dominates natural language grounding [1].";
-    } else if (qLower.includes("earlier") || qLower.includes("discussed") || qLower.includes("before")) {
-      answer = "Recalling our prior discussion: we examined the 8-bit dynamic quantization ablation study where inference latency dropped by 62.4% with under 0.7% accuracy degradation [1].";
-    }
-
+    const errAnswer = "Unable to connect to the backend neural reasoning engine at http://localhost:8000. Please ensure the backend server is active and try again.";
     const newMsg: ChatMessage = {
       id: `msg-${Date.now()}`,
       sender: "assistant",
       timestamp: new Date().toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }),
-      text: answer,
+      text: errAnswer,
       model,
-      citations: [
-        { id: 1, text: "Section 2: Knowledge Alignment & InfoNCE, Page 2", page: 2, section: "METHODOLOGY" }
-      ]
+      citations: []
     };
-
-    return { success: true, data: newMsg, source: "mock_fallback" };
+    return { success: false, data: newMsg, source: "mock_fallback" };
   }
 
   async generateResearchPaper(payload: {
@@ -559,6 +553,9 @@ class ResearchApiService {
               content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
             }));
           }
+          if (!d.languages || !Array.isArray(d.languages) || d.languages.length === 0) {
+            d.languages = ["EN"];
+          }
         }
         return { ...json, source: "live_gpu_model" };
       }
@@ -575,13 +572,15 @@ class ResearchApiService {
         title: parsed.title,
         author: isSyntheticAuthor(parsed.author) ? "" : parsed.author,
         affiliation: isSyntheticAffiliation(parsed.affiliation) ? "" : parsed.affiliation,
-        languages: ["EN"] as any,
+        languages: (parsed as any).languages || ["EN"] as any,
         totalPages: parsed.totalPages,
         currentPage: 1,
         doi: isSyntheticDoi(parsed.doi) ? "" : parsed.doi,
         abstract: isSyntheticAbstract(parsed.abstract) ? "" : parsed.abstract,
         sections: parsed.sections,
-        pageImages: parsed.pageImages
+        pageImages: parsed.pageImages,
+        orientation: parsed.orientation,
+        aspectRatio: parsed.aspectRatio
       };
 
       return {

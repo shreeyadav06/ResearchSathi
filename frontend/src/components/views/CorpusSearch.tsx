@@ -227,8 +227,8 @@ export const CorpusSearchView: React.FC = () => {
                     )}
                   </div>
                   <div style={{ display: "flex", gap: "6px" }}>
-                    {languages.filter(l => l !== "EN" || !isCustom).map(l => (
-                      <span key={l} className="paper-lang-badge">
+                    {languages.map(l => (
+                      <span key={l} className="paper-lang-badge" title={`Language: ${l}`}>
                         <Globe2 size={11} strokeWidth={2} />
                         {l}
                       </span>

@@ -21,66 +21,33 @@ interface PrismaTask {
   createdAt: string;
 }
 
-const initialPrismaTasks: PrismaTask[] = [
-  { 
-    id: "task-1", 
-    text: "Formulate InfoNCE cross-lingual contrastive loss objective with temperature scaling", 
-    completed: true, 
-    category: "Methodology", 
-    sectionRef: "sec-alignment",
-    createdAt: "2026-10-18" 
-  },
-  { 
-    id: "task-2", 
-    text: "Benchmark 8-bit dynamic quantization against FP32 baseline on Germanic and Romance subsets", 
-    completed: true, 
-    category: "Evaluation", 
-    sectionRef: "sec-ablation",
-    createdAt: "2026-10-19" 
-  },
-  { 
-    id: "task-3", 
-    text: "Extract and verify ACL Anthology citations for Section 2 knowledge alignment", 
-    completed: true, 
-    category: "Evidence", 
-    sectionRef: "sec-intro",
-    createdAt: "2026-10-19" 
-  },
-  { 
-    id: "task-4", 
-    text: "Verify claim entailing cross-lingual transfer degradation on German subset via SciFact NLI", 
-    completed: false, 
-    category: "SciFact", 
-    sectionRef: "sec-results",
-    createdAt: "2026-10-20" 
-  },
-  { 
-    id: "task-5", 
-    text: "Synthesize comparative analysis against SPECTER citation triplet loss and SciBERT", 
-    completed: false, 
-    category: "Literature", 
-    sectionRef: "sec-results",
-    createdAt: "2026-10-20" 
-  },
-  { 
-    id: "task-6", 
-    text: "Finalize PRISMA 2020 systematic review flow diagram & literature inclusion metrics", 
-    completed: false, 
-    category: "PRISMA", 
-    createdAt: "2026-10-21" 
-  },
-];
+const initialPrismaTasks: PrismaTask[] = [];
 
 export const PrismaTasksView: React.FC = () => {
   const { activeDocument, setActivePage } = useResearch();
 
+  const currentProjectId = React.useMemo(() => {
+    if (typeof window !== "undefined") {
+      const match = window.location.pathname.match(/\/workspace\/([^\/]+)/);
+      if (match && match[1]) return match[1];
+      return sessionStorage.getItem("rs_active_project_id") || "";
+    }
+    return "";
+  }, []);
+
+  const storageKey = currentProjectId ? `researchsathi_prisma_tasks_${currentProjectId}` : "researchsathi_prisma_tasks";
+
   const [tasks, setTasks] = useState<PrismaTask[]>(() => {
     try {
-      const saved = localStorage.getItem("researchsathi_prisma_tasks");
-      return saved ? JSON.parse(saved) : initialPrismaTasks;
-    } catch {
-      return initialPrismaTasks;
-    }
+      const saved = localStorage.getItem(storageKey);
+      if (saved) {
+        const parsed = JSON.parse(saved);
+        if (Array.isArray(parsed)) {
+          return parsed.filter(t => !t.id?.startsWith("task-") || parseInt(t.id.replace("task-", "")) > 6);
+        }
+      }
+    } catch {}
+    return initialPrismaTasks;
   });
 
   const [newTaskText, setNewTaskText] = useState("");
@@ -90,11 +57,11 @@ export const PrismaTasksView: React.FC = () => {
 
   useEffect(() => {
     try {
-      localStorage.setItem("researchsathi_prisma_tasks", JSON.stringify(tasks));
+      localStorage.setItem(storageKey, JSON.stringify(tasks));
     } catch (e) {
       console.warn("Could not save PRISMA tasks to localStorage:", e);
     }
-  }, [tasks]);
+  }, [tasks, storageKey]);
 
   const toggleTask = (id: string) => {
     setTasks(prev => prev.map(t => t.id === id ? { ...t, completed: !t.completed } : t));
@@ -378,7 +345,13 @@ export const PrismaTasksView: React.FC = () => {
       <div style={{ display: "flex", flexDirection: "column", gap: 10 }}>
         {filteredTasks.length === 0 ? (
           <div style={{ padding: "48px 24px", textAlign: "center", color: "var(--text-muted)", background: "var(--bg-card-subtle)", borderRadius: 10, border: "1px dashed var(--border-light)" }}>
-            No tasks found matching current filter.
+            <ClipboardCheck size={28} style={{ margin: "0 auto 10px auto", color: "var(--brand-primary)", opacity: 0.8 }} />
+            <div style={{ fontSize: "14px", fontWeight: 600, color: "var(--text-primary)", marginBottom: 4 }}>
+              No research tasks in this workspace
+            </div>
+            <div style={{ fontSize: "12px", color: "var(--text-secondary)" }}>
+              Add a new methodology, evaluation, literature review, or PRISMA synthesis task above.
+            </div>
           </div>
         ) : (
           filteredTasks.map(task => (

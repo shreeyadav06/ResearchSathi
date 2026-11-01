@@ -1,4 +1,4 @@
-import React, { useState, useRef, useCallback } from 'react';
+import React, { useState, useRef, useCallback, useEffect } from 'react';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { 
   X, 
@@ -62,6 +62,23 @@ export const TabbedPdfViewer: React.FC = () => {
   const [isUploading, setIsUploading] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
   const containerRef = useRef<HTMLDivElement>(null);
+  const tabStripRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    const el = tabStripRef.current;
+    if (!el) return;
+
+    const handleWheel = (e: WheelEvent) => {
+      if (el.scrollWidth > el.clientWidth) {
+        e.preventDefault();
+        const delta = Math.abs(e.deltaY) >= Math.abs(e.deltaX) ? e.deltaY : e.deltaX;
+        el.scrollLeft += delta;
+      }
+    };
+
+    el.addEventListener('wheel', handleWheel, { passive: false });
+    return () => el.removeEventListener('wheel', handleWheel);
+  }, [openTabs]);
 
   // File Upload Handler (Parses PDF cleanly on CPU without model requirements)
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -324,6 +341,8 @@ export const TabbedPdfViewer: React.FC = () => {
     return <ReferencePaperUploadZone />;
   }
 
+  const isLandscape = activeTab.orientation === 'landscape' || (activeTab.aspectRatio != null && activeTab.aspectRatio > 1.1);
+
   return (
     <div 
       className="tabbed-pdf-viewer" 
@@ -334,6 +353,7 @@ export const TabbedPdfViewer: React.FC = () => {
       {/* 1. Multi-Document Top Tab Rail */}
       <div 
         className="pdf-multi-tab-bar"
+        ref={tabStripRef}
         style={{
           display: 'flex',
           alignItems: 'center',
@@ -342,6 +362,9 @@ export const TabbedPdfViewer: React.FC = () => {
           padding: '4px 8px 0 8px',
           gap: 4,
           overflowX: 'auto',
+          overflowY: 'hidden',
+          scrollbarWidth: 'none',
+          msOverflowStyle: 'none',
           minHeight: '38px'
         }}
       >
@@ -365,6 +388,7 @@ export const TabbedPdfViewer: React.FC = () => {
                 fontWeight: isActive ? 600 : 500,
                 color: isActive ? '#0F172A' : '#64748B',
                 maxWidth: 220,
+                flexShrink: 0,
                 transition: 'all 0.15s ease'
               }}
             >
@@ -374,6 +398,27 @@ export const TabbedPdfViewer: React.FC = () => {
                 title={tab.title}
               >
                 {tab.title}
+              </span>
+              {(tab.orientation === 'landscape' || (tab.aspectRatio != null && tab.aspectRatio > 1.1)) && (
+                <span className="pdf-tab-orientation-badge" title="Landscape document format">
+                  WIDE
+                </span>
+              )}
+              <span 
+                className="pdf-tab-lang-badge"
+                style={{
+                  fontSize: 10,
+                  fontWeight: 700,
+                  padding: '1px 5px',
+                  borderRadius: 4,
+                  background: isActive ? 'rgba(232, 67, 42, 0.1)' : 'rgba(0, 0, 0, 0.05)',
+                  color: isActive ? '#E8432A' : '#64748B',
+                  letterSpacing: '0.5px',
+                  flexShrink: 0
+                }}
+                title={`Primary Language: ${(tab.languages && tab.languages.length > 0) ? tab.languages[0] : 'EN'}`}
+              >
+                {(tab.languages && tab.languages.length > 0) ? tab.languages[0] : 'EN'}
               </span>
               <button
                 onClick={(e) => {
@@ -501,6 +546,15 @@ export const TabbedPdfViewer: React.FC = () => {
           <span style={{ fontSize: 11.5, color: '#64748B' }}>
             DOI: <strong>{activeTab.doi}</strong>
           </span>
+
+          {isLandscape && (
+            <>
+              <span style={{ color: '#94A3B8' }}>|</span>
+              <span className="paper-orientation-badge" title="Landscape format (wide visual layout)">
+                LANDSCAPE
+              </span>
+            </>
+          )}
         </div>
 
         {/* Right: Zoom Controls */}
@@ -611,24 +665,34 @@ export const TabbedPdfViewer: React.FC = () => {
           }}
         >
           <article 
-            className="academic-paper-card" 
+            className={`academic-paper-card ${isLandscape ? "landscape" : ""}`} 
             style={{ 
               transform: `scale(${activeTab.zoomLevel / 100})`, 
               transformOrigin: "top center",
-              margin: '0 auto 48px auto'
+              margin: '0 auto 48px auto',
+              maxWidth: isLandscape ? "1140px" : undefined
             }}
           >
-            {/* Paper Top Metadata (only if real author exists) */}
-            {activeTab.authors && !isSyntheticAuthor(activeTab.authors) ? (
-              <div className="paper-meta-top">
+            {/* Paper Top Metadata */}
+            <div className="paper-meta-top">
+              {activeTab.authors && !isSyntheticAuthor(activeTab.authors) ? (
                 <span className="paper-author">{activeTab.authors}</span>
-                {activeTab.languages && activeTab.languages.length > 0 && activeTab.languages[0] !== "EN" && (
-                  <span className="paper-lang-badge">
-                    {activeTab.languages.join(" / ")}
+              ) : (
+                <div />
+              )}
+              <div className="paper-meta-badges" style={{ marginLeft: "auto", display: "inline-flex", alignItems: "center", gap: 6 }}>
+                {isLandscape && (
+                  <span className="paper-orientation-badge" title="Landscape format (wide layout)">
+                    LANDSCAPE
                   </span>
                 )}
+                <span className="paper-lang-badge" title={`Primary Language: ${(activeTab.languages && activeTab.languages.length > 0) ? activeTab.languages[0] : 'EN'}`}>
+                  {(activeTab.languages && activeTab.languages.length > 0)
+                    ? activeTab.languages[0]
+                    : "EN"}
+                </span>
               </div>
-            ) : null}
+            </div>
 
             <h1 className="paper-title">{activeTab.title}</h1>
 
