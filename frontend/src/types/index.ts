@@ -47,6 +47,15 @@ export interface Citation {
   text: string;
   page?: number;
   section?: string;
+  orientation?: "portrait" | "landscape";
+  paperId?: string;
+  documentId?: string;
+  paperTitle?: string;
+  authors?: string;
+  year?: number;
+  doi?: string;
+  language?: string;
+  snippetText?: string;
 }
 
 export interface FormattedTable {
