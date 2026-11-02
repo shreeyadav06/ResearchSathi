@@ -47,6 +47,13 @@ backend/saved_classifier/
 *.sqlite
 *.sqlite3
 
+# Environment variables & secrets
+.env
+.env.*
+*.env
+frontend/.env
+env
+
 # Local Test PDFs
 Histogram Assignment.pdf
 *.pdf
