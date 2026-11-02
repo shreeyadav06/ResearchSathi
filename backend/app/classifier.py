@@ -80,7 +80,10 @@ class SectionClassifier:
         print(f"[SectionClassifier] Initializing from '{model_path}' on device '{self.device}'...")
 
         # Load the multilingual BPE tokenizer
-        self.tokenizer = AutoTokenizer.from_pretrained(model_path)
+        tokenizer = AutoTokenizer.from_pretrained(model_path)
+        if tokenizer is None:
+            raise RuntimeError(f"Failed to load tokenizer from '{model_path}'")
+        self.tokenizer = tokenizer
 
         # Load the sequence classification model with our 6-class classification head
         self.model = AutoModelForSequenceClassification.from_pretrained(
@@ -105,6 +108,7 @@ class SectionClassifier:
             - 'all_scores': Dictionary mapping every class to its probability
         """
         # Step 1: Tokenize input text (truncates to 512 tokens maximum)
+        assert self.tokenizer is not None
         inputs = self.tokenizer(
             text,
             return_tensors="pt",
@@ -214,6 +218,9 @@ def train_classifier(output_dir: str = "./saved_classifier", epochs: int = 5) ->
 
     # Load fresh tokenizer and base model
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
+    if tokenizer is None:
+        raise RuntimeError(f"Failed to load tokenizer from '{MODEL_NAME}'")
+
     model = AutoModelForSequenceClassification.from_pretrained(
         MODEL_NAME,
         num_labels=len(LABELS),
@@ -225,7 +232,8 @@ def train_classifier(output_dir: str = "./saved_classifier", epochs: int = 5) ->
     raw_dataset = get_multilingual_dataset()
 
     # Tokenization preprocessing function
-    def preprocess_function(examples):
+    def preprocess_function(examples: Dict[str, Any]) -> Dict[str, Any]:
+        assert tokenizer is not None
         return tokenizer(
             examples["text"],
             padding="max_length",
@@ -234,6 +242,8 @@ def train_classifier(output_dir: str = "./saved_classifier", epochs: int = 5) ->
         )
 
     tokenized_dataset = raw_dataset.map(preprocess_function, batched=True)
+    if not isinstance(tokenized_dataset, Dataset):
+        raise TypeError("Expected Dataset from map operation")
 
     # Hugging Face TrainingArguments (optimized for 6GB VRAM GPUs)
     training_args = TrainingArguments(

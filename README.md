@@ -13,7 +13,56 @@
 
 ## High-Level Architecture Summary
 
-![ResearchSathi System Architecture Overview](docs/assets/system-overview.svg)
+```mermaid
+flowchart TD
+    subgraph ClientTier ["1. Client Workspace & Block Editor (:5173)"]
+        TipTapEditor["Academic TipTap Block Editor<br/>(KaTeX Math, CitationNode, FigureNode)"]
+        PDFViewer["Multi-Tab PDF.js Viewport<br/>(pdfjs-dist 4.10, Isolated Page State)"]
+        WorkspaceStore["Zustand Workspace Store<br/>(openTabs State, 60fps Split Ratio Slider)"]
+        AssistantDock["Assistant Discussion Dock<br/>(Dual Mode: Grounded Q&A / Authoring)"]
+    end
+
+    subgraph GatewayTier ["2. API Gateway & PDF Ingestion (:8000)"]
+        FastAPIGateway["FastAPI Core REST Server<br/>(18 Validated Endpoints + OpenAPI Docs)"]
+        PDFParser["CPU-Safe Layout PDF Parser<br/>(pypdf Layout Mode, Tables & Figures &lt;150ms)"]
+        DraftSyncService["Draft Synchronizer<br/>(POST /api/draft/sync to doc-draft Corpus)"]
+    end
+
+    subgraph NLPTier ["3. Applied NLP, Translation & Verification Pipeline"]
+        Translator["Math-Preserving Translator<br/>(Token Masking: __MATH_ENTITY_N__)"]
+        HybridRetriever["Hybrid Dense & BM25 Retriever<br/>(MiniLM-L12-v2 384-d + BM25Okapi, alpha=0.65)"]
+        NLIVerifier["DeBERTa-v3 NLI Claim Verifier<br/>(ENTAILED, CONTRADICTED, NEUTRAL)"]
+        IntentClassifier["SciCite Intent Classifier<br/>(Method, Background, Result Comparison)"]
+    end
+
+    subgraph PersistenceTier ["4. Memory, Export & Scholarly Registries"]
+        VectorMemory[("SQLite 3 Relational & Vector DB<br/>(sessions, messages, conversation_vectors BLOBs)")]
+        PaperExporter["Multi-Format Paper Exporter<br/>(Word .docx, LaTeX .tex/.zip, Markdown .md)"]
+        CrossrefService["Scholarly Verifier<br/>(Live Crossref REST API + Offline Registry)"]
+    end
+
+    TipTapEditor --> WorkspaceStore
+    PDFViewer --> WorkspaceStore
+    WorkspaceStore --> AssistantDock
+
+    TipTapEditor -->|Sync Draft| DraftSyncService
+    PDFViewer -->|Upload PDF| PDFParser
+    AssistantDock -->|Query / Chat| FastAPIGateway
+
+    DraftSyncService --> FastAPIGateway
+    PDFParser --> FastAPIGateway
+
+    FastAPIGateway --> Translator
+    FastAPIGateway --> HybridRetriever
+    FastAPIGateway --> NLIVerifier
+    FastAPIGateway --> IntentClassifier
+
+    HybridRetriever --> VectorMemory
+    FastAPIGateway --> VectorMemory
+    FastAPIGateway --> PaperExporter
+    NLIVerifier --> CrossrefService
+
+```
 
 ResearchSathi operates across four tightly integrated architectural tiers:
 

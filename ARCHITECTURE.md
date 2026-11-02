@@ -7,8 +7,6 @@
 
 ## 1. Visual System Architecture Overview
 
-![ResearchSathi System Architecture Overview](assets/system-overview.svg)
-
 ### Architecture Legend & Component Boundaries
 
 ```mermaid
@@ -99,10 +97,7 @@ ResearchSathi/
 ├── docs/
 │   ├── ARCHITECTURE.md                 # Visual system architecture & subsystem specifications
 
-│   ├── API.md                          # Complete REST API contract reference
-
-│   └── assets/
-│       └── system-overview.svg         # Rendered 4-tier vector architecture diagram
+│   └── API.md                          # Complete REST API contract reference
 
 ├── backend/
 │   ├── requirements.txt                # Python dependencies (FastAPI, PyTorch, Transformers, pypdf)

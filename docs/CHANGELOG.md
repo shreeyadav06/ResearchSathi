@@ -42,7 +42,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 ### Changed
 
 - Upgraded backend API (`backend/app/main.py`) to `v2.0.0` with 18 REST endpoints and automatic GPU/CPU fallback initialization.
-- Replaced raw Mermaid documentation blocks with rendered vector architecture diagrams (`docs/assets/system-overview.svg`) and standardized repository governance files.
+- Replaced raw Mermaid documentation blocks with native Mermaid architecture diagrams and standardized repository governance files.
 
 ### Fixed
 
