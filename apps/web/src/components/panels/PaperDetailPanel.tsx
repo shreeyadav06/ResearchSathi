@@ -1,0 +1,353 @@
+"use client";
+
+import { useState } from "react";
+import { MockPaper } from "@/lib/mock-data";
+import {
+  ExternalLink,
+  Plus,
+  BookOpen,
+  Quote,
+  Share2,
+  Bookmark,
+  FileText,
+  ChevronDown,
+  ChevronUp,
+  Sparkles,
+  GitFork,
+  ArrowRight,
+  Check,
+  Download,
+} from "lucide-react";
+
+interface PaperDetailPanelProps {
+  paper: MockPaper;
+  collections: { id: string; name: string }[];
+  savedCollectionIds: string[];
+  isInReadingList: boolean;
+  onToggleReadingList: (paperId: string) => void;
+  onToggleCollection: (paperId: string, collectionId: string) => void;
+  onOpenNotes: (paperId: string) => void;
+  onOpenDeeps: (paperId: string, type: "similar" | "references" | "citations") => void;
+  onAuthorClick?: (authorName: string) => void;
+  onClose?: () => void;
+}
+
+export function PaperDetailPanel({
+  paper,
+  collections,
+  savedCollectionIds,
+  isInReadingList,
+  onToggleReadingList,
+  onToggleCollection,
+  onOpenNotes,
+  onOpenDeeps,
+  onAuthorClick,
+  onClose,
+}: PaperDetailPanelProps) {
+  const [activeTab, setActiveTab] = useState<"article" | "notes">("article");
+  const [abstractExpanded, setAbstractExpanded] = useState(false);
+  const [showCollectionMenu, setShowCollectionMenu] = useState(false);
+  const [noteContent, setNoteContent] = useState("");
+  const [noteSaved, setNoteSaved] = useState(false);
+
+  const handleSaveNote = () => {
+    if (!noteContent.trim()) return;
+    try {
+      const stored = localStorage.getItem(`rr_notes_${paper.id}`) || "[]";
+      const notes = JSON.parse(stored);
+      notes.push({
+        id: `note_${Date.now()}`,
+        content: noteContent,
+        createdAt: new Date().toISOString(),
+      });
+      localStorage.setItem(`rr_notes_${paper.id}`, JSON.stringify(notes));
+      setNoteSaved(true);
+      setNoteContent("");
+      setTimeout(() => setNoteSaved(false), 2000);
+    } catch (e) {}
+  };
+
+  return (
+    <div className="w-full max-w-md h-full bg-white border-l border-gray-200 flex flex-col shadow-lg z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
+      {/* Top Header with Tabs & Close */}
+      <div className="h-12 border-b border-gray-200 px-4 flex items-center justify-between shrink-0 bg-gray-50/50">
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onClick={() => setActiveTab("article")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "article"
+                ? "bg-white text-black shadow-sm"
+                : "text-gray-500 hover:text-black"
+            }`}
+          >
+            Article
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab("notes")}
+            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+              activeTab === "notes"
+                ? "bg-white text-black shadow-sm"
+                : "text-gray-500 hover:text-black"
+            }`}
+          >
+            Notes
+          </button>
+        </div>
+
+        <div className="flex items-center gap-2">
+          {/* Reading List Pill */}
+          <button
+            type="button"
+            onClick={() => onToggleReadingList(paper.id)}
+            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+              isInReadingList
+                ? "bg-teal-50 border-teal-200 text-teal-800"
+                : "bg-white border-gray-300 text-gray-700 hover:border-black"
+            }`}
+          >
+            <Bookmark className={`w-3 h-3 ${isInReadingList ? "fill-teal-600 text-teal-600" : ""}`} />
+            {isInReadingList ? "Reading List" : "Add to List"}
+          </button>
+
+          {/* Collection + Dropdown */}
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setShowCollectionMenu(!showCollectionMenu)}
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all"
+            >
+              <Plus className="w-3 h-3" />
+              Collection
+            </button>
+
+            {showCollectionMenu && (
+              <div className="absolute right-0 top-8 w-52 bg-white rounded-xl shadow-rr-m border border-gray-200 p-2 z-30 animate-in fade-in zoom-in-95 duration-100">
+                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
+                  Save to Collection
+                </div>
+                {collections.length === 0 ? (
+                  <div className="text-xs text-gray-500 px-2 py-2">No collections created yet.</div>
+                ) : (
+                  collections.map((col) => {
+                    const isSaved = savedCollectionIds.includes(col.id);
+                    return (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => onToggleCollection(paper.id, col.id)}
+                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
+                      >
+                        <span className="font-medium text-gray-800 truncate">{col.name}</span>
+                        {isSaved && <Check className="w-3.5 h-3.5 text-teal-600" />}
+                      </button>
+                    );
+                  })
+                )}
+              </div>
+            )}
+          </div>
+        </div>
+      </div>
+
+      {/* Main Tab Content */}
+      <div className="flex-1 overflow-y-auto p-5">
+        {activeTab === "article" ? (
+          <div className="flex flex-col gap-4">
+            {/* Year & Venue Badges */}
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-xs font-bold">
+                {paper.year}
+              </span>
+              <span className="text-xs text-gray-500 font-medium truncate max-w-[260px]">
+                {paper.venue || "Academic Article"}
+              </span>
+              {paper.isOpenAccess && (
+                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                  Open Access
+                </span>
+              )}
+            </div>
+
+            {/* Paper Title */}
+            <h2 className="text-lg font-bold text-gray-950 leading-snug">{paper.title}</h2>
+
+            {/* Authors List */}
+            <div className="flex flex-wrap items-center gap-1.5 text-xs">
+              {paper.authors.map((author, idx) => (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => onAuthorClick && onAuthorClick(author.name)}
+                  className="text-gray-700 hover:text-black hover:underline font-medium inline-flex items-center gap-1"
+                >
+                  {author.name}
+                  {idx < paper.authors.length - 1 && <span className="text-gray-400">,</span>}
+                </button>
+              ))}
+            </div>
+
+            {/* DOI Link & Stats Strip */}
+            <div className="flex items-center justify-between py-2 border-y border-gray-100 text-xs text-gray-500">
+              <div className="flex items-center gap-3">
+                <span className="flex items-center gap-1 font-semibold text-gray-800">
+                  <Quote className="w-3.5 h-3.5 text-gray-400" />
+                  {paper.citationCount.toLocaleString()} Citations
+                </span>
+                <span className="text-gray-300">•</span>
+                <span className="flex items-center gap-1">
+                  <BookOpen className="w-3.5 h-3.5 text-gray-400" />
+                  {paper.referenceCount} References
+                </span>
+              </div>
+
+              {paper.doi && (
+                <a
+                  href={`https://doi.org/${paper.doi}`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="flex items-center gap-1 text-teal-700 hover:text-teal-900 font-semibold text-[11px]"
+                >
+                  DOI <ExternalLink className="w-3 h-3" />
+                </a>
+              )}
+            </div>
+
+            {/* Abstract Section */}
+            <div>
+              <div className="flex items-center justify-between mb-1.5">
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                  Abstract
+                </h3>
+                <button
+                  type="button"
+                  onClick={() => setAbstractExpanded(!abstractExpanded)}
+                  className="text-xs text-teal-700 hover:underline flex items-center gap-0.5 font-semibold"
+                >
+                  {abstractExpanded ? "Collapse" : "Expand"}
+                  {abstractExpanded ? (
+                    <ChevronUp className="w-3.5 h-3.5" />
+                  ) : (
+                    <ChevronDown className="w-3.5 h-3.5" />
+                  )}
+                </button>
+              </div>
+
+              <p
+                className={`text-xs text-gray-700 leading-relaxed ${
+                  abstractExpanded ? "" : "line-clamp-5"
+                }`}
+              >
+                {paper.abstract}
+              </p>
+            </div>
+
+            {/* Keywords Pills */}
+            {paper.keywords && paper.keywords.length > 0 && (
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+                  Keywords
+                </h3>
+                <div className="flex flex-wrap gap-1.5">
+                  {paper.keywords.map((kw, i) => (
+                    <span
+                      key={i}
+                      className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-medium"
+                    >
+                      {kw}
+                    </span>
+                  ))}
+                </div>
+              </div>
+            )}
+          </div>
+        ) : (
+          /* Notes Tab */
+          <div className="flex flex-col gap-4">
+            <div>
+              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">
+                Paper Notes
+              </h3>
+              <p className="text-xs text-gray-500">
+                Capture your thoughts, annotations, and research connections for this paper.
+              </p>
+            </div>
+
+            <textarea
+              rows={6}
+              value={noteContent}
+              onChange={(e) => setNoteContent(e.target.value)}
+              placeholder="Write your personal notes or synthesis here..."
+              className="w-full p-3 rounded-xl border border-gray-300 focus:border-black focus:ring-1 focus:ring-black outline-none text-xs text-gray-900 leading-relaxed transition-all resize-none"
+            />
+
+            <button
+              type="button"
+              onClick={handleSaveNote}
+              className="py-2 px-4 rounded-xl bg-black hover:bg-gray-800 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
+            >
+              <FileText className="w-3.5 h-3.5" />
+              Save Note
+            </button>
+
+            {noteSaved && (
+              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5">
+                <Check className="w-4 h-4 text-emerald-600" /> Note saved successfully!
+              </div>
+            )}
+          </div>
+        )}
+      </div>
+
+      {/* Sticky Bottom Discovery Tray: "Dive deeper on this article" */}
+      <div className="p-4 border-t border-gray-200 bg-gray-50/80 shrink-0 flex flex-col gap-2">
+        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+          <Sparkles className="w-3.5 h-3.5 text-teal-600" />
+          Dive deeper on this article
+        </div>
+
+        <div className="grid grid-cols-3 gap-2">
+          {/* Similar Button */}
+          <button
+            type="button"
+            onClick={() => onOpenDeeps(paper.id, "similar")}
+            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+          >
+            <span className="text-[10px] text-gray-500 font-medium">Similar</span>
+            <span className="text-sm font-extrabold text-teal-700 group-hover:scale-105 transition-transform">
+              {paper.similarCount || 12}
+            </span>
+          </button>
+
+          {/* References Button */}
+          <button
+            type="button"
+            onClick={() => onOpenDeeps(paper.id, "references")}
+            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+          >
+            <span className="text-[10px] text-gray-500 font-medium">References</span>
+            <span className="text-sm font-extrabold text-gray-900 group-hover:scale-105 transition-transform">
+              {paper.referenceCount}
+            </span>
+          </button>
+
+          {/* Citations Button */}
+          <button
+            type="button"
+            onClick={() => onOpenDeeps(paper.id, "citations")}
+            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+          >
+            <span className="text-[10px] text-gray-500 font-medium">Cited By</span>
+            <span className="text-sm font-extrabold text-gray-900 group-hover:scale-105 transition-transform">
+              {paper.citationCount > 1000
+                ? `${(paper.citationCount / 1000).toFixed(1)}k`
+                : paper.citationCount}
+            </span>
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+

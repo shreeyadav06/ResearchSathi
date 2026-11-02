@@ -1,0 +1,106 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  /* Physical dimensions */
+  --h-header: 46px;
+
+  /* Primary Monochrome Palette */
+  --primary: #000000;
+  --secondary: #333333;
+  --tertiary: #777777;
+
+  /* ResearchRabbit Pastel Discovery Accents */
+  --turq: #61dce2;
+  --turq-50: #b0edf0;
+  --turq-25: #d7f6f8;
+
+  --green: #8add8a;
+  --green-50: #c4eec4;
+  --green-25: #e2f6e2;
+
+  --lavender: #a49edb;
+  --lavender-50: #d1ceed;
+  --lavender-25: #e8e7f6;
+
+  --peach: #f2af97;
+  --peach-50: #f8d7cb;
+  --peach-25: #fcebe5;
+
+  /* Surface & UI background tokens */
+  --grey-bg1: #f9fafa;
+  --grey-bg0: #ffffff;
+  --grey-primary: #201d1d;
+  --grey-secondary: #686d79;
+  --grey-tertiary: #8a92a1;
+  --ui-bg: #f2f2f2;
+  --ui-hover: #e8e8e8;
+  --ui-nested: #e6e6e6;
+  --border-subtle: #e5e5e5;
+
+  /* Elevation Shadows */
+  --shadow-s: 0px 2px 3px rgba(169, 179, 198, 0.3), 0px 1px 3px rgba(169, 179, 198, 0.5);
+  --shadow-m: 0px 1px 6px rgba(169, 179, 198, 0.3), 0px 6px 10px rgba(169, 179, 198, 0.5);
+  --shadow-l: 0px 3px 12px rgba(169, 179, 198, 0.3), 0px 12px 18px rgba(169, 179, 198, 0.5);
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: #fafaf9;
+  color: var(--primary);
+  font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+/* Custom scrollbars matching ResearchRabbit minimal aesthetic */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: #d4d4d8;
+  border-radius: 9999px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: #a1a1aa;
+}
+
+/* Smooth continuous marquee */
+@keyframes marquee {
+  0% {
+    transform: translateX(0%);
+  }
+  100% {
+    transform: translateX(-50%);
+  }
+}
+
+.animate-marquee {
+  display: flex;
+  width: max-content;
+  animation: marquee 35s linear infinite;
+}
+
+.animate-marquee:hover {
+  animation-play-state: paused;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-marquee {
+    animation: none;
+  }
+}

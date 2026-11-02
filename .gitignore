@@ -2,6 +2,10 @@
 node_modules/
 dist/
 dist-ssr/
+.next/
+apps/web/.next/
+out/
+build/
 *.local
 .env
 .env.*
@@ -9,6 +13,8 @@ dist-ssr/
 
 # System & Agent
 .agent
+.agents/
+.agents/teamwork/
 .DS_Store
 Thumbs.db
 
@@ -59,3 +65,4 @@ Histogram Assignment.pdf
 *.pdf
 backend/data/papers/
 rabbit.html
+ResearchSathi_Agent_Package
