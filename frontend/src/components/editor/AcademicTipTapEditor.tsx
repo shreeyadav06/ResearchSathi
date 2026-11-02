@@ -22,7 +22,9 @@ import {
   ImagePlus,
   X,
   Wand2,
-  Globe2
+  Globe2,
+  Copy,
+  Check
 } from 'lucide-react';
 
 const INITIAL_CONTENT = `
@@ -44,6 +46,7 @@ export const AcademicTipTapEditor: React.FC = () => {
 
   const [isMentionOpen, setIsMentionOpen] = useState(false);
   const [activeExportModal, setActiveExportModal] = useState<boolean>(false);
+  const [isExportCopied, setIsExportCopied] = useState<boolean>(false);
   const [exportFormat, setExportFormat] = useState<'docx' | 'latex' | 'markdown' | 'bibtex'>('docx');
   const [exportStyle, setExportStyle] = useState<'ieee' | 'acm' | 'springer'>('ieee');
   const [isAuthoringModalOpen, setIsAuthoringModalOpen] = useState<boolean>(false);
@@ -566,6 +569,25 @@ ${ms.abstract ? `\\begin{abstract}\n${ms.abstract}\n\\end{abstract}\n\n` : ''}
 ${secLatex}
 ${bibLatex}
 \\end{document}`;
+  };
+
+  const handleCopyExportCode = async () => {
+    const content = generateExportContent();
+    if (!content) return;
+    try {
+      await navigator.clipboard.writeText(content);
+      setIsExportCopied(true);
+      setTimeout(() => setIsExportCopied(false), 2000);
+    } catch {
+      const textArea = document.createElement('textarea');
+      textArea.value = content;
+      document.body.appendChild(textArea);
+      textArea.select();
+      document.execCommand('copy');
+      document.body.removeChild(textArea);
+      setIsExportCopied(true);
+      setTimeout(() => setIsExportCopied(false), 2000);
+    }
   };
 
   const handleDownloadFile = async () => {
@@ -1207,7 +1229,10 @@ ${bibLatex}
                 {(['docx', 'latex', 'markdown', 'bibtex'] as const).map(fmt => (
                   <button
                     key={fmt}
-                    onClick={() => setExportFormat(fmt)}
+                    onClick={() => {
+                      setExportFormat(fmt);
+                      setIsExportCopied(false);
+                    }}
                     style={{
                       padding: '7px 12px',
                       borderRadius: 6,
@@ -1232,7 +1257,10 @@ ${bibLatex}
                 {(['ieee', 'acm', 'springer'] as const).map(sty => (
                   <button
                     key={sty}
-                    onClick={() => setExportStyle(sty)}
+                    onClick={() => {
+                      setExportStyle(sty);
+                      setIsExportCopied(false);
+                    }}
                     style={{
                       padding: '6px 12px',
                       borderRadius: 6,
@@ -1251,33 +1279,109 @@ ${bibLatex}
               </div>
             </div>
 
-            <pre
-              style={{
-                background: '#0F172A',
-                color: '#E2E8F0',
-                padding: 12,
-                borderRadius: 6,
-                fontSize: 11,
-                maxHeight: 180,
-                overflowY: 'auto',
-                marginBottom: 20
-              }}
-            >
-              {generateExportContent()}
-            </pre>
+            <div style={{ position: 'relative', marginBottom: 20 }}>
+              <pre
+                style={{
+                  background: '#0F172A',
+                  color: '#E2E8F0',
+                  padding: '36px 14px 14px 14px',
+                  borderRadius: 6,
+                  fontSize: 11,
+                  maxHeight: 180,
+                  overflowY: 'auto',
+                  margin: 0,
+                  fontFamily: 'ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace'
+                }}
+              >
+                {generateExportContent()}
+              </pre>
+              <button
+                type="button"
+                onClick={handleCopyExportCode}
+                style={{
+                  position: 'absolute',
+                  top: 8,
+                  right: 8,
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 5,
+                  padding: '4px 8px',
+                  fontSize: 11,
+                  fontWeight: 600,
+                  color: isExportCopied ? '#86EFAC' : '#E2E8F0',
+                  background: isExportCopied ? 'rgba(34, 197, 94, 0.2)' : 'rgba(255, 255, 255, 0.1)',
+                  border: `1px solid ${isExportCopied ? 'rgba(134, 239, 172, 0.5)' : 'rgba(255, 255, 255, 0.2)'}`,
+                  borderRadius: 4,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                title="Copy code to clipboard"
+              >
+                {isExportCopied ? <Check size={12} /> : <Copy size={12} />}
+                <span>{isExportCopied ? 'Copied' : 'Copy'}</span>
+              </button>
+            </div>
 
             <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
               <button
-                onClick={() => setActiveExportModal(false)}
-                style={{ padding: '8px 14px', borderRadius: 6, border: '1px solid #CBD5E1', background: '#FFFFFF', fontSize: 12, cursor: 'pointer' }}
+                onClick={() => {
+                  setActiveExportModal(false);
+                  setIsExportCopied(false);
+                }}
+                style={{
+                  padding: '8px 14px',
+                  borderRadius: 6,
+                  border: '1px solid #CBD5E1',
+                  background: '#FFFFFF',
+                  color: '#475569',
+                  fontSize: 12,
+                  fontWeight: 500,
+                  cursor: 'pointer'
+                }}
               >
                 Close
               </button>
               <button
-                onClick={handleDownloadFile}
-                style={{ padding: '8px 16px', borderRadius: 6, border: 'none', background: '#E8432A', color: '#FFFFFF', fontSize: 12, fontWeight: 600, cursor: 'pointer' }}
+                type="button"
+                onClick={handleCopyExportCode}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 14px',
+                  borderRadius: 6,
+                  border: '1px solid',
+                  borderColor: isExportCopied ? '#86EFAC' : '#CBD5E1',
+                  background: isExportCopied ? '#F0FDF4' : '#FFFFFF',
+                  color: isExportCopied ? '#16A34A' : '#334155',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer',
+                  transition: 'all 0.15s ease'
+                }}
+                title="Copy generated code to clipboard"
               >
-                Download File
+                {isExportCopied ? <Check size={14} /> : <Copy size={14} />}
+                <span>{isExportCopied ? 'Copied!' : 'Copy Code'}</span>
+              </button>
+              <button
+                onClick={handleDownloadFile}
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  padding: '8px 16px',
+                  borderRadius: 6,
+                  border: 'none',
+                  background: '#E8432A',
+                  color: '#FFFFFF',
+                  fontSize: 12,
+                  fontWeight: 600,
+                  cursor: 'pointer'
+                }}
+              >
+                <Download size={14} />
+                <span>Download File</span>
               </button>
             </div>
           </div>
