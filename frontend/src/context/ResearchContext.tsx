@@ -11,6 +11,7 @@ import {
 } from "../types";
 import { 
   mockDocuments, 
+  initialSessions,
   initialChatHistory 
 } from "../services/mockData";
 import { apiService } from "../services/api";
@@ -52,6 +53,15 @@ interface ResearchContextType {
   selectDraftAsActive: () => void;
   theme: "light" | "dark";
   toggleTheme: () => void;
+  brandTheme: "researchrabbit" | "researchsathi";
+  toggleBrandTheme: () => void;
+  setBrandTheme: (theme: "researchrabbit" | "researchsathi") => void;
+  activeMode: "search" | "library";
+  setActiveMode: (mode: "search" | "library") => void;
+  selectedPaperIds: string[];
+  toggleSelectPaper: (id: string) => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
 }
 
 const ResearchContext = createContext<ResearchContextType | undefined>(undefined);
@@ -79,13 +89,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     return currentProjectId ? `${base}_${currentProjectId}` : base;
   }, [currentProjectId]);
   const [sessions, setSessions] = useState<ResearchSession[]>(() => {
-    return [
+    return initialSessions && initialSessions.length > 0 ? initialSessions : [
       {
-        id: "session-init",
-        title: "New Research Discussion",
-        fullTitle: "New Research Discussion",
+        id: "session-tuan-2026",
+        title: "Tuan, 2026 - Citation Network",
+        fullTitle: "Cross-Lingual Knowledge Transfer and Multi-Task Reasoning in Scientific Citation Graphs",
         status: "active",
-        documentId: "doc-draft"
+        documentId: "doc-tuan-2026"
       }
     ];
   });
@@ -144,6 +154,37 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
   const toggleTheme = () => {
     setTheme(prev => (prev === "light" ? "dark" : "light"));
   };
+
+  const [brandTheme, setBrandThemeState] = useState<"researchrabbit" | "researchsathi">(() => {
+    if (typeof window !== "undefined") {
+      const saved = localStorage.getItem("research_brand_theme");
+      if (saved === "researchsathi" || saved === "researchrabbit") return saved;
+    }
+    return "researchrabbit";
+  });
+
+  useEffect(() => {
+    document.documentElement.setAttribute("data-brand", brandTheme);
+    localStorage.setItem("research_brand_theme", brandTheme);
+  }, [brandTheme]);
+
+  const toggleBrandTheme = () => {
+    setBrandThemeState(prev => (prev === "researchrabbit" ? "researchsathi" : "researchrabbit"));
+  };
+
+  const setBrandTheme = (newBrand: "researchrabbit" | "researchsathi") => {
+    setBrandThemeState(newBrand);
+  };
+
+  const [activeMode, setActiveMode] = useState<"search" | "library">("search");
+  const [selectedPaperIds, setSelectedPaperIds] = useState<string[]>([]);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+
+  const toggleSelectPaper = (id: string) => {
+    setSelectedPaperIds(prev =>
+      prev.includes(id) ? prev.filter(x => x !== id) : [...prev, id]
+    );
+  };
   const [customDocuments, setCustomDocuments] = useState<Record<string, AcademicPaper>>(() => {
     if (typeof window !== "undefined") {
       try {
@@ -151,13 +192,14 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         const saved = localStorage.getItem(key);
         if (saved) {
           const parsed = JSON.parse(saved);
-          return sanitizeDocumentsMap(parsed);
+          const sanitized = sanitizeDocumentsMap(parsed);
+          if (Object.keys(sanitized).length > 0) return sanitized;
         }
       } catch (err) {
         console.warn("Error restoring customDocuments:", err);
       }
     }
-    return {};
+    return mockDocuments;
   });
 
   // Sync customDocuments to localStorage
@@ -214,7 +256,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         return saved;
       }
     }
-    return "session-init";
+    return "session-tuan-2026";
   });
   const [chatMode, setChatMode] = useState<"qa" | "authoring">("qa");
   const [activePage, setActivePageState] = useState<ActivePage>(() => {
@@ -236,11 +278,6 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
 
   useEffect(() => {
     if (typeof window === "undefined") return;
-
-    // Normalizing URL on root or initial visit
-    if (window.location.pathname === "/" || window.location.pathname === "") {
-      window.history.replaceState({ page: "assistant" }, "", "/active-document-assistant");
-    }
 
     const handlePopState = () => {
       const page = getPageFromPath(window.location.pathname);
@@ -432,7 +469,11 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         setMessages([]);
       }
     } catch (err) {
-      console.info("[ResearchContext] Loaded initial local session state.");
+      console.info("[ResearchContext] Offline mode: loaded fallback session state.");
+      if (sessions.length === 0) {
+        setSessions(initialSessions);
+        setActiveSessionId("session-tuan-2026");
+      }
     }
   };
 
@@ -547,9 +588,15 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     if (activeSession?.documentId && customDocuments[activeSession.documentId]) {
       return customDocuments[activeSession.documentId];
     }
+    if (activeSession?.documentId && mockDocuments[activeSession.documentId]) {
+      return mockDocuments[activeSession.documentId];
+    }
     const uploadedDocs = Object.values(customDocuments).filter(d => d.id && d.id !== "doc-draft");
     if (uploadedDocs.length > 0) {
       return uploadedDocs[0];
+    }
+    if (mockDocuments["doc-tuan-2026"]) {
+      return mockDocuments["doc-tuan-2026"];
     }
     return EMPTY_DOCUMENT;
   }, [contentView, activeSession, customDocuments, syncedDraft, EMPTY_DOCUMENT]);
@@ -569,6 +616,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     const draft = customDocuments["doc-draft"] || syncedDraft;
     if (draft && draft.id) {
       paperMap.set("doc-draft", draft);
+    }
+
+    // 3. Fallback mock papers for offline demo / no GPU
+    if (paperMap.size <= 1) {
+      Object.values(mockDocuments).forEach(p => {
+        if (p.id) paperMap.set(p.id, p);
+      });
     }
 
     return Array.from(paperMap.values());
@@ -868,7 +922,16 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         syncedDraft,
         selectDraftAsActive,
         theme,
-        toggleTheme
+        toggleTheme,
+        brandTheme,
+        toggleBrandTheme,
+        setBrandTheme,
+        activeMode,
+        setActiveMode,
+        selectedPaperIds,
+        toggleSelectPaper,
+        searchQuery,
+        setSearchQuery
       }}
     >
       {children}

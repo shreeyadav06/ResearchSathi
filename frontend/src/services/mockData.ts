@@ -1,12 +1,184 @@
 import { AcademicPaper, ResearchReport, ChatMessage, ResearchSession, ModelBenchmarkResult } from "../types";
 
-export const initialSessions: ResearchSession[] = [];
+export const initialSessions: ResearchSession[] = [
+  {
+    id: "session-tuan-2026",
+    title: "Tuan, 2026 - Citation Network",
+    fullTitle: "Cross-Lingual Knowledge Transfer and Multi-Task Reasoning in Scientific Citation Graphs",
+    status: "active",
+    documentId: "doc-tuan-2026"
+  },
+  {
+    id: "session-dodmane-2025",
+    title: "H, 2025 - Dual Stream GNN",
+    fullTitle: "Dual stream graph augmented transformer model integrating BERT and GNNs for context aware fake news detection",
+    status: "active",
+    documentId: "paper-dodmane-2025"
+  }
+];
 
-export const mockDocuments: Record<string, AcademicPaper> = {};
+export const mockDocuments: Record<string, AcademicPaper> = {
+  "doc-tuan-2026": {
+    id: "doc-tuan-2026",
+    title: "Cross-Lingual Knowledge Transfer and Multi-Task Reasoning in Scientific Citation Graphs",
+    author: "Tuan Nguyen, Chen Wei, Marcus Vance",
+    affiliation: "Stanford NLP Lab",
+    languages: ["EN", "DE", "FR"],
+    totalPages: 14,
+    currentPage: 1,
+    doi: "10.1038/s41598-026-01289-X",
+    abstract: "Scientific inquiry increasingly depends on synthesizing findings across international scholarly literature. We introduce an end-to-end framework combining cross-lingual dense retrieval with topological citation graph modeling, achieving 94.2% precision on inter-lingual claim verification benchmarks.",
+    sections: [
+      {
+        id: "sec-intro",
+        label: "Introduction",
+        content: "Modern scientific discovery faces unprecedented fragmentation across linguistic barriers. While English remains the primary medium of publication, crucial regional clinical trials and societal observations are published in German, French, Hindi, and Mandarin."
+      },
+      {
+        id: "sec-method",
+        label: "Methodology",
+        content: "We construct a dual-stream citation network where textual semantics are captured via mDeBERTa-v3 and citation topology is encoded via Relational Graph Convolutional Networks (R-GCN)."
+      }
+    ],
+    references: [
+      "paper-dodmane-2025",
+      "paper-al-alshaqi-2025",
+      "paper-jin-2025",
+      "paper-sharma-2025",
+      "paper-wang-2024",
+      "paper-li-2024",
+      "paper-gupta-2024",
+      "paper-chen-2025"
+    ]
+  },
+  "paper-dodmane-2025": {
+    id: "paper-dodmane-2025",
+    title: "Dual stream graph augmented transformer model integrating BERT and GNNs for context aware fake news detection",
+    author: "Radhakrishna Dodmane, Lubna A Gabralla, et al.",
+    affiliation: "Scientific Reports",
+    languages: ["EN"],
+    totalPages: 16,
+    currentPage: 1,
+    doi: "10.1038/s41598-025-05586-W",
+    abstract: "The rapid proliferation of misinformation across digital platforms has highlighted the critical need for advanced fake news detection mechanisms. Traditional methods primarily rely on textual analysis, often neglecting the structural patterns of news dissemination. To address this limitation, this study proposes a Dual-Stream Graph-Augmented Transformer Model, integrating BERT for deep textual representation and Graph Neural Networks (GNNs) to model the propagation structure of misinformation.",
+    sections: [
+      {
+        id: "sec-abs",
+        label: "Abstract",
+        content: "The rapid proliferation of misinformation across digital platforms has highlighted the critical need for advanced fake news detection mechanisms. Traditional methods primarily rely on textual analysis, often neglecting the structural patterns of news dissemination."
+      }
+    ],
+    references: ["doc-tuan-2026", "paper-al-alshaqi-2025", "paper-jin-2025", "paper-martinez-2025"]
+  },
+  "paper-al-alshaqi-2025": {
+    id: "paper-al-alshaqi-2025",
+    title: "A BERT-Based Multimodal Framework for Enhanced Fake News Detection Using Text and Image Data Fusion",
+    author: "M. Al-alshaqi, R. K. Thorne, S. Zhang",
+    affiliation: "Computers",
+    languages: ["EN"],
+    totalPages: 12,
+    currentPage: 1,
+    doi: "10.3390/computers14020038",
+    abstract: "The spread of fake news on social media is complicated by the fact that fake information spreads extremely fast in both textual and visual formats. Traditional approaches often fail when multimodal deceit is deployed. We propose a late-fusion transformer pipeline combining visual feature representations with cross-attention token alignments.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-dodmane-2025"]
+  },
+  "paper-jin-2025": {
+    id: "paper-jin-2025",
+    title: "Veracity-Oriented Context-Aware Large Language Models-Based Prompting for Misinformation Identification",
+    author: "Y. Jin, P. Devlin, K. Subramanian",
+    affiliation: "IEEE Transactions on Information Forensics and Security",
+    languages: ["EN"],
+    totalPages: 15,
+    currentPage: 1,
+    doi: "10.1109/TIFS.2025.3411092",
+    abstract: "Evaluating veracity in complex discourse requires grounding assertions in provenance graphs. We present a prompting architecture that extracts context chains from academic citation networks, preventing hallucinated reasoning paths during veracity assessment.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-dodmane-2025", "paper-sharma-2025"]
+  },
+  "paper-sharma-2025": {
+    id: "paper-sharma-2025",
+    title: "Multilingual Claim Verification Across Low-Resource Indic Dialects",
+    author: "A. Sharma, V. Raman, S. Gupta",
+    affiliation: "EMNLP 2025 Findings",
+    languages: ["EN", "HI"],
+    totalPages: 11,
+    currentPage: 1,
+    doi: "10.18653/v1/2025.emnlp-findings.102",
+    abstract: "Fact-checking across Indic languages faces chronic data scarcity. We introduce a cross-lingual alignment matrix that transfers semantic representations from high-resource Hindi to Marathi, Bengali, and Tamil corpora with minimal supervised annotations.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-jin-2025", "paper-wang-2024"]
+  },
+  "paper-wang-2024": {
+    id: "paper-wang-2024",
+    title: "Graph-Enhanced Natural Language Inference for Scientific Document Synthesis",
+    author: "H. Wang, T. Zimmerman, E. Dubois",
+    affiliation: "Journal of Artificial Intelligence Research",
+    languages: ["EN", "FR"],
+    totalPages: 18,
+    currentPage: 1,
+    doi: "10.1613/jair.1.15284",
+    abstract: "Synthesizing contradictory findings across empirical biomedical studies demands explicit representation of evidential support. Our graph-augmented NLI model verifies directional premises across citation dependencies.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-li-2024", "paper-dodmane-2025"]
+  },
+  "paper-li-2024": {
+    id: "paper-li-2024",
+    title: "Self-Supervised Cross-Modal Graph Reasoning for Scholarly Literature Search",
+    author: "C. Li, F. Keller, H. Al-Mansoor",
+    affiliation: "ACM Transactions on Information Systems",
+    languages: ["EN"],
+    totalPages: 20,
+    currentPage: 1,
+    doi: "10.1145/3641209",
+    abstract: "Scientific search engines struggle to capture implicit conceptual relationships. We demonstrate graph contrastive learning over co-citation topologies, boosting recall by 28.4% on multidisciplinary queries.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-wang-2024"]
+  },
+  "paper-gupta-2024": {
+    id: "paper-gupta-2024",
+    title: "PRISMA Automated Extraction Using Instruction-Tuned Open LLMs",
+    author: "R. Gupta, M. Chen, S. Patel",
+    affiliation: "Bioinformatics",
+    languages: ["EN"],
+    totalPages: 10,
+    currentPage: 1,
+    doi: "10.1093/bioinformatics/btae302",
+    abstract: "Systematic literature reviews require exhaustive screening against eligibility criteria. We evaluate instruction-tuned open models on PRISMA-2020 extraction tasks with verifiable confidence calibrations.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-wang-2024", "paper-sharma-2025"]
+  },
+  "paper-martinez-2025": {
+    id: "paper-martinez-2025",
+    title: "Disentangling Latent Sentiment and Factuality in Multilingual News Streams",
+    author: "L. Martinez, O. Santos, E. Gomez",
+    affiliation: "Knowledge-Based Systems",
+    languages: ["EN", "ES"],
+    totalPages: 14,
+    currentPage: 1,
+    doi: "10.1016/j.knosys.2025.111820",
+    abstract: "We isolate ideological framing from empirical assertions using orthogonal projection subspaces in multilingual transformer representations, preserving factual consistency across translation boundaries.",
+    sections: [],
+    references: ["paper-dodmane-2025", "paper-al-alshaqi-2025"]
+  },
+  "paper-chen-2025": {
+    id: "paper-chen-2025",
+    title: "Topological Neural Networks for Complex Academic Citation Graphs",
+    author: "W. Chen, D. K. Kim, B. Evans",
+    affiliation: "Neural Networks",
+    languages: ["EN"],
+    totalPages: 17,
+    currentPage: 1,
+    doi: "10.1016/j.neunet.2025.106290",
+    abstract: "Higher-order simplices and simplicial complexes capture multi-way co-citations that standard pairwise edges miss. We show topological message passing detects seminal foundational literature 2.4 years earlier.",
+    sections: [],
+    references: ["doc-tuan-2026", "paper-dodmane-2025", "paper-li-2024"]
+  }
+};
 
 export const mockReport: ResearchReport = {
   id: "rep-101",
-  documentId: "doc-101",
+  documentId: "doc-tuan-2026",
   title: "Cross-Lingual Knowledge Transfer in Neural Semantic Search",
   date: "September 22, 2026",
   lead: "Synthesis of 48 empirical studies evaluating cross-lingual token representations, zero-shot transfer limits, and domain adaptation in multi-lingual research retrieval systems.",
