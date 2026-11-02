@@ -46,7 +46,8 @@ class DocumentChunk:
         authors: str = "",
         year: int = 2026,
         doi: str = "",
-        language: str = "EN"
+        language: str = "EN",
+        orientation: str = "portrait"
     ):
         self.chunk_id = chunk_id
         self.document_id = document_id
@@ -58,6 +59,7 @@ class DocumentChunk:
         self.year = year
         self.doi = doi
         self.language = language
+        self.orientation = orientation
 
 
 class CitationResult:
@@ -74,7 +76,8 @@ class CitationResult:
         authors: str = "",
         year: int = 2026,
         doi: str = "",
-        language: str = "EN"
+        language: str = "EN",
+        orientation: str = "portrait"
     ):
         self.id = citation_id
         self.text = text
@@ -87,6 +90,7 @@ class CitationResult:
         self.year = year
         self.doi = doi
         self.language = language
+        self.orientation = orientation
 
     def to_dict(self) -> Dict[str, Any]:
         prefix = f"{self.paper_title} — " if self.paper_title else ""
@@ -101,7 +105,8 @@ class CitationResult:
             "authors": self.authors,
             "year": self.year,
             "doi": self.doi,
-            "language": self.language
+            "language": self.language,
+            "orientation": self.orientation
         }
 
 
@@ -169,6 +174,7 @@ class SemanticRetriever:
         doi = meta.get("doi", "")
         langs = meta.get("languages", ["EN"])
         language = " / ".join(langs) if isinstance(langs, list) and langs else str(langs or "EN")
+        doc_orientation = meta.get("orientation", "portrait")
 
         # Remove existing chunks for this document_id before re-indexing
         self.chunks = [c for c in self.chunks if c.document_id != document_id]
@@ -177,6 +183,7 @@ class SemanticRetriever:
         for sec in sections:
             label = sec.get("label") or sec.get("title") or "GENERAL"
             page = sec.get("page", 1)
+            sec_orientation = sec.get("orientation") or doc_orientation
             content = sec.get("content", "")
 
             # If translated content exists, index it along with original for cross-lingual alignment
@@ -198,7 +205,8 @@ class SemanticRetriever:
                     authors=authors,
                     year=year,
                     doi=doi,
-                    language=sec.get("source_language", language).upper()
+                    language=sec.get("source_language", language).upper(),
+                    orientation=sec_orientation
                 )
                 new_chunks.append(chunk)
 
@@ -308,7 +316,8 @@ class SemanticRetriever:
                 authors=chunk.authors,
                 year=chunk.year,
                 doi=chunk.doi,
-                language=chunk.language
+                language=chunk.language,
+                orientation=getattr(chunk, "orientation", "portrait")
             )
 
             results.append({
@@ -324,7 +333,8 @@ class SemanticRetriever:
                 "authors": chunk.authors,
                 "year": chunk.year,
                 "doi": chunk.doi,
-                "language": chunk.language
+                "language": chunk.language,
+                "orientation": getattr(chunk, "orientation", "portrait")
             })
 
             rank += 1

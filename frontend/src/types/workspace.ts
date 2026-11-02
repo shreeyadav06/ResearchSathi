@@ -33,6 +33,7 @@ export interface CitationReference {
   verificationStatus: ClaimVerificationStatus;
   verificationConfidence: number;
   intent: CitationIntent;
+  orientation?: "portrait" | "landscape";
 }
 
 export interface PaperTabState {

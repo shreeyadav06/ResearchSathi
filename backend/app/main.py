@@ -294,9 +294,11 @@ def retrieve_corpus_evidence(
                 "translated_content": paper.get("translated_abstract", "")
             }]
 
+        doc_orientation = paper.get("orientation", "portrait")
         for sec in secs:
             label = sec.get("label") or sec.get("title") or "1. INTRODUCTION"
             page = sec.get("page", 1)
+            sec_orientation = sec.get("orientation") or doc_orientation
             raw_content = sec.get("translated_content") or sec.get("content") or ""
             orig_content = sec.get("content") or ""
             combined_text = raw_content if raw_content == orig_content else f"{raw_content}\n(Original [{lang_str}]: {orig_content[:180]})"
@@ -317,7 +319,8 @@ def retrieve_corpus_evidence(
                 "authors": paper.get("author", "Scholarly Author"),
                 "year": paper.get("year", 2026),
                 "doi": paper.get("doi", ""),
-                "language": sec.get("source_language", lang_str).upper()
+                "language": sec.get("source_language", lang_str).upper(),
+                "orientation": sec_orientation
             })
 
     if not results and candidate_chunks:
@@ -347,7 +350,8 @@ def retrieve_corpus_evidence(
             "year": item.get("year", 2026),
             "doi": item.get("doi", ""),
             "language": item.get("language", "EN"),
-            "text": f"{prefix}Section {item.get('section', 'GENERAL')} (Page {item.get('page', 1)})",
+            "orientation": item.get("orientation", "portrait"),
+            "text": f"{prefix}Section {item.get('section', 'GENERAL')} (Page {item.get('page', 1)}) [{item.get('orientation', 'portrait').title()}]",
             "page": item.get("page", 1),
             "section": item.get("section", "GENERAL"),
             "score": item.get("score", 0.85)
@@ -839,7 +843,10 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                     "abstract": ctx_doc.get("abstract", ""),
                     "translated_abstract": ctx_doc.get("translated_abstract", ctx_doc.get("abstract", "")),
                     "sections": ctx_doc.get("sections", []),
-                    "languages": ctx_doc.get("languages", ["EN"])
+                    "languages": ctx_doc.get("languages", ["EN"]),
+                    "orientation": ctx_doc.get("orientation", "portrait"),
+                    "aspectRatio": ctx_doc.get("aspectRatio", 0.77),
+                    "dimensions": ctx_doc.get("dimensions", {"width": 612, "height": 792})
                 }
                 if retriever_service is not None and ctx_doc.get("sections"):
                     try:
@@ -885,6 +892,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                             "year": paper.get("year", 2026),
                             "doi": paper.get("doi", ""),
                             "language": paper.get("languages", ["EN"])[0] if paper.get("languages") else "EN",
+                            "orientation": sec.get("orientation") or paper.get("orientation", "portrait"),
                             "section": sec.get("label") or f"Section {idx+1}",
                             "page": sec.get("page", 1),
                             "score": 0.5,
@@ -899,6 +907,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                     "year": paper.get("year", 2026),
                     "doi": paper.get("doi", ""),
                     "language": paper.get("languages", ["EN"])[0] if paper.get("languages") else "EN",
+                    "orientation": paper.get("orientation", "portrait"),
                     "section": "ABSTRACT",
                     "page": 1,
                     "score": 0.5,
@@ -939,6 +948,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                         "year": ch.get("year", 2026),
                         "doi": ch.get("doi", paper.get("doi", "")),
                         "language": ch.get("language", "EN"),
+                        "orientation": ch.get("orientation") or paper.get("orientation", "portrait"),
                         "text": f"{prefix}Section {ch.get('section', 'GENERAL')} (Page {ch.get('page', 1)})",
                         "page": ch.get("page", 1),
                         "section": ch.get("section", "GENERAL"),
@@ -946,7 +956,11 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                     })
                 primary_evidence = retrieved_chunks[0]["raw_text"]
                 lead_title = retrieved_chunks[0].get("paper_title") or paper["title"]
-                resp_text = f"Based on the empirical evidence in {lead_title}, {primary_evidence[:280]} [1]."
+                doc_orient = retrieved_chunks[0].get("orientation") or paper.get("orientation", "portrait")
+                if any(w in q_lower for w in ("portrait", "landscape", "orientation", "format", "aspect")):
+                    resp_text = f"The uploaded document '{lead_title}' is formatted in {doc_orient} orientation ({'wide horizontal layout for tabular and comparative presentation data' if doc_orient == 'landscape' else 'standard vertical manuscript layout'}) [1]."
+                else:
+                    resp_text = f"Based on the empirical evidence in {lead_title}, {primary_evidence[:280]} [1]."
             else:
                 abstract_text = paper.get("translated_abstract") or paper.get("abstract", "")
                 citations.append({

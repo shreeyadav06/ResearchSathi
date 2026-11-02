@@ -97,6 +97,8 @@ def assemble_reference_entries(
             "findingsSnippet": findings_snippet.strip()[:420],
             "page": first_sec.get("page", 1),
             "section": first_sec.get("label") or first_sec.get("title") or "1. INTRODUCTION",
+            "orientation": paper.get("orientation", "portrait"),
+            "aspectRatio": paper.get("aspectRatio", 0.77),
         })
 
     # Also include any additional documents from retrieved_contexts not already in entries
@@ -121,6 +123,8 @@ def assemble_reference_entries(
             "findingsSnippet": (ctx.get("raw_text") or "").strip()[:400],
             "page": ctx.get("page", 1),
             "section": ctx.get("section", "1. INTRODUCTION"),
+            "orientation": ctx.get("orientation", "portrait"),
+            "aspectRatio": ctx.get("aspectRatio", 0.77),
         })
 
     return entries
@@ -442,8 +446,9 @@ class LiteratureAssistant:
             doi = item.get("doi", "")
             lang = item.get("language", "EN")
             doc_id = item.get("document_id", "")
+            orientation = item.get("orientation", "portrait")
 
-            meta_header = f"Paper: \"{paper_title}\" by {authors} ({year}) [{lang}], " if paper_title else ""
+            meta_header = f"Paper: \"{paper_title}\" by {authors} ({year}) [{lang}], Format: {orientation.title()}, " if paper_title else f"Format: {orientation.title()}, "
             context_text += f"[{cit_id}] ({meta_header}Section: {sec}, Page: {page})\n{raw_text}\n\n"
 
             label_prefix = f"{paper_title} ({authors}, {year}) — " if paper_title else ""
@@ -456,7 +461,8 @@ class LiteratureAssistant:
                 "year": year,
                 "doi": doi,
                 "language": lang,
-                "text": f"{label_prefix}Section {sec} (Page {page})",
+                "orientation": orientation,
+                "text": f"{label_prefix}Section {sec} (Page {page}) [{orientation.title()}]",
                 "page": page,
                 "section": sec,
                 "snippetText": raw_text[:200]
@@ -469,9 +475,10 @@ class LiteratureAssistant:
             if ref_entries:
                 ref_lines = []
                 for r in ref_entries:
+                    format_desc = f"{r.get('orientation', 'portrait').title()} (Aspect: {r.get('aspectRatio', 0.77)})"
                     ref_lines.append(
                         f"[{r['cit_id']}] {r['authors']} ({r['year']}), \"{r['paperTitle']}\" "
-                        f"(Language: {r['languageName']}, DOI: {r['doi']})\n"
+                        f"(Format: {format_desc}, Language: {r['languageName']}, DOI: {r['doi']})\n"
                         f"    Key Summary: {r['abstract'][:240]}"
                     )
                 ref_catalog_text = "UPLOADED MULTILINGUAL REFERENCE PAPERS:\n" + "\n".join(ref_lines) + "\n\n"
@@ -487,7 +494,8 @@ class LiteratureAssistant:
                 "1. Synthesize findings across ALL provided reference papers, translating and integrating non-English references seamlessly into formal academic English (unless another output language is requested).\n"
                 "2. Cite every reference paper in-text using bracketed numbers like [1], [2], [3] and author names (e.g., 'Author et al. [1]').\n"
                 "3. Preserve mathematical equations and technical nomenclature accurately.\n"
-                "4. Structure the output with clear scholarly headings and end with a numbered References section."
+                "4. Structure the output with clear scholarly headings and end with a numbered References section.\n"
+                "5. DOCUMENT FORMAT AWARENESS: Take note of the layout format (Landscape vs. Portrait) of each reference. Landscape documents typically contain wide horizontal tables (8-12 columns) and slide summaries; portrait documents contain standard continuous prose and proofs."
             )
             task_instruction = (
                 "Write a comprehensive, publication-grade academic manuscript response or research paper section "
@@ -504,7 +512,12 @@ class LiteratureAssistant:
                     "2. Whenever making a factual claim, cite the corresponding snippet using bracketed numbers like [1] or [2].\n"
                     "3. If the user refers to earlier discussion (e.g. methods, equations, prior turns), incorporate the dialogue history.\n"
                     "4. Maintain an academic, professional tone. Do not use emojis.\n"
-                    "5. Respond in the same language as the user's question."
+                    "5. Respond in the same language as the user's question.\n"
+                    "6. DOCUMENT FORMAT & LAYOUT AWARENESS:\n"
+                    "   - Each evidence snippet explicitly indicates its layout format ('Format: Landscape' or 'Format: Portrait').\n"
+                    "   - Landscape format: Wide horizontal layout commonly used for slide presentations, multi-column comparison tables (8-12 columns), and horizontal matrices. When understanding data from landscape documents, read wide comparative columns and cross-tabular relationships.\n"
+                    "   - Portrait format: Standard vertical document layout with top-to-bottom prose or two-column conference formatting.\n"
+                    "   - When asked about the document's orientation or layout format, accurately state whether it is in portrait or landscape format based on the 'Format:' indicator and explain how its data is structured."
                 )
                 task_instruction = "Provide an evidence-grounded academic answer citing the context numbers [1], [2]:"
             else:
