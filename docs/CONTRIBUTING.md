@@ -29,6 +29,7 @@ We follow the **[Conventional Commits v1.0.0](https://www.conventionalcommits.or
 [optional body explaining architectural context or motivation]
 
 [optional footer(s) referencing issues, e.g., Closes #42]
+
 ```
 
 **Supported Scopes:**
@@ -55,14 +56,19 @@ We follow the **[Conventional Commits v1.0.0](https://www.conventionalcommits.or
 Before opening a Pull Request, run the full verification suite:
 
 ```powershell
+
 # 1. Run backend unit & E2E tests
+
 .\backend\venv\Scripts\pytest.exe backend/tests/ -v
 
 # 2. Verify TypeScript compilation & Vite production build
+
 npm --prefix frontend run build
 
 # 3. Run full workspace test command
+
 npm test
+
 ```
 
 1. Fork or branch from `main`.

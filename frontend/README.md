@@ -1,6 +1,6 @@
 # ResearchSathi - Multi-Lingual Research Assistant
 
-A modern, component-driven frontend application for **ResearchSathi**, an intelligent multi-lingual academic literature research assistant built with **React 18, TypeScript, and Vite**. 
+A modern, component-driven frontend application for **ResearchSathi**, an intelligent multi-lingual academic literature research assistant built with **React 18, TypeScript, and Vite**.
 
 Built as a pixel-perfect realization of the Dribbble research dashboard design aesthetic, elevated with subtle glassmorphic depth (`backdrop-filter: blur(24px)`), academic serif typography, zero-emoji rigor, and cross-lingual literature processing capabilities.
 
@@ -11,56 +11,96 @@ Built as a pixel-perfect realization of the Dribbble research dashboard design a
 ## Repository Architecture
 
 ```
+
 .
 ├── README.md                            # Project documentation & architecture specs
+
 ├── .gitignore                           # Repository ignore rules
+
 ├── frontend/                            # React 18 + TypeScript + Vite frontend client
+
 │   ├── package.json                     # Frontend dependencies & scripts
+
 │   ├── vite.config.ts                   # Vite configuration
+
 │   ├── tsconfig.json                    # TypeScript compiler configuration
+
 │   ├── index.html                       # Vite HTML entry point
+
 │   ├── index.vanilla.html               # Zero-dependency vanilla HTML/JS fallback
+
 │   │
 │   ├── src/                             # Application source code
+
 │   │   ├── main.tsx                     # React 18 DOM root mount
+
 │   │   ├── App.tsx                      # Root provider and layout wrapper
+
 │   │   ├── index.css                    # Design system, glassmorphism tokens, and layout grid
+
 │   │   │
 │   │   ├── types/                       # Strict compile-time data contracts
+
 │   │   │   └── index.ts                 # AcademicPaper, ResearchReport, ChatMessage, Session, etc.
+
 │   │   │
 │   │   ├── context/                     # Centralized application state
+
 │   │   │   └── ResearchContext.tsx      # Session switching, view routing, chat history, zoom, pagination
+
 │   │   │
 │   │   ├── services/                    # Decoupled backend communication
+
 │   │   │   ├── api.ts                   # Typed API client for teammate's backend endpoints
+
 │   │   │   └── mockData.ts              # Multi-lingual scientific corpora & synthesis report data
+
 │   │   │
 │   │   └── components/
 │   │       ├── layout/                  # Persistent application shell
+
 │   │       │   ├── AppShell.tsx         # Ambient peach horizon, glass container, dotted arc
+
 │   │       │   ├── TopBar.tsx           # Logo (ResearchSathi), active/inactive session tabs
+
 │   │       │   └── Sidebar.tsx          # Fixed icon rail routing across multi-page views
+
 │   │       │
 │   │       ├── views/                   # Dynamic viewports
+
 │   │       │   ├── DocumentViewer.tsx   # Academic manuscript canvas with serif typography
+
 │   │       │   ├── ResearchReport.tsx   # Collapsible PRISMA report accordions & limitations
+
 │   │       │   ├── SmartSummary.tsx     # Quantitative cross-lingual metric summary cards
+
 │   │       │   ├── CorpusSearch.tsx     # Multi-lingual paper search & faceted language filters
+
 │   │       │   └── ModelBenchmark.tsx   # Cross-lingual model evaluation & latency benchmarks
+
 │   │       │
 │   │       ├── assistant/               # Conversational AI assistant
+
 │   │       │   ├── AssistantPanel.tsx   # Orchestrator for report CTA and discussion feed
+
 │   │       │   ├── ReportActionCard.tsx # Top report trigger card with red Download CTA
+
 │   │       │   ├── DiscussionFeed.tsx   # User bubbles, assistant cards, action toolbars, prompt card
+
 │   │       │   └── ChatInputDock.tsx    # Translucent frosted glass dock with arc-1a model picker
+
 │   │       │
 │   │       └── common/                  # Reusable utility components
+
 │   │           └── DocumentToolbar.tsx  # Zoom controls, search, 1 From 122 page pagination
+
 │   │
 │   ├── css/                             # Vanilla fallback styles
+
 │   └── js/                              # Vanilla fallback scripts
+
 └── backend/                             # (Reserved for team's NLP / FastAPI backend)
+
 ```
 
 ### Component Hierarchy & Data Flow
@@ -68,30 +108,31 @@ Built as a pixel-perfect realization of the Dribbble research dashboard design a
 ```mermaid
 graph TD
     RP["ResearchProvider<br/><i>(Global State, Sessions, Routing)</i>"] --> AS["AppShell"]
-    
+
     AS --> TB["TopBar<br/><i>(Logo & Session Tabs)</i>"]
     AS --> MW["Main Workspace"]
     AS --> AB["Ambient Peach Horizon"]
-    
+
     MW --> SR["Sidebar Rail<br/><i>(Page Navigation)</i>"]
     MW --> PC["Primary Canvas"]
-    
+
     SR -.->|"Routes View"| VP["Dynamic Viewport"]
-    
+
     PC --> CT["ContentTabs<br/><i>(Document / Report / Summary)</i>"]
     PC --> DT["DocumentToolbar<br/><i>(Zoom, Pagination)</i>"]
     PC --> VP
-    
+
     VP --> DV["DocumentViewer<br/><i>(Academic Manuscript)</i>"]
     VP --> RR["ResearchReport<br/><i>(PRISMA Accordions)</i>"]
     VP --> SS["SmartSummary<br/><i>(Metric Cards)</i>"]
     VP --> CS["CorpusSearch<br/><i>(Multi-Lingual Catalog)</i>"]
     VP --> MB["ModelBenchmark<br/><i>(Cross-Lingual Evaluation)</i>"]
-    
+
     PC --> AP["AssistantPanel"]
     AP --> RAC["ReportActionCard<br/><i>(Download CTA)</i>"]
     AP --> DF["DiscussionFeed<br/><i>(Dialogue & Citations)</i>"]
     AP --> CID["ChatInputDock<br/><i>(Model Picker & Input)</i>"]
+
 ```
 
 ---
@@ -125,32 +166,45 @@ graph TD
 ## How to Run Locally
 
 ### Prerequisites
+
 - Node.js (v18 or higher recommended; v24 tested)
 - npm (v9 or higher; v11 tested)
 
 ### Development Server
+
 ```bash
 cd frontend
 npm install
 npm run dev
+
 ```
+
 Vite will start the dev server at:
+
 ```
+
 http://localhost:5173
+
 ```
 
 ### Production Build
+
 ```bash
 cd frontend
 npm run build
+
 ```
+
 Compiles TypeScript with 0 errors and generates an optimized production bundle in `frontend/dist/`.
 
 ### Vanilla HTML Fallback
+
 For zero-dependency environments or quick previews without Node.js, the original vanilla implementation remains preserved in `frontend/index.vanilla.html`. You can open it directly in any modern browser or serve it via:
+
 ```bash
 cd frontend
 python -m http.server 8080
+
 ```
 
 ---
@@ -187,6 +241,7 @@ export interface ChatMessage {
   citations?: Citation[];
   model?: string;
 }
+
 ```
 
 ### REST Endpoints Specification
@@ -229,4 +284,5 @@ async def chat_query(payload: ChatQuery):
             "model": payload.model
         }
     }
+
 ```

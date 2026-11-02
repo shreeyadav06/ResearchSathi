@@ -29,14 +29,17 @@ Fixes # (issue)
 ## Test Coverage & Verification
 
 ```powershell
+
 # Backend Pytest Suite
+
 .\backend\venv\Scripts\pytest.exe backend/tests/ -v
 
 # Frontend TypeScript & Vite Production Build
+
 npm --prefix frontend run build
+
 ```
 
 - [ ] All tests in `backend/tests/test_pdf_parser.py`, `test_upload_endpoint.py`, and `test_pipeline_e2e.py` pass.
 - [ ] `npm --prefix frontend run build` succeeds with zero TypeScript or bundler errors.
 - [ ] I have performed a thorough self-review of my code and updated `docs/ARCHITECTURE.md` / `docs/API.md` if contracts changed.
-

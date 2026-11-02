@@ -1,8 +1,8 @@
 # ResearchSathi — REST API Reference
 
-**Base URL (Local Development):** `http://localhost:8000`  
-**Frontend Vite Proxy Base URL:** `http://localhost:5173/api` → `http://localhost:8000/api`  
-**Interactive OpenAPI Docs:** `http://localhost:8000/docs` (Swagger UI) | `http://localhost:8000/redoc` (ReDoc)  
+**Base URL (Local Development):** `http://localhost:8000`
+**Frontend Vite Proxy Base URL:** `http://localhost:5173/api` → `http://localhost:8000/api`
+**Interactive OpenAPI Docs:** `http://localhost:8000/docs` (Swagger UI) | `http://localhost:8000/redoc` (ReDoc)
 **API Version:** `2.1.0`
 
 ---
@@ -21,6 +21,7 @@
     "data": { ... }
   }
   ```
+
 - **Standard Error Envelope (`400`, `404`, `422`, `500`)**:
   ```json
   {
@@ -66,6 +67,7 @@
 ### 3.1 System Health (`GET /`)
 
 **Response (`200 OK`):**
+
 ```json
 {
   "status": "online",
@@ -85,6 +87,7 @@
     "AcademicScraperBot"
   ]
 }
+
 ```
 
 ---
@@ -92,9 +95,11 @@
 ### 3.2 Academic Paper Scraper Bot Endpoints
 
 #### `POST /api/scraper/search`
+
 Searches **arXiv**, **Semantic Scholar**, and **Google Scholar** for research papers matching `query`.
 
 **Request Body (`ScraperSearchRequest`):**
+
 ```json
 {
   "query": "multilingual transformer representation learning",
@@ -102,9 +107,11 @@ Searches **arXiv**, **Semantic Scholar**, and **Google Scholar** for research pa
   "sources": ["arxiv", "semantic_scholar"],
   "exportFormat": "json"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -128,12 +135,15 @@ Searches **arXiv**, **Semantic Scholar**, and **Google Scholar** for research pa
     "exportFile": "C:\\GitHub\\ResearchSathi\\backend\\data\\papers\\scraped\\scraper_results.json"
   }
 }
+
 ```
 
 #### `POST /api/scraper/ingest`
+
 Downloads a scraped paper's PDF (or constructs a structured scholarly document from its metadata/abstract), runs math-preserving multilingual translation (`enrich_multilingual_paper`), and indexes it into `PAPER_DATABASE` and `SemanticRetriever`.
 
 **Request Body (`ScraperIngestRequest`):**
+
 ```json
 {
   "title": "Cross-Lingual Representation Learning for Scientific Literature",
@@ -145,6 +155,7 @@ Downloads a scraped paper's PDF (or constructs a structured scholarly document f
   "pdf_url": "https://arxiv.org/pdf/2601.00001.pdf",
   "source": "arXiv"
 }
+
 ```
 
 ---
@@ -154,6 +165,7 @@ Downloads a scraped paper's PDF (or constructs a structured scholarly document f
 Synthesizes a complete, publication-grade 6-section research paper (Title, Abstract, Introduction, Multilingual Literature Review, Methodology, Comparative Empirical Analysis, Discussion & Conclusion, and References) citing all uploaded/scraped reference papers across languages (`[1]`, `[2]`, `[3]`).
 
 **Request Body (`GeneratePaperRequest`):**
+
 ```json
 {
   "topic": "Write a comprehensive research paper on cross-lingual scientific retrieval and quantization",
@@ -161,9 +173,11 @@ Synthesizes a complete, publication-grade 6-section research paper (Title, Abstr
   "authors": "ResearchSathi Autonomous Synthesis",
   "style": "ieee"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -188,6 +202,7 @@ Synthesizes a complete, publication-grade 6-section research paper (Title, Abstr
     "markdown": "# Unified Cross-Lingual Scientific Representation Learning...\n\n## Abstract\n..."
   }
 }
+
 ```
 
 ---
@@ -197,18 +212,21 @@ Synthesizes a complete, publication-grade 6-section research paper (Title, Abstr
 Executes the 7-stage conversational memory and hybrid dense/BM25 retrieval pipeline. When `mode == "authoring"`, retrieves evidence across all uploaded/scraped reference papers (`exclude_document_id="doc-draft"`), synthesizes grounded research paper prose citing `[1]`, `[2]`, `[3]`, synchronizes `PAPER_DATABASE["doc-draft"]`, and returns `draftManuscript` for immediate editor population.
 
 **Request Body (`ChatQueryRequest`):**
+
 ```json
 {
-  "query": "How does 8-bit quantization affect retrieval latency and accuracy?",
+  "query": "How does 8-bit quantization affect retrieval latency and accuracy — ,
   "documentId": "doc-upload-1730134200123",
   "sessionId": "sess-1730134250000",
   "model": "arc-1a",
   "language": "en",
   "mode": "qa"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -241,6 +259,7 @@ Executes the 7-stage conversational memory and hybrid dense/BM25 retrieval pipel
     ]
   }
 }
+
 ```
 
 ---
@@ -248,18 +267,22 @@ Executes the 7-stage conversational memory and hybrid dense/BM25 retrieval pipel
 ### 3.5 Session Management Endpoints
 
 #### `POST /api/chat/sessions`
+
 Creates a new persistent conversation session in SQLite.
 
 **Request Body (`CreateSessionRequest`):**
+
 ```json
 {
   "title": "Cross-Lingual Quantization Ablation",
   "activeDocumentId": "doc-upload-1730134200123",
   "mode": "qa"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -273,15 +296,19 @@ Creates a new persistent conversation session in SQLite.
     "messageCount": 0
   }
 }
+
 ```
 
 #### `GET /api/chat/sessions/{session_id}`
+
 Returns session metadata and chronological `messages` array. Auto-creates the session if `session_id` does not yet exist.
 
 #### `PATCH /api/chat/sessions/{session_id}`
+
 Updates `title`, `activeDocumentId`, or `mode`. Returns `404 Not Found` if `session_id` does not exist.
 
 #### `DELETE /api/chat/sessions/{session_id}`
+
 Deletes the session and cascades deletion to all associated rows in `messages` and `conversation_vectors`.
 
 ---
@@ -289,15 +316,19 @@ Deletes the session and cascades deletion to all associated rows in `messages` a
 ### 3.6 Document Ingestion, Matrix & Draft Sync
 
 #### `POST /api/documents/upload`
+
 Uploads a `.pdf` file via `multipart/form-data` (`file` field), extracts layout text, tables, embedded Base64 images, and sections, and indexes the chunks into `SemanticRetriever`.
 
 **Example `curl` Request:**
+
 ```bash
 curl -X POST http://localhost:8000/api/documents/upload \
   -F "file=@./sample_paper.pdf"
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -326,13 +357,17 @@ curl -X POST http://localhost:8000/api/documents/upload \
     }
   }
 }
+
 ```
+
 **Error Codes:** `400 Bad Request` (non-PDF extension or `<50` bytes), `500 Internal Server Error` (corrupted PDF stream).
 
 #### `POST /api/papers/sync`
+
 Scans `./data/papers/` and `./papers/`, translates non-English sections with math token masking, and indexes all PDFs.
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -340,12 +375,15 @@ Scans `./data/papers/` and `./papers/`, translates non-English sections with mat
   "totalPapers": 3,
   "papers": ["doc-upload-1730134200123", "doc-local-1", "doc-local-2"]
 }
+
 ```
 
 #### `GET /api/documents/matrix`
+
 Returns the cross-paper synthesis matrix for all indexed manuscripts.
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -364,12 +402,15 @@ Returns the cross-paper synthesis matrix for all indexed manuscripts.
     }
   ]
 }
+
 ```
 
 #### `POST /api/draft/sync`
+
 Synchronizes the user's active TipTap manuscript into `PAPER_DATABASE["doc-draft"]` and indexes its sections into the hybrid retriever.
 
 **Request Body (`DraftSyncRequest`):**
+
 ```json
 {
   "title": "Parameter-Efficient Multilingual Alignment",
@@ -384,9 +425,11 @@ Synchronizes the user's active TipTap manuscript into `PAPER_DATABASE["doc-draft
   ],
   "fullText": "Multilingual scientific discovery requires math-preserving translation."
 }
+
 ```
 
 #### `POST /api/generate/section`
+
 Synthesizes a grounded academic manuscript section across all reference papers with citation badges.
 
 ---
@@ -394,17 +437,21 @@ Synthesizes a grounded academic manuscript section across all reference papers w
 ### 3.7 Claim Verification, Citation Intent & Web DOI Audit
 
 #### `POST /api/verify/claim`
+
 Evaluates a drafted hypothesis against top-3 retrieved premises from `documentId` using `cross-encoder/nli-deberta-v3-base`.
 
 **Request Body (`ClaimVerificationRequest`):**
+
 ```json
 {
   "hypothesis": "Dynamic 8-bit quantization reduces inference latency by over 60% with negligible accuracy loss.",
   "documentId": "doc-upload-1730134200123"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -421,20 +468,25 @@ Evaluates a drafted hypothesis against top-3 retrieved premises from `documentId
     }
   }
 }
+
 ```
 
 #### `POST /api/verify/web`
+
 Verifies a claim or DOI against the live Crossref REST API (`https://api.crossref.org/works/{doi}`) with fallback to `OFFLINE_SCHOLARLY_REGISTRY`.
 
 **Request Body (`WebVerifyRequest`):**
+
 ```json
 {
   "claim": "SPECTER document-level representation learning using citation-informed transformers",
   "doi": "10.18653/v1/2020.acl-main.207"
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -455,19 +507,24 @@ Verifies a claim or DOI against the live Crossref REST API (`https://api.crossre
     "confidence": 0.99
   }
 }
+
 ```
 
 #### `POST /api/classify/intent`
+
 Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`).
 
 **Request Body (`IntentClassificationRequest`):**
+
 ```json
 {
   "sentence": "We adopt the bidirectional InfoNCE contrastive objective introduced by Rostova et al. [1]."
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -476,6 +533,7 @@ Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, 
     "confidence": 0.91
   }
 }
+
 ```
 
 ---
@@ -483,9 +541,11 @@ Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, 
 ### 3.8 Bibliography Formatting & Multi-Format Manuscript Export
 
 #### `POST /api/citations/format`
+
 Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
 
 **Request Body (`FormatCitationRequest`):**
+
 ```json
 {
   "style": "ieee",
@@ -499,9 +559,11 @@ Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
     }
   ]
 }
+
 ```
 
 **Response (`200 OK`):**
+
 ```json
 {
   "success": true,
@@ -510,15 +572,18 @@ Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
     "[1] Elena Rostova and K. Lindqvist, \"Cross-Lingual Representation Learning for Multilingual Scientific Literature,\" ACM Transactions on Information Systems, 2026. https://doi.org/10.1145/3618480.3624012"
   ]
 }
+
 ```
 
 #### `POST /api/export/paper`
+
 Compiles and returns a downloadable manuscript file.
 - `format`: `"docx"` | `"latex"` (`"tex"`) | `"markdown"` (`"md"`)
 - `style`: `"ieee"` | `"acm"` | `"apa7"`
 - Note: When `format` is `"latex"` or `"markdown"` and sections contain embedded figures (`images` array or `![caption](src)` markdown), the endpoint automatically returns a `.zip` archive containing the manuscript (`manuscript.tex` + `references.bib` or `manuscript.md`) alongside normalized `figures/fig_N.png` files.
 
 **Request Body (`ExportPaperRequest`):**
+
 ```json
 {
   "title": "Cross-Lingual Scientific Literature Synthesis",
@@ -545,4 +610,5 @@ Compiles and returns a downloadable manuscript file.
     }
   ]
 }
+
 ```

@@ -5,6 +5,7 @@
 ---
 
 ## Table of Contents
+
 1. [Architecture Overview & Hardware Budget](#1-architecture-overview--hardware-budget)
 2. [Module 1: Multilingual Section Classifier (XLM-RoBERTa)](#2-module-1-multilingual-section-classifier-xlm-roberta)
    - [What it Does](#what-it-does)
@@ -59,6 +60,7 @@ The backend implements a **Modular Multilingual Scholarly Intelligence Pipeline*
                                           ┌─────────────────────────────────┐
                                           │  ResearchSathi React Frontend   │
                                           └─────────────────────────────────┘
+
 ```
 
 ### GPU VRAM Allocation (Total Capacity: 6,144 MiB)
@@ -78,6 +80,7 @@ The backend implements a **Modular Multilingual Scholarly Intelligence Pipeline*
 - **File:** [`backend/app/classifier.py`](file:///c:/GitHub/ResearchSathi/backend/app/classifier.py)
 
 ### What it Does
+
 Categorizes raw academic text blocks into 6 standard scholarly sections matching the PRISMA synthesis accordions in the frontend:
 1. `ABSTRACT`
 2. `INTRODUCTION`
@@ -87,11 +90,13 @@ Categorizes raw academic text blocks into 6 standard scholarly sections matching
 6. `LIMITATIONS`
 
 ### Why XLM-RoBERTa?
+
 `xlm-roberta-base` is a multilingual masked language model pre-trained on 2.5 TB of filtered CommonCrawl data covering **100 languages**. Its shared 250,000 subword vocabulary enables **zero-shot cross-lingual transfer**: fine-tuning on academic structures in English transfers naturally to German (`Methodik`), French (`Méthodologie`), Chinese (`研究方法`), and Spanish (`Metodología`).
 
 ### How to Fine-Tune & Where to Update Code
 
 #### 1. Adding More Languages or Custom Training Data
+
 Open [`backend/app/classifier.py`](file:///c:/GitHub/ResearchSathi/backend/app/classifier.py) and navigate to `get_multilingual_dataset()` (around line 140):
 
 ```python
@@ -103,20 +108,26 @@ def get_multilingual_dataset() -> Dataset:
         ...
     ]
     return Dataset.from_list(samples)
+
 ```
 
 #### 2. Training on a Large External Dataset (arXiv, PubMed, S2ORC)
+
 To replace the toy dataset with a Hugging Face public scientific dataset, update `train_classifier()`:
 
 ```python
 from datasets import load_dataset
 
 # Example: Loading PubMed scientific abstracts dataset
+
 dataset = load_dataset("pubmed_qa", "pqa_labeled", split="train[:5000]")
+
 ```
 
 #### 3. Adjusting Hyper-Parameters for Fine-Tuning
+
 In [`backend/app/classifier.py`](file:///c:/GitHub/ResearchSathi/backend/app/classifier.py) inside `train_classifier()`:
+
 ```python
 training_args = TrainingArguments(
     output_dir="./saved_classifier",
@@ -128,13 +139,18 @@ training_args = TrainingArguments(
     logging_steps=10,
     save_strategy="epoch"
 )
+
 ```
 
 #### 4. Running Fine-Tuning
+
 Run this command from `backend/`:
+
 ```powershell
 & ".\venv\Scripts\python.exe" -m app.classifier
+
 ```
+
 The fine-tuned weights, tokenizer, and config will be automatically saved to `./saved_classifier/`.
 
 ---
@@ -144,12 +160,14 @@ The fine-tuned weights, tokenizer, and config will be automatically saved to `./
 - **File:** [`backend/app/retriever.py`](file:///c:/GitHub/ResearchSathi/backend/app/retriever.py)
 
 ### Embedding Model & Dimensionality
+
 Uses **`sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2`**:
 - **Vector Dimension ($d$):** 384 dimensions
 - **Languages Supported:** 50+ languages (English, French, German, Simplified Chinese, Spanish, Italian, Japanese, etc.)
 - **Sentence Alignment:** Encodes semantically equivalent sentences from different languages into adjacent coordinates in hyperspherical space.
 
 ### Section-Aware Document Chunking
+
 Academic manuscripts cannot be fed whole into vector search. The retriever splits papers section-by-section and preserves:
 - `document_id`: Unique identifier (e.g., `doc-101`)
 - `section_label`: Section title (e.g., `7. ABLATION STUDY`)
@@ -157,6 +175,7 @@ Academic manuscripts cannot be fed whole into vector search. The retriever split
 - `text`: Granular paragraph content
 
 ### Cross-Lingual Vector Retrieval Algorithm
+
 When a user asks a question in **any language** (e.g., French):
 1. **Query Encoding:** Query vector $\vec{q} \in \mathbb{R}^{384}$ is computed via GPU forward pass.
 2. **Cosine Similarity:** Computes similarity against all indexed document vectors $\vec{c}_i$:
@@ -171,15 +190,18 @@ When a user asks a question in **any language** (e.g., French):
 - **File:** [`backend/app/generator.py`](file:///c:/GitHub/ResearchSathi/backend/app/generator.py)
 
 ### LLM Choice & GPU Footprint
+
 Uses **`Qwen/Qwen2.5-1.5B-Instruct`**:
 - State-of-the-art multilingual instruction-tuned model.
 - Native multilingual tokenizer and chat template.
 - Runs in **FP16** on CUDA, consuming **~2.85 GB VRAM** with generation latency of ~0.8s on RTX 4050.
 
 ### Citation Grounding Prompt Design
+
 To prevent LLM hallucination and ensure every claim cites the source paper, the system prompt strictly constrains generation:
 
 ```
+
 You are ResearchSathi, an expert academic literature research assistant.
 RULES:
 1. Rely strictly on the numbered context snippets provided below.
@@ -193,9 +215,11 @@ When compressing the dense model from 32-bit floating point to 8-bit integer (IN
 
 QUESTION:
 What is the recommended quantization threshold according to the study and why?
+
 ```
 
 ### PRISMA Structured Report Synthesis
+
 The `generate_prisma_report()` method in `LiteratureAssistant` parses the paper's classified sections and produces:
 - **`ABSTRACT`**: Executive summary of cross-lingual scope.
 - **`METHOD`**: Characteristics, alignment objective (InfoNCE), and hyperparameters.
@@ -220,6 +244,7 @@ The `generate_prisma_report()` method in `LiteratureAssistant` parses the paper'
 | `POST` | `/api/classify` | XLM-RoBERTa section inference | `{"text": str}` | `{"success": true, "data": {"label": str, ...}}` |
 
 ### Connecting the React 18 Frontend
+
 In your frontend, open [`frontend/src/services/api.ts`](file:///c:/GitHub/ResearchSathi/frontend/src/services/api.ts):
 
 1. Switch `private useMock = false;`
@@ -232,18 +257,26 @@ All chat queries, report generation requests, and paper viewers will now stream 
 ## 6. How to Run the Entire System
 
 ### Step 1: Start the Python Backend
+
 In PowerShell:
+
 ```powershell
 cd C:\GitHub\ResearchSathi\backend
 .\venv\Scripts\Activate.ps1
 & ".\venv\Scripts\python.exe" -m app.main
+
 ```
+
 The server will initialize all 3 models on your RTX 4050 and listen on `http://localhost:8000`.
 
 ### Step 2: Start the React Frontend
+
 In a separate terminal:
+
 ```powershell
 cd C:\GitHub\ResearchSathi\frontend
 npm run dev
+
 ```
+
 Open `http://localhost:5173` in your browser.

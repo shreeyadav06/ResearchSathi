@@ -39,4 +39,3 @@ To report a suspected vulnerability (such as malicious PDF payload execution, SQ
 - **Parameterized SQLite Queries (`backend/app/database.py`)**: All CRUD operations on `sessions`, `messages`, and `conversation_vectors` use parameterized `?` placeholders, preventing SQL injection.
 - **Safe Image Decoding (`backend/app/paper_exporter.py`)**: External or Base64 figure URIs are decoded through Pillow (`PIL.Image.open`) and re-encoded into clean RGB/RGBA PNG byte streams before embedding into `.docx` or `.zip` bundles.
 - **Bounded Outbound HTTP Timeouts (`backend/app/web_verifier.py`)**: Crossref REST lookups enforce a strict `6.0s` timeout via `httpx.Client(timeout=6.0)`.
-

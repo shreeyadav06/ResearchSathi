@@ -63,16 +63,21 @@ git clone https://github.com/shlokbshetty/ResearchSathi.git
 cd ResearchSathi
 
 # Install root orchestrator dependencies (concurrently)
+
 npm install
 
 # Install frontend React 18 / TipTap / PDF.js dependencies
+
 npm --prefix frontend install
+
 ```
 
 ### 2. Create the Python Virtual Environment & Install Backend Packages
 
 ```powershell
+
 # Windows PowerShell
+
 cd backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -80,18 +85,23 @@ pip install --upgrade pip
 pip install -r requirements.txt
 
 # Optional: Install PyTorch with CUDA 12.4 support for GPU inference
+
 pip install torch --index-url https://download.pytorch.org/whl/cu124
 cd ..
+
 ```
 
 ```bash
+
 # Linux / macOS
+
 cd backend
 python3 -m venv venv
 source venv/bin/activate
 pip install --upgrade pip
 pip install -r requirements.txt
 cd ..
+
 ```
 
 ### 3. Configure Environment Variables
@@ -100,6 +110,7 @@ Copy `.env.example` to `.env` in the repository root:
 
 ```bash
 cp .env.example .env
+
 ```
 
 ---
@@ -110,6 +121,7 @@ cp .env.example .env
 
 ```bash
 npm run dev
+
 ```
 
 - **Frontend Workspace UI**: `http://localhost:5173`
@@ -118,27 +130,37 @@ npm run dev
 ### Run Services Individually
 
 ```bash
+
 # Start only the FastAPI backend (:8000)
+
 npm run dev:backend
 
 # Start only the Vite React frontend (:5173)
+
 npm run dev:frontend
 
 # Alternative Node process supervisor
+
 npm run dev:runner
+
 ```
 
 ### Production Build & Verification
 
 ```bash
+
 # Type-check TypeScript and build production frontend bundle into frontend/dist/
+
 npm run build
 
 # Preview production frontend build
+
 npm --prefix frontend run preview
 
 # Run full test suite (Backend Pytest + Frontend Build Verification)
+
 npm test
+
 ```
 
 ---

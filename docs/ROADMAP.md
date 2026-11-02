@@ -28,4 +28,3 @@ This document outlines the short-term engineering milestones, medium-term featur
 
 - [ ] **Collaborative Real-Time ProseMirror Authoring (Yjs / WebRTC)**: Multi-author simultaneous manuscript editing with live NLI citation auditing.
 - [ ] **Autonomous Systematic Literature Review Agent**: End-to-end PRISMA 2020 screening, deduplication, and meta-analysis table synthesis across 100+ uploaded PDFs.
-

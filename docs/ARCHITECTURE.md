@@ -1,7 +1,7 @@
 # ResearchSathi — System Architecture & Engineering Specification
 
-**Platform:** ResearchSathi — Autonomous Multilingual Academic Research, Scholarly Paper Scraper, NLI Citation Verification & Manuscript Authoring Platform  
-**Runtime Stack:** React 18.3 + TypeScript 5.7 + Vite 6.1 (`:5173`) | FastAPI + Python 3.12 (`:8000`) | PyTorch CUDA FP16 | SQLite 3 Binary Vector Store  
+**Platform:** ResearchSathi — Autonomous Multilingual Academic Research, Scholarly Paper Scraper, NLI Citation Verification & Manuscript Authoring Platform
+**Runtime Stack:** React 18.3 + TypeScript 5.7 + Vite 6.1 (`:5173`) | FastAPI + Python 3.12 (`:8000`) | PyTorch CUDA FP16 | SQLite 3 Binary Vector Store
 
 ---
 
@@ -10,6 +10,57 @@
 ![ResearchSathi System Architecture Overview](assets/system-overview.svg)
 
 ### Architecture Legend & Component Boundaries
+
+```mermaid
+flowchart TD
+    subgraph ClientTier ["1. Client Workspace & Block Editor (:5173)"]
+        TipTapEditor["Academic TipTap Block Editor<br/>(KaTeX Math, CitationNode, FigureNode)"]
+        PDFViewer["Multi-Tab PDF.js Viewport<br/>(pdfjs-dist 4.10, Isolated Page State)"]
+        WorkspaceStore["Zustand Workspace Store<br/>(openTabs State, 60fps Split Ratio Slider)"]
+        AssistantDock["Assistant Discussion Dock<br/>(Dual Mode: Grounded Q&A / Authoring)"]
+    end
+
+    subgraph GatewayTier ["2. API Gateway & PDF Ingestion (:8000)"]
+        FastAPIGateway["FastAPI Core REST Server<br/>(18 Validated Endpoints + OpenAPI Docs)"]
+        PDFParser["CPU-Safe Layout PDF Parser<br/>(pypdf Layout Mode, Tables & Figures &lt;150ms)"]
+        DraftSyncService["Draft Synchronizer<br/>(POST /api/draft/sync to doc-draft Corpus)"]
+    end
+
+    subgraph NLPTier ["3. Applied NLP, Translation & Verification Pipeline"]
+        Translator["Math-Preserving Translator<br/>(Token Masking: __MATH_ENTITY_N__)"]
+        HybridRetriever["Hybrid Dense & BM25 Retriever<br/>(MiniLM-L12-v2 384-d + BM25Okapi, alpha=0.65)"]
+        NLIVerifier["DeBERTa-v3 NLI Claim Verifier<br/>(ENTAILED, CONTRADICTED, NEUTRAL)"]
+        IntentClassifier["SciCite Intent Classifier<br/>(Method, Background, Result Comparison)"]
+    end
+
+    subgraph PersistenceTier ["4. Memory, Export & Scholarly Registries"]
+        VectorMemory[("SQLite 3 Relational & Vector DB<br/>(sessions, messages, conversation_vectors BLOBs)")]
+        PaperExporter["Multi-Format Paper Exporter<br/>(Word .docx, LaTeX .tex/.zip, Markdown .md)"]
+        CrossrefService["Scholarly Verifier<br/>(Live Crossref REST API + Offline Registry)"]
+    end
+
+    TipTapEditor --> WorkspaceStore
+    PDFViewer --> WorkspaceStore
+    WorkspaceStore --> AssistantDock
+
+    TipTapEditor -->|Sync Draft| DraftSyncService
+    PDFViewer -->|Upload PDF| PDFParser
+    AssistantDock -->|Query / Chat| FastAPIGateway
+
+    DraftSyncService --> FastAPIGateway
+    PDFParser --> FastAPIGateway
+
+    FastAPIGateway --> Translator
+    FastAPIGateway --> HybridRetriever
+    FastAPIGateway --> NLIVerifier
+    FastAPIGateway --> IntentClassifier
+
+    HybridRetriever --> VectorMemory
+    FastAPIGateway --> VectorMemory
+    FastAPIGateway --> PaperExporter
+    NLIVerifier --> CrossrefService
+
+```
 
 | Tier / Zone | Visual Color | Primary Modules | Architectural Responsibility |
 | :--- | :--- | :--- | :--- |
@@ -40,51 +91,89 @@
 ```text
 ResearchSathi/
 ├── .env.example                        # Environment variable template (ports, model IDs, DB path)
+
 ├── package.json                        # Root orchestrator scripts (concurrently dev, build, test)
+
 ├── dev.js                              # Node.js cross-platform process supervisor
+
 ├── docs/
 │   ├── ARCHITECTURE.md                 # Visual system architecture & subsystem specifications
+
 │   ├── API.md                          # Complete REST API contract reference
+
 │   └── assets/
 │       └── system-overview.svg         # Rendered 4-tier vector architecture diagram
+
 ├── backend/
 │   ├── requirements.txt                # Python dependencies (FastAPI, PyTorch, Transformers, pypdf)
+
 │   ├── run_backend.ps1                 # PowerShell launcher with CUDA/venv resolution
+
 │   ├── data/
 │   │   ├── researchsathi.db            # SQLite 3 database (sessions, messages, conversation_vectors)
+
 │   │   └── papers/                     # Local reference PDF drop-folder for /api/papers/sync
+
 │   ├── scrap/                          # Integrated Academic Paper Scraping Bot & Agent Tools
+
 │   │   ├── scraper/
 │   │   │   ├── arxiv.py                # arXiv Atom XML API client
+
 │   │   │   ├── semantic_scholar.py     # Semantic Scholar Graph v1 REST client
+
 │   │   │   ├── google_scholar.py       # Google Scholar HTML scraper with rate-limit backoff
+
 │   │   │   ├── downloader.py           # Sanitized PDF stream downloader
+
 │   │   │   ├── exporter.py             # CSV & JSON scraper result exporter
+
 │   │   │   └── models.py               # ResearchPaper dataclass
+
 │   │   ├── agent/
 │   │   │   ├── client.py               # OpenAI-compatible local LLM HTTP client
+
 │   │   │   ├── orchestrator.py         # Autonomous ReAct tool-calling agent loop
+
 │   │   │   └── tools.py                # 6-tool scholarly search & PDF reading registry
+
 │   │   └── test_agent.py               # Unit test suite for scraper tools & JSON parser
+
 │   ├── app/
 │   │   ├── main.py                     # FastAPI application, 21 REST routes & service singletons
+
 │   │   ├── pdf_parser.py               # CPU-safe layout PDF parser, table & figure extractor
+
 │   │   ├── paper_ingestion.py          # Batch directory scanner, multilingual translation & indexer
+
 │   │   ├── scraper_service.py          # FastAPI bridge for multi-source paper scraping & ingestion
+
 │   │   ├── classifier.py               # XLM-RoBERTa 6-class scholarly section classifier
+
 │   │   ├── translator.py               # Math-preserving multilingual translation engine
+
 │   │   ├── retriever.py                # Hybrid 384-d MiniLM dense + BM25Okapi sparse retriever
+
 │   │   ├── conversation_memory.py      # Sliding-window + semantic vector recall manager
+
 │   │   ├── database.py                 # SQLite 3 CRUD & binary float32 vector cosine search
+
 │   │   ├── generator.py                # Qwen2.5-1.5B-Instruct FP16 paper authoring & Q&A synthesis
+
 │   │   ├── verifier.py                 # DeBERTa-v3 NLI premise-hypothesis claim verifier
+
 │   │   ├── intent_classifier.py        # SciCite citation intent classifier (Background/Method/Result)
+
 │   │   ├── web_verifier.py             # Crossref REST API DOI validator & IEEE/APA7/ACM formatter
+
 │   │   └── paper_exporter.py           # DOCX, LaTeX (.tex/.zip) & Markdown (.md/.zip) compiler
+
 │   └── tests/
 │       ├── test_pdf_parser.py          # Unit tests for NFKC sanitization, tables & section parsing
+
 │       ├── test_upload_endpoint.py     # Multipart PDF upload & indexing verification
+
 │       └── test_pipeline_e2e.py        # End-to-end RAG, multilingual authoring, scraper & export tests
+
 └── frontend/
     ├── package.json                    # React 18, TipTap, PDF.js, KaTeX, Zustand dependencies
     ├── vite.config.ts                  # Vite bundler & /api -> http://localhost:8000 proxy config
@@ -108,6 +197,7 @@ ResearchSathi/
             ├── assistant/              # AssistantPanel.tsx, ChatInputDock.tsx, DiscussionFeed.tsx
             ├── matrix/                 # DocumentMatrix.tsx (cross-paper synthesis table)
             └── views/                  # CorpusSearch, ModelBenchmark, PrismaTasksView, SmartSummary
+
 ```
 
 ---
@@ -168,9 +258,11 @@ flowchart TD
     CorpusSearch --> ContextPack
     ContextPack --> LLM["Qwen2.5-1.5B-Instruct Synthesis Engine"]
     LLM --> Output["Grounded Response / Full Research Paper with Citations"]
+
 ```
 
 #### A. Corpus Hybrid Retrieval (`SemanticRetriever`)
+
 - **Chunking & Rich Metadata**: Decomposes each paper section (including both original and `translated_content`) into paragraph-level `DocumentChunk` records (`chunk_id = "{document_id}_{label}_{idx}"`) enriched with `paper_title`, `authors`, `year`, `doi`, and `language`.
 - **Dense Vector Space**: Encodes all chunks using `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (with automatic fallback to `all-MiniLM-L6-v2`) into normalized 384-dimensional tensors on CUDA or CPU.
 - **Sparse Lexical Index**: Tokenizes chunks via `tokenize_for_bm25` (`r'\b[a-zA-Z0-9_-]+\b'`) into a `BM25Okapi` inverted index.
@@ -180,6 +272,7 @@ flowchart TD
   Results can be scoped to a single `document_id`, searched globally across all indexed manuscripts (`document_id="all"`), or filtered with `exclude_document_id="doc-draft"` during Authoring Mode so only uploaded/scraped reference papers are cited.
 
 #### B. Conversational Vector Memory (`ConversationMemoryManager`)
+
 Every user query and assistant synthesis turn in `POST /api/chat/query` executes a 7-step memory lifecycle:
 1. **Relational Persistence**: Saves the user turn to the SQLite `messages` table (`add_message`).
 2. **Granular Turn Chunking (`chunk_conversation_text`)**: Splits turns exceeding 350 characters on sentence boundaries (`r'(?<=[.!?])\s+'`).
@@ -212,7 +305,7 @@ ResearchSathi verifies scholarly claims at both the **semantic entailment level*
    - Classifies the rhetorical role of a citation sentence under the **SciCite** taxonomy (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`) with confidence scoring.
 3. **Stage 3 — Online Crossref DOI & Bibliographic Verification (`backend/app/web_verifier.py`, `POST /api/verify/web` & `POST /api/citations/format`)**:
    - `ScholarlyVerifier.extract_doi()` detects standard DOIs (`r'\b10\.\d{4,9}/[-._;()/:A-Za-z0-9]+\b'`).
-   - Resolves metadata via `https://api.crossref.org/works/{doi}` or searches `https://api.crossref.org/works?query={claim}&rows=3` with a 6.0-second timeout, falling back to `OFFLINE_SCHOLARLY_REGISTRY` if offline.
+   - Resolves metadata via `https://api.crossref.org/works/{doi}` or searches `https://api.crossref.org/works — query={claim}&rows=3` with a 6.0-second timeout, falling back to `OFFLINE_SCHOLARLY_REGISTRY` if offline.
    - Formats verified citations into **IEEE**, **APA 7**, or **ACM** bibliography strings (`format_bibliography`).
 4. **Multi-Format Manuscript Export (`backend/app/paper_exporter.py`, `POST /api/export/paper`)**:
    - **Word (`.docx`)**: Generated via `python-docx` with 1-inch margins, 20pt Times New Roman centered title, italicized abstract, numbered section headings, PIL-normalized 5-inch centered PNG figures, and formatted references.

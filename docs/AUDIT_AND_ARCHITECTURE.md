@@ -1,9 +1,9 @@
 # ResearchSathi: Architectural Audit & Master Engineering Specification
 
-**Role:** Principal Full-Stack Engineer & Applied NLP Architect  
-**Project:** ResearchSathi — Commercial Academic Research & Authoring Platform  
-**Target Hardware:** NVIDIA GeForce RTX 4050 GPU (6 GB VRAM) / Node.js 18+ / Python 3.12 / PostgreSQL + pgvector  
-**Date:** October 2026  
+**Role:** Principal Full-Stack Engineer & Applied NLP Architect
+**Project:** ResearchSathi — Commercial Academic Research & Authoring Platform
+**Target Hardware:** NVIDIA GeForce RTX 4050 GPU (6 GB VRAM) / Node.js 18+ / Python 3.12 / PostgreSQL + pgvector
+**Date:** October 2026
 
 ---
 
@@ -28,6 +28,7 @@
 To guarantee 60fps drag-to-resize operations and prevent re-rendering loops between the TipTap editor and PDF viewport, state is managed via **Zustand** with granular selectors:
 
 ```
+
 ┌──────────────────────────────────────────────────────────────────────────────────┐
 │                             ZUSTAND WORKSPACE STORE                              │
 ├──────────────────────────────────────┬───────────────────────────────────────────┤
@@ -42,6 +43,7 @@ To guarantee 60fps drag-to-resize operations and prevent re-rendering loops betw
 │  - claimVerifications: Record<CitationId, { status, confidence, premiseSnippet }> │
 │  - documentMatrix: ProjectDocumentMatrixEntry[]                                  │
 └──────────────────────────────────────────────────────────────────────────────────┘
+
 ```
 
 ---
@@ -49,6 +51,7 @@ To guarantee 60fps drag-to-resize operations and prevent re-rendering loops betw
 ## 3. Applied NLP Pipelines & Microservices
 
 ### 3.1 Claim & Citation Verification (Natural Language Inference)
+
 When an author drafts a sentence citing a paper (e.g., *"Contrastive InfoNCE loss stabilizes cross-lingual transfer by 4.8 BLEURT points @[Rostova 2026]"*), the NLI engine executes:
 1. **Hypothesis Extraction ($H$):** The drafted sentence containing the claim.
 2. **Premise Retrieval ($P$):** Dense top-$k$ chunks retrieved from the cited document via `pgvector`.
@@ -60,6 +63,7 @@ When an author drafts a sentence citing a paper (e.g., *"Contrastive InfoNCE los
    - **NEUTRAL (Unverified):** Amber badge indicating the cited paper does not contain evidence for the claim.
 
 ### 3.2 Citation Intent Classifier (SciCite Taxonomy)
+
 Classifies the author's intent into three scholarly categories:
 1. **`Background`**: Historical literature review, foundational concepts.
 2. **`Method`**: Adoption of architecture, optimizer, dataset, or mathematical tool.
