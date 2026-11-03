@@ -66,10 +66,15 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
     setIsUploading(true);
     setUploadError(null);
     try {
-      const { jobs } = await projectApi.uploadReferences(projectId, pdfs);
-      await Promise.allSettled(jobs.map((j) => projectApi.pollJob(j.id)));
+      const { references: newRefs, jobs } = await projectApi.uploadReferences(projectId, pdfs);
+      if (jobs && jobs.length > 0) {
+        await Promise.allSettled(jobs.map((j) => projectApi.pollJob(j.id)));
+      }
       await loadReferences();
       await loadManuscript(projectId);
+      if (newRefs && newRefs.length > 0) {
+        selectReference(newRefs[0].id);
+      }
     } catch (err: any) {
       setUploadError(err.message || "Failed to ingest reference PDF");
     } finally {

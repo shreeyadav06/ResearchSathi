@@ -28,6 +28,7 @@ export const OverleafWorkspace: React.FC = () => {
     compileStatus,
     isDirty,
     pdfUrl,
+    selectedReferenceId,
     saveManuscript,
     loadManuscript,
     compileManuscript,
@@ -56,6 +57,14 @@ export const OverleafWorkspace: React.FC = () => {
     const pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "default";
     setProjectId(pid);
   }, [setProjectId]);
+
+  // Auto-reset to 50/50 equal halves whenever a reference is selected or parsed
+  useEffect(() => {
+    if (selectedReferenceId) {
+      setSplitRatio(50);
+      setViewMode("split");
+    }
+  }, [selectedReferenceId]);
 
   // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
   useEffect(() => {
@@ -107,9 +116,7 @@ export const OverleafWorkspace: React.FC = () => {
       if (totalWidth <= 0) return;
 
       const newRatio = (relativeX / totalWidth) * 100;
-      const minRatio = (280 / totalWidth) * 100;
-      const maxRatio = ((totalWidth - 280) / totalWidth) * 100;
-      const clamped = Math.max(Math.min(newRatio, Math.max(maxRatio, 20)), Math.min(minRatio, 80));
+      const clamped = Math.max(Math.min(newRatio, 80), 20);
       setSplitRatio(clamped);
     };
 
@@ -278,7 +285,7 @@ export const OverleafWorkspace: React.FC = () => {
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
             title="Toggle AI LaTeX Copilot"
-            style={{ color: isCopilotOpen ? "#c4b5fd" : undefined }}
+            
           >
             <Sparkles size={15} />
           </button>
@@ -286,7 +293,7 @@ export const OverleafWorkspace: React.FC = () => {
       </header>
 
       {/* Main Overleaf Workspace Body */}
-      <div className="ol-body" ref={splitContainerRef}>
+      <div className="ol-body">
         {/* 1. Left Project File Explorer */}
         <OverleafFileTree
           isCollapsed={isFileTreeCollapsed}
@@ -295,12 +302,16 @@ export const OverleafWorkspace: React.FC = () => {
           onSelectFile={setActiveFile}
         />
 
+        {/* Dedicated Center Split Workspace */}
+        <div className="ol-split-workspace" ref={splitContainerRef}>
         {/* 2. Center Code Editor */}
         {viewMode !== "preview-only" && (
           <div
             className="ol-editor-container"
             style={{
-              width: viewMode === "editor-only" ? "100%" : `${splitRatio}%`,
+              flex: viewMode === "editor-only" ? "1 1 100%" : `${splitRatio} 1 0%`,
+              width: viewMode === "editor-only" ? "100%" : undefined,
+              minWidth: 0,
               height: "100%",
               overflow: "hidden",
               display: "flex",
@@ -352,7 +363,9 @@ export const OverleafWorkspace: React.FC = () => {
         {viewMode !== "editor-only" && (
           <div
             style={{
-              width: viewMode === "preview-only" ? "100%" : `${100 - splitRatio}%`,
+              flex: viewMode === "preview-only" ? "1 1 100%" : `${100 - splitRatio} 1 0%`,
+              width: viewMode === "preview-only" ? "100%" : undefined,
+              minWidth: 0,
               height: "100%",
               overflow: "hidden"
             }}
@@ -360,6 +373,7 @@ export const OverleafWorkspace: React.FC = () => {
             <OverleafPreview />
           </div>
         )}
+        </div>
 
         {/* 5. Docked AI LaTeX Copilot */}
         <OverleafCopilot

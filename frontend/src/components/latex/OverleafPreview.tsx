@@ -333,15 +333,18 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
 
-        {pdfDoc && numPages > 0 &&
-          Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
-            <PdfPageCard
-              key={`${activePdfUrl}-p${pageNum}-${scale}`}
-              pdf={pdfDoc}
-              pageNumber={pageNum}
-              scale={scale}
-            />
-          ))}
+        {pdfDoc && numPages > 0 && (
+          <div className="ol-pdf-pages-wrapper">
+            {Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
+              <PdfPageCard
+                key={`${activePdfUrl}-p${pageNum}-${scale}`}
+                pdf={pdfDoc}
+                pageNumber={pageNum}
+                scale={scale}
+              />
+            ))}
+          </div>
+        )}
       </div>
 
       {/* Collapsible Tectonic Engine Log Drawer */}

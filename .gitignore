@@ -66,3 +66,15 @@ Histogram Assignment.pdf
 backend/data/papers/
 
 skills-lock.json
+
+# Temporary and agent artifacts
+.agents/
+ResearchSathi_Agent_Package/
+PROJECT.md
+TEST_INFRA.md
+TEST_READY.md
+NEW_FRONTEND_GUIDE.md
+rabbit.html
+frontend/rabbit.html
+apps/
+.next/
