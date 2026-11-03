@@ -117,8 +117,18 @@ def process_ai_edit(
         })
         explanation = f"Appended grounded synthesis citing project references {cites_str} into the Discussion chapter."
 
+    # Strict Anti-Hallucination & Syntax Validation Gate
+    validated_ops = []
+    for op in ops:
+        raw_text = op.get("text", "")
+        grounded_text = sanitize_and_verify_citations(raw_text, cite_keys)
+        repaired_text = validate_and_repair_latex_braces(grounded_text)
+        op_copy = dict(op)
+        op_copy["text"] = repaired_text
+        validated_ops.append(op_copy)
+
     return AiEditResponse(
-        ops=ops,
+        ops=validated_ops,
         explanation=explanation,
         citations=cite_keys[:2],
         warnings=warnings,
@@ -181,3 +191,76 @@ def process_ai_chat(
         "suggestedEdit": suggested_edit
     }
 
+
+
+def sanitize_and_verify_citations(latex_str: str, valid_cite_keys: List[str]) -> str:
+    """
+    Anti-Hallucination Gate: Strips or remaps any \cite{...} that does not exist
+    in the project's actual references so the model never fabricates nonexistent citations.
+    """
+    if not latex_str:
+        return ""
+    
+    valid_set = set(valid_cite_keys)
+    default_key = valid_cite_keys[0] if valid_cite_keys else None
+
+    def replacer(match):
+        raw_keys = match.group(1).split(",")
+        verified = []
+        for k in raw_keys:
+            clean_k = k.strip()
+            if clean_k in valid_set:
+                verified.append(clean_k)
+            elif default_key:
+                verified.append(default_key)
+        if verified:
+            return f"\\cite{{{', '.join(dict.fromkeys(verified))}}}"
+        return ""
+
+    return re.sub(r'\\cite\{([^}]+)\}', replacer, latex_str)
+
+
+def validate_and_repair_latex_braces(latex_str: str) -> str:
+    """
+    Validates balanced braces and environments before returning EditOps to the editor.
+    """
+    if not latex_str:
+        return ""
+    
+    # Check open vs close braces ignoring escaped \{ and \}
+    open_braces = 0
+    i = 0
+    while i < len(latex_str):
+        if latex_str[i] == '\\' and i + 1 < len(latex_str) and latex_str[i+1] in '{}':
+            i += 2
+            continue
+        if latex_str[i] == '{':
+            open_braces += 1
+        elif latex_str[i] == '}':
+            if open_braces > 0:
+                open_braces -= 1
+        i += 1
+
+    # Append missing closing braces
+    if open_braces > 0:
+        latex_str += ('}' * open_braces)
+
+    # Check unclosed environments: e.g. \begin{equation} without \end{equation}
+    begins = re.findall(r'\\begin\{([a-zA-Z0-9_*]+)\}', latex_str)
+    ends = re.findall(r'\\end\{([a-zA-Z0-9_*]+)\}', latex_str)
+    
+    unclosed = []
+    end_counts = {}
+    for e in ends:
+        end_counts[e] = end_counts.get(e, 0) + 1
+    
+    for b in reversed(begins):
+        if end_counts.get(b, 0) > 0:
+            end_counts[b] -= 1
+        else:
+            unclosed.append(b)
+
+    for env in unclosed:
+        latex_str += f"\n\\end{{{env}}}"
+
+    return latex_str

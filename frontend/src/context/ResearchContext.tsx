@@ -15,6 +15,7 @@ import {
 } from "../services/mockData";
 import { apiService } from "../services/api";
 import { useWorkspaceStore } from "../store/workspaceStore";
+import { useManuscriptStore } from "../store/manuscriptStore";
 import { cleanPaper, sanitizeDocumentsMap } from "../utils/documentSanitizer";
 
 interface ResearchContextType {
@@ -353,6 +354,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         } catch (syncErr) {
           console.warn("[ResearchContext] Error syncing with workspace store:", syncErr);
+        }
+
+        // Bidirectional sync: notify ManuscriptStore to reload reference catalog
+        try {
+          useManuscriptStore.getState().loadReferences();
+        } catch (refErr) {
+          console.warn("[ResearchContext] Error reloading manuscript references:", refErr);
         }
 
         const newSessionId = `session-${Date.now()}`;

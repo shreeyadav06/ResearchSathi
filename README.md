@@ -106,13 +106,18 @@ flowchart TD
 ### 3.4 Split-Pane Overleaf-Style IDE
 - **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor, Synchronized PDF.js Preview Canvas, and Docked AI Copilot.
 - **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`.
+- **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) ensuring Tab 1 (Editable Draft) and Tab 2 (Overleaf LaTeX Workspace) maintain identical content state.
+- **Resilient Compilation Pipeline:** High-performance Tectonic compilation with an automated pure-Python multi-page PDF generator fallback (`build_pure_python_pdf`) ensuring continuous preview rendering.
 - **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` intercepts browser save to persist buffers and recompile; `Ctrl+Enter` / `Cmd+Enter` triggers incremental compilation.
 - **Single Working Manuscript Constraint:** Strictly enforces one active manuscript per project with optimistic locking (`409 Conflict`) to prevent concurrent overwrite collisions.
 
-### 3.5 Direct-Authoring AI Copilot
-- Context-aware copilot reading active cursor selections and manuscript state.
-- Supports slash commands (`/rewrite`, `/expand`, `/cite`, `/generate-report`).
-- Emits structured `EditOp` diffs (`replace_section`, `insert_after_section`, `replace_document`) with an in-editor review banner allowing one-click acceptance into `.tex`.
+### 3.5 Direct-Authoring AI Copilot & Anti-Hallucination Pipeline
+- **Strict Grounding:** Copilot responses anchored exclusively to retrieved SQLite 3 vector literature chunks (`temperature=0.1`).
+- **Citation Sanitization:** Deterministic regex verification against indexed BibTeX keys prevents fabricated `\cite{...}` entries.
+- **LaTeX Syntax & Brace Repair:** Deterministic balancing passes repair unbalanced `{}` and `\begin{}...\end{}` environments before compilation.
+- **Context-Aware Direct Editing:** Context-aware copilot reading active cursor selections and manuscript state.
+- **Slash Commands:** Supports `/rewrite`, `/expand`, `/cite`, and `/generate-report`.
+- **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`) with an in-editor review banner allowing one-click acceptance into `.tex`.
 
 ---
 

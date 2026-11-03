@@ -6,6 +6,7 @@ import { autocompletion, CompletionContext } from "@codemirror/autocomplete";
 import { linter, Diagnostic } from "@codemirror/lint";
 import { EditorView, keymap } from "@codemirror/view";
 import { useManuscriptStore } from "../../store/manuscriptStore";
+import { useResearch } from "../../context/ResearchContext";
 import {
   FileCode,
   Sparkles,
@@ -22,6 +23,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
   activeFile,
   onSelectionChange
 }) => {
+  const { theme } = useResearch();
   const {
     source,
     bib,
@@ -236,7 +238,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
         <CodeMirror
           value={activeContent}
           height="100%"
-          theme="dark"
+          theme={theme === "dark" ? "dark" : "light"}
           extensions={[
             StreamLanguage.define(stex),
             latexCompletion,

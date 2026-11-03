@@ -66,8 +66,8 @@ export const AppShell: React.FC = () => {
   return (
     <div className={`page-container ${isWorkspace ? "workspace-mode" : ""}`}>
       <div className={`app-shell ${isWorkspace ? "workspace-mode" : ""}`} id="appShell" data-lenis-prevent>
-        {/* Global Top Navigation Bar (Hidden in dedicated full-screen LaTeX workspace) */}
-        {!isWorkspace && <TopBar />}
+        {/* Global Top Navigation Bar across all tabs */}
+        <TopBar />
 
         {/* Main Workspace */}
         <main className={`main-workspace ${isWorkspace ? "workspace-mode" : ""}`}>

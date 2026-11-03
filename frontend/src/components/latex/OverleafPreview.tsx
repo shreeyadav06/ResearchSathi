@@ -21,6 +21,113 @@ pdfjsLib.GlobalWorkerOptions.workerSrc = new URL(
   import.meta.url
 ).toString();
 
+interface PdfPageCardProps {
+  pdf: any;
+  pageNumber: number;
+  scale: number;
+}
+
+const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => {
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
+    width: Math.round(595 * scale),
+    height: Math.round(842 * scale)
+  });
+  const [isRendered, setIsRendered] = useState<boolean>(false);
+
+  useEffect(() => {
+    let isCancelled = false;
+    let renderTask: any = null;
+
+    const renderPage = async () => {
+      try {
+        const page = await pdf.getPage(pageNumber);
+        if (isCancelled) return;
+
+        const viewport = page.getViewport({ scale });
+        const w = Math.round(viewport.width);
+        const h = Math.round(viewport.height);
+
+        setDimensions({ width: w, height: h });
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+
+        canvas.width = w;
+        canvas.height = h;
+        const context = canvas.getContext("2d");
+        if (!context) return;
+
+        renderTask = page.render({
+          canvasContext: context,
+          viewport
+        });
+
+        await renderTask.promise;
+        if (!isCancelled) {
+          setIsRendered(true);
+        }
+      } catch (err: any) {
+        if (err?.name !== "RenderingCancelledException") {
+          console.warn(`[PdfPageCard] Render page ${pageNumber} error:`, err);
+        }
+      }
+    };
+
+    renderPage();
+
+    return () => {
+      isCancelled = true;
+      if (renderTask) {
+        try {
+          renderTask.cancel();
+        } catch {}
+      }
+    };
+  }, [pdf, pageNumber, scale]);
+
+  return (
+    <div
+      className="ol-pdf-page-card"
+      style={{
+        width: `${dimensions.width}px`,
+        height: `${dimensions.height}px`,
+        minWidth: `${dimensions.width}px`,
+        minHeight: `${dimensions.height}px`,
+        flexShrink: 0,
+        position: "relative"
+      }}
+    >
+      <canvas
+        ref={canvasRef}
+        style={{
+          width: `${dimensions.width}px`,
+          height: `${dimensions.height}px`,
+          display: "block"
+        }}
+      />
+      {!isRendered && (
+        <div
+          style={{
+            position: "absolute",
+            inset: 0,
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            background: "rgba(255, 255, 255, 0.85)",
+            color: "#6b7280",
+            fontSize: "12px",
+            gap: "8px"
+          }}
+        >
+          <Loader2 size={16} className="spin" color="#e04f33" />
+          <span>Rendering page {pageNumber}...</span>
+        </div>
+      )}
+    </div>
+  );
+};
+
 export const OverleafPreview: React.FC = () => {
   const {
     pdfUrl,
@@ -37,14 +144,19 @@ export const OverleafPreview: React.FC = () => {
   const [numPages, setNumPages] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [showLog, setShowLog] = useState<boolean>(false);
-  const canvasRefs = useRef<Map<number, HTMLCanvasElement>>(new Map());
+  const [pdfDoc, setPdfDoc] = useState<any>(null);
 
   // Determine active PDF URL: either compiled manuscript or selected reference
   const selectedRef = references.find((r) => r.id === selectedReferenceId);
   const activePdfUrl = selectedRef ? selectedRef.fileUrl : pdfUrl;
 
   useEffect(() => {
-    if (!activePdfUrl) return;
+    if (!activePdfUrl) {
+      setPdfDoc(null);
+      setNumPages(0);
+      setLoading(false);
+      return;
+    }
 
     let isCancelled = false;
     setLoading(true);
@@ -55,24 +167,10 @@ export const OverleafPreview: React.FC = () => {
         const pdf = await loadingTask.promise;
         if (isCancelled) return;
 
+        setPdfDoc(pdf);
         setNumPages(pdf.numPages);
-
-        for (let i = 1; i <= pdf.numPages; i++) {
-          if (isCancelled) break;
-          const page = await pdf.getPage(i);
-          const viewport = page.getViewport({ scale });
-          const canvas = canvasRefs.current.get(i);
-          if (canvas) {
-            canvas.height = viewport.height;
-            canvas.width = viewport.width;
-            const context = canvas.getContext("2d");
-            if (context) {
-              await page.render({ canvasContext: context, viewport }).promise;
-            }
-          }
-        }
       } catch (err) {
-        console.warn("[OverleafPreview] Render error:", err);
+        console.warn("[OverleafPreview] Load error:", err);
       } finally {
         if (!isCancelled) setLoading(false);
       }
@@ -83,7 +181,7 @@ export const OverleafPreview: React.FC = () => {
     return () => {
       isCancelled = true;
     };
-  }, [activePdfUrl, scale]);
+  }, [activePdfUrl]);
 
   const handleZoomIn = () => setScale((s) => Math.min(2.5, s + 0.15));
   const handleZoomOut = () => setScale((s) => Math.max(0.6, s - 0.15));
@@ -195,7 +293,7 @@ export const OverleafPreview: React.FC = () => {
       <div className="ol-pdf-scrollport">
         {loading && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "auto", color: "var(--ol-text-secondary)", fontSize: "12px" }}>
-            <Loader2 size={16} className="spin" color="var(--ol-accent-blue)" />
+            <Loader2 size={16} className="spin" color="#e04f33" />
             Rendering PDF document...
           </div>
         )}
@@ -203,7 +301,7 @@ export const OverleafPreview: React.FC = () => {
         {!loading && !activePdfUrl && (
           <div className="ol-empty-pdf-card">
             <div className="ol-empty-pdf-icon">
-              <FileCode size={30} color="var(--ol-accent-blue)" />
+              <FileCode size={30} color="#e04f33" />
             </div>
             <h3 className="ol-empty-pdf-title">No Compiled PDF Yet</h3>
             <p className="ol-empty-pdf-desc">
@@ -235,16 +333,14 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
 
-        {numPages > 0 &&
+        {pdfDoc && numPages > 0 &&
           Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
-            <div key={pageNum} className="ol-pdf-page-card">
-              <canvas
-                ref={(el) => {
-                  if (el) canvasRefs.current.set(pageNum, el);
-                  else canvasRefs.current.delete(pageNum);
-                }}
-              />
-            </div>
+            <PdfPageCard
+              key={`${activePdfUrl}-p${pageNum}-${scale}`}
+              pdf={pdfDoc}
+              pageNumber={pageNum}
+              scale={scale}
+            />
           ))}
       </div>
 
@@ -253,7 +349,7 @@ export const OverleafPreview: React.FC = () => {
         <div className="ol-log-drawer">
           <div className="ol-log-drawer-header">
             <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <Terminal size={12} color="#38bdf8" />
+              <Terminal size={12} color="#e04f33" />
               Tectonic Compiler Output
             </span>
             <button onClick={() => setShowLog(false)} className="ol-icon-btn" style={{ width: "20px", height: "20px" }}>

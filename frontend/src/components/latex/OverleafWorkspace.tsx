@@ -1,4 +1,4 @@
-import React, { useState, useCallback, useEffect } from "react";
+import React, { useState, useCallback, useEffect, useRef } from "react";
 import { OverleafFileTree } from "./OverleafFileTree";
 import { OverleafEditor } from "./OverleafEditor";
 import { OverleafPreview } from "./OverleafPreview";
@@ -80,6 +80,7 @@ export const OverleafWorkspace: React.FC = () => {
   const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(true);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
+  const splitContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
   const [reportStage, setReportStage] = useState<string>("");
@@ -89,23 +90,48 @@ export const OverleafWorkspace: React.FC = () => {
     text: ""
   });
 
-  const handleMouseDown = () => setIsDragging(true);
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
 
-  const handleMouseMove = useCallback(
-    (e: React.MouseEvent) => {
-      if (!isDragging) return;
-      const totalWidth = window.innerWidth - (isFileTreeCollapsed ? 0 : 250) - (isCopilotOpen ? 330 : 0);
-      const offsetLeft = isFileTreeCollapsed ? 0 : 250;
-      const relativeX = e.clientX - offsetLeft;
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      e.preventDefault();
+      if (!splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      const relativeX = e.clientX - rect.left;
+      const totalWidth = rect.width;
+      if (totalWidth <= 0) return;
+
       const newRatio = (relativeX / totalWidth) * 100;
-      if (newRatio >= 20 && newRatio <= 80) {
-        setSplitRatio(newRatio);
-      }
-    },
-    [isDragging, isFileTreeCollapsed, isCopilotOpen]
-  );
+      const minRatio = (280 / totalWidth) * 100;
+      const maxRatio = ((totalWidth - 280) / totalWidth) * 100;
+      const clamped = Math.max(Math.min(newRatio, Math.max(maxRatio, 20)), Math.min(minRatio, 80));
+      setSplitRatio(clamped);
+    };
 
-  const handleMouseUp = () => setIsDragging(false);
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [isDragging]);
 
   // Generate Report
   const handleGenerateReport = async () => {
@@ -138,11 +164,7 @@ export const OverleafWorkspace: React.FC = () => {
   };
 
   return (
-    <div
-      className="overleaf-root"
-      onMouseMove={handleMouseMove}
-      onMouseUp={handleMouseUp}
-    >
+    <div className="overleaf-root">
       {/* Top Overleaf Master Toolbar */}
       <header className="ol-toolbar">
         {/* Left: Navigation & Project Meta */}
@@ -264,7 +286,7 @@ export const OverleafWorkspace: React.FC = () => {
       </header>
 
       {/* Main Overleaf Workspace Body */}
-      <div className="ol-body">
+      <div className="ol-body" ref={splitContainerRef}>
         {/* 1. Left Project File Explorer */}
         <OverleafFileTree
           isCollapsed={isFileTreeCollapsed}

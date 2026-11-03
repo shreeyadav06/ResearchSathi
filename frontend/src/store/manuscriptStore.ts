@@ -1,5 +1,6 @@
 import { create } from "zustand";
 import { projectApi } from "../services/projectApi";
+import { latexToSections } from "../utils/latexSync";
 import {
   CompileDiagnostic,
   AiEditResponse,
@@ -38,6 +39,7 @@ interface ManuscriptState {
   setProjectId: (pid: string) => void;
   loadManuscript: (pid: string) => Promise<void>;
   updateSource: (newSource: string) => void;
+  updateSourceFromDraft: (newSource: string) => void;
   updateBib: (newBib: string) => void;
   saveManuscript: () => Promise<void>;
   compileManuscript: () => Promise<void>;
@@ -169,6 +171,41 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   },
 
   updateSource: (newSource: string) => {
+    const { source, compiledSourceHash } = get();
+    if (newSource === source) return;
+
+    const currentHash = sha1Short(newSource);
+    const isStale = compiledSourceHash !== null && currentHash !== compiledSourceHash;
+
+    set({
+      source: newSource,
+      isDirty: true,
+      saveStatus: "unsaved",
+      compileStatus: isStale ? "stale" : get().compileStatus
+    });
+
+    // Two-way sync to Tab 1 (Editable Draft) via window custom event
+    try {
+      if (typeof window !== "undefined") {
+        const parsed = latexToSections(newSource);
+        window.dispatchEvent(
+          new CustomEvent("academic-draft-synced", {
+            detail: { ...parsed, fullText: newSource, fromLatex: true }
+          })
+        );
+      }
+    } catch (e) {
+      console.warn("[ManuscriptStore] Sync to draft event failed:", e);
+    }
+
+    // Debounced autosave (1.5s)
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      get().saveManuscript();
+    }, 1500);
+  },
+
+  updateSourceFromDraft: (newSource: string) => {
     const { source, compiledSourceHash } = get();
     if (newSource === source) return;
 

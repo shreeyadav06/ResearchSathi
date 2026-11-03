@@ -4,43 +4,48 @@
    ========================================================================== */
 
 /* --- Overleaf IDE Theme Tokens --- */
-:root {
-  --ol-bg-topbar: #1e1e1e;
-  --ol-bg-filetree: #252526;
-  --ol-bg-editor: #1e1e1e;
-  --ol-bg-preview: #2d2d2d;
-  --ol-bg-copilot: #1e1e24;
-  --ol-border: #333333;
-  --ol-border-subtle: rgba(255, 255, 255, 0.08);
-  --ol-text-primary: #e0e0e0;
-  --ol-text-secondary: #999999;
-  --ol-text-muted: #666666;
+:root, [data-theme="light"] {
+  --ol-bg-topbar: #faf8f5;
+  --ol-bg-filetree: #faf8f5;
+  --ol-bg-editor: #ffffff;
+  --ol-bg-preview: #f2eee9;
+  --ol-bg-copilot: #faf8f5;
+  --ol-border: #e6dfd5;
+  --ol-border-subtle: rgba(0, 0, 0, 0.08);
+  --ol-text-primary: #1f2937;
+  --ol-text-secondary: #57534e;
+  --ol-text-muted: #8c827a;
   --ol-accent-green: #10b981;
-  --ol-accent-blue: #3b82f6;
+  --ol-accent-blue: #e04f33;
   --ol-accent-purple: #8b5cf6;
   --ol-accent-amber: #f59e0b;
   --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(255, 255, 255, 0.06);
-  --ol-active-bg: rgba(255, 255, 255, 0.12);
-  --ol-gutter-bg: #2d2d30;
-  --ol-gutter-hover: #0ea5e9;
+  --ol-hover-bg: rgba(224, 79, 51, 0.06);
+  --ol-active-bg: rgba(224, 79, 51, 0.12);
+  --ol-gutter-bg: #f5f2eb;
+  --ol-gutter-hover: #e04f33;
 }
 
-[data-theme="light"] {
-  --ol-bg-topbar: #2b3137;
-  --ol-bg-filetree: #f6f8fa;
-  --ol-bg-editor: #ffffff;
-  --ol-bg-preview: #e5e7eb;
-  --ol-bg-copilot: #f8fafc;
-  --ol-border: #d0d7de;
-  --ol-border-subtle: rgba(0, 0, 0, 0.08);
-  --ol-text-primary: #1f2328;
-  --ol-text-secondary: #57606a;
-  --ol-text-muted: #8c959f;
-  --ol-hover-bg: rgba(0, 0, 0, 0.04);
-  --ol-active-bg: rgba(0, 0, 0, 0.08);
-  --ol-gutter-bg: #e1e4e8;
-  --ol-gutter-hover: #0969da;
+[data-theme="dark"], body.dark {
+  --ol-bg-topbar: #141416;
+  --ol-bg-filetree: #1c1c1f;
+  --ol-bg-editor: #18181b;
+  --ol-bg-preview: #202024;
+  --ol-bg-copilot: #1c1c1f;
+  --ol-border: #2e2e33;
+  --ol-border-subtle: rgba(255, 255, 255, 0.08);
+  --ol-text-primary: #f4f4f5;
+  --ol-text-secondary: #a1a1aa;
+  --ol-text-muted: #71717a;
+  --ol-accent-green: #10b981;
+  --ol-accent-blue: #e04f33;
+  --ol-accent-purple: #a78bfa;
+  --ol-accent-amber: #f59e0b;
+  --ol-accent-red: #ef4444;
+  --ol-hover-bg: rgba(255, 255, 255, 0.06);
+  --ol-active-bg: rgba(224, 79, 51, 0.20);
+  --ol-gutter-bg: #1c1c1f;
+  --ol-gutter-hover: #e04f33;
 }
 
 /* --- Master Overleaf IDE Container --- */
@@ -1117,4 +1122,14 @@
 .ol-upload-dropzone.drag-over {
   border-color: var(--ol-accent-blue) !important;
   background: rgba(59, 130, 246, 0.12) !important;
+}
+
+.ol-codemirror-wrapper .cm-activeLine {
+  background-color: rgba(224, 79, 51, 0.06) !important;
+}
+
+.ol-codemirror-wrapper .cm-activeLineGutter {
+  background-color: rgba(224, 79, 51, 0.12) !important;
+  color: #e04f33 !important;
+  font-weight: 700 !important;
 }
