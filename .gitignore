@@ -9,6 +9,7 @@ dist-ssr/
 
 # System & Agent
 .agent
+.agents
 .DS_Store
 Thumbs.db
 
@@ -64,3 +65,4 @@ Histogram Assignment.pdf
 *.pdf
 backend/data/papers/
 
+skills-lock.json
