@@ -1,0 +1,447 @@
+"use client";
+
+import React, { useState, useMemo, useCallback } from "react";
+import { Paper } from "@/types";
+import { useWorkspace } from "@/context/WorkspaceContext";
+import {
+  Search,
+  List,
+  Columns2,
+  SlidersHorizontal,
+  ChevronLeft,
+  ChevronRight,
+  Check,
+  Quote,
+  Sparkles,
+} from "lucide-react";
+
+/* -------------------------------------------------------------------------- */
+/*                                SUBCOMPONENTS                               */
+/* -------------------------------------------------------------------------- */
+
+export interface AuthorPillProps {
+  authors: { name: string; institution?: string }[];
+  year: number;
+}
+
+export function AuthorPill({ authors, year }: AuthorPillProps) {
+  const authorLastName = useMemo(() => {
+    if (!authors || authors.length === 0 || !authors[0]?.name) {
+      return "Unknown";
+    }
+    const parts = authors[0].name.trim().split(/\s+/);
+    return parts[parts.length - 1];
+  }, [authors]);
+
+  const yearDisplay = isNaN(year) || !year ? "NaN" : year;
+
+  return (
+    <span className="font-bold text-[13px] text-gray-950 tracking-tight select-none">
+      {authorLastName}, {yearDisplay}
+    </span>
+  );
+}
+
+export function IncompleteDataBadge() {
+  return (
+    <span
+      className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10.5px] font-bold border border-amber-200 select-none shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
+      title="Bibliographic metadata or citation links are incomplete for this record."
+    >
+      <span className="text-[11px] leading-none" aria-hidden="true">
+        ⟐
+      </span>
+      <span>@ Incomplete data</span>
+    </span>
+  );
+}
+
+export interface RadioCircleToggleProps {
+  isSelected: boolean;
+  disabled?: boolean;
+  onToggle: () => void;
+}
+
+export function RadioCircleToggle({
+  isSelected,
+  disabled = false,
+  onToggle,
+}: RadioCircleToggleProps) {
+  if (disabled) {
+    return (
+      <div
+        className="w-5 h-5 rounded-full border border-gray-200 bg-gray-50 flex items-center justify-center opacity-40 cursor-not-allowed"
+        title="Cannot select: Citation data missing for this article"
+        aria-hidden="true"
+      />
+    );
+  }
+
+  return (
+    <button
+      type="button"
+      role="checkbox"
+      aria-checked={isSelected}
+      aria-label={isSelected ? "Deselect article seed" : "Select article seed"}
+      onClick={(e) => {
+        e.stopPropagation();
+        onToggle();
+      }}
+      className={`w-5 h-5 rounded-full border flex items-center justify-center shrink-0 mt-0.5 transition-colors focus:outline-none focus:ring-2 focus:ring-teal-500/50 ${
+        isSelected
+          ? "bg-teal-600 border-teal-600 text-white"
+          : "border-gray-300 hover:border-black bg-white"
+      }`}
+    >
+      {isSelected && <Check className="w-3 h-3 stroke-[3]" />}
+    </button>
+  );
+}
+
+export interface CandidateCardProps {
+  paper: Paper;
+  isSelectedSeed: boolean;
+  isActive: boolean;
+  onSelectSeed: (paperId: string) => void;
+  onOpenDetail: (paper: Paper) => void;
+}
+
+export function CandidateCard({
+  paper,
+  isSelectedSeed,
+  isActive,
+  onSelectSeed,
+  onOpenDetail,
+}: CandidateCardProps) {
+  const isIncomplete =
+    paper.isIncomplete ||
+    !paper.abstract ||
+    isNaN(paper.year) ||
+    paper.citationCount === undefined;
+
+  const firstAuthor = paper.authors?.[0]?.name?.split(" ").pop() || "Author";
+
+  return (
+    <div
+      onClick={() => onOpenDetail(paper)}
+      className={`p-4 rounded-2xl border transition-all cursor-pointer relative flex flex-col gap-2 group select-text ${
+        isActive
+          ? "bg-[#eff6ff] border-[#93c5fd] shadow-sm ring-1 ring-[#93c5fd]"
+          : isSelectedSeed
+          ? "bg-teal-50/40 border-teal-500 shadow-sm"
+          : "bg-white border-gray-200 hover:border-black hover:shadow-md shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
+      }`}
+    >
+      {/* Header Row: Author Pill, Incomplete Badge, Selection Radio */}
+      <div className="flex items-center justify-between gap-2">
+        <div className="flex items-center gap-2 flex-wrap min-w-0">
+          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-[11px] font-bold">
+            {firstAuthor} {paper.year}
+          </span>
+          {paper.isIncomplete && <IncompleteDataBadge />}
+        </div>
+
+        {/* Radio toggle: suppressed/disabled if incomplete per ResearchRabbit spec */}
+        {!paper.isIncomplete && (
+          <RadioCircleToggle
+            isSelected={isSelectedSeed}
+            onToggle={() => onSelectSeed(paper.id)}
+          />
+        )}
+      </div>
+
+      {/* Title */}
+      <h3 className="text-sm font-bold text-gray-950 leading-snug line-clamp-2 hover:underline">
+        {paper.title || "Untitled Paper"}
+      </h3>
+
+      {/* Venue / Journal */}
+      {paper.venue && (
+        <p className="text-xs text-gray-500 italic truncate max-w-sm">
+          {paper.venue}
+        </p>
+      )}
+
+      {/* Thin Horizontal Divider Rule */}
+      <hr className="border-t border-gray-100 my-1" />
+
+      {/* Abstract Snippet */}
+      <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+        {paper.abstract ? (
+          paper.abstract
+        ) : (
+          <span className="italic text-gray-400 select-none">(No abstract)</span>
+        )}
+      </p>
+
+      {/* Footer Metrics */}
+      <div className="flex items-center gap-4 text-[11px] text-gray-500 pt-1 select-none">
+        <span className="flex items-center gap-1 font-medium text-gray-600">
+          <Quote className="w-3 h-3 text-gray-400" />
+          {paper.citationCount.toLocaleString()} Citations
+        </span>
+        <span>•</span>
+        <span>{paper.referenceCount.toLocaleString()} References</span>
+        {paper.similarCount !== undefined && (
+          <>
+            <span>•</span>
+            <span>{(paper.similarCount || 0).toLocaleString()} Similar</span>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+
+export interface CandidatePaginationBarProps {
+  currentPage: number;
+  pageSize: number;
+  totalCount: number;
+  onPageChange: (newPage: number) => void;
+}
+
+export function CandidatePaginationBar({
+  currentPage,
+  pageSize,
+  totalCount,
+  onPageChange,
+}: CandidatePaginationBarProps) {
+  const totalPages = Math.max(1, Math.ceil(totalCount / pageSize));
+  const startIdx = totalCount === 0 ? 0 : (currentPage - 1) * pageSize + 1;
+  const endIdx = Math.min(currentPage * pageSize, totalCount);
+
+  return (
+    <div className="border-t border-gray-200 bg-white py-2.5 px-4 flex items-center justify-center gap-4 text-xs font-medium text-gray-600 shrink-0 select-none">
+      <button
+        type="button"
+        disabled={currentPage <= 1}
+        onClick={() => onPageChange(currentPage - 1)}
+        className="p-1 rounded hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent text-gray-700 transition-colors"
+        aria-label="Previous page"
+      >
+        <ChevronLeft className="w-4 h-4" />
+      </button>
+
+      <span className="font-semibold text-gray-800 tracking-wide">
+        {startIdx} - {endIdx} of {totalCount.toLocaleString()}
+      </span>
+
+      <button
+        type="button"
+        disabled={currentPage >= totalPages}
+        onClick={() => onPageChange(currentPage + 1)}
+        className="p-1 rounded hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent text-gray-700 transition-colors"
+        aria-label="Next page"
+      >
+        <ChevronRight className="w-4 h-4" />
+      </button>
+    </div>
+  );
+}
+
+export function CandidateSkeletonCard() {
+  return (
+    <div className="p-4 rounded-2xl border border-gray-200 bg-white flex flex-col gap-2.5 animate-pulse">
+      <div className="flex items-center justify-between">
+        <div className="h-4 w-28 bg-gray-200 rounded" />
+        <div className="w-5 h-5 rounded-full bg-gray-200" />
+      </div>
+      <div className="h-4 w-full bg-gray-200 rounded" />
+      <div className="h-4 w-3/4 bg-gray-200 rounded" />
+      <div className="h-3 w-1/3 bg-gray-100 rounded" />
+      <hr className="border-t border-gray-100 my-0.5" />
+      <div className="space-y-1.5">
+        <div className="h-3 w-full bg-gray-100 rounded" />
+        <div className="h-3 w-5/6 bg-gray-100 rounded" />
+      </div>
+    </div>
+  );
+}
+
+/* -------------------------------------------------------------------------- */
+/*                               MAIN COMPONENT                               */
+/* -------------------------------------------------------------------------- */
+
+export interface CandidateListColumnProps {
+  className?: string;
+  pageSize?: number;
+  onOpenSettings?: () => void;
+}
+
+export function CandidateListColumn({
+  className = "",
+  pageSize = 10,
+  onOpenSettings,
+}: CandidateListColumnProps) {
+  const {
+    searchResults,
+    selectedSeedIds,
+    toggleSeedSelection,
+    activePaper,
+    openPaperDetail,
+    searchQuery,
+    performSearch,
+    isSearching,
+    setShowSettingsModal,
+  } = useWorkspace();
+
+  const [currentPage, setCurrentPage] = useState(1);
+  const [localQuery, setLocalQuery] = useState(searchQuery || "");
+  const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
+
+  // Keep local query synced with workspace search query
+  React.useEffect(() => {
+    setLocalQuery(searchQuery || "");
+    setCurrentPage(1);
+  }, [searchQuery]);
+
+  // Handle inline search submission
+  const handleSearchSubmit = useCallback(
+    (e: React.FormEvent) => {
+      e.preventDefault();
+      if (localQuery.trim()) {
+        performSearch(localQuery.trim());
+      }
+    },
+    [localQuery, performSearch]
+  );
+
+  // Sorting
+  const sortedPapers = useMemo(() => {
+    const list = [...searchResults];
+    if (sortMode === "citations") {
+      return list.sort((a, b) => b.citationCount - a.citationCount);
+    }
+    if (sortMode === "year") {
+      return list.sort((a, b) => (b.year || 0) - (a.year || 0));
+    }
+    return list;
+  }, [searchResults, sortMode]);
+
+  // Pagination slice
+  const paginatedPapers = useMemo(() => {
+    const start = (currentPage - 1) * pageSize;
+    return sortedPapers.slice(start, start + pageSize);
+  }, [sortedPapers, currentPage, pageSize]);
+
+  return (
+    <div
+      className={`w-96 min-w-[384px] max-w-[384px] h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col shrink-0 z-10 transition-all duration-300 ease-in-out select-none ${className}`}
+    >
+      {/* Column 1 Header: Search Pill + View Toggles */}
+      <div className="p-3 border-b border-gray-200/80 bg-white flex items-center justify-between shrink-0 gap-2">
+        {/* Search Results Count & Query Pill */}
+        <div className="flex items-center gap-1.5 min-w-0 flex-1">
+          <form
+            onSubmit={handleSearchSubmit}
+            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100/90 border border-transparent focus-within:border-gray-400 focus-within:bg-white transition-all text-xs"
+          >
+            <Search className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+            <input
+              type="text"
+              value={localQuery}
+              onChange={(e) => setLocalQuery(e.target.value)}
+              placeholder="Search candidates..."
+              className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400 truncate"
+            />
+          </form>
+        </div>
+
+        {/* View Toggles & Filters */}
+        <div className="flex items-center gap-1 shrink-0">
+          {/* Filters modal trigger */}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenSettings) onOpenSettings();
+              else setShowSettingsModal?.(true);
+            }}
+            className="p-1.5 rounded-lg text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
+            title="Filters"
+            aria-label="Open search filters"
+          >
+            <SlidersHorizontal className="w-3.5 h-3.5" />
+          </button>
+
+          {/* List View Toggle (Active Dark Indicator per ResearchRabbit) */}
+          <button
+            type="button"
+            className="p-1.5 rounded-lg bg-black text-white shadow-sm"
+            title="List view (Active)"
+            aria-label="List view active"
+          >
+            <List className="w-3.5 h-3.5" />
+          </button>
+
+          {/* Split View Toggle */}
+          <button
+            type="button"
+            onClick={() => {
+              if (onOpenSettings) onOpenSettings();
+              else setShowSettingsModal?.(true);
+            }}
+            className="p-1.5 rounded-lg text-gray-500 hover:text-black hover:bg-gray-100 transition-colors"
+            title="Split column options"
+            aria-label="Split column layout"
+          >
+            <Columns2 className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      </div>
+
+      {/* Subheader with Results Count */}
+      <div className="px-4 py-2 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
+        <span className="font-semibold text-gray-700">
+          Search Results ({searchResults.length})
+        </span>
+        {searchQuery && (
+          <span className="truncate max-w-[180px] italic">
+            &ldquo;{searchQuery}&rdquo;
+          </span>
+        )}
+      </div>
+
+      {/* Candidate Cards Scrollable Feed */}
+      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
+        {isSearching ? (
+          <>
+            <CandidateSkeletonCard />
+            <CandidateSkeletonCard />
+            <CandidateSkeletonCard />
+          </>
+        ) : paginatedPapers.length === 0 ? (
+          <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
+            <Sparkles className="w-6 h-6 text-gray-300" />
+            <p className="text-xs font-semibold text-gray-600">
+              No candidate articles found.
+            </p>
+            <p className="text-[11px] text-gray-400 max-w-[220px]">
+              Try searching for title keywords or DOI to discover related literature.
+            </p>
+          </div>
+        ) : (
+          paginatedPapers.map((paper) => (
+            <CandidateCard
+              key={paper.id}
+              paper={paper}
+              isSelectedSeed={selectedSeedIds.includes(paper.id)}
+              isActive={activePaper?.id === paper.id}
+              onSelectSeed={toggleSeedSelection}
+              onOpenDetail={openPaperDetail}
+            />
+          ))
+        )}
+      </div>
+
+      {/* Pagination Bar */}
+      <CandidatePaginationBar
+        currentPage={currentPage}
+        pageSize={pageSize}
+        totalCount={sortedPapers.length}
+        onPageChange={setCurrentPage}
+      />
+    </div>
+  );
+}
+
+export default CandidateListColumn;

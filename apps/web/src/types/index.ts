@@ -111,3 +111,28 @@ export interface PricingFeature {
   institutional: string | boolean;
   description?: string;
 }
+
+export interface WorkspaceColumns {
+  sidebarOpen: boolean;
+  candidateListOpen: boolean;
+  detailOpen: boolean;
+  deepDiveOpen: boolean;
+}
+
+export interface WorkspaceState {
+  columns: WorkspaceColumns;
+  activePaper: Paper | null;
+  selectedSeedIds: string[];
+  deepDiveMode: "similar" | "references" | "citations" | null;
+  graphLayoutMode: "network" | "timeline";
+  searchQuery: string;
+  searchResults: Paper[];
+  // Actions
+  setSearchQuery: (query: string) => void;
+  openPaperDetail: (paper: Paper) => void;
+  closePaperDetail: () => void;
+  toggleSeedSelection: (paperId: string) => void;
+  openDeepDive: (mode: "similar" | "references" | "citations", paper: Paper) => void;
+  closeDeepDive: () => void;
+  setGraphLayoutMode: (mode: "network" | "timeline") => void;
+}

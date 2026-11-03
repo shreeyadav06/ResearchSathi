@@ -214,6 +214,23 @@ export function CytoscapeGraph({
     }
   }, [selectedPaperId]);
 
+  // Dynamic resize listener for horizontal sliding columns
+  useEffect(() => {
+    const handleResize = () => {
+      if (cyRef.current) {
+        cyRef.current.resize();
+      }
+    };
+
+    window.addEventListener("rr:graph-resize", handleResize);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      window.removeEventListener("rr:graph-resize", handleResize);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
   // Execute Layout
   const runLayout = (cy: Core, mode: "network" | "timeline") => {
     if (mode === "timeline") {
