@@ -79,6 +79,7 @@ const DEFAULT_BIB_SOURCE = `@article{nguyen2025crosslingual,
 
 class ProjectApiService {
   private baseUrl = "/api";
+  public backendOffline: boolean = true; // Client-first offline mode for zero-GPU execution
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
 
@@ -98,6 +99,9 @@ class ProjectApiService {
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+    if (this.backendOffline) {
+      throw new Error("Client offline mode active (zero GPU)");
+    }
     const authHeaders = await this.getAuthHeaders();
     const headers = new Headers(options.headers || {});
     for (const [k, v] of Object.entries(authHeaders)) {
@@ -256,19 +260,21 @@ class ProjectApiService {
       formData.append("files", f);
     }
 
-    try {
-      const authHeaders = await this.getAuthHeaders();
-      const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
-        method: "POST",
-        headers: authHeaders,
-        body: formData
-      });
+    if (!this.backendOffline) {
+      try {
+        const authHeaders = await this.getAuthHeaders();
+        const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
+          method: "POST",
+          headers: authHeaders,
+          body: formData
+        });
 
-      if (res.ok) {
-        return await res.json();
+        if (res.ok) {
+          return await res.json();
+        }
+      } catch (backendErr) {
+        console.warn("[ProjectAPI] Backend offline. Using in-browser client-side PDF parser:", backendErr);
       }
-    } catch (backendErr) {
-      console.warn("[ProjectAPI] Backend offline. Using in-browser client-side PDF parser:", backendErr);
     }
 
     // Graceful Client-side Fallback using pdfjs-dist

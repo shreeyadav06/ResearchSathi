@@ -33,6 +33,9 @@ export interface ApiResponse<T> {
  */
 class ResearchApiService {
   async getDocumentMatrix(): Promise<ApiResponse<any[]>> {
+    if (this.backendOffline) {
+      return { success: true, data: [] };
+    }
     try {
       const res = await this.fetchWithAuth(`${this.baseUrl}/documents/matrix`);
       if (res.ok) {
@@ -50,6 +53,20 @@ class ResearchApiService {
     mode: string = "qa",
     projectId?: string
   ): Promise<ApiResponse<PersistentSession>> {
+    if (this.backendOffline) {
+      return {
+        success: true,
+        data: {
+          id: `session-${Date.now()}`,
+          title,
+          activeDocumentId,
+          mode: mode as any,
+          createdAt: new Date().toISOString(),
+          updatedAt: new Date().toISOString(),
+          messages: []
+        }
+      };
+    }
     try {
       const res = await this.fetchWithAuth(`${this.baseUrl}/chat/sessions`, {
         method: "POST",
@@ -76,6 +93,7 @@ class ResearchApiService {
     };
   }
   private baseUrl = "/api";
+  public backendOffline: boolean = true; // Client-first offline mode for zero-GPU execution
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
     const headers: Record<string, string> = {};
@@ -93,6 +111,12 @@ class ResearchApiService {
   }
 
   private async fetchWithAuth(url: string, init?: RequestInit): Promise<Response> {
+    if (this.backendOffline) {
+      return new Response(JSON.stringify({ success: false, detail: "Client-only offline mode active." }), {
+        status: 503,
+        headers: { "Content-Type": "application/json" }
+      });
+    }
     const authHeaders = await this.getAuthHeaders();
     let mergedHeaders: HeadersInit;
     if (init?.headers instanceof Headers) {
@@ -112,6 +136,17 @@ class ResearchApiService {
   }
 
   async checkAuth(): Promise<ApiResponse<{ uid: string; email: string | null; name: string; is_guest: boolean }>> {
+    if (this.backendOffline) {
+      return {
+        success: true,
+        data: {
+          uid: "guest-user",
+          email: null,
+          name: "Guest Scholar",
+          is_guest: true
+        }
+      };
+    }
     try {
       const res = await this.fetchWithAuth(`${this.baseUrl}/auth/me`);
       if (res.ok) {
@@ -161,6 +196,9 @@ class ResearchApiService {
   }
 
   async getSessions(projectId?: string): Promise<ApiResponse<PersistentSession[]>> {
+    if (this.backendOffline) {
+      return { success: true, data: [], source: "mock_fallback" };
+    }
     try {
       const url = projectId 
         ? `${this.baseUrl}/chat/sessions?projectId=${encodeURIComponent(projectId)}`
@@ -223,6 +261,9 @@ class ResearchApiService {
   }
 
   async syncDocuments(documents: any[], clearExisting: boolean = false): Promise<ApiResponse<any>> {
+    if (this.backendOffline) {
+      return { success: true, data: documents };
+    }
     try {
       const res = await this.fetchWithAuth(`${this.baseUrl}/documents/sync`, {
         method: "POST",

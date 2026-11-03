@@ -1,4 +1,7 @@
-import React, { useMemo, useCallback } from "react";
+import React, { useMemo, useCallback, useRef } from "react";
+
+// Static parser extension - instantiated once to avoid reconfiguring CodeMirror on every render
+const stexLanguage = StreamLanguage.define(stex);
 import CodeMirror from "@uiw/react-codemirror";
 import { StreamLanguage } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
@@ -163,20 +166,30 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     [activeFile, updateSource, updateBib]
   );
 
+  const lastSelRef = useRef<{ from: number; to: number; text: string }>({ from: 0, to: 0, text: "" });
+
   const handleUpdate = useCallback(
     (viewUpdate: any) => {
-      if (onSelectionChange && viewUpdate.state) {
-        const sel = viewUpdate.state.selection.main;
-        if (!sel.empty) {
-          const selectedText = viewUpdate.state.sliceDoc(sel.from, sel.to);
-          onSelectionChange({ from: sel.from, to: sel.to, text: selectedText });
-        } else {
-          onSelectionChange({ from: sel.from, to: sel.to, text: "" });
-        }
+      if (!onSelectionChange || !viewUpdate.selectionSet || !viewUpdate.state) return;
+      const sel = viewUpdate.state.selection.main;
+      const text = sel.empty ? "" : viewUpdate.state.sliceDoc(sel.from, sel.to);
+      const prev = lastSelRef.current;
+      if (prev.from !== sel.from || prev.to !== sel.to || prev.text !== text) {
+        lastSelRef.current = { from: sel.from, to: sel.to, text };
+        onSelectionChange({ from: sel.from, to: sel.to, text });
       }
     },
     [onSelectionChange]
   );
+
+  // Memoize extensions to prevent @uiw/react-codemirror from reconfiguring on every render
+  const extensions = useMemo(() => [
+    stexLanguage,
+    latexCompletion,
+    lintExtension,
+    saveKeymap,
+    EditorView.lineWrapping
+  ], [latexCompletion, lintExtension, saveKeymap]);
 
   // Compute metrics
   const words = useMemo(() => {
@@ -239,13 +252,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           value={activeContent}
           height="100%"
           theme={theme === "dark" ? "dark" : "light"}
-          extensions={[
-            StreamLanguage.define(stex),
-            latexCompletion,
-            lintExtension,
-            saveKeymap,
-            EditorView.lineWrapping
-          ]}
+          extensions={extensions}
           onChange={handleChange}
           onUpdate={handleUpdate}
           readOnly={false}
