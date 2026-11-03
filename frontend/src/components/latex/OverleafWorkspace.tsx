@@ -28,10 +28,27 @@ export const OverleafWorkspace: React.FC = () => {
     compileStatus,
     isDirty,
     pdfUrl,
+    saveManuscript,
+    loadManuscript,
     compileManuscript,
     setPendingPatch,
     setActiveJob
   } = useManuscriptStore();
+
+  interface ToastMessage {
+    id: string;
+    type: "info" | "success" | "error" | "warning";
+    text: string;
+  }
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const addToast = useCallback((type: "info" | "success" | "error" | "warning", text: string) => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+    setToasts((prev) => [...prev, { id, type, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  }, []);
 
   // Extract project ID from URL if available
   useEffect(() => {
@@ -39,6 +56,24 @@ export const OverleafWorkspace: React.FC = () => {
     const pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "default";
     setProjectId(pid);
   }, [setProjectId]);
+
+  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveManuscript().then(() => compileManuscript());
+        addToast("info", "Saving & compiling manuscript...");
+      } else if (isCmdOrCtrl && e.key === "Enter") {
+        e.preventDefault();
+        compileManuscript();
+        addToast("info", "Compiling manuscript preview...");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [saveManuscript, compileManuscript, addToast]);
 
   const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
   const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
@@ -92,9 +127,10 @@ export const OverleafWorkspace: React.FC = () => {
           warnings: finished.result.warnings || [],
           sourceHash: ""
         });
+        addToast("success", "Full 8-part grounded academic research manuscript generated!");
       }
     } catch (err: any) {
-      alert(`Report synthesis failed: ${err.message}`);
+      addToast("error", `Report synthesis failed: ${err.message}`);
     } finally {
       setIsGeneratingReport(false);
       setReportStage("");
@@ -240,12 +276,40 @@ export const OverleafWorkspace: React.FC = () => {
         {/* 2. Center Code Editor */}
         {viewMode !== "preview-only" && (
           <div
+            className="ol-editor-container"
             style={{
               width: viewMode === "editor-only" ? "100%" : `${splitRatio}%`,
               height: "100%",
-              overflow: "hidden"
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              position: "relative"
             }}
           >
+            {/* Version Conflict Banner (409) */}
+            {saveStatus === "conflict" && (
+              <div className="ol-conflict-banner">
+                <AlertTriangle size={15} color="#f87171" />
+                <span>
+                  <strong>Version Conflict (409):</strong> Manuscript modified by another session.
+                </span>
+                <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+                  <button
+                    onClick={() => loadManuscript(projectId)}
+                    className="ol-conflict-btn reload"
+                  >
+                    Reload Latest
+                  </button>
+                  <button
+                    onClick={() => saveManuscript()}
+                    className="ol-conflict-btn overwrite"
+                  >
+                    Overwrite
+                  </button>
+                </div>
+              </div>
+            )}
+
             <OverleafEditor
               activeFile={activeFile}
               onSelectionChange={setCurrentSelection}
@@ -282,6 +346,22 @@ export const OverleafWorkspace: React.FC = () => {
           currentSelection={currentSelection}
         />
       </div>
+
+      {/* Floating Status Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="ol-toast-container">
+          {toasts.map((t) => (
+            <div key={t.id} className={`ol-toast ${t.type}`}>
+              {t.type === "success" && <Check size={14} color="#34d399" />}
+              {t.type === "error" && <AlertTriangle size={14} color="#f87171" />}
+              {t.type === "info" && <Sparkles size={14} color="#60a5fa" />}
+              {t.type === "warning" && <AlertTriangle size={14} color="#fbbf24" />}
+              <span>{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
     </div>
   );
 };
+

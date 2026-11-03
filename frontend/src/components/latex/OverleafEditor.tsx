@@ -26,6 +26,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     source,
     bib,
     updateSource,
+    updateBib,
     saveManuscript,
     compileManuscript,
     diagnostics,
@@ -153,9 +154,11 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     (val: string) => {
       if (activeFile === "main.tex") {
         updateSource(val);
+      } else {
+        updateBib(val);
       }
     },
-    [activeFile, updateSource]
+    [activeFile, updateSource, updateBib]
   );
 
   const handleUpdate = useCallback(
@@ -243,7 +246,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           ]}
           onChange={handleChange}
           onUpdate={handleUpdate}
-          readOnly={activeFile === "refs.bib"}
+          readOnly={false}
           basicSetup={{
             lineNumbers: true,
             highlightActiveLineGutter: true,

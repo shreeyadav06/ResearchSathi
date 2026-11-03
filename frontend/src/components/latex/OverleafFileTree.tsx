@@ -1,4 +1,4 @@
-import React, { useRef, useMemo } from "react";
+import React, { useRef, useMemo, useState } from "react";
 import { useManuscriptStore } from "../../store/manuscriptStore";
 import { projectApi } from "../../services/projectApi";
 import {
@@ -9,7 +9,8 @@ import {
   Upload,
   Trash2,
   ChevronRight,
-  Bookmark
+  Bookmark,
+  Loader2
 } from "lucide-react";
 
 interface OverleafFileTreeProps {
@@ -34,10 +35,14 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
     selectedReferenceId,
     selectReference,
     deleteReference,
-    loadReferences
+    loadReferences,
+    loadManuscript
   } = useManuscriptStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
+  const [isUploading, setIsUploading] = useState(false);
+  const [uploadError, setUploadError] = useState<string | null>(null);
+  const [isDragOver, setIsDragOver] = useState(false);
 
   // Extract outline sections from main.tex
   const outline = useMemo(() => {
@@ -58,12 +63,17 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
     const pdfs = Array.from(files).filter((f) => f.name.toLowerCase().endsWith(".pdf"));
     if (pdfs.length === 0) return;
 
+    setIsUploading(true);
+    setUploadError(null);
     try {
       const { jobs } = await projectApi.uploadReferences(projectId, pdfs);
       await Promise.allSettled(jobs.map((j) => projectApi.pollJob(j.id)));
       await loadReferences();
+      await loadManuscript(projectId);
     } catch (err: any) {
-      alert(`Upload error: ${err.message}`);
+      setUploadError(err.message || "Failed to ingest reference PDF");
+    } finally {
+      setIsUploading(false);
     }
   };
 
@@ -138,16 +148,36 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
         {/* Upload Dropzone */}
         <div
           onClick={() => fileInputRef.current?.click()}
-          onDragOver={(e) => e.preventDefault()}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setIsDragOver(true);
+          }}
+          onDragLeave={() => setIsDragOver(false)}
           onDrop={(e) => {
             e.preventDefault();
+            setIsDragOver(false);
             handleUploadFiles(e.dataTransfer.files);
           }}
-          className="ol-upload-dropzone"
+          className={`ol-upload-dropzone ${isDragOver ? "drag-over" : ""}`}
         >
-          <Upload size={14} color="var(--ol-accent-purple)" />
-          <span>+ Add Reference PDF</span>
+          {isUploading ? (
+            <div style={{ display: "flex", alignItems: "center", gap: "6px", color: "var(--ol-accent-blue)", fontSize: "11px" }}>
+              <Loader2 size={13} className="spin" />
+              <span>Parsing references...</span>
+            </div>
+          ) : (
+            <>
+              <Upload size={14} color="var(--ol-accent-blue)" />
+              <span>+ Add Reference PDF</span>
+            </>
+          )}
         </div>
+
+        {uploadError && (
+          <div style={{ margin: "4px 6px", padding: "6px 8px", borderRadius: "4px", background: "rgba(239, 68, 68, 0.15)", color: "#f87171", fontSize: "10.5px" }}>
+            {uploadError}
+          </div>
+        )}
 
         {/* List of Reference Papers */}
         {references.map((ref) => {

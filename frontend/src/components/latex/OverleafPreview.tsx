@@ -10,7 +10,9 @@ import {
   Loader2,
   Terminal,
   ChevronDown,
-  FileText
+  FileText,
+  FileCode,
+  Play
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 
@@ -199,11 +201,37 @@ export const OverleafPreview: React.FC = () => {
         )}
 
         {!loading && !activePdfUrl && (
-          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", margin: "auto", color: "var(--ol-text-muted)", fontSize: "12px", textAlign: "center" }}>
-            <p style={{ fontWeight: 600, color: "var(--ol-text-secondary)", marginBottom: "4px" }}>
-              No Compiled PDF Yet
+          <div className="ol-empty-pdf-card">
+            <div className="ol-empty-pdf-icon">
+              <FileCode size={30} color="var(--ol-accent-blue)" />
+            </div>
+            <h3 className="ol-empty-pdf-title">No Compiled PDF Yet</h3>
+            <p className="ol-empty-pdf-desc">
+              Compile your manuscript to generate live typeset PDF output using the local Tectonic engine.
             </p>
-            <p>Click Recompile or press Ctrl+S to generate live PDF preview.</p>
+            <button
+              onClick={() => compileManuscript()}
+              disabled={compileStatus === "compiling"}
+              className="ol-empty-recompile-btn"
+            >
+              {compileStatus === "compiling" ? (
+                <>
+                  <Loader2 size={14} className="spin" />
+                  <span>Compiling LaTeX...</span>
+                </>
+              ) : (
+                <>
+                  <Play size={14} fill="currentColor" />
+                  <span>Recompile Manuscript</span>
+                </>
+              )}
+            </button>
+            <div className="ol-empty-shortcuts">
+              <span className="ol-kbd-badge">Ctrl+S</span>
+              <span className="ol-kbd-separator">or</span>
+              <span className="ol-kbd-badge">Cmd+Enter</span>
+              <span className="ol-kbd-separator">to compile</span>
+            </div>
           </div>
         )}
 

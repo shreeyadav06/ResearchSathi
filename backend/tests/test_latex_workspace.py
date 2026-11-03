@@ -29,7 +29,8 @@ def test_parser_health_endpoint():
 
 
 def test_manuscript_single_instance_and_version_locking():
-    pid = "test-proj-v1"
+    import uuid
+    pid = f"test-proj-v1-{uuid.uuid4().hex[:8]}"
     # First GET: auto-creates single manuscript from skeleton
     resp = client.get(f"/api/projects/{pid}/manuscript")
     assert resp.status_code == 200

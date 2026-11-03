@@ -38,6 +38,7 @@ interface ManuscriptState {
   setProjectId: (pid: string) => void;
   loadManuscript: (pid: string) => Promise<void>;
   updateSource: (newSource: string) => void;
+  updateBib: (newBib: string) => void;
   saveManuscript: () => Promise<void>;
   compileManuscript: () => Promise<void>;
 
@@ -182,6 +183,23 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     });
 
     // Debounced autosave (1.5s)
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      get().saveManuscript();
+    }, 1500);
+  },
+
+  updateBib: (newBib: string) => {
+    const { bib } = get();
+    if (newBib === bib) return;
+
+    set({
+      bib: newBib,
+      isDirty: true,
+      saveStatus: "unsaved",
+      compileStatus: "stale"
+    });
+
     if (saveTimer) clearTimeout(saveTimer);
     saveTimer = setTimeout(() => {
       get().saveManuscript();
