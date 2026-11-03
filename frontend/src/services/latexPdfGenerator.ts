@@ -68,12 +68,13 @@ export function cleanLatex(str: string): string {
 
   // 3. Unwrap links & fillin placeholders
   s = s.replace(/\\fillin\{([^}]+)\}/g, "$1");
+  s = s.replace(/\\code\{([^}]+)\}/g, "$1");
   s = s.replace(/\\href\{[^}]*\}\{([^}]+)\}/g, "$1");
   s = s.replace(/\\url\{([^}]+)\}/g, "$1");
 
   // 4. Repeatedly unwrap styling macros
   const styleMacroRegex =
-    /\\(?:textbf|textit|emph|underline|texttt|textsc|textrm|textsf|text|mathrm|mathbf|mathit|Huge|huge|LARGE|Large|large|small|footnotesize|tiny|normalsize)\{([^{}]*)\}/g;
+    /\\(?:textbf|textit|emph|underline|texttt|code|textsc|textrm|textsf|text|mathrm|mathbf|mathit|Huge|huge|LARGE|Large|large|small|footnotesize|tiny|normalsize)\{([^{}]*)\}/g;
   for (let i = 0; i < 6; i++) {
     if (!styleMacroRegex.test(s)) break;
     s = s.replace(styleMacroRegex, "$1");
@@ -148,36 +149,53 @@ function cleanMathText(str: string): string {
   if (!str) return "";
   let s = str;
 
-  // Accents
-  s = s.replace(/\\hat\{([a-zA-Z])\}/g, "$1̂");
-  s = s.replace(/\\bar\{([a-zA-Z])\}/g, "$1̄");
-  s = s.replace(/\\tilde\{([a-zA-Z])\}/g, "$1̃");
+  // 1. Strip math environment wrappers & alignments
+  s = s.replace(/\\begin\{(?:split\*?|align\*?|aligned\*?|equation\*?)\}/g, " ");
+  s = s.replace(/\\end\{(?:split\*?|align\*?|aligned\*?|equation\*?)\}/g, " ");
+  s = s.replace(/&/g, " ");
+  s = s.replace(/\\\\/g, " ");
 
-  // Blackboard bold & bold vectors
-  s = s.replace(/\\mathbb\{R\}/g, "ℝ");
-  s = s.replace(/\\mathbf\{([a-zA-Z])\}/g, "$1");
+  // 2. Nested simple fractions: \tfrac{a}{b} or \frac{a}{b} -> (a/b)
+  s = s.replace(/\\(?:tfrac|frac)\{([^{}]+)\}\{([^{}]+)\}/g, "($1/$2)");
+  s = s.replace(/\\(?:bigl|bigr|Bigl|Bigr|left|right)\b/g, "");
 
-  // Operators & text functions
+  // 3. Summations & vectors
+  s = s.replace(/\\sum_\{([^}]+)\}/g, "sum_($1) ");
+  s = s.replace(/\\sum\b/g, "sum ");
+  s = s.replace(/\\prod_\{([^}]+)\}/g, "prod_($1) ");
+  s = s.replace(/\\prod\b/g, "prod ");
+  s = s.replace(/\\vec\{([a-zA-Z0-9]+)\}|\\vec\s+([a-zA-Z0-9])/g, "$1$2");
+
+  // 4. Accents
+  s = s.replace(/\\hat\{([a-zA-Z])\}/g, "$1");
+  s = s.replace(/\\bar\{([a-zA-Z])\}/g, "$1");
+  s = s.replace(/\\tilde\{([a-zA-Z])\}/g, "$1");
+
+  // 5. Blackboard bold & bold vectors
+  s = s.replace(/\\mathbb\{R\}/g, " R");
+  s = s.replace(/\\mathbf\{([a-zA-Z0-9]+)\}/g, "$1");
+
+  // 6. Operators & text functions
   s = s.replace(/\\(?:mathrm|operatorname|text)\{([^{}]+)\}/g, "$1");
-  s = s.replace(/\\(?:softmax|sin|cos|log|exp|min|max)\b/g, "$&".slice(1));
+  s = s.replace(/\\(?:softmax|sin|cos|log|exp|min|max|IDF)\b/g, "$&".slice(1));
 
-  // Symbols
-  s = s.replace(/\\in\b/g, "∈");
-  s = s.replace(/\\times\b/g, "×");
-  s = s.replace(/\\pm\b/g, "±");
-  s = s.replace(/\\cdot\b/g, "·");
-  s = s.replace(/\\le\b|\\leq\b/g, "≤");
-  s = s.replace(/\\ge\b|\\geq\b/g, "≥");
-  s = s.replace(/\\approx\b/g, "≈");
+  // 7. Symbols with clean spacing
+  s = s.replace(/\\in\b/g, " in ");
+  s = s.replace(/\\times\b/g, " x ");
+  s = s.replace(/\\pm\b/g, " +- ");
+  s = s.replace(/\\cdot\b/g, " · ");
+  s = s.replace(/\\le\b|\\leq\b/g, " <= ");
+  s = s.replace(/\\ge\b|\\geq\b/g, " >= ");
+  s = s.replace(/\\approx\b/g, " ~ ");
   s = s.replace(/\\quad\b/g, "   ");
   s = s.replace(/\\qquad\b/g, "      ");
   s = s.replace(/\\[,;!]/g, " ");
 
-  // Subscripts & Superscripts
+  // 8. Subscripts & Superscripts
   s = s.replace(/_\{([^}]+)\}/g, "_$1");
-  s = s.replace(/\^\{([^}]+)\}/g, "^$1");
+  s = s.replace(/\^\{([^}]+)\}/g, "^($1)");
 
-  // Cleanup stray backslashes and braces
+  // 9. Cleanup stray backslashes, braces, extra whitespace
   s = s.replace(/\\[a-zA-Z]+/g, "");
   s = s.replace(/[{}\$]/g, "");
   s = s.replace(/\s+/g, " ");
@@ -197,6 +215,7 @@ export type ParsedItem =
       eqNum: number;
       isFraction: boolean;
       lhs?: string;
+      preFactor?: string;
       fractions?: Array<{ num: string; den: string; sign?: string }>;
       cleanExpr?: string;
     }
@@ -206,7 +225,7 @@ export type ParsedItem =
       tableNum: string;
       headers: string[];
       rows: string[][];
-      alignments: ("l" | "c" | "r")[];
+      alignments: ("l" | "c" | "r" | "x")[];
     }
   | {
       type: "figure";
@@ -245,23 +264,34 @@ let globalFigureCounter = 1;
  */
 function parseEquationBlock(eqText: string): ParsedItem {
   const eqNum = globalEquationCounter++;
-  // Strip environment delimiters
+  // Strip environment delimiters and alignment markers
   const inner = eqText
-    .replace(/\\begin\{(?:equation\*?|align\*?)\}/g, "")
-    .replace(/\\end\{(?:equation\*?|align\*?)\}/g, "")
+    .replace(/\\begin\{(?:equation\*?|align\*?|split\*?|aligned\*?)\}/g, "")
+    .replace(/\\end\{(?:equation\*?|align\*?|split\*?|aligned\*?)\}/g, "")
     .replace(/\\\[|\\\]/g, "")
+    .replace(/&/g, " ")
     .trim();
 
   // Check if equation contains fractions: \frac{...}{...}
   if (inner.includes("\\frac")) {
     let lhs = "";
+    let preFactor = "";
     const eqSignIdx = inner.indexOf("=");
     if (eqSignIdx !== -1) {
       lhs = cleanMathText(inner.substring(0, eqSignIdx + 1));
     }
 
+    const firstFracIdx = inner.indexOf("\\frac");
+    if (eqSignIdx !== -1 && firstFracIdx > eqSignIdx + 1) {
+      const middleSlice = inner.substring(eqSignIdx + 1, firstFracIdx).trim();
+      const cleanedMid = cleanMathText(middleSlice);
+      if (cleanedMid && cleanedMid !== "+" && cleanedMid !== "-") {
+        preFactor = cleanedMid;
+      }
+    }
+
     const fractions: Array<{ num: string; den: string; sign?: string }> = [];
-    let searchPos = eqSignIdx !== -1 ? eqSignIdx + 1 : 0;
+    let searchPos = firstFracIdx !== -1 ? firstFracIdx : 0;
 
     while (searchPos < inner.length) {
       const fIdx = inner.indexOf("\\frac", searchPos);
@@ -293,6 +323,7 @@ function parseEquationBlock(eqText: string): ParsedItem {
         eqNum,
         isFraction: true,
         lhs,
+        preFactor,
         fractions
       };
     }
@@ -310,7 +341,7 @@ function parseEquationBlock(eqText: string): ParsedItem {
 }
 
 /**
- * Parses academic LaTeX table environments with toprule, midrule, bottomrule.
+ * Parses academic LaTeX table environments with tabular or tabularx, toprule, midrule, bottomrule.
  */
 function parseTableBlock(tableText: string): ParsedItem {
   const tableNum = ROMAN_NUMERALS[globalTableCounter - 1] || `${globalTableCounter}`;
@@ -323,29 +354,54 @@ function parseTableBlock(tableText: string): ParsedItem {
     caption = cleanLatex(capMatch[1]).toUpperCase();
   }
 
-  // Extract Column Specification: e.g. {lcc} or {lcccc}
-  const colSpecMatch = tableText.match(/\\begin\{tabular\}\s*\{([^}]+)\}/i);
-  const alignments: ("l" | "c" | "r")[] = [];
-  if (colSpecMatch) {
-    const rawCols = colSpecMatch[1].replace(/[^lcr]/gi, "");
-    for (const c of rawCols) {
-      alignments.push(c.toLowerCase() as "l" | "c" | "r");
-    }
-  }
+  // Extract tabular or tabularx body and column specifications
+  const tabStartMatch = tableText.match(/\\begin\{(?:tabular|tabularx)\*?\}/i);
+  const tabEndMatch = tableText.match(/\\end\{(?:tabular|tabularx)\*?\}/i);
 
-  // Extract Tabular Body
   let tabularBody = "";
-  const tabStart = tableText.indexOf("\\begin{tabular}");
-  const tabEnd = tableText.indexOf("\\end{tabular}");
-  if (tabStart !== -1 && tabEnd !== -1) {
-    tabularBody = tableText.substring(tabStart, tabEnd);
-    // Strip begin{tabular}{...}
-    tabularBody = tabularBody.replace(/\\begin\{tabular\}\s*\{[^}]+\}/i, "");
+  const alignments: ("l" | "c" | "r" | "x")[] = [];
+
+  if (tabStartMatch && tabEndMatch) {
+    const pos = tabStartMatch.index! + tabStartMatch[0].length;
+    let afterBegin = tableText.substring(pos, tabEndMatch.index!).trim();
+    afterBegin = afterBegin.replace(/^\[[^\]]*\]\s*/, "");
+
+    // In tabularx, first brace may be width e.g. {\columnwidth}
+    const firstBrace = extractBalancedBraces(afterBegin, 0);
+    let colSpecContent = "";
+    let bodyStartIndex = 0;
+
+    if (firstBrace) {
+      if (
+        firstBrace.content.includes("columnwidth") ||
+        firstBrace.content.includes("linewidth") ||
+        firstBrace.content.includes("textwidth") ||
+        firstBrace.content.includes("pt") ||
+        firstBrace.content.includes("in") ||
+        firstBrace.content.includes("cm")
+      ) {
+        // tabularx width argument -> second brace is column spec
+        const secondBrace = extractBalancedBraces(afterBegin, firstBrace.endIndex + 1);
+        if (secondBrace) {
+          colSpecContent = secondBrace.content;
+          bodyStartIndex = secondBrace.endIndex + 1;
+        }
+      } else {
+        colSpecContent = firstBrace.content;
+        bodyStartIndex = firstBrace.endIndex + 1;
+      }
+    }
+
+    tabularBody = afterBegin.substring(bodyStartIndex);
+    const rawCols = colSpecContent.replace(/@\{[^}]*\}/g, "").replace(/[^lcrxX]/gi, "");
+    for (const c of rawCols) {
+      alignments.push(c.toLowerCase() as "l" | "c" | "r" | "x");
+    }
   } else {
     tabularBody = tableText;
   }
 
-  // Remove toprule, midrule, bottomrule, hline
+  // Remove toprule, midrule, bottomrule, hline, and labels
   tabularBody = tabularBody
     .replace(/\\(?:toprule|midrule|bottomrule|hline)/g, "\n")
     .replace(/\\label\{[^}]*\}/g, "");
@@ -356,7 +412,14 @@ function parseTableBlock(tableText: string): ParsedItem {
   for (const r of rawRows) {
     const trimmed = r.trim();
     if (!trimmed) continue;
-    const cells = trimmed.split("&").map((c) => cleanLatex(c).trim());
+    const cells = trimmed.split("&").map((c) => {
+      let cell = c
+        .replace(/\\(?:textbf|textit|texttt|code|textsc|emph)\{([^}]*)\}/g, "$1")
+        .replace(/\\(?:footnotesize|small|tiny|centering|raggedright|raggedleft)/g, "")
+        .replace(/[{}\\]/g, "")
+        .trim();
+      return cell;
+    });
     if (cells.some((c) => c.length > 0)) {
       parsedRows.push(cells);
     }
@@ -638,7 +701,21 @@ export function parseAcademicLatex(source: string, bibSource?: string): ParsedAc
     contributionBox = cleanLatex(boxMatch[0]);
   }
 
-  // 5. Hierarchical Section Parsing (Strictly from body)
+  // 5. Extract bibliography first and strip from body so it never leaks into the final section
+  let bibBlock = "";
+  const bbibIdx = body.indexOf("\\begin{thebibliography}");
+  if (bbibIdx !== -1) {
+    const ebibIdx = body.indexOf("\\end{thebibliography}", bbibIdx);
+    if (ebibIdx !== -1) {
+      bibBlock = body.substring(bbibIdx, ebibIdx + 21);
+      body = body.substring(0, bbibIdx) + body.substring(ebibIdx + 21);
+    } else {
+      bibBlock = body.substring(bbibIdx);
+      body = body.substring(0, bbibIdx);
+    }
+  }
+
+  // 6. Hierarchical Section Parsing (Strictly from body)
   const sections: ParsedSection[] = [];
   const secRegex = /\\(section|subsection|subsubsection)\*?(?:\[[^\]]*\])?/g;
   let match;
@@ -697,8 +774,8 @@ export function parseAcademicLatex(source: string, bibSource?: string): ParsedAc
     });
   }
 
-  // 6. Parse References
-  const references = parseReferences(body, bibSource);
+  // 7. Parse References
+  const references = parseReferences(bibBlock || body, bibSource);
 
   return {
     title,
@@ -745,14 +822,15 @@ function escapePdfText(str: string): string {
     .replace(/¹/g, "1")
     .replace(/²/g, "2")
     .replace(/³/g, "3")
+    .replace(/·/g, "\\267")
     .replace(/×/g, "\\327")
     .replace(/±/g, "\\261")
     .replace(/≤/g, "<=")
     .replace(/≥/g, ">=")
     .replace(/≠/g, "!=")
     .replace(/≈/g, "~")
-    .replace(/∈/g, "in")
-    .replace(/ℝ/g, "R")
+    .replace(/∈/g, " in ")
+    .replace(/ℝ/g, " R")
     .replace(/[^\x00-\x7F\xA0-\xFF]/g, "");
 }
 
@@ -968,7 +1046,8 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
     for (let rIdx = 0; rIdx < doc.references.length; rIdx++) {
       const refNum = `[${rIdx + 1}]`;
       const refText = doc.references[rIdx];
-      const wrapped = wrapColumnText(refText, 42);
+      const indent = rIdx + 1 >= 10 ? 22 : 18;
+      const wrapped = wrapColumnText(refText, 39);
 
       ensureSpace(wrapped.length * 10 + 4);
       const colX = currentCol === 0 ? COL_0_X : COL_1_X;
@@ -976,9 +1055,9 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
       for (let lIdx = 0; lIdx < wrapped.length; lIdx++) {
         if (lIdx === 0) {
           drawText(colX, curY, refNum, "/F2 8 Tf");
-          drawText(colX + 16, curY, wrapped[lIdx], "/F1 8 Tf");
+          drawText(colX + indent, curY, wrapped[lIdx], "/F1 8 Tf");
         } else {
-          drawText(colX + 16, curY, wrapped[lIdx], "/F1 8 Tf");
+          drawText(colX + indent, curY, wrapped[lIdx], "/F1 8 Tf");
         }
         curY -= 10;
       }
@@ -1020,73 +1099,139 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
     eqNum: number;
     isFraction: boolean;
     lhs?: string;
+    preFactor?: string;
     fractions?: Array<{ num: string; den: string; sign?: string }>;
     cleanExpr?: string;
   }) {
-    const colX = currentCol === 0 ? COL_0_X : COL_1_X;
-    const colRight = colX + COL_WIDTH;
-
     if (item.isFraction && item.fractions && item.fractions.length > 0) {
       // Fraction equation rendering
-      ensureSpace(30);
-      curY -= 8;
-      const yCenter = curY;
-
-      let drawX = colX + 4;
-
-      // Draw LHS: e.g. "RSF(c_i) = "
-      if (item.lhs) {
-        drawText(drawX, yCenter - 2.5, item.lhs, "/F3 8.5 Tf");
-        drawX += item.lhs.length * 4.6 + 6;
-      }
-
+      const lhsW = item.lhs ? item.lhs.length * 4.6 + 6 : 0;
+      const preW = item.preFactor ? item.preFactor.length * 4.4 + 6 : 0;
+      let totalFracW = 0;
       for (let fIdx = 0; fIdx < item.fractions.length; fIdx++) {
         const frac = item.fractions[fIdx];
-        if (fIdx > 0 && frac.sign) {
-          drawText(drawX, yCenter - 2.5, frac.sign, "/F1 8.5 Tf");
-          drawX += 10;
-        }
-
-        const numW = frac.num.length * 4.8;
-        const denW = frac.den.length * 4.6;
-        const fracW = Math.max(numW, denW) + 8;
-
-        // Draw horizontal fraction bar
-        const barX1 = drawX;
-        const barX2 = drawX + fracW;
-        curPageCommands.push(`q 0 0 0 RG 0.6 w ${barX1.toFixed(1)} ${yCenter.toFixed(1)} m ${barX2.toFixed(1)} ${yCenter.toFixed(1)} l S Q`);
-
-        // Center Numerator above bar
-        const numX = barX1 + (fracW - numW) / 2;
-        drawText(numX, yCenter + 4.5, frac.num, "/F1 8 Tf");
-
-        // Center Denominator below bar
-        const denX = barX1 + (fracW - denW) / 2;
-        drawText(denX, yCenter - 8.5, frac.den, "/F3 8 Tf");
-
-        drawX += fracW + 4;
+        const numW = frac.num.length * 4.6;
+        const denW = frac.den.length * 4.4;
+        totalFracW += Math.max(numW, denW) + 12 + (fIdx > 0 ? 10 : 0);
       }
 
-      // Draw Right-Aligned Equation Number: (1)
-      const eqStr = `(${item.eqNum})`;
-      drawText(colRight - 15, yCenter - 2.5, eqStr, "/F1 8 Tf");
+      const isMultiLine = lhsW + preW + totalFracW > COL_WIDTH - 24;
+      const reqSpace = isMultiLine ? 46 : 32;
 
-      curY -= 18;
+      ensureSpace(reqSpace);
+      const colX = currentCol === 0 ? COL_0_X : COL_1_X;
+      const colRight = colX + COL_WIDTH;
+
+      if (isMultiLine) {
+        // Line 1: LHS & Equation Number
+        curY -= 4;
+        if (item.lhs) {
+          drawText(colX + 4, curY, item.lhs, "/F3 8.5 Tf");
+        }
+        const eqStr = `(${item.eqNum})`;
+        drawText(colRight - 15, curY, eqStr, "/F1 8 Tf");
+        curY -= 15;
+
+        // Line 2: Pre-factor and fractions
+        const yCenter = curY;
+        let drawX = colX + 14;
+
+        if (item.preFactor) {
+          drawText(drawX, yCenter - 2.5, item.preFactor, "/F3 8 Tf");
+          drawX += preW;
+        }
+
+        for (let fIdx = 0; fIdx < item.fractions.length; fIdx++) {
+          const frac = item.fractions[fIdx];
+          if (fIdx > 0 && frac.sign) {
+            drawText(drawX, yCenter - 2.5, frac.sign, "/F1 8.5 Tf");
+            drawX += 10;
+          }
+
+          const numW = frac.num.length * 4.5;
+          const denW = frac.den.length * 4.3;
+          const maxW = Math.max(numW, denW) + 8;
+          const fracW = Math.min(maxW, colRight - drawX - 8);
+
+          // Horizontal fraction bar
+          const barX1 = drawX;
+          const barX2 = drawX + fracW;
+          curPageCommands.push(`q 0 0 0 RG 0.6 w ${barX1.toFixed(1)} ${yCenter.toFixed(1)} m ${barX2.toFixed(1)} ${yCenter.toFixed(1)} l S Q`);
+
+          // Center Numerator above bar
+          const numX = barX1 + (fracW - numW) / 2;
+          drawText(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1 7.6 Tf");
+
+          // Center Denominator below bar
+          const denX = barX1 + (fracW - denW) / 2;
+          drawText(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3 7.6 Tf");
+
+          drawX += fracW + 4;
+        }
+
+        curY -= 16;
+      } else {
+        curY -= 8;
+        const yCenter = curY;
+        let drawX = colX + 4;
+
+        if (item.lhs) {
+          drawText(drawX, yCenter - 2.5, item.lhs, "/F3 8.5 Tf");
+          drawX += lhsW;
+        }
+
+        if (item.preFactor) {
+          drawText(drawX, yCenter - 2.5, item.preFactor, "/F3 8 Tf");
+          drawX += preW;
+        }
+
+        for (let fIdx = 0; fIdx < item.fractions.length; fIdx++) {
+          const frac = item.fractions[fIdx];
+          if (fIdx > 0 && frac.sign) {
+            drawText(drawX, yCenter - 2.5, frac.sign, "/F1 8.5 Tf");
+            drawX += 10;
+          }
+
+          const numW = frac.num.length * 4.6;
+          const denW = frac.den.length * 4.4;
+          const maxW = Math.max(numW, denW) + 8;
+          const fracW = Math.min(maxW, colRight - drawX - 22);
+
+          const barX1 = drawX;
+          const barX2 = drawX + fracW;
+          curPageCommands.push(`q 0 0 0 RG 0.6 w ${barX1.toFixed(1)} ${yCenter.toFixed(1)} m ${barX2.toFixed(1)} ${yCenter.toFixed(1)} l S Q`);
+
+          const numX = barX1 + (fracW - numW) / 2;
+          drawText(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1 7.8 Tf");
+
+          const denX = barX1 + (fracW - denW) / 2;
+          drawText(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3 7.8 Tf");
+
+          drawX += fracW + 4;
+        }
+
+        const eqStr = `(${item.eqNum})`;
+        drawText(colRight - 15, yCenter - 2.5, eqStr, "/F1 8 Tf");
+
+        curY -= 16;
+      }
     } else {
       // Single-line vector / softmax / algebraic equation
-      ensureSpace(20);
+      ensureSpace(24);
+      const colX = currentCol === 0 ? COL_0_X : COL_1_X;
+      const colRight = colX + COL_WIDTH;
+
       curY -= 4;
       const expr = item.cleanExpr || item.raw;
-      const exprWrapped = wrapColumnText(expr, 40);
+      const exprWrapped = wrapColumnText(expr, 48);
 
       for (let lIdx = 0; lIdx < exprWrapped.length; lIdx++) {
         const line = exprWrapped[lIdx];
-        const lineW = line.length * 4.8;
+        const lineW = line.length * 4.5;
         const x = colX + (COL_WIDTH - lineW - 20) / 2;
-        drawText(Math.max(colX + 4, x), curY, line, "/F3 8.5 Tf");
+        drawText(Math.max(colX + 4, x), curY, line, "/F3 8.2 Tf");
 
         if (lIdx === 0) {
-          // Draw equation number on first line
           const eqStr = `(${item.eqNum})`;
           drawText(colRight - 15, curY, eqStr, "/F1 8 Tf");
         }
@@ -1102,16 +1247,85 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
     tableNum: string;
     headers: string[];
     rows: string[][];
-    alignments: ("l" | "c" | "r")[];
+    alignments: ("l" | "c" | "r" | "x")[];
   }) {
-    const rowCount = 1 + item.rows.length;
-    const estHeight = 28 + rowCount * 12 + 10;
-    ensureSpace(estHeight);
-
-    const colX = currentCol === 0 ? COL_0_X : COL_1_X;
+    const colCount = Math.max(item.headers.length, item.alignments.length, 1);
     const tblW = COL_WIDTH - 6;
-    const tblLeft = colX + 3;
-    const tblRight = tblLeft + tblW;
+
+    // Calculate proportional column widths
+    const maxLens = new Array(colCount).fill(0);
+    for (let c = 0; c < colCount; c++) {
+      if (item.headers[c]) maxLens[c] = Math.max(maxLens[c], item.headers[c].length);
+      for (const r of item.rows) {
+        if (r[c]) maxLens[c] = Math.max(maxLens[c], r[c].length);
+      }
+    }
+
+    const isExpand = new Array(colCount).fill(false);
+    let fixedTotal = 0;
+    let expandCount = 0;
+
+    for (let c = 0; c < colCount; c++) {
+      const align = item.alignments[c] || "l";
+      if (align === "x" || maxLens[c] > 22) {
+        isExpand[c] = true;
+        expandCount++;
+      }
+    }
+
+    const colWidths = new Array(colCount).fill(0);
+    for (let c = 0; c < colCount; c++) {
+      if (!isExpand[c]) {
+        if (maxLens[c] <= 4) {
+          colWidths[c] = Math.max(20, maxLens[c] * 5.2 + 8);
+        } else if (maxLens[c] <= 12) {
+          colWidths[c] = Math.max(48, maxLens[c] * 4.6 + 10);
+        } else {
+          colWidths[c] = Math.max(60, maxLens[c] * 4.3 + 10);
+        }
+        fixedTotal += colWidths[c];
+      }
+    }
+
+    if (expandCount > 0) {
+      const remain = Math.max(expandCount * 40, tblW - fixedTotal);
+      const expandW = remain / expandCount;
+      for (let c = 0; c < colCount; c++) {
+        if (isExpand[c]) colWidths[c] = expandW;
+      }
+    } else {
+      const currentSum = colWidths.reduce((a, b) => a + b, 0) || 1;
+      for (let c = 0; c < colCount; c++) {
+        colWidths[c] = (colWidths[c] / currentSum) * tblW;
+      }
+    }
+
+    const colOffsets: number[] = [0];
+    for (let c = 1; c < colCount; c++) {
+      colOffsets.push(colOffsets[c - 1] + colWidths[c - 1]);
+    }
+
+    // Precompute row heights
+    const rowLinesArr: string[][][] = [];
+    let tableTotalHeight = 30; // Caption & rules
+    for (const row of item.rows) {
+      const cellLines: string[][] = [];
+      let maxL = 1;
+      for (let cIdx = 0; cIdx < colCount; cIdx++) {
+        const text = row[cIdx] || "";
+        const maxChars = Math.max(4, Math.floor((colWidths[cIdx] - 4) / 4.1));
+        const lines = wrapColumnText(text, maxChars);
+        cellLines.push(lines);
+        if (lines.length > maxL) maxL = lines.length;
+      }
+      rowLinesArr.push(cellLines);
+      tableTotalHeight += maxL * 9.5 + 3;
+    }
+
+    ensureSpace(Math.min(tableTotalHeight, 140));
+    let colX = currentCol === 0 ? COL_0_X : COL_1_X;
+    let tblLeft = colX + 3;
+    let tblRight = tblLeft + tblW;
 
     curY -= 4;
 
@@ -1127,23 +1341,20 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
     curPageCommands.push(`q 0 0 0 RG 0.8 w ${tblLeft.toFixed(1)} ${curY.toFixed(1)} m ${tblRight.toFixed(1)} ${curY.toFixed(1)} l S Q`);
     curY -= 10;
 
-    // Calculate column widths
-    const colCount = Math.max(item.headers.length, item.alignments.length, 1);
-    const colWidth = tblW / colCount;
-
     // Render Headers (Bold)
     for (let cIdx = 0; cIdx < item.headers.length; cIdx++) {
       const hText = item.headers[cIdx];
       const hAlign = item.alignments[cIdx] || "l";
-      const cLeft = tblLeft + cIdx * colWidth;
+      const cLeft = tblLeft + colOffsets[cIdx];
+      const cWidth = colWidths[cIdx];
 
       let drawX = cLeft + 2;
       if (hAlign === "c") {
         const hW = hText.length * 4.2;
-        drawX = cLeft + (colWidth - hW) / 2;
+        drawX = cLeft + (cWidth - hW) / 2;
       } else if (hAlign === "r") {
         const hW = hText.length * 4.2;
-        drawX = cLeft + colWidth - hW - 2;
+        drawX = cLeft + cWidth - hW - 2;
       }
       drawText(Math.max(cLeft, drawX), curY, hText, "/F2 7.2 Tf");
     }
@@ -1153,27 +1364,44 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
     curPageCommands.push(`q 0 0 0 RG 0.5 w ${tblLeft.toFixed(1)} ${curY.toFixed(1)} m ${tblRight.toFixed(1)} ${curY.toFixed(1)} l S Q`);
     curY -= 9.5;
 
-    // Render Data Rows
-    for (const row of item.rows) {
-      for (let cIdx = 0; cIdx < row.length; cIdx++) {
-        const cellText = row[cIdx] || "";
-        const cAlign = item.alignments[cIdx] || "l";
-        const cLeft = tblLeft + cIdx * colWidth;
-
-        let drawX = cLeft + 2;
-        if (cAlign === "c") {
-          const cW = cellText.length * 4.0;
-          drawX = cLeft + (colWidth - cW) / 2;
-        } else if (cAlign === "r") {
-          const cW = cellText.length * 4.0;
-          drawX = cLeft + colWidth - cW - 2;
-        }
-        drawText(Math.max(cLeft, drawX), curY, cellText, "/F1 7.2 Tf");
+    // Render Data Rows with line wrapping
+    for (let rIdx = 0; rIdx < item.rows.length; rIdx++) {
+      const cellLines = rowLinesArr[rIdx];
+      let maxL = 1;
+      for (const cl of cellLines) {
+        if (cl.length > maxL) maxL = cl.length;
       }
-      curY -= 10.5;
+      const rowHeight = maxL * 9.5 + 2;
+
+      ensureSpace(rowHeight);
+      colX = currentCol === 0 ? COL_0_X : COL_1_X;
+      tblLeft = colX + 3;
+
+      for (let cIdx = 0; cIdx < colCount; cIdx++) {
+        const lines = cellLines[cIdx] || [];
+        const cAlign = item.alignments[cIdx] || "l";
+        const cLeft = tblLeft + colOffsets[cIdx];
+        const cWidth = colWidths[cIdx];
+
+        for (let l = 0; l < lines.length; l++) {
+          const lineText = lines[l];
+          let drawX = cLeft + 2;
+          if (cAlign === "c") {
+            const lineW = lineText.length * 4.0;
+            drawX = cLeft + (cWidth - lineW) / 2;
+          } else if (cAlign === "r") {
+            const lineW = lineText.length * 4.0;
+            drawX = cLeft + cWidth - lineW - 2;
+          }
+          drawText(Math.max(cLeft, drawX), curY - l * 9.5, lineText, "/F1 7.2 Tf");
+        }
+      }
+
+      curY -= rowHeight;
     }
 
     // Bottom Rule: 0.8pt solid black stroke
+    tblRight = tblLeft + tblW;
     curPageCommands.push(`q 0 0 0 RG 0.8 w ${tblLeft.toFixed(1)} ${curY.toFixed(1)} m ${tblRight.toFixed(1)} ${curY.toFixed(1)} l S Q`);
     curY -= 8;
   }
