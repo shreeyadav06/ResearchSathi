@@ -192,7 +192,8 @@ function cleanMathText(str: string): string {
   s = s.replace(/\\[,;!]/g, " ");
 
   // 8. Subscripts & Superscripts
-  s = s.replace(/_\{([^}]+)\}/g, "_$1");
+  s = s.replace(/\\_/g, " ");
+  s = s.replace(/_\{([^}]+)\}/g, "_($1)");
   s = s.replace(/\^\{([^}]+)\}/g, "^($1)");
 
   // 9. Cleanup stray backslashes, braces, extra whitespace
@@ -834,6 +835,80 @@ function escapePdfText(str: string): string {
     .replace(/[^\x00-\x7F\xA0-\xFF]/g, "");
 }
 
+export interface MathToken {
+  type: "normal" | "sub" | "super";
+  text: string;
+}
+
+export function tokenizeMath(str: string): MathToken[] {
+  const tokens: MathToken[] = [];
+  let i = 0;
+  let curNormal = "";
+
+  while (i < str.length) {
+    if (str[i] === "_") {
+      if (curNormal) {
+        tokens.push({ type: "normal", text: curNormal });
+        curNormal = "";
+      }
+      i++;
+      let subText = "";
+      if (str[i] === "{" || str[i] === "(") {
+        const closeChar = str[i] === "{" ? "}" : ")";
+        i++;
+        while (i < str.length && str[i] !== closeChar) {
+          subText += str[i++];
+        }
+        if (i < str.length) i++;
+      } else if (str[i] === "[") {
+        i++;
+        while (i < str.length && str[i] !== "]") {
+          subText += str[i++];
+        }
+        if (i < str.length) i++;
+        subText = `[${subText}]`;
+      } else {
+        while (i < str.length && /[a-zA-Z0-9]/.test(str[i])) {
+          subText += str[i++];
+        }
+      }
+      if (subText) {
+        tokens.push({ type: "sub", text: subText });
+      }
+    } else if (str[i] === "^") {
+      if (curNormal) {
+        tokens.push({ type: "normal", text: curNormal });
+        curNormal = "";
+      }
+      i++;
+      let supText = "";
+      if (str[i] === "{" || str[i] === "(") {
+        const closeChar = str[i] === "{" ? "}" : ")";
+        i++;
+        while (i < str.length && str[i] !== closeChar) {
+          supText += str[i++];
+        }
+        if (i < str.length) i++;
+      } else {
+        while (i < str.length && /[a-zA-Z0-9]/.test(str[i])) {
+          supText += str[i++];
+        }
+      }
+      if (supText) {
+        tokens.push({ type: "super", text: supText });
+      }
+    } else {
+      curNormal += str[i++];
+    }
+  }
+
+  if (curNormal) {
+    tokens.push({ type: "normal", text: curNormal });
+  }
+
+  return tokens;
+}
+
 /**
  * Generates an authentic academic Two-Column PDF (IEEE/Overleaf standard).
  */
@@ -903,6 +978,51 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
 
   function drawText(x: number, y: number, text: string, fontTf: string) {
     curPageCommands.push(`BT\n${x.toFixed(1)} ${y.toFixed(1)} Td\n${fontTf}\n(${escapePdfText(text)}) Tj\nET`);
+  }
+
+  function measureMathTokens(text: string, baseSize: number): number {
+    const tokens = tokenizeMath(text);
+    const subSize = baseSize * 0.72;
+    const charW = baseSize * 0.52;
+    const subCharW = subSize * 0.54;
+
+    let total = 0;
+    for (const t of tokens) {
+      if (t.type === "normal") {
+        total += t.text.length * charW;
+      } else {
+        total += t.text.length * subCharW;
+      }
+    }
+    return total;
+  }
+
+  function drawMathTokens(
+    x: number,
+    y: number,
+    text: string,
+    fontPrefix: string,
+    baseSize: number
+  ): number {
+    const tokens = tokenizeMath(text);
+    const subSize = baseSize * 0.72;
+    const charW = baseSize * 0.52;
+    const subCharW = subSize * 0.54;
+
+    let curX = x;
+    for (const token of tokens) {
+      if (token.type === "normal") {
+        drawText(curX, y, token.text, `${fontPrefix} ${baseSize.toFixed(1)} Tf`);
+        curX += token.text.length * charW;
+      } else if (token.type === "sub") {
+        drawText(curX, y - baseSize * 0.28, token.text, `${fontPrefix} ${subSize.toFixed(1)} Tf`);
+        curX += token.text.length * subCharW;
+      } else if (token.type === "super") {
+        drawText(curX, y + baseSize * 0.38, token.text, `${fontPrefix} ${subSize.toFixed(1)} Tf`);
+        curX += token.text.length * subCharW;
+      }
+    }
+    return curX - x;
   }
 
   function drawCenteredText(y: number, text: string, fontTf: string, fontSize: number, bold: boolean = false) {
@@ -1105,13 +1225,13 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
   }) {
     if (item.isFraction && item.fractions && item.fractions.length > 0) {
       // Fraction equation rendering
-      const lhsW = item.lhs ? item.lhs.length * 4.6 + 6 : 0;
-      const preW = item.preFactor ? item.preFactor.length * 4.4 + 6 : 0;
+      const lhsW = item.lhs ? measureMathTokens(item.lhs, 8.5) + 6 : 0;
+      const preW = item.preFactor ? measureMathTokens(item.preFactor, 8.0) + 6 : 0;
       let totalFracW = 0;
       for (let fIdx = 0; fIdx < item.fractions.length; fIdx++) {
         const frac = item.fractions[fIdx];
-        const numW = frac.num.length * 4.6;
-        const denW = frac.den.length * 4.4;
+        const numW = measureMathTokens(frac.num, 7.6);
+        const denW = measureMathTokens(frac.den, 7.6);
         totalFracW += Math.max(numW, denW) + 12 + (fIdx > 0 ? 10 : 0);
       }
 
@@ -1126,7 +1246,7 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
         // Line 1: LHS & Equation Number
         curY -= 4;
         if (item.lhs) {
-          drawText(colX + 4, curY, item.lhs, "/F3 8.5 Tf");
+          drawMathTokens(colX + 4, curY, item.lhs, "/F3", 8.5);
         }
         const eqStr = `(${item.eqNum})`;
         drawText(colRight - 15, curY, eqStr, "/F1 8 Tf");
@@ -1137,7 +1257,7 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
         let drawX = colX + 14;
 
         if (item.preFactor) {
-          drawText(drawX, yCenter - 2.5, item.preFactor, "/F3 8 Tf");
+          drawMathTokens(drawX, yCenter - 2.5, item.preFactor, "/F3", 8.0);
           drawX += preW;
         }
 
@@ -1148,8 +1268,8 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
             drawX += 10;
           }
 
-          const numW = frac.num.length * 4.5;
-          const denW = frac.den.length * 4.3;
+          const numW = measureMathTokens(frac.num, 7.6);
+          const denW = measureMathTokens(frac.den, 7.6);
           const maxW = Math.max(numW, denW) + 8;
           const fracW = Math.min(maxW, colRight - drawX - 8);
 
@@ -1160,11 +1280,11 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
 
           // Center Numerator above bar
           const numX = barX1 + (fracW - numW) / 2;
-          drawText(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1 7.6 Tf");
+          drawMathTokens(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1", 7.6);
 
           // Center Denominator below bar
           const denX = barX1 + (fracW - denW) / 2;
-          drawText(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3 7.6 Tf");
+          drawMathTokens(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3", 7.6);
 
           drawX += fracW + 4;
         }
@@ -1176,12 +1296,12 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
         let drawX = colX + 4;
 
         if (item.lhs) {
-          drawText(drawX, yCenter - 2.5, item.lhs, "/F3 8.5 Tf");
+          drawMathTokens(drawX, yCenter - 2.5, item.lhs, "/F3", 8.5);
           drawX += lhsW;
         }
 
         if (item.preFactor) {
-          drawText(drawX, yCenter - 2.5, item.preFactor, "/F3 8 Tf");
+          drawMathTokens(drawX, yCenter - 2.5, item.preFactor, "/F3", 8.0);
           drawX += preW;
         }
 
@@ -1192,8 +1312,8 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
             drawX += 10;
           }
 
-          const numW = frac.num.length * 4.6;
-          const denW = frac.den.length * 4.4;
+          const numW = measureMathTokens(frac.num, 7.8);
+          const denW = measureMathTokens(frac.den, 7.8);
           const maxW = Math.max(numW, denW) + 8;
           const fracW = Math.min(maxW, colRight - drawX - 22);
 
@@ -1202,10 +1322,10 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
           curPageCommands.push(`q 0 0 0 RG 0.6 w ${barX1.toFixed(1)} ${yCenter.toFixed(1)} m ${barX2.toFixed(1)} ${yCenter.toFixed(1)} l S Q`);
 
           const numX = barX1 + (fracW - numW) / 2;
-          drawText(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1 7.8 Tf");
+          drawMathTokens(Math.max(barX1, numX), yCenter + 4.5, frac.num, "/F1", 7.8);
 
           const denX = barX1 + (fracW - denW) / 2;
-          drawText(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3 7.8 Tf");
+          drawMathTokens(Math.max(barX1, denX), yCenter - 8.5, frac.den, "/F3", 7.8);
 
           drawX += fracW + 4;
         }
@@ -1227,9 +1347,9 @@ export function generatePdfFromLatex(source: string, bibSource?: string): Uint8A
 
       for (let lIdx = 0; lIdx < exprWrapped.length; lIdx++) {
         const line = exprWrapped[lIdx];
-        const lineW = line.length * 4.5;
+        const lineW = measureMathTokens(line, 8.2);
         const x = colX + (COL_WIDTH - lineW - 20) / 2;
-        drawText(Math.max(colX + 4, x), curY, line, "/F3 8.2 Tf");
+        drawMathTokens(Math.max(colX + 4, x), curY, line, "/F3", 8.2);
 
         if (lIdx === 0) {
           const eqStr = `(${item.eqNum})`;
