@@ -180,3 +180,4 @@ def process_ai_chat(
         "citations": citations_data,
         "suggestedEdit": suggested_edit
     }
+

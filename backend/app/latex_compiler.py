@@ -170,3 +170,4 @@ def compile_manuscript(
             engine="tectonic",
             durationMs=duration
         )
+

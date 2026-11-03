@@ -1,3 +1,5 @@
+@import "./components/latex/overleaf.css";
+
 /* ==========================================================================
    ResearchSathi — Multi-Lingual Research Assistant
    Design System & Master Stylesheet with Glassmorphism & Multi-Lingual Support
@@ -1753,6 +1755,7 @@ body.dark .pdf-tab-orientation-badge {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
 }
 
+
 /* ==========================================================================
    Theme Toggle Button & Dark Mode Component Overrides
    ========================================================================== */
@@ -2606,6 +2609,7 @@ body.dark .benchmark-table td {
   color: #F8FAFC;
 }
 
+
 /* ==========================================================================
    ACADEMIC PAGE DIVIDER (Original Document Preservation)
    ========================================================================== */
@@ -2701,6 +2705,7 @@ body.dark .academic-page-divider .page-divider-badge {
   border-color: rgba(255, 90, 66, 0.4);
   color: var(--brand-primary-light);
 }
+
 
 /* ==========================================================================
    Global User Profile Menu & Sign Out Confirmation Modal

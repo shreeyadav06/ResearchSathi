@@ -134,3 +134,4 @@ def test_ai_direct_authoring_edit_ops():
     assert len(edit_res.ops) > 0
     assert edit_res.ops[0]["op"] in ["replace_section", "insert_after_section", "replace_document", "replace_range"]
     assert edit_res.explanation != ""
+

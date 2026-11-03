@@ -269,3 +269,4 @@ export const LatexEditor: React.FC<LatexEditorProps> = ({ onSelectionChange }) =
     </div>
   );
 };
+

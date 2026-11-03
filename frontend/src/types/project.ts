@@ -118,3 +118,4 @@ export interface ParserHealth {
   latex: { ok: boolean; engine: string; detail: string };
   llm: { ok: boolean; backend: string; detail: string };
 }
+

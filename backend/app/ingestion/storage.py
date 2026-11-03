@@ -107,3 +107,4 @@ def delete_reference(project_id: str, ref_id: str) -> bool:
             print(f"[Storage] Failed to delete reference {ref_id}: {e}")
             return False
     return False
+

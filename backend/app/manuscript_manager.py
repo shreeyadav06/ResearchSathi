@@ -246,3 +246,4 @@ def update_manuscript(
         updatedAt=updated_at
     )
     return True, updated_manuscript, None
+

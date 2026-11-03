@@ -1,4 +1,3 @@
-import { CopilotDock } from "../copilot/CopilotDock";
 import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Sparkles, FileEdit } from "lucide-react";
@@ -114,7 +113,10 @@ export const AppShell: React.FC = () => {
             <div 
               className="document-viewport" 
               style={{ 
-                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined,
+                display: activePage === "workspace" ? "block" : undefined,
+                overflow: activePage === "workspace" ? "hidden" : undefined,
+                height: activePage === "workspace" ? "100%" : undefined
               }}
             >
               <Suspense fallback={<ViewSkeleton />}>
@@ -125,7 +127,7 @@ export const AppShell: React.FC = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    style={{ width: "100%", height: "100%" }}
+                    style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
                   >
                 {activePage === "workspace" && <SplitWorkspace />}
                 {activePage === "search" && <CorpusSearchView />}
@@ -147,7 +149,6 @@ export const AppShell: React.FC = () => {
           </section>
 
           {/* Right Assistant Panel (Docked for Active Document Assistant) */}
-          {activePage === "workspace" && <CopilotDock />}
           {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>

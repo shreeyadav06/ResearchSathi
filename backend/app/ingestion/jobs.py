@@ -63,3 +63,4 @@ def run_async_job(job_id: str, target: Callable[..., Any], *args, **kwargs) -> N
 
     t = threading.Thread(target=worker, daemon=True)
     t.start()
+

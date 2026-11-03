@@ -305,3 +305,4 @@ Future research directions include enhancing zero-shot transfer capabilities and
         "tableCount": len(extracted_tables) or 1,
         "figureCount": len(extracted_figures)
     }
+

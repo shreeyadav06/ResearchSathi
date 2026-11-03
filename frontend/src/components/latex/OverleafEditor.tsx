@@ -1,0 +1,276 @@
+import React, { useMemo, useCallback } from "react";
+import CodeMirror from "@uiw/react-codemirror";
+import { StreamLanguage } from "@codemirror/language";
+import { stex } from "@codemirror/legacy-modes/mode/stex";
+import { autocompletion, CompletionContext } from "@codemirror/autocomplete";
+import { linter, Diagnostic } from "@codemirror/lint";
+import { EditorView, keymap } from "@codemirror/view";
+import { useManuscriptStore } from "../../store/manuscriptStore";
+import {
+  FileCode,
+  Sparkles,
+  Check,
+  X
+} from "lucide-react";
+
+interface OverleafEditorProps {
+  activeFile: "main.tex" | "refs.bib";
+  onSelectionChange?: (sel: { from: number; to: number; text: string }) => void;
+}
+
+export const OverleafEditor: React.FC<OverleafEditorProps> = ({
+  activeFile,
+  onSelectionChange
+}) => {
+  const {
+    source,
+    bib,
+    updateSource,
+    saveManuscript,
+    compileManuscript,
+    diagnostics,
+    references,
+    pendingPatch,
+    applyPendingPatch,
+    rejectPendingPatch
+  } = useManuscriptStore();
+
+  const activeContent = activeFile === "main.tex" ? source : bib;
+
+  // Autocomplete extension
+  const latexCompletion = useMemo(() => {
+    return autocompletion({
+      override: [
+        (context: CompletionContext) => {
+          const word = context.matchBefore(/\\?[a-zA-Z0-9_:]*/);
+          if (!word || (word.from === word.to && !context.explicit)) return null;
+
+          const beforeText = context.state.doc.sliceString(Math.max(0, context.pos - 40), context.pos);
+
+          // \cite{...
+          if (/\\cite\{[a-zA-Z0-9_-]*$/.test(beforeText)) {
+            const citeMatch = beforeText.match(/\\cite\{([a-zA-Z0-9_-]*)$/);
+            const fromPos = citeMatch ? context.pos - citeMatch[1].length : word.from;
+            return {
+              from: fromPos,
+              options: references.map((r) => ({
+                label: r.citeKey || r.id,
+                detail: ` (${r.year || 2026})`,
+                info: r.title,
+                type: "keyword"
+              }))
+            };
+          }
+
+          // \ref{... or \eqref{...
+          if (/\\(?:ref|eqref)\{[a-zA-Z0-9_:-]*$/.test(beforeText)) {
+            const refMatch = beforeText.match(/\\(?:ref|eqref)\{([a-zA-Z0-9_:-]*)$/);
+            const fromPos = refMatch ? context.pos - refMatch[1].length : word.from;
+
+            const docText = context.state.doc.toString();
+            const labelRegex = /\\label\{([^}]+)\}/g;
+            const labels: string[] = [];
+            let m;
+            while ((m = labelRegex.exec(docText)) !== null) {
+              if (!labels.includes(m[1])) labels.push(m[1]);
+            }
+
+            return {
+              from: fromPos,
+              options: labels.map((l) => ({
+                label: l,
+                detail: "label",
+                type: "variable"
+              }))
+            };
+          }
+
+          // Common LaTeX commands
+          const standardCommands = [
+            { label: "\\chapter", detail: "{Title}", apply: "\\chapter{" },
+            { label: "\\section", detail: "{Section Title}", apply: "\\section{" },
+            { label: "\\subsection", detail: "{Subsection Title}", apply: "\\subsection{" },
+            { label: "\\begin{table}", detail: "Table environment", apply: "\\begin{table}[htbp]\n\\centering\n\\caption{}\n\\label{tab:}\n\\begin{tabular}{ll}\n\\toprule\n \\\\\n\\midrule\n \\\\\n\\bottomrule\n\\end{tabular}\n\\end{table}" },
+            { label: "\\begin{figure}", detail: "Figure environment", apply: "\\begin{figure}[htbp]\n\\centering\n\\includegraphics[width=0.8\\linewidth]{}\n\\caption{}\n\\label{fig:}\n\\end{figure}" },
+            { label: "\\begin{equation}", detail: "Math equation", apply: "\\begin{equation}\n\\label{eq:}\n\n\\end{equation}" },
+            { label: "\\cite", detail: "{key}", apply: "\\cite{" },
+            { label: "\\ref", detail: "{label}", apply: "\\ref{" },
+            { label: "\\eqref", detail: "{eq:label}", apply: "\\eqref{" },
+            { label: "\\label", detail: "{name}", apply: "\\label{" },
+            { label: "\\textbf", detail: "{bold}", apply: "\\textbf{" },
+            { label: "\\textit", detail: "{italic}", apply: "\\textit{" },
+            { label: "\\begin{itemize}", detail: "Bullet list", apply: "\\begin{itemize}\n    \\item \n\\end{itemize}" },
+            { label: "\\begin{enumerate}", detail: "Numbered list", apply: "\\begin{enumerate}\n    \\item \n\\end{enumerate}" }
+          ];
+
+          return {
+            from: word.from,
+            options: standardCommands
+          };
+        }
+      ]
+    });
+  }, [references]);
+
+  // Lint diagnostics extension
+  const lintExtension = useMemo(() => {
+    return linter((view) => {
+      if (activeFile !== "main.tex") return [];
+      const codeDiagnostics: Diagnostic[] = [];
+      const doc = view.state.doc;
+      const lineCount = doc.lines;
+
+      for (const diag of diagnostics) {
+        if (diag.line && diag.line >= 1 && diag.line <= lineCount) {
+          const lineObj = doc.line(diag.line);
+          codeDiagnostics.push({
+            from: lineObj.from,
+            to: lineObj.to,
+            severity: diag.severity === "warning" ? "warning" : "error",
+            message: diag.message
+          });
+        }
+      }
+      return codeDiagnostics;
+    });
+  }, [diagnostics, activeFile]);
+
+  // Keymap Ctrl+S
+  const saveKeymap = useMemo(() => {
+    return keymap.of([
+      {
+        key: "Mod-s",
+        run: () => {
+          saveManuscript();
+          compileManuscript();
+          return true;
+        }
+      }
+    ]);
+  }, [saveManuscript, compileManuscript]);
+
+  const handleChange = useCallback(
+    (val: string) => {
+      if (activeFile === "main.tex") {
+        updateSource(val);
+      }
+    },
+    [activeFile, updateSource]
+  );
+
+  const handleUpdate = useCallback(
+    (viewUpdate: any) => {
+      if (onSelectionChange && viewUpdate.state) {
+        const sel = viewUpdate.state.selection.main;
+        if (!sel.empty) {
+          const selectedText = viewUpdate.state.sliceDoc(sel.from, sel.to);
+          onSelectionChange({ from: sel.from, to: sel.to, text: selectedText });
+        } else {
+          onSelectionChange({ from: sel.from, to: sel.to, text: "" });
+        }
+      }
+    },
+    [onSelectionChange]
+  );
+
+  // Compute metrics
+  const words = useMemo(() => {
+    const text = activeContent.trim();
+    return text ? text.split(/\s+/).length : 0;
+  }, [activeContent]);
+
+  const lines = useMemo(() => {
+    return activeContent.split("\n").length;
+  }, [activeContent]);
+
+  return (
+    <div className="ol-editor-pane">
+      {/* Editor Header Bar */}
+      <div className="ol-editor-header">
+        <div className="ol-editor-breadcrumb">
+          <FileCode size={14} color="#38bdf8" />
+          <span>Editor</span>
+          <span>/</span>
+          <strong>{activeFile}</strong>
+        </div>
+
+        <div className="ol-editor-metrics">
+          <span>{lines} lines</span>
+          <span>•</span>
+          <span>{words} words</span>
+          <span>•</span>
+          <span>{activeContent.length} chars</span>
+        </div>
+      </div>
+
+      {/* AI Direct-Authoring Diff Review Banner */}
+      {pendingPatch && (
+        <div className="ol-ai-diff-banner">
+          <div className="ol-ai-diff-text">
+            <Sparkles size={16} color="#c084fc" />
+            <div>
+              <strong>AI Code Modification Ready</strong>
+              <div style={{ fontSize: "11px", opacity: 0.85, marginTop: "2px" }}>
+                {pendingPatch.explanation}
+              </div>
+            </div>
+          </div>
+          <div className="ol-ai-diff-actions">
+            <button onClick={applyPendingPatch} className="ol-btn-accept">
+              <Check size={13} />
+              Accept Code
+            </button>
+            <button onClick={rejectPendingPatch} className="ol-btn-reject">
+              <X size={13} />
+              Reject
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* CodeMirror Source Editor */}
+      <div className="ol-codemirror-wrapper">
+        <CodeMirror
+          value={activeContent}
+          height="100%"
+          theme="dark"
+          extensions={[
+            StreamLanguage.define(stex),
+            latexCompletion,
+            lintExtension,
+            saveKeymap,
+            EditorView.lineWrapping
+          ]}
+          onChange={handleChange}
+          onUpdate={handleUpdate}
+          readOnly={activeFile === "refs.bib"}
+          basicSetup={{
+            lineNumbers: true,
+            highlightActiveLineGutter: true,
+            highlightSpecialChars: true,
+            history: true,
+            foldGutter: true,
+            drawSelection: true,
+            dropCursor: true,
+            allowMultipleSelections: true,
+            indentOnInput: true,
+            bracketMatching: true,
+            closeBrackets: true,
+            autocompletion: true,
+            rectangularSelection: true,
+            crosshairCursor: true,
+            highlightActiveLine: true,
+            highlightSelectionMatches: true,
+            closeBracketsKeymap: true,
+            defaultKeymap: true,
+            searchKeymap: true,
+            historyKeymap: true,
+            foldKeymap: true,
+            completionKeymap: true,
+            lintKeymap: true
+          }}
+        />
+      </div>
+    </div>
+  );
+};
