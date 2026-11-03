@@ -1,5 +1,5 @@
 import React, { useRef, useEffect, useState } from "react";
-import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2, Sparkles, FileEdit } from "lucide-react";
+import { Copy, ExternalLink, Trash2, Clock, FolderPlus, ShieldCheck, CheckCircle2, BotMessageSquare, FileEdit } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
 import { useWorkspaceStore } from "../../store/workspaceStore";
@@ -86,10 +86,10 @@ export const DiscussionFeed: React.FC = () => {
       {messages.length === 0 && (
         <div style={{ display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", padding: "40px 16px", textAlign: "center", color: "#64748B" }}>
           <div style={{ width: "42px", height: "42px", borderRadius: "12px", background: "#FFF0ED", display: "flex", alignItems: "center", justifyContent: "center", color: "#E8432A", marginBottom: "12px" }}>
-            <Sparkles size={20} />
+            <BotMessageSquare size={20} strokeWidth={1.8} />
           </div>
           <h4 style={{ margin: "0 0 6px 0", fontSize: "14px", fontWeight: 600, color: "#1E293B" }}>
-            {chatMode === "authoring" ? "Multilingual Paper Authoring Assistant" : "Academic AI Assistant"}
+            {chatMode === "authoring" ? "Multilingual Paper Authoring Assistant" : "Scholar Research Assistant"}
           </h4>
           <p style={{ margin: 0, fontSize: "12px", lineHeight: 1.5, maxWidth: "260px" }}>
             {chatMode === "authoring"

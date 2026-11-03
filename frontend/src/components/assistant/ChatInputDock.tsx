@@ -8,7 +8,7 @@ import {
   RefreshCw, 
   PenTool, 
   BookOpen, 
-  Sparkles,
+  Plus,
   AlertCircle,
   X,
   FileEdit
@@ -437,7 +437,7 @@ export const ChatInputDock: React.FC = () => {
             title="Start New Discussion Session" 
             aria-label="New Session"
           >
-            <Sparkles size={14} strokeWidth={1.8} />
+            <Plus size={14} strokeWidth={1.8} />
           </button>
 
           <button 

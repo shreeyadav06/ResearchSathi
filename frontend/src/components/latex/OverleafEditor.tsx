@@ -12,7 +12,7 @@ import { useManuscriptStore } from "../../store/manuscriptStore";
 import { useResearch } from "../../context/ResearchContext";
 import {
   FileCode,
-  Sparkles,
+  GitPullRequest,
   Check,
   X
 } from "lucide-react";
@@ -221,13 +221,13 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
         </div>
       </div>
 
-      {/* AI Direct-Authoring Diff Review Banner */}
+      {/* Proposed Manuscript Update Review Banner */}
       {pendingPatch && (
         <div className="ol-ai-diff-banner">
           <div className="ol-ai-diff-text">
-            <Sparkles size={16} color="#c084fc" />
+            <GitPullRequest size={15} strokeWidth={1.8} />
             <div>
-              <strong>AI Code Modification Ready</strong>
+              <strong>Proposed Manuscript Update</strong>
               <div style={{ fontSize: "11px", opacity: 0.85, marginTop: "2px" }}>
                 {pendingPatch.explanation}
               </div>
@@ -236,11 +236,11 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           <div className="ol-ai-diff-actions">
             <button onClick={applyPendingPatch} className="ol-btn-accept">
               <Check size={13} />
-              Accept Code
+              Apply Update
             </button>
             <button onClick={rejectPendingPatch} className="ol-btn-reject">
               <X size={13} />
-              Reject
+              Discard
             </button>
           </div>
         </div>

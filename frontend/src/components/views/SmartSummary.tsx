@@ -1,6 +1,6 @@
 import React from "react";
 import { useResearch } from "../../context/ResearchContext";
-import { Sparkles } from "lucide-react";
+import { ScrollText } from "lucide-react";
 
 export const SmartSummaryView: React.FC = () => {
   const { allPapers } = useResearch();
@@ -21,7 +21,7 @@ export const SmartSummaryView: React.FC = () => {
             justifyContent: "center",
             margin: "0 auto 16px auto"
           }}>
-            <Sparkles size={24} />
+            <ScrollText size={24} strokeWidth={1.8} />
           </div>
           <h3 style={{ fontSize: "18px", fontWeight: 700, color: "var(--text-primary)", marginBottom: "8px" }}>
             No Reference Papers Uploaded Yet

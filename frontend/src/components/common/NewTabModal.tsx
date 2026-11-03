@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Upload, FileEdit, X, Globe, Search, CheckCircle2, ArrowLeft, PlusCircle, Sparkles } from "lucide-react";
+import { Upload, FileEdit, X, Globe, Search, CheckCircle2, ArrowLeft, PlusCircle } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
 import { useWorkspaceStore } from "../../store/workspaceStore";
@@ -439,7 +439,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => 
             <div style={{ flex: 1, overflowY: "auto", maxHeight: "340px", border: "1px solid #E2E8F0", borderRadius: "10px", padding: "10px", background: "#F8FAFC" }}>
               {scrapedResults.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "36px 16px", color: "#64748B", fontSize: "13px" }}>
-                  <Sparkles size={22} color="#0D9488" style={{ marginBottom: "8px" }} />
+                  <Search size={22} color="#0D9488" style={{ marginBottom: "8px" }} />
                   <div>Enter a research topic above to scrape papers from arXiv, Semantic Scholar, or Google Scholar.</div>
                 </div>
               ) : (

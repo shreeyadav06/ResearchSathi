@@ -17,7 +17,8 @@
   --ol-text-muted: #8c827a;
   --ol-accent-green: #10b981;
   --ol-accent-blue: #e04f33;
-  --ol-accent-purple: #8b5cf6;
+  --ol-accent-primary: #0284c7;
+  --ol-accent-purple: #0284c7;
   --ol-accent-amber: #f59e0b;
   --ol-accent-red: #ef4444;
   --ol-hover-bg: rgba(224, 79, 51, 0.06);
@@ -195,21 +196,38 @@
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 6px 14px;
+  padding: 6px 13px;
   border-radius: 6px;
-  background: linear-gradient(135deg, #7c3aed 0%, #4f46e5 100%);
-  color: #ffffff;
-  font-size: 12.5px;
-  font-weight: 600;
-  border: none;
+  background: #1e293b;
+  color: #f8fafc;
+  font-size: 12px;
+  font-weight: 500;
+  border: 1px solid rgba(255, 255, 255, 0.12);
   cursor: pointer;
-  box-shadow: 0 1px 4px rgba(124, 58, 237, 0.3);
-  transition: all 0.15s ease;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 .ol-report-btn:hover:not(:disabled) {
-  opacity: 0.92;
+  background: #0f172a;
+  border-color: rgba(255, 255, 255, 0.22);
   transform: translateY(-0.5px);
+}
+
+.ol-report-btn:active:not(:disabled) {
+  transform: translateY(0) scale(0.99);
+}
+
+[data-theme="light"] .ol-report-btn {
+  background: #ffffff;
+  color: #0f172a;
+  border: 1px solid #cbd5e1;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
+}
+
+[data-theme="light"] .ol-report-btn:hover:not(:disabled) {
+  background: #f8fafc;
+  border-color: #94a3b8;
 }
 
 .ol-report-btn:disabled {
@@ -372,7 +390,7 @@
 }
 
 .ol-upload-dropzone:hover {
-  border-color: var(--ol-accent-purple);
+  border-color: #0284c7;
   background: rgba(139, 92, 246, 0.05);
 }
 
@@ -461,24 +479,29 @@
   color: var(--ol-text-muted);
 }
 
-/* AI Direct-Authoring Diff Banner */
+/* Proposed Manuscript Update Review Banner */
 .ol-ai-diff-banner {
-  background: linear-gradient(90deg, #2e1d44 0%, #1e1e28 100%);
-  border-bottom: 1px solid rgba(139, 92, 246, 0.4);
-  padding: 10px 14px;
+  background: var(--ol-bg-topbar);
+  border-bottom: 1px solid var(--ol-border);
+  padding: 8px 14px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 12px;
   font-size: 12px;
-  animation: slideDown 0.2s ease-out;
+  animation: slideDown 0.15s cubic-bezier(0.16, 1, 0.3, 1);
   z-index: 10;
+}
+
+[data-theme="light"] .ol-ai-diff-banner {
+  background: #f8fafc;
+  border-bottom: 1px solid #e2e8f0;
 }
 
 @keyframes slideDown {
   from {
     opacity: 0;
-    transform: translateY(-8px);
+    transform: translateY(-4px);
   }
   to {
     opacity: 1;
@@ -490,7 +513,7 @@
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #e9d5ff;
+  color: var(--ol-text-primary);
 }
 
 .ol-ai-diff-actions {
@@ -505,17 +528,38 @@
   gap: 4px;
   padding: 5px 12px;
   border-radius: 5px;
-  background: #8b5cf6;
+  background: #059669;
   color: #ffffff;
   font-size: 11.5px;
-  font-weight: 600;
-  border: none;
+  font-weight: 500;
+  border: 1px solid rgba(0, 0, 0, 0.1);
   cursor: pointer;
   transition: all 0.12s ease;
 }
 
 .ol-btn-accept:hover {
-  background: #7c3aed;
+  background: #047857;
+}
+
+.ol-btn-reject {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 5px 10px;
+  border-radius: 5px;
+  background: transparent;
+  color: var(--ol-text-muted);
+  font-size: 11.5px;
+  font-weight: 500;
+  border: 1px solid var(--ol-border);
+  cursor: pointer;
+  transition: all 0.12s ease;
+}
+
+.ol-btn-reject:hover {
+  background: rgba(239, 68, 68, 0.1);
+  color: #ef4444;
+  border-color: rgba(239, 68, 68, 0.3);
 }
 
 .ol-btn-reject {
@@ -729,29 +773,37 @@
 /* Reference mode banner */
 .ol-reference-banner {
   height: 36px;
-  background: #1e1b4b;
-  border-bottom: 1px solid rgba(139, 92, 246, 0.3);
+  background: #0f172a;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
   padding: 0 12px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   font-size: 11.5px;
-  color: #c7d2fe;
+  color: #e2e8f0;
+}
+
+[data-theme="light"] .ol-reference-banner {
+  background: #f1f5f9;
+  border-bottom: 1px solid #cbd5e1;
+  color: #1e293b;
 }
 
 .ol-reference-banner button {
   background: rgba(255, 255, 255, 0.12);
-  border: none;
+  border: 1px solid rgba(255, 255, 255, 0.15);
   color: #ffffff;
   border-radius: 4px;
   padding: 3px 8px;
   font-size: 11px;
   cursor: pointer;
-  transition: background 0.12s ease;
+  transition: all 0.12s ease;
 }
 
-.ol-reference-banner button:hover {
-  background: rgba(255, 255, 255, 0.22);
+[data-theme="light"] .ol-reference-banner button {
+  background: #ffffff;
+  border: 1px solid #cbd5e1;
+  color: #0f172a;
 }
 
 /* Compile Log Drawer */
@@ -847,7 +899,7 @@
 
 .ol-chat-bubble.user {
   align-self: flex-end;
-  background-color: var(--ol-accent-purple);
+  background-color: #0284c7;
   color: #ffffff;
   border-bottom-right-radius: 2px;
 }
@@ -949,7 +1001,7 @@
 }
 
 .ol-copilot-form:focus-within {
-  border-color: var(--ol-accent-purple);
+  border-color: #0284c7;
 }
 
 .ol-copilot-input {

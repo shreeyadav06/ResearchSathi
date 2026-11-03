@@ -6,7 +6,7 @@ import { autocompletion, CompletionContext } from "@codemirror/autocomplete";
 import { linter, Diagnostic } from "@codemirror/lint";
 import { EditorView, keymap } from "@codemirror/view";
 import { useManuscriptStore } from "../../store/manuscriptStore";
-import { Check, X, Sparkles, BookOpen } from "lucide-react";
+import { Check, X, GitPullRequest, BookOpen } from "lucide-react";
 
 interface LatexEditorProps {
   onSelectionChange?: (selection: { from: number; to: number; text: string }) => void;
@@ -164,14 +164,14 @@ export const LatexEditor: React.FC<LatexEditorProps> = ({ onSelectionChange }) =
     <div className="flex flex-col h-full bg-[#1e1e1e] text-[#d4d4d4] font-mono relative overflow-hidden">
       {/* Pending AI Patch Review Banner */}
       {pendingPatch && (
-        <div className="bg-[#2d2438] border-b border-[#a855f7]/40 p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs z-10 animate-fadeIn">
+        <div className="bg-slate-900 border-b border-slate-700/70 p-3 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3 text-xs z-10 animate-fadeIn">
           <div className="flex items-center gap-2">
-            <span className="p-1.5 rounded bg-purple-500/20 text-purple-300">
-              <Sparkles className="w-4 h-4 animate-pulse" />
+            <span className="p-1.5 rounded bg-emerald-500/10 text-emerald-400">
+              <GitPullRequest className="w-4 h-4" />
             </span>
             <div>
-              <div className="font-semibold text-purple-200 flex items-center gap-2">
-                AI Direct-Authoring Patch Ready
+              <div className="font-semibold text-slate-200 flex items-center gap-2">
+                Proposed Manuscript Update
                 {pendingPatch.citations.length > 0 && (
                   <span className="px-1.5 py-0.5 rounded bg-purple-900/60 text-purple-300 text-[10px]">
                     Cites: {pendingPatch.citations.join(", ")}

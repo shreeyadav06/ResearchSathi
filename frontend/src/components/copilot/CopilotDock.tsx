@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { useManuscriptStore } from "../../store/manuscriptStore";
 import { projectApi } from "../../services/projectApi";
 import {
-  Sparkles,
+  BotMessageSquare,
   Send,
   ChevronRight,
   FileCode2,
@@ -105,10 +105,10 @@ export const CopilotDock: React.FC<CopilotDockProps> = ({ currentSelection }) =>
     return (
       <button
         onClick={() => setIsOpen(true)}
-        className="fixed bottom-6 right-6 z-40 px-3.5 py-2.5 rounded-full bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white shadow-xl flex items-center gap-2 text-xs font-semibold transition-all hover:scale-105"
+        className="fixed bottom-6 right-6 z-40 px-3.5 py-2.5 rounded-full bg-slate-900 hover:bg-slate-800 text-slate-100 border border-slate-700/80 shadow-lg flex items-center gap-2 text-xs font-medium transition-all hover:scale-102"
       >
-        <Sparkles className="w-4 h-4" />
-        AI LaTeX Copilot
+        <BotMessageSquare className="w-4 h-4" strokeWidth={1.8} />
+        Scholar Assistant
       </button>
     );
   }
@@ -118,11 +118,11 @@ export const CopilotDock: React.FC<CopilotDockProps> = ({ currentSelection }) =>
       {/* Copilot Header */}
       <div className="h-11 bg-[#202024] border-b border-white/10 px-3.5 flex items-center justify-between text-xs">
         <div className="flex items-center gap-2 font-semibold text-white">
-          <span className="p-1 rounded bg-purple-500/20 text-purple-400">
-            <Sparkles className="w-3.5 h-3.5" />
+          <span className="p-1 rounded bg-sky-500/10 text-sky-400">
+            <BotMessageSquare className="w-3.5 h-3.5" strokeWidth={1.8} />
           </span>
-          <span>AI LaTeX Copilot</span>
-          <span className="px-1.5 py-0.5 rounded text-[10px] bg-purple-900/50 text-purple-300 font-mono">
+          <span>Scholar Assistant</span>
+          <span className="px-1.5 py-0.5 rounded text-[10px] bg-slate-800 text-slate-300 font-mono">
             Direct-Authoring
           </span>
         </div>

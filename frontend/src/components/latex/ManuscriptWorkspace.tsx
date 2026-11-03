@@ -5,7 +5,7 @@ import { useManuscriptStore } from "../../store/manuscriptStore";
 import { projectApi } from "../../services/projectApi";
 import {
   Play,
-  Sparkles,
+  Layers,
   Loader2,
   AlertTriangle,
   Check,
@@ -91,7 +91,7 @@ export const ManuscriptWorkspace: React.FC<ManuscriptWorkspaceProps> = ({ onSele
       <div className="h-11 bg-[#252528] border-b border-white/10 px-4 flex items-center justify-between text-xs text-gray-300">
         <div className="flex items-center gap-3">
           <div className="flex items-center gap-1.5 font-semibold text-white">
-            <FileCode2 className="w-4 h-4 text-purple-400" />
+            <FileCode2 className="w-4 h-4 text-slate-300" />
             <span>main.tex</span>
           </div>
 
@@ -145,7 +145,7 @@ export const ManuscriptWorkspace: React.FC<ManuscriptWorkspaceProps> = ({ onSele
           <button
             onClick={handleGenerateReport}
             disabled={isGeneratingReport}
-            className="px-3 py-1.5 rounded bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 disabled:opacity-50 text-white font-medium flex items-center gap-1.5 shadow transition-all"
+            className="px-3 py-1.5 rounded bg-slate-900 hover:bg-slate-800 disabled:opacity-50 text-slate-100 font-medium flex items-center gap-1.5 border border-slate-700 shadow-sm transition-all"
           >
             {isGeneratingReport ? (
               <>
@@ -154,8 +154,8 @@ export const ManuscriptWorkspace: React.FC<ManuscriptWorkspaceProps> = ({ onSele
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Generate Grounded Report</span>
+                <Layers className="w-3.5 h-3.5" strokeWidth={1.8} />
+                <span>Synthesize Literature Review</span>
               </>
             )}
           </button>

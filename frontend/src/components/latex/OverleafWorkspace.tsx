@@ -7,7 +7,8 @@ import { useManuscriptStore } from "../../store/manuscriptStore";
 import { projectApi } from "../../services/projectApi";
 import {
   Play,
-  Sparkles,
+  Layers,
+  BotMessageSquare,
   Download,
   FolderOpen,
   Columns,
@@ -235,8 +236,8 @@ export const OverleafWorkspace: React.FC = () => {
               </>
             ) : (
               <>
-                <Sparkles size={14} />
-                <span>Generate Grounded Report</span>
+                <Layers size={14} strokeWidth={1.8} />
+                <span>Synthesize Literature Review</span>
               </>
             )}
           </button>
@@ -284,10 +285,9 @@ export const OverleafWorkspace: React.FC = () => {
           <button
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
-            title="Toggle AI LaTeX Copilot"
-            
+            title="Toggle Scholar Assistant"
           >
-            <Sparkles size={15} />
+            <BotMessageSquare size={15} strokeWidth={1.8} />
           </button>
         </div>
       </header>
@@ -375,7 +375,7 @@ export const OverleafWorkspace: React.FC = () => {
         )}
         </div>
 
-        {/* 5. Docked AI LaTeX Copilot */}
+        {/* 5. Docked Scholar Assistant */}
         <OverleafCopilot
           isOpen={isCopilotOpen}
           onToggle={() => setIsCopilotOpen((v) => !v)}
@@ -390,7 +390,7 @@ export const OverleafWorkspace: React.FC = () => {
             <div key={t.id} className={`ol-toast ${t.type}`}>
               {t.type === "success" && <Check size={14} color="#34d399" />}
               {t.type === "error" && <AlertTriangle size={14} color="#f87171" />}
-              {t.type === "info" && <Sparkles size={14} color="#60a5fa" />}
+              {t.type === "info" && <Check size={14} color="#38bdf8" />}
               {t.type === "warning" && <AlertTriangle size={14} color="#fbbf24" />}
               <span>{t.text}</span>
             </div>

@@ -18,7 +18,7 @@ import {
   Download, 
   AtSign, 
   CheckCircle2, 
-  Sparkles,
+  FileText,
   Table,
   Plus,
   ImagePlus,
@@ -901,7 +901,7 @@ ${bibLatex}
       {Object.keys(citationsInDraft).length > 0 && (
         <div className="verified-claims-shelf">
           <span className="verified-claims-label">
-            <Sparkles size={12} color="var(--brand-primary)" /> Verified Claims:
+            <CheckCircle2 size={12} color="var(--brand-primary)" /> Verified Claims:
           </span>
           {Object.values(citationsInDraft).map((cit) => (
             <div
@@ -1200,8 +1200,8 @@ ${bibLatex}
                   gap: 6
                 }}
               >
-                <Sparkles size={14} />
-                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Write Full Research Paper'}</span>
+                <FileText size={14} />
+                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Synthesize Research Manuscript'}</span>
               </button>
             </div>
           </div>

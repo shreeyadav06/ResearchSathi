@@ -2,7 +2,7 @@ import React, { useState, useRef, useEffect } from "react";
 import { useManuscriptStore } from "../../store/manuscriptStore";
 import { projectApi } from "../../services/projectApi";
 import {
-  Sparkles,
+  BotMessageSquare,
   Send,
   ChevronRight,
   FileCode2,
@@ -41,7 +41,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     {
       id: "init",
       sender: "ai",
-      text: "Hello! I am your **ResearchSathi Grounded LaTeX Copilot**. Ask me to synthesize literature, explain methodologies, or use `/rewrite`, `/cite`, or `/generate-report` to modify the manuscript directly."
+      text: "ResearchSathi **Scholar Assistant**. Formulate evidence-backed syntheses, audit citations, or execute `/rewrite` and `/cite` to update the manuscript directly."
     }
   ]);
   const [input, setInput] = useState<string>("");
@@ -147,8 +147,8 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       {/* Header */}
       <div className="ol-copilot-header">
         <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          <Sparkles size={14} color="var(--ol-accent-purple)" />
-          <span>AI LaTeX Copilot</span>
+          <BotMessageSquare size={14} strokeWidth={1.8} />
+          <span>Scholar Assistant</span>
         </span>
         <button
           onClick={onToggle}
@@ -206,9 +206,9 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
 
         {isTyping && (
           <div className="ol-chat-bubble ai" style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-            <Loader2 size={13} className="spin" color="var(--ol-accent-purple)" />
+            <Loader2 size={13} className="spin" color="var(--ol-text-muted)" />
             <span style={{ fontSize: "11px", color: "var(--ol-text-secondary)" }}>
-              Formulating grounded LaTeX synthesis...
+              Querying references and structuring LaTeX...
             </span>
           </div>
         )}

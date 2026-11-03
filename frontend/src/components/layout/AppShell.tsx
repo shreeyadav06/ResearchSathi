@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, Sparkles, FileEdit } from "lucide-react";
+import { FileText, ScrollText, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
@@ -100,8 +100,8 @@ export const AppShell: React.FC = () => {
                     className={`content-tab-btn ${contentView === "summary" ? "active" : ""}`}
                     onClick={() => setContentView("summary")}
                   >
-                    <Sparkles size={15} strokeWidth={1.8} />
-                    <span>Smart Summary</span>
+                    <ScrollText size={15} strokeWidth={1.8} />
+                    <span>Executive Summary</span>
                   </button>
                 </nav>
 
