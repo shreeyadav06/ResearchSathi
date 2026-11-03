@@ -3046,3 +3046,69 @@ body.dark .rs-confirm-btn-cancel:hover {
   background: #D3361E;
   box-shadow: 0 4px 12px rgba(232, 67, 42, 0.35);
 }
+
+
+/* --- Full-Screen Overleaf Workspace Mode (Zero Bleed / 100vw x 100vh) --- */
+.page-container.workspace-mode {
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--ol-bg-editor, #1e1e1e) !important;
+}
+
+.page-container.workspace-mode::before,
+.page-container.workspace-mode::after {
+  display: none !important;
+}
+
+.app-shell.workspace-mode {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+}
+
+.app-shell.workspace-mode::after {
+  display: none !important;
+}
+
+.main-workspace.workspace-mode {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+}
+
+.primary-canvas.workspace-mode {
+  width: calc(100vw - var(--sidebar-width)) !important;
+  height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--ol-bg-editor, #1e1e1e) !important;
+}
+
+/* Sidebar rail padding and top icon alignment */
+.sidebar-rail {
+  padding: 14px 0 16px 0 !important;
+  justify-content: flex-start !important;
+}
+
+.sidebar-nav-group {
+  padding-top: 4px !important;
+}

@@ -61,20 +61,21 @@ const ViewSkeleton: React.FC = () => (
 
 export const AppShell: React.FC = () => {
   const { activePage, contentView, setContentView } = useResearch();
+  const isWorkspace = activePage === "workspace";
 
   return (
-    <div className="page-container">
-      <div className="app-shell" id="appShell" data-lenis-prevent>
-        {/* Global Top Navigation Bar */}
-        <TopBar />
+    <div className={`page-container ${isWorkspace ? "workspace-mode" : ""}`}>
+      <div className={`app-shell ${isWorkspace ? "workspace-mode" : ""}`} id="appShell" data-lenis-prevent>
+        {/* Global Top Navigation Bar (Hidden in dedicated full-screen LaTeX workspace) */}
+        {!isWorkspace && <TopBar />}
 
         {/* Main Workspace */}
-        <main className="main-workspace">
+        <main className={`main-workspace ${isWorkspace ? "workspace-mode" : ""}`}>
           {/* Vertical Icon Rail */}
           <Sidebar />
 
           {/* Primary View Canvas */}
-          <section className="primary-canvas" aria-label="Document Viewport">
+          <section className={`primary-canvas ${isWorkspace ? "workspace-mode" : ""}`} aria-label="Document Viewport">
             {activePage === "assistant" && (
               <>
                 {/* Content Navigation Tab Bar */}

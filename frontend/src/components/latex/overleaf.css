@@ -232,6 +232,8 @@
 /* --- 1. Left Project File Explorer Drawer --- */
 .ol-filetree {
   width: 250px;
+  min-width: 180px;
+  max-width: 340px;
   height: 100%;
   background-color: var(--ol-bg-filetree);
   border-right: 1px solid var(--ol-border);
@@ -243,13 +245,17 @@
 }
 
 .ol-filetree.collapsed {
-  width: 0px;
+  width: 0px !important;
+  min-width: 0px !important;
   overflow: hidden;
   border-right: none;
 }
 
 .ol-filetree-header {
   height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  box-sizing: border-box;
   padding: 0 14px;
   display: flex;
   align-items: center;
@@ -359,18 +365,35 @@
 }
 
 /* --- 2. Center Code Editor Pane --- */
+.ol-editor-container {
+  height: 100%;
+  min-height: 0;
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  position: relative;
+  background-color: var(--ol-bg-editor);
+}
+
 .ol-editor-pane {
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  min-width: 320px;
+  flex: 1;
   overflow: hidden;
   background-color: var(--ol-bg-editor);
   position: relative;
 }
 
 .ol-editor-header {
-  height: 38px;
-  background-color: rgba(0, 0, 0, 0.1);
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  box-sizing: border-box;
+  background-color: rgba(0, 0, 0, 0.12);
   border-bottom: 1px solid var(--ol-border);
   display: flex;
   align-items: center;
@@ -477,22 +500,60 @@
   color: #ffffff;
 }
 
-/* CodeMirror Scrollport */
+/* CodeMirror Scrollport with Full Height Span */
 .ol-codemirror-wrapper {
   flex: 1;
-  overflow: auto;
+  height: 100%;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
   position: relative;
+  background-color: var(--ol-bg-editor);
+}
+
+.ol-codemirror-wrapper > div {
+  height: 100% !important;
+  min-height: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  background-color: var(--ol-bg-editor) !important;
 }
 
 .ol-codemirror-wrapper .cm-editor {
   height: 100% !important;
-  font-family: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
-  font-size: 13.5px !important;
-  line-height: 1.65 !important;
+  min-height: 100% !important;
+  flex: 1 !important;
+  background-color: var(--ol-bg-editor) !important;
+  color: var(--ol-text-primary) !important;
+  font-family: 'JetBrains Mono', Fira Code, SFMono-Regular, Menlo, Monaco, Consolas, monospace !important;
+  font-size: 13px !important;
+  line-height: 1.6 !important;
+  outline: none !important;
 }
 
 .ol-codemirror-wrapper .cm-scroller {
-  padding: 8px 0;
+  height: 100% !important;
+  min-height: 100% !important;
+  flex: 1 !important;
+  overflow: auto !important;
+  font-family: inherit !important;
+  line-height: 1.6 !important;
+  background-color: var(--ol-bg-editor) !important;
+}
+
+.ol-codemirror-wrapper .cm-gutters {
+  background-color: var(--ol-bg-filetree, #252526) !important;
+  border-right: 1px solid var(--ol-border) !important;
+  color: var(--ol-text-muted) !important;
+  min-height: 100% !important;
+}
+
+.ol-codemirror-wrapper .cm-content {
+  min-height: 100% !important;
+  padding: 8px 12px !important;
+  background-color: var(--ol-bg-editor) !important;
 }
 
 /* --- 3. Drag Resizer Gutter --- */
@@ -515,6 +576,8 @@
   display: flex;
   flex-direction: column;
   height: 100%;
+  min-height: 0;
+  min-width: 320px;
   overflow: hidden;
   background-color: var(--ol-bg-preview);
   border-left: 1px solid var(--ol-border);
@@ -522,7 +585,10 @@
 }
 
 .ol-preview-toolbar {
-  height: 38px;
+  height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  box-sizing: border-box;
   background-color: rgba(0, 0, 0, 0.2);
   border-bottom: 1px solid var(--ol-border);
   display: flex;
@@ -658,6 +724,8 @@
 /* --- 5. Docked AI Copilot Drawer --- */
 .ol-copilot {
   width: 330px;
+  min-width: 280px;
+  max-width: 440px;
   height: 100%;
   background-color: var(--ol-bg-copilot);
   border-left: 1px solid var(--ol-border);
@@ -669,13 +737,17 @@
 }
 
 .ol-copilot.collapsed {
-  width: 0px;
+  width: 0px !important;
+  min-width: 0px !important;
   overflow: hidden;
   border-left: none;
 }
 
 .ol-copilot-header {
   height: 40px;
+  min-height: 40px;
+  max-height: 40px;
+  box-sizing: border-box;
   padding: 0 12px;
   display: flex;
   align-items: center;
@@ -835,4 +907,214 @@
 .ol-copilot-send:disabled {
   opacity: 0.3;
   cursor: not-allowed;
+}
+
+
+
+/* --- Interactive Empty PDF Card --- */
+.ol-empty-pdf-card {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  margin: auto;
+  max-width: 380px;
+  padding: 32px 24px;
+  background: var(--ol-bg-topbar, #1e1e1e);
+  border: 1px solid var(--ol-border);
+  border-radius: 12px;
+  text-align: center;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  animation: fadeIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ol-empty-pdf-icon {
+  width: 56px;
+  height: 56px;
+  border-radius: 14px;
+  background: rgba(59, 130, 246, 0.12);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  margin-bottom: 16px;
+}
+
+.ol-empty-pdf-title {
+  font-size: 15px;
+  font-weight: 600;
+  color: var(--ol-text-primary);
+  margin: 0 0 6px 0;
+}
+
+.ol-empty-pdf-desc {
+  font-size: 12px;
+  color: var(--ol-text-secondary);
+  line-height: 1.5;
+  margin: 0 0 20px 0;
+}
+
+.ol-empty-recompile-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 18px;
+  border-radius: 7px;
+  background: #10b981;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
+  transition: all 0.15s ease;
+}
+
+.ol-empty-recompile-btn:hover:not(:disabled) {
+  background: #059669;
+  transform: translateY(-1px);
+}
+
+.ol-empty-recompile-btn:disabled {
+  opacity: 0.6;
+  cursor: not-allowed;
+}
+
+.ol-empty-shortcuts {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-top: 14px;
+  font-size: 11px;
+}
+
+.ol-kbd-badge {
+  display: inline-block;
+  padding: 2px 6px;
+  border-radius: 4px;
+  background: rgba(255, 255, 255, 0.08);
+  border: 1px solid rgba(255, 255, 255, 0.15);
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 10.5px;
+  color: var(--ol-text-primary);
+}
+
+.ol-kbd-separator {
+  color: var(--ol-text-muted);
+}
+
+/* --- Inline Version Conflict Banner --- */
+.ol-conflict-banner {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 14px;
+  background: rgba(239, 68, 68, 0.15);
+  border-bottom: 1px solid rgba(239, 68, 68, 0.35);
+  color: #fca5a5;
+  font-size: 12px;
+  z-index: 20;
+}
+
+.ol-conflict-btn {
+  padding: 3px 8px;
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+  cursor: pointer;
+  border: none;
+  transition: all 0.12s ease;
+}
+
+.ol-conflict-btn.reload {
+  background: rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+}
+
+.ol-conflict-btn.reload:hover {
+  background: rgba(255, 255, 255, 0.22);
+}
+
+.ol-conflict-btn.overwrite {
+  background: #ef4444;
+  color: #ffffff;
+}
+
+.ol-conflict-btn.overwrite:hover {
+  background: #dc2626;
+}
+
+/* --- Floating Status Toast Notifications --- */
+.ol-toast-container {
+  position: fixed;
+  bottom: 20px;
+  right: 20px;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  z-index: 9999;
+  pointer-events: none;
+}
+
+.ol-toast {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 9px 14px;
+  border-radius: 8px;
+  background: #1e1e24;
+  border: 1px solid rgba(255, 255, 255, 0.12);
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  animation: slideInUp 0.18s ease-out;
+}
+
+@keyframes slideInUp {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: translateY(0); }
+}
+
+.ol-toast.success {
+  border-left: 3px solid #10b981;
+}
+
+.ol-toast.error {
+  border-left: 3px solid #ef4444;
+}
+
+.ol-toast.info {
+  border-left: 3px solid #3b82f6;
+}
+
+.ol-toast.warning {
+  border-left: 3px solid #f59e0b;
+}
+
+/* Inline Code in Copilot */
+.ol-inline-code {
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 11px;
+  background: rgba(255, 255, 255, 0.1);
+  padding: 1px 4px;
+  border-radius: 3px;
+  color: #38bdf8;
+}
+
+.ol-chat-text {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+/* Drag over feedback for dropzone */
+.ol-upload-dropzone.drag-over {
+  border-color: var(--ol-accent-blue) !important;
+  background: rgba(59, 130, 246, 0.12) !important;
 }

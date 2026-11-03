@@ -49,8 +49,51 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   const chatEndRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
-    chatEndRef.current?.scrollIntoView({ behavior: "smooth" });
+    chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
+
+  const renderFormattedContent = (rawText: string) => {
+    const lines = rawText.split("\n");
+    return lines.map((line, lineIdx) => {
+      const parts: React.ReactNode[] = [];
+      const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
+      let lastIndex = 0;
+      let match;
+
+      while ((match = regex.exec(line)) !== null) {
+        if (match.index > lastIndex) {
+          parts.push(line.substring(lastIndex, match.index));
+        }
+        const token = match[0];
+        if (token.startsWith("**") && token.endsWith("**")) {
+          parts.push(
+            <strong key={`b-${lineIdx}-${match.index}`} style={{ fontWeight: 600, color: "var(--ol-text-primary)" }}>
+              {token.slice(2, -2)}
+            </strong>
+          );
+        } else if (token.startsWith("`") && token.endsWith("`")) {
+          parts.push(
+            <code
+              key={`c-${lineIdx}-${match.index}`}
+              className="ol-inline-code"
+            >
+              {token.slice(1, -1)}
+            </code>
+          );
+        }
+        lastIndex = regex.lastIndex;
+      }
+      if (lastIndex < line.length) {
+        parts.push(line.substring(lastIndex));
+      }
+
+      return (
+        <div key={lineIdx} style={{ minHeight: line.trim() ? undefined : "8px" }}>
+          {parts.length > 0 ? parts : "\u00A0"}
+        </div>
+      );
+    });
+  };
 
   const handleSend = async (customPrompt?: string) => {
     const textToSend = customPrompt || input;
@@ -124,7 +167,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             key={m.id}
             className={`ol-chat-bubble ${m.sender}`}
           >
-            <div style={{ whiteSpace: "pre-wrap" }}>{m.text}</div>
+            <div className="ol-chat-text">{renderFormattedContent(m.text)}</div>
 
             {/* Citations */}
             {m.citations && m.citations.length > 0 && (
@@ -191,6 +234,12 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           className="ol-cmd-chip"
         >
           /cite
+        </button>
+        <button
+          onClick={() => handleSend("/generate-report synthesize complete grounded IMRaD manuscript")}
+          className="ol-cmd-chip"
+        >
+          /generate-report
         </button>
       </div>
 
