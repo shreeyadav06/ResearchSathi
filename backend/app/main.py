@@ -28,7 +28,7 @@ import os
 import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends, Query
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Response, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 import shutil
@@ -547,6 +547,7 @@ def get_parser_health():
 async def upload_project_references(
     pid: str,
     files: List[UploadFile] = File(...),
+    technique: str = Form("auto"),
     user: Dict[str, Any] = Depends(get_current_user)
 ):
     if not files:
@@ -570,9 +571,9 @@ async def upload_project_references(
         ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
         job = create_job("parse", stage=f"Queued parsing for {filename}")
 
-        def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str]):
-            update_job(job_id, status="running", progress=0.2, stage="Parsing with OpenDataLoader & MinerU")
-            detail = ingest_reference_pdf(p_bytes, fname, proj_id, r_id, existing_keys=keys)
+        def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str], tech: str):
+            update_job(job_id, status="running", progress=0.2, stage=f"Parsing with {tech} engine")
+            detail = ingest_reference_pdf(p_bytes, fname, proj_id, r_id, existing_keys=keys, technique=tech)
 
             paper_dict = {
                 "id": r_id,
@@ -599,7 +600,7 @@ async def upload_project_references(
 
             update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.dict())
 
-        run_async_job(job.id, parse_worker, contents, filename, pid, ref_id, existing_keys)
+        run_async_job(job.id, parse_worker, contents, filename, pid, ref_id, existing_keys, technique)
 
         summary = ReferenceSummary(
             id=ref_id,
@@ -895,11 +896,16 @@ def sync_papers():
 
 
 @app.post("/api/documents/upload")
-async def upload_document(file: UploadFile = File(...), user: Dict[str, Any] = Depends(get_current_user)):
+async def upload_document(
+    file: UploadFile = File(...),
+    technique: str = Form("auto"),
+    user: Dict[str, Any] = Depends(get_current_user)
+):
     """
     Parses and indexes an uploaded academic PDF reference paper.
     Detects non-English passages (DE, FR, ZH, ES, JA) and performs math-preserving
     translation so cross-lingual Q&A and Authoring Mode work seamlessly.
+    Supports technique="auto", "opendataloader", "mineru", or "client".
     """
     filename = file.filename or ""
     if not filename.lower().endswith(".pdf"):
@@ -910,7 +916,7 @@ async def upload_document(file: UploadFile = File(...), user: Dict[str, Any] = D
         if len(contents) < 50:
             raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted.")
 
-        parsed = extract_metadata_and_text(contents, filename=filename)
+        parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
         parsed = enrich_multilingual_paper(parsed, translator=translator_service)
 
         doc_id = f"doc-upload-{int(time.time() * 1000)}"

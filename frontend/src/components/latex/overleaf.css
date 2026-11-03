@@ -626,16 +626,35 @@
 }
 
 .ol-codemirror-wrapper .cm-gutters {
-  background-color: var(--ol-bg-filetree, #252526) !important;
+  background-color: var(--ol-bg-filetree, #faf8f5) !important;
   border-right: 1px solid var(--ol-border) !important;
   color: var(--ol-text-muted) !important;
-  min-height: 100% !important;
+}
+
+.ol-codemirror-wrapper .cm-lineNumbers .cm-gutterElement {
+  min-width: 28px;
+  padding: 0 4px 0 8px;
+  text-align: right;
+  color: var(--ol-text-muted) !important;
 }
 
 .ol-codemirror-wrapper .cm-content {
   min-height: 100% !important;
   padding: 8px 12px !important;
-  background-color: var(--ol-bg-editor) !important;
+  background-color: transparent !important;
+}
+
+/* Explicit, high-contrast selection highlights (both light and dark) */
+.ol-codemirror-wrapper .cm-selectionBackground,
+.ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
+  background-color: rgba(232, 67, 42, 0.22) !important;
+}
+
+[data-theme="dark"] .ol-codemirror-wrapper .cm-selectionBackground,
+body.dark .ol-codemirror-wrapper .cm-selectionBackground,
+[data-theme="dark"] .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground,
+body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
+  background-color: rgba(255, 90, 66, 0.35) !important;
 }
 
 /* --- 3. Drag Resizer Gutter --- */

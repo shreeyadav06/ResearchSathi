@@ -95,23 +95,27 @@ export function latexToSections(source: string): SyncManuscript {
   const absM = source.match(/\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}/);
   const abstract = absM ? absM[1].trim() : "";
 
-  // Extract Chapters / Sections
+  // Separate preamble and document body so macro definitions in preamble are never parsed as content
+  const docIdx = source.indexOf("\\begin{document}");
+  const bodySource = docIdx !== -1 ? source.substring(docIdx + 16) : source;
+
+  // Extract Chapters / Sections exclusively from document body
   const sections: SyncManuscript["sections"] = [];
   const secRegex = /\\(?:chapter|section)\*?\{([^}]+)\}/g;
   const matches: Array<{ title: string; index: number; end: number }> = [];
   let m;
-  while ((m = secRegex.exec(source)) !== null) {
+  while ((m = secRegex.exec(bodySource)) !== null) {
     matches.push({ title: m[1].trim(), index: m.index, end: secRegex.lastIndex });
   }
 
   for (let i = 0; i < matches.length; i++) {
     const cur = matches[i];
     const nextIdx = i + 1 < matches.length ? matches[i + 1].index : -1;
-    let endPos = nextIdx > 0 ? nextIdx : source.indexOf("\\bibliography");
-    if (endPos < 0) endPos = source.indexOf("\\end{document}");
-    if (endPos < 0) endPos = source.length;
+    let endPos = nextIdx > 0 ? nextIdx : bodySource.indexOf("\\bibliography");
+    if (endPos < 0) endPos = bodySource.indexOf("\\end{document}");
+    if (endPos < 0) endPos = bodySource.length;
 
-    const rawContent = source.substring(cur.end, endPos);
+    const rawContent = bodySource.substring(cur.end, endPos);
     const cleanContent = rawContent
       .replace(/\\label\{[^}]*\}/g, "")
       .replace(/\\cite\{([^}]+)\}/g, "[$1]")

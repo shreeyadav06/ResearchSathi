@@ -43,6 +43,7 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
   const [isUploading, setIsUploading] = useState(false);
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
+  const [selectedEngine, setSelectedEngine] = useState<"auto" | "opendataloader" | "mineru" | "client">("auto");
 
   // Extract outline sections from main.tex
   const outline = useMemo(() => {
@@ -66,7 +67,7 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
     setIsUploading(true);
     setUploadError(null);
     try {
-      const { references: newRefs, jobs } = await projectApi.uploadReferences(projectId, pdfs);
+      const { references: newRefs, jobs } = await projectApi.uploadReferences(projectId, pdfs, selectedEngine);
       if (jobs && jobs.length > 0) {
         await Promise.allSettled(jobs.map((j) => projectApi.pollJob(j.id)));
       }
@@ -139,6 +140,47 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
           >
             <Upload size={12} />
           </button>
+        </div>
+
+        {/* Engine Mode Selector */}
+        <div style={{ padding: "4px 8px 6px 8px" }}>
+          <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", marginBottom: "4px" }}>
+            <span style={{ fontSize: "10px", fontWeight: 600, color: "var(--ol-text-muted)", textTransform: "uppercase", letterSpacing: "0.5px" }}>
+              Parser Engine
+            </span>
+            <span
+              style={{
+                fontSize: "9px",
+                padding: "1px 5px",
+                borderRadius: "3px",
+                background: selectedEngine === "client" ? "rgba(245, 158, 11, 0.15)" : "rgba(34, 197, 94, 0.15)",
+                color: selectedEngine === "client" ? "#d97706" : "#16a34a",
+                fontWeight: 600
+              }}
+            >
+              {selectedEngine === "client" ? "0-GPU Client" : "GPU / Hybrid"}
+            </span>
+          </div>
+          <select
+            value={selectedEngine}
+            onChange={(e) => setSelectedEngine(e.target.value as any)}
+            style={{
+              width: "100%",
+              padding: "4px 6px",
+              fontSize: "10.5px",
+              background: "var(--ol-bg-header)",
+              color: "var(--ol-text-main)",
+              border: "1px solid var(--ol-border)",
+              borderRadius: "4px",
+              outline: "none",
+              cursor: "pointer"
+            }}
+          >
+            <option value="auto">Auto (Smart GPU / Client)</option>
+            <option value="opendataloader">OpenDataLoader (Long & Heavy)</option>
+            <option value="mineru">MinerU Vision (Graphs & Figures)</option>
+            <option value="client">Client-Side (100% In-Browser)</option>
+          </select>
         </div>
 
         <input

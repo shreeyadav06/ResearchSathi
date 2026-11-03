@@ -79,9 +79,33 @@ const DEFAULT_BIB_SOURCE = `@article{nguyen2025crosslingual,
 
 class ProjectApiService {
   private baseUrl = "/api";
-  public backendOffline: boolean = true; // Client-first offline mode for zero-GPU execution
+  public backendOffline: boolean = false;
+  private lastBackendCheckTime: number = 0;
+  private isBackendAlive: boolean = false;
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
+
+  async checkBackendOnline(forceRefresh: boolean = false): Promise<boolean> {
+    const now = Date.now();
+    if (!forceRefresh && now - this.lastBackendCheckTime < 10000) {
+      return this.isBackendAlive;
+    }
+    try {
+      const controller = new AbortController();
+      const timeoutId = setTimeout(() => controller.abort(), 1200);
+      const res = await fetch(`${this.baseUrl}/health/parsers`, {
+        method: "GET",
+        signal: controller.signal
+      });
+      clearTimeout(timeoutId);
+      this.isBackendAlive = res.ok;
+    } catch {
+      this.isBackendAlive = false;
+    }
+    this.lastBackendCheckTime = now;
+    this.backendOffline = !this.isBackendAlive;
+    return this.isBackendAlive;
+  }
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
     const headers: Record<string, string> = {};
@@ -99,7 +123,8 @@ class ProjectApiService {
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
-    if (this.backendOffline) {
+    const isOnline = await this.checkBackendOnline();
+    if (!isOnline) {
       throw new Error("Client offline mode active (zero GPU)");
     }
     const authHeaders = await this.getAuthHeaders();
@@ -253,27 +278,36 @@ class ProjectApiService {
 
   async uploadReferences(
     projectId: string,
-    files: File[]
+    files: File[],
+    technique: "auto" | "opendataloader" | "mineru" | "client" = "auto"
   ): Promise<{ references: ReferenceSummary[]; jobs: Job[] }> {
-    const formData = new FormData();
-    for (const f of files) {
-      formData.append("files", f);
-    }
+    // 1. If user explicitly selected client-side zero-GPU mode, bypass backend entirely
+    if (technique !== "client") {
+      const isOnline = await this.checkBackendOnline();
+      if (isOnline) {
+        try {
+          const formData = new FormData();
+          for (const f of files) {
+            formData.append("files", f);
+          }
+          formData.append("technique", technique);
 
-    if (!this.backendOffline) {
-      try {
-        const authHeaders = await this.getAuthHeaders();
-        const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
-          method: "POST",
-          headers: authHeaders,
-          body: formData
-        });
+          const authHeaders = await this.getAuthHeaders();
+          const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
+            method: "POST",
+            headers: authHeaders,
+            body: formData
+          });
 
-        if (res.ok) {
-          return await res.json();
+          if (res.ok) {
+            return await res.json();
+          }
+          console.warn(`[ProjectAPI] Backend returned HTTP ${res.status}. Falling back to client-side PDF parser.`);
+        } catch (backendErr) {
+          console.warn("[ProjectAPI] Backend request failed. Falling back to client-side PDF parser:", backendErr);
         }
-      } catch (backendErr) {
-        console.warn("[ProjectAPI] Backend offline. Using in-browser client-side PDF parser:", backendErr);
+      } else {
+        console.info("[ProjectAPI] Backend offline (port 8000). Using client-side zero-GPU PDF parser.");
       }
     }
 
@@ -305,7 +339,7 @@ class ProjectApiService {
           languages: extracted.languages && extracted.languages.length > 0 ? extracted.languages : ["EN"],
           citeKey,
           status: "ready",
-          engines: ["client-pdfjs"],
+          engines: [technique === "client" ? "client-pdfjs" : "client-fallback-pdfjs"],
           counts: {
             tables: (extracted.sections || []).reduce((acc, s) => acc + (s.tables?.length || 0), 0),
             figures: Object.values(extracted.pageImages || {}).reduce((acc, imgs) => acc + imgs.length, 0),
@@ -478,7 +512,8 @@ class ProjectApiService {
     let pdfUrl: string;
     try {
       if (source && source.trim().length > 0) {
-        pdfUrl = compileLatexToBlobUrl(source);
+        const bibToUse = bib !== undefined ? bib : this.getClientManuscript(projectId).bib;
+        pdfUrl = compileLatexToBlobUrl(source, bibToUse);
       } else {
         pdfUrl = "/compiled_manuscript.pdf";
       }

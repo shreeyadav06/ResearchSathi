@@ -560,48 +560,54 @@ class ResearchApiService {
     return { success: true, data: json.data, source: "live_gpu_model" };
   }
 
-  async uploadDocument(file: File): Promise<ApiResponse<any>> {
-    try {
-      const formData = new FormData();
-      formData.append("file", file);
-      const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
-        method: "POST",
-        body: formData
-      });
-      if (res.ok) {
-        const json = await res.json();
-        if (json.data) {
-          const d = json.data;
-          if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
-            d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
+  async uploadDocument(
+    file: File,
+    technique: "auto" | "opendataloader" | "mineru" | "client" = "auto"
+  ): Promise<ApiResponse<any>> {
+    if (technique !== "client") {
+      try {
+        const formData = new FormData();
+        formData.append("file", file);
+        formData.append("technique", technique);
+        const res = await this.fetchWithAuth(`${this.baseUrl}/documents/upload`, {
+          method: "POST",
+          body: formData
+        });
+        if (res.ok) {
+          const json = await res.json();
+          if (json.data) {
+            const d = json.data;
+            if (!d.title || d.title.startsWith("%") || d.title.toLowerCase().includes("%pdf") || d.title.length < 3) {
+              d.title = file.name.replace(/\.[^/.]+$/, "").replace(/[^a-zA-Z0-9\s_-]/g, " ").trim();
+            }
+            if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf") || isSyntheticAbstract(d.abstract)) {
+              d.abstract = "";
+            }
+            if (isSyntheticAuthor(d.author)) {
+              d.author = "";
+            }
+            if (isSyntheticAffiliation(d.affiliation)) {
+              d.affiliation = "";
+            }
+            if (isSyntheticDoi(d.doi)) {
+              d.doi = "";
+            }
+            if (d.sections && Array.isArray(d.sections)) {
+              d.sections = d.sections.map((sec: any, idx: number) => ({
+                ...sec,
+                label: isSyntheticSectionLabel(sec.label) ? (d.totalPages > 1 ? `Page ${sec.page || idx + 1}` : "") : (sec.label || ""),
+                content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
+              }));
+            }
+            if (!d.languages || !Array.isArray(d.languages) || d.languages.length === 0) {
+              d.languages = ["EN"];
+            }
           }
-          if (!d.abstract || d.abstract.startsWith("%") || d.abstract.includes("obj <</") || d.abstract.toLowerCase().includes("%pdf") || isSyntheticAbstract(d.abstract)) {
-            d.abstract = "";
-          }
-          if (isSyntheticAuthor(d.author)) {
-            d.author = "";
-          }
-          if (isSyntheticAffiliation(d.affiliation)) {
-            d.affiliation = "";
-          }
-          if (isSyntheticDoi(d.doi)) {
-            d.doi = "";
-          }
-          if (d.sections && Array.isArray(d.sections)) {
-            d.sections = d.sections.map((sec: any, idx: number) => ({
-              ...sec,
-              label: isSyntheticSectionLabel(sec.label) ? (d.totalPages > 1 ? `Page ${sec.page || idx + 1}` : "") : (sec.label || ""),
-              content: isSyntheticContent(sec.content) ? "" : (sec.content || "")
-            }));
-          }
-          if (!d.languages || !Array.isArray(d.languages) || d.languages.length === 0) {
-            d.languages = ["EN"];
-          }
+          return { ...json, source: "live_gpu_model" };
         }
-        return { ...json, source: "live_gpu_model" };
+      } catch {
+        console.info("[ResearchAPI] Backend upload offline or failed. Using client-side PDF visual extractor.");
       }
-    } catch {
-      console.info("[ResearchAPI] Backend upload offline or failed. Using client-side PDF visual extractor.");
     }
 
     try {

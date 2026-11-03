@@ -2,12 +2,13 @@ import React, { useMemo, useCallback, useRef } from "react";
 
 // Static parser extension - instantiated once to avoid reconfiguring CodeMirror on every render
 const stexLanguage = StreamLanguage.define(stex);
-import CodeMirror from "@uiw/react-codemirror";
+import CodeMirror, { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { StreamLanguage } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
 import { autocompletion, CompletionContext } from "@codemirror/autocomplete";
 import { linter, Diagnostic } from "@codemirror/lint";
 import { EditorView, keymap } from "@codemirror/view";
+import { selectAll } from "@codemirror/commands";
 import { useManuscriptStore } from "../../store/manuscriptStore";
 import { useResearch } from "../../context/ResearchContext";
 import {
@@ -141,7 +142,9 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     });
   }, [diagnostics, activeFile]);
 
-  // Keymap Ctrl+S
+  const editorRef = useRef<ReactCodeMirrorRef>(null);
+
+  // Keymaps: Ctrl+S to save/compile, Ctrl+A to select all
   const saveKeymap = useMemo(() => {
     return keymap.of([
       {
@@ -151,6 +154,10 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           compileManuscript();
           return true;
         }
+      },
+      {
+        key: "Mod-a",
+        run: selectAll
       }
     ]);
   }, [saveManuscript, compileManuscript]);
@@ -167,6 +174,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
   );
 
   const lastSelRef = useRef<{ from: number; to: number; text: string }>({ from: 0, to: 0, text: "" });
+  const selTimeoutRef = useRef<any>(null);
 
   const handleUpdate = useCallback(
     (viewUpdate: any) => {
@@ -176,7 +184,10 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
       const prev = lastSelRef.current;
       if (prev.from !== sel.from || prev.to !== sel.to || prev.text !== text) {
         lastSelRef.current = { from: sel.from, to: sel.to, text };
-        onSelectionChange({ from: sel.from, to: sel.to, text });
+        if (selTimeoutRef.current) clearTimeout(selTimeoutRef.current);
+        selTimeoutRef.current = setTimeout(() => {
+          onSelectionChange({ from: sel.from, to: sel.to, text });
+        }, 150);
       }
     },
     [onSelectionChange]
@@ -210,6 +221,31 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           <span>Editor</span>
           <span>/</span>
           <strong>{activeFile}</strong>
+          <button
+            onClick={() => {
+              if (editorRef.current?.view) {
+                selectAll(editorRef.current.view);
+                editorRef.current.view.focus();
+              }
+            }}
+            title="Select All Code (Ctrl+A)"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "4px",
+              background: "rgba(232, 67, 42, 0.08)",
+              border: "1px solid rgba(232, 67, 42, 0.2)",
+              borderRadius: "4px",
+              padding: "2px 8px",
+              fontSize: "11px",
+              fontWeight: 500,
+              color: "var(--brand-primary, #E8432A)",
+              cursor: "pointer",
+              marginLeft: "10px"
+            }}
+          >
+            Select All
+          </button>
         </div>
 
         <div className="ol-editor-metrics">
@@ -249,6 +285,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
       {/* CodeMirror Source Editor */}
       <div className="ol-codemirror-wrapper">
         <CodeMirror
+          ref={editorRef}
           value={activeContent}
           height="100%"
           theme={theme === "dark" ? "dark" : "light"}
