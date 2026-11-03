@@ -1,159 +1,60 @@
-import React, { useState, useRef, useCallback, useEffect } from 'react';
-import { useWorkspaceStore } from '../../store/workspaceStore';
-import { TabbedPdfViewer } from '../pdf/TabbedPdfViewer';
-import { AcademicTipTapEditor } from '../editor/AcademicTipTapEditor';
-import { DocumentMatrix } from '../matrix/DocumentMatrix';
+import React, { useEffect } from "react";
+import { useManuscriptStore } from "../../store/manuscriptStore";
+import { ManuscriptWorkspace } from "../latex/ManuscriptWorkspace";
+import { ReferencesPanel } from "../references/ReferencesPanel";
+import { FileCode2, BookOpen } from "lucide-react";
 
 export const SplitWorkspace: React.FC = () => {
-  const { 
-    editorPanelRatio, 
-    setEditorPanelRatio,
-    workspaceMode 
-  } = useWorkspaceStore();
+  const { activeTab, setActiveTab, projectId, setProjectId } = useManuscriptStore();
 
-  const [isDragging, setIsDragging] = useState(false);
-  const containerRef = useRef<HTMLDivElement>(null);
-  const rafIdRef = useRef<number | null>(null);
-
-  const startDragging = useCallback((e: React.MouseEvent) => {
-    e.preventDefault();
-    setIsDragging(true);
-  }, []);
-
-  const stopDragging = useCallback(() => {
-    setIsDragging(false);
-    if (rafIdRef.current !== null) {
-      cancelAnimationFrame(rafIdRef.current);
-      rafIdRef.current = null;
-    }
-  }, []);
-
-  const handleMouseMove = useCallback(
-    (e: MouseEvent) => {
-      if (!isDragging || !containerRef.current) return;
-      if (rafIdRef.current !== null) return; // Batch to display refresh rate (60fps)
-
-      const clientX = e.clientX;
-      rafIdRef.current = requestAnimationFrame(() => {
-        if (containerRef.current) {
-          const rect = containerRef.current.getBoundingClientRect();
-          const currentX = clientX - rect.left;
-          const newRatio = (currentX / rect.width) * 100;
-          setEditorPanelRatio(newRatio);
-        }
-        rafIdRef.current = null;
-      });
-    },
-    [isDragging, setEditorPanelRatio]
-  );
-
+  // Sync project ID from URL or sessionStorage
   useEffect(() => {
-    if (isDragging) {
-      window.addEventListener('mousemove', handleMouseMove);
-      window.addEventListener('mouseup', stopDragging);
-      document.body.style.cursor = 'col-resize';
-      document.body.style.userSelect = 'none';
-    } else {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', stopDragging);
-      document.body.style.cursor = '';
-      document.body.style.userSelect = '';
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-    }
-    return () => {
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', stopDragging);
-      if (rafIdRef.current !== null) {
-        cancelAnimationFrame(rafIdRef.current);
-        rafIdRef.current = null;
-      }
-    };
-  }, [isDragging, handleMouseMove, stopDragging]);
-
-  if (workspaceMode === 'matrix') {
-    return <DocumentMatrix />;
-  }
+    const storedPid =
+      sessionStorage.getItem("rs_active_project_id") ||
+      (window.location.pathname.match(/\/workspace\/([^/]+)/) || [])[1] ||
+      "default";
+    setProjectId(storedPid);
+  }, [setProjectId]);
 
   return (
-    <div 
-      className="split-workspace-container" 
-      ref={containerRef}
-      style={{
-        display: 'flex',
-        width: '100%',
-        height: '100%',
-        overflow: 'hidden',
-        position: 'relative',
-        background: '#FFFFFF'
-      }}
-    >
-      {/* 1. Left Panel: Academic TipTap Editor */}
-      {workspaceMode !== 'reader-only' && (
-        <div
-          className="editor-panel-wrapper"
-          data-lenis-prevent
-          style={{
-            width: workspaceMode === 'editor-only' ? '100%' : `${editorPanelRatio}%`,
-            height: '100%',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            borderRight: workspaceMode === 'split' ? '1px solid #E2E8F0' : 'none'
-          }}
-        >
-          <AcademicTipTapEditor />
-        </div>
-      )}
+    <div className="flex flex-col h-full w-full bg-[#18181b] overflow-hidden">
+      {/* Primary Workspace Navigation Tabs */}
+      <div className="h-10 bg-[#141416] border-b border-white/10 px-4 flex items-center justify-between text-xs select-none">
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => setActiveTab("manuscript")}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-md font-medium transition-all ${
+              activeTab === "manuscript"
+                ? "bg-purple-600/20 text-purple-300 border border-purple-500/40 shadow-sm"
+                : "text-gray-400 hover:text-white hover:bg-white/5"
+            }`}
+          >
+            <FileCode2 className="w-3.5 h-3.5 text-purple-400" />
+            <span>LaTeX Manuscript (Overleaf Editor)</span>
+          </button>
 
-      {/* 2. Drag-to-Resize Center Gutter */}
-      {workspaceMode === 'split' && (
-        <div
-          className={`split-gutter ${isDragging ? 'dragging' : ''}`}
-          onMouseDown={startDragging}
-          onDoubleClick={() => setEditorPanelRatio(50)}
-          title="Drag to resize (Double-click to reset 50/50)"
-          style={{
-            width: '8px',
-            cursor: 'col-resize',
-            backgroundColor: isDragging ? '#E8432A' : '#F1F5F9',
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            zIndex: 10,
-            transition: 'background-color 0.15s ease'
-          }}
-        >
-          <div
-            style={{
-              width: '3px',
-              height: '24px',
-              borderRadius: '2px',
-              backgroundColor: isDragging ? '#FFFFFF' : '#CBD5E1'
-            }}
-          />
+          <button
+            onClick={() => setActiveTab("references")}
+            className={`flex items-center gap-2 px-3 py-1.5 rounded-md font-medium transition-all ${
+              activeTab === "references"
+                ? "bg-cyan-600/20 text-cyan-300 border border-cyan-500/40 shadow-sm"
+                : "text-gray-400 hover:text-white hover:bg-white/5"
+            }`}
+          >
+            <BookOpen className="w-3.5 h-3.5 text-cyan-400" />
+            <span>Reference Papers & Native PDF Viewer</span>
+          </button>
         </div>
-      )}
 
-      {/* 3. Right Panel: Multi-Tab PDF Research Reader */}
-      {workspaceMode !== 'editor-only' && (
-        <div
-          className="pdf-panel-wrapper"
-          data-lenis-prevent
-          style={{
-            width: workspaceMode === 'reader-only' ? '100%' : `${100 - editorPanelRatio}%`,
-            height: '100%',
-            overflow: 'hidden',
-            display: 'flex',
-            flexDirection: 'column',
-            background: '#F8FAFC'
-          }}
-        >
-          <TabbedPdfViewer />
+        <div className="text-[11px] text-gray-500 font-mono">
+          Single Working Manuscript • Project: {projectId}
         </div>
-      )}
+      </div>
+
+      {/* Main Viewport */}
+      <div className="flex-1 overflow-hidden">
+        {activeTab === "manuscript" ? <ManuscriptWorkspace /> : <ReferencesPanel />}
+      </div>
     </div>
   );
 };

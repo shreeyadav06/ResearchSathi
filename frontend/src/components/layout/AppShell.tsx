@@ -1,3 +1,4 @@
+import { CopilotDock } from "../copilot/CopilotDock";
 import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "framer-motion";
 import { FileText, Sparkles, FileEdit } from "lucide-react";
@@ -146,6 +147,7 @@ export const AppShell: React.FC = () => {
           </section>
 
           {/* Right Assistant Panel (Docked for Active Document Assistant) */}
+          {activePage === "workspace" && <CopilotDock />}
           {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>

@@ -42,6 +42,11 @@ backend/saved_classifier/
 *.pth
 *.onnx
 
+# Build & Binary outputs
+backend/bin/
+data/
+backend/data/projects/
+
 # Databases
 *.db
 *.sqlite

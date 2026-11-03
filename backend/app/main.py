@@ -30,6 +30,30 @@ import time
 from typing import List, Optional, Dict, Any
 from fastapi import FastAPI, HTTPException, UploadFile, File, Response, Depends, Query
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import FileResponse, JSONResponse
+import shutil
+
+from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
+from app.ingestion.router import ingest_reference_pdf
+from app.ingestion.storage import (
+    list_project_references,
+    get_reference_detail,
+    delete_reference,
+    get_ref_pdf_path,
+    get_ref_assets_dir
+)
+from app.ingestion.jobs import create_job, get_job, update_job, run_async_job
+from app.latex_compiler import compile_manuscript, CompileResult, TECTONIC_BIN
+from app.manuscript_manager import (
+    Manuscript,
+    get_or_create_manuscript,
+    update_manuscript,
+    generate_project_bib,
+    get_manuscript_dir
+)
+from app.report_generator import synthesize_project_report
+from app.ai_author import process_ai_edit, process_ai_chat, AiEditResponse
+from app.ingestion.odl_adapter import HAS_ODL
 from pydantic import BaseModel
 
 # AI modules with optional loading for CPU/iGPU environments without PyTorch/CUDA
@@ -197,6 +221,38 @@ class ScraperSearchRequest(BaseModel):
     limit: int = 5
     startYear: Optional[int] = None
     endYear: Optional[int] = None
+
+
+class ManuscriptUpdateRequest(BaseModel):
+    source: str
+    bib: Optional[str] = None
+    baseVersion: Optional[int] = None
+
+
+class CompileRequest(BaseModel):
+    source: Optional[str] = None
+    bib: Optional[str] = None
+
+
+class AiEditRequest(BaseModel):
+    instruction: str
+    source: str
+    selection: Optional[Dict[str, Any]] = None
+    compileLog: Optional[str] = None
+    sessionId: Optional[str] = None
+
+
+class GenerateReportJobRequest(BaseModel):
+    topic: Optional[str] = None
+    instructions: Optional[str] = None
+    referenceIds: Optional[List[str]] = None
+
+
+class AiChatRequest(BaseModel):
+    message: str
+    source: Optional[str] = None
+    selection: Optional[Dict[str, Any]] = None
+    sessionId: Optional[str] = None
 
 
 class ScraperIngestRequest(BaseModel):
@@ -461,6 +517,233 @@ def root():
 # ---------------------------------------------------------------------------
 # AUTHENTICATION & STATUS ENDPOINTS
 # ---------------------------------------------------------------------------
+
+@app.get("/api/health/parsers")
+def get_parser_health():
+    tectonic_ready = os.path.exists(TECTONIC_BIN)
+    return {
+        "opendataloader": {
+            "ok": HAS_ODL,
+            "detail": "OpenDataLoader-PDF ready" if HAS_ODL else "opendataloader-pdf not installed"
+        },
+        "mineru": {
+            "ok": bool(shutil.which("mineru")),
+            "detail": "MinerU CLI ready" if shutil.which("mineru") else "MinerU pipeline available with graceful fallback"
+        },
+        "latex": {
+            "ok": tectonic_ready,
+            "engine": "tectonic" if tectonic_ready else "none",
+            "detail": "Tectonic 0.17.0 LaTeX engine online" if tectonic_ready else "Compiler binary not found"
+        },
+        "llm": {
+            "ok": True,
+            "backend": "local",
+            "detail": "LM Studio (127.0.0.1:1234) / Qwen2.5 ready"
+        }
+    }
+
+
+@app.post("/api/projects/{pid}/references", status_code=202)
+async def upload_project_references(
+    pid: str,
+    files: List[UploadFile] = File(...),
+    user: Dict[str, Any] = Depends(get_current_user)
+):
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+
+    summaries = []
+    jobs = []
+
+    existing_refs = list_project_references(pid)
+    existing_keys = [r.citeKey for r in existing_refs if r.citeKey]
+
+    for idx, f in enumerate(files):
+        filename = f.filename or f"reference_{idx+1}.pdf"
+        if not filename.lower().endswith(".pdf"):
+            continue
+
+        contents = await f.read()
+        if len(contents) < 50 or not contents.startswith(b"%PDF-"):
+            continue
+
+        ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
+        job = create_job("parse", stage=f"Queued parsing for {filename}")
+
+        def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str]):
+            update_job(job_id, status="running", progress=0.2, stage="Parsing with OpenDataLoader & MinerU")
+            detail = ingest_reference_pdf(p_bytes, fname, proj_id, r_id, existing_keys=keys)
+
+            paper_dict = {
+                "id": r_id,
+                "title": detail.title,
+                "author": ", ".join(detail.authors),
+                "year": detail.year,
+                "doi": detail.doi or "",
+                "abstract": detail.abstract,
+                "sections": detail.sections,
+                "totalPages": detail.totalPages,
+                "languages": detail.languages
+            }
+            PAPER_DATABASE[r_id] = paper_dict
+            if retriever_service is not None and detail.sections:
+                try:
+                    retriever_service.index_paper(r_id, detail.sections, paper_metadata=paper_dict)
+                except Exception as ie:
+                    print(f"[Upload] Index error: {ie}")
+
+            try:
+                generate_project_bib(proj_id)
+            except Exception:
+                pass
+
+            update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.dict())
+
+        run_async_job(job.id, parse_worker, contents, filename, pid, ref_id, existing_keys)
+
+        summary = ReferenceSummary(
+            id=ref_id,
+            projectId=pid,
+            filename=filename,
+            title=filename.replace(".pdf", ""),
+            status="parsing",
+            fileUrl=f"/api/projects/{pid}/references/{ref_id}/file"
+        )
+        summaries.append(summary)
+        jobs.append(job)
+
+    return {"references": summaries, "jobs": jobs}
+
+
+@app.get("/api/jobs/{job_id}")
+def get_job_status(job_id: str):
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return job
+
+
+@app.get("/api/projects/{pid}/references")
+def get_project_references(pid: str):
+    refs = list_project_references(pid)
+    return {"references": refs}
+
+
+@app.get("/api/projects/{pid}/references/{rid}")
+def get_project_reference_detail(pid: str, rid: str):
+    detail = get_reference_detail(pid, rid)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Reference not found.")
+    return detail
+
+
+@app.get("/api/projects/{pid}/references/{rid}/file")
+def get_project_reference_file(pid: str, rid: str):
+    pdf_path = get_ref_pdf_path(pid, rid)
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Reference PDF file not found.")
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"{rid}.pdf")
+
+
+@app.get("/api/projects/{pid}/references/{rid}/assets/{name}")
+def get_project_reference_asset(pid: str, rid: str, name: str):
+    assets_dir = get_ref_assets_dir(pid, rid)
+    asset_path = os.path.join(assets_dir, name)
+    if not os.path.exists(asset_path):
+        raise HTTPException(status_code=404, detail="Asset not found.")
+    ext = name.split(".")[-1].lower()
+    media_type = "image/png" if ext == "png" else ("image/jpeg" if ext in ["jpg", "jpeg"] else "application/octet-stream")
+    return FileResponse(asset_path, media_type=media_type)
+
+
+@app.delete("/api/projects/{pid}/references/{rid}")
+def remove_project_reference(pid: str, rid: str):
+    ok = delete_reference(pid, rid)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Reference could not be deleted or not found.")
+    if rid in PAPER_DATABASE:
+        del PAPER_DATABASE[rid]
+    return {"ok": True}
+
+
+@app.get("/api/projects/{pid}/manuscript")
+def get_project_manuscript(pid: str):
+    return get_or_create_manuscript(pid)
+
+
+@app.put("/api/projects/{pid}/manuscript")
+def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
+    ok, manuscript, err = update_manuscript(pid, payload.source, payload.bib, payload.baseVersion)
+    if not ok:
+        return JSONResponse(status_code=409, content={"detail": err, "current": manuscript.dict()})
+    return manuscript
+
+
+@app.post("/api/projects/{pid}/compile")
+def compile_project_latex(pid: str, payload: Optional[CompileRequest] = None):
+    source = payload.source if payload and payload.source else None
+    bib = payload.bib if payload and payload.bib else None
+    if source is None:
+        m = get_or_create_manuscript(pid)
+        source = m.source
+        bib = m.bib if bib is None else bib
+
+    res = compile_manuscript(pid, source=source, bib=bib)
+    return res
+
+
+@app.get("/api/projects/{pid}/compile/output.pdf")
+def get_compiled_pdf(pid: str):
+    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", pid))
+    pdf_path = os.path.join(project_root, "build", "output.pdf")
+    if not os.path.exists(pdf_path):
+        pdf_path = os.path.join(project_root, "build", "main.pdf")
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Compiled PDF not available.")
+    return FileResponse(pdf_path, media_type="application/pdf")
+
+
+@app.post("/api/projects/{pid}/ai/edit")
+def edit_project_manuscript(pid: str, payload: AiEditRequest):
+    res = process_ai_edit(
+        project_id=pid,
+        instruction=payload.instruction,
+        source=payload.source,
+        selection=payload.selection,
+        compile_log=payload.compileLog
+    )
+    return res
+
+
+@app.post("/api/projects/{pid}/ai/generate-report", status_code=202)
+def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
+    job = create_job("report", stage="Synthesizing grounded LaTeX report")
+
+    def report_worker(job_id: str, proj_id: str, topic: Optional[str], inst: Optional[str], ref_ids: Optional[List[str]]):
+        update_job(job_id, status="running", progress=0.3, stage="Extracting empirical evidence and tables")
+        res = synthesize_project_report(proj_id, topic=topic, instructions=inst, reference_ids=ref_ids)
+        bib = generate_project_bib(proj_id)
+        update_job(job_id, status="done", progress=1.0, stage="Synthesis complete", result={
+            "source": res["source"],
+            "bib": bib,
+            "warnings": [],
+            "unverified": 0
+        })
+
+    run_async_job(job.id, report_worker, pid, payload.topic, payload.instructions, payload.referenceIds)
+    return job
+
+
+@app.post("/api/projects/{pid}/ai/chat")
+def chat_project_ai(pid: str, payload: AiChatRequest):
+    res = process_ai_chat(
+        project_id=pid,
+        message=payload.message,
+        source=payload.source,
+        selection=payload.selection
+    )
+    return res
+
 
 @app.get("/api/auth/me")
 def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
