@@ -12,6 +12,7 @@ import {
   Loader2
 } from "lucide-react";
 import { CitationReference } from "@/types/project";
+import { PandaMascot } from "@/components/common/PandaMascot";
 
 interface Message {
   id: string;
@@ -148,9 +149,9 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     <aside className={`ol-copilot ${!isOpen ? "collapsed" : ""}`}>
       {/* Header */}
       <div className="ol-copilot-header">
-        <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-          <BotMessageSquare size={14} strokeWidth={1.8} />
-          <span>Scholar Assistant</span>
+        <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
+          <PandaMascot size={26} interactive={false} />
+          <span style={{ fontWeight: 600 }}>ResearchSathi Copilot</span>
         </span>
         <button
           onClick={onToggle}

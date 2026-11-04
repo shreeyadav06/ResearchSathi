@@ -163,8 +163,12 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         {messages.map((m) => (
           <div
             key={m.id}
-            className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}
+            className={`flex ${m.sender === "user" ? "justify-end" : "justify-start items-start gap-2"}`}
           >
+            {m.sender === "ai" && (
+              <PandaMascot size={26} interactive={false} className="shrink-0 mt-0.5" />
+            )}
+            <div className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
             <div
               className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm ${
                 m.sender === "user"
@@ -209,6 +213,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   )}
                 </button>
               )}
+            </div>
             </div>
           </div>
         ))}
