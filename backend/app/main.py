@@ -601,7 +601,7 @@ async def upload_project_references(
             except Exception:
                 pass
 
-            update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.dict())
+            update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.model_dump())
 
         run_async_job(job.id, parse_worker, contents, filename, pid, ref_id, existing_keys, technique)
 
@@ -679,7 +679,7 @@ def get_project_manuscript(pid: str):
 def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
     ok, manuscript, err = update_manuscript(pid, payload.source, payload.bib, payload.baseVersion)
     if not ok:
-        return JSONResponse(status_code=409, content={"detail": err, "current": manuscript.dict()})
+        return JSONResponse(status_code=409, content={"detail": err, "current": manuscript.model_dump()})
     return manuscript
 
 

@@ -17,7 +17,7 @@ import hashlib
 import re
 from typing import Any, Dict, List, Optional, Tuple
 
-from pydantic import BaseModel
+from pydantic import BaseModel, ConfigDict, Field
 
 from app.ingestion.storage import get_reference_detail, list_project_references
 from app.manuscript_manager import bib_keys, get_or_create_manuscript
@@ -32,15 +32,14 @@ LLM_TEMPERATURE = 0.1  # low temperature: grounded, repeatable answers
 
 
 class EditOp(BaseModel):
+    model_config = ConfigDict(populate_by_name=True)
+
     op: str  # "replace_range" | "insert_at" | "replace_section" | "insert_after_section" | "upsert_section" | "replace_document"
-    from_: Optional[int] = None
+    from_: Optional[int] = Field(default=None, alias="from")
     to: Optional[int] = None
     at: Optional[int] = None
     section: Optional[str] = None
     text: str
-
-    class Config:
-        fields = {"from_": "from"}
 
 
 class AiEditResponse(BaseModel):
@@ -311,12 +310,18 @@ def process_ai_edit(
             fallback_lines.append("Further investigation reveals consistent methodological patterns across comparative corpora.")
         expanded_text = "\n\n".join(l.strip() for l in fallback_lines if l.strip())
 
-        if op_kind == "range":
+        if op_kind == "range" and selection is not None:
             op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": expanded_text}
             explanation = "Updated the selected passage (extractive fallback; local LLM offline)."
-        else:
+        elif target is not None:
             op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{expanded_text}\n"}
             explanation = f"Expanded the '{target[0]}' section using project evidence (local LLM offline)."
+        else:
+            return AiEditResponse(
+                ops=[],
+                explanation="Tell me what to edit: select the passage in the editor, or name a section "
+                            "(for example \"/rewrite the introduction\").",
+                sourceHash=source_hash)
 
         return AiEditResponse(
             ops=[op],
@@ -349,12 +354,18 @@ def process_ai_edit(
     new_text = validate_and_repair_latex_braces(sanitize_and_verify_citations(new_text, valid_keys))
     used = [k for k in valid_keys if f"{{{k}}}" in new_text or f", {k}" in new_text or f"{k}," in new_text]
 
-    if op_kind == "range":
+    if op_kind == "range" and selection is not None:
         op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": new_text}
         explanation = "Rewrote the selected passage."
-    else:
+    elif target is not None:
         op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{new_text}\n"}
         explanation = f"Rewrote the '{target[0]}' section."
+    else:
+        return AiEditResponse(
+            ops=[],
+            explanation="Tell me what to edit: select the passage in the editor, or name a section "
+                        "(for example \"/rewrite the introduction\").",
+            sourceHash=source_hash)
     if not evidence:
         warnings.append("No reference papers are indexed, so no citations were added.")
     return AiEditResponse(ops=[op], explanation=explanation, citations=used, warnings=warnings, sourceHash=source_hash)
@@ -428,7 +439,7 @@ def process_ai_chat(
             sourceHash=get_source_hash(source or ""))
         return {**base, "reply": "I've prepared the literature review as a manuscript section. "
                                  "Review the diff in the editor banner and click **Accept** to insert it.",
-                "suggestedEdit": edit.dict(), "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in stored.get("citations", [])]}
+                "suggestedEdit": edit.model_dump(), "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in stored.get("citations", [])]}
 
     if intent == "synthesize":
         if n_refs == 0:
@@ -465,7 +476,7 @@ def process_ai_chat(
             return {
                 **base,
                 "reply": "\n".join(reply_lines),
-                "suggestedEdit": edit.dict(),
+                "suggestedEdit": edit.model_dump(),
                 "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in edit.citations]
             }
         return {**base, "reply": edit.explanation}

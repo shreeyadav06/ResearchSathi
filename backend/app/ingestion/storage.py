@@ -55,7 +55,7 @@ def save_reference(project_id: str, detail: ReferenceDetail, pdf_bytes: Optional
 
     meta_path = get_ref_meta_path(project_id, detail.id)
     with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump(detail.dict(), f, indent=2, ensure_ascii=False)
+        json.dump(detail.model_dump(), f, indent=2, ensure_ascii=False)
 
 
 def get_reference_detail(project_id: str, ref_id: str) -> Optional[ReferenceDetail]:
