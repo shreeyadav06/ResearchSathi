@@ -2,15 +2,13 @@
 
 import React from "react";
 import Link from "next/link";
-import { usePathname } from "next/navigation";
+import { usePathname, useRouter } from "next/navigation";
 import {
   Compass,
   FileCode2,
   BotMessageSquare,
   Bookmark,
   Settings,
-  Layers,
-  Sparkles,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 
@@ -30,6 +28,15 @@ export const IconRail: React.FC<IconRailProps> = ({
   onSelectReadingList,
 }) => {
   const pathname = usePathname();
+  const router = useRouter();
+
+  const handleReadingListClick = () => {
+    if (onSelectReadingList) {
+      onSelectReadingList();
+    } else {
+      router.push("/app");
+    }
+  };
 
   return (
     <aside
@@ -100,22 +107,20 @@ export const IconRail: React.FC<IconRailProps> = ({
           </button>
         )}
 
-        {/* Reading List */}
-        {onSelectReadingList && (
-          <button
-            onClick={onSelectReadingList}
-            className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-all relative group"
-            title={`Reading List (${readingListCount})`}
-          >
-            <Bookmark size={19} strokeWidth={1.8} />
-            {readingListCount > 0 && (
-              <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-teal-600 text-[9px] font-bold text-white flex items-center justify-center">
-                {readingListCount}
-              </span>
-            )}
-            <span className="sr-only">Reading List</span>
-          </button>
-        )}
+        {/* Reading List (Always visible across all workspaces) */}
+        <button
+          onClick={handleReadingListClick}
+          className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-all relative group"
+          title={`Reading List (${readingListCount})`}
+        >
+          <Bookmark size={19} strokeWidth={1.8} />
+          {readingListCount > 0 && (
+            <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-teal-600 text-[9px] font-bold text-white flex items-center justify-center">
+              {readingListCount}
+            </span>
+          )}
+          <span className="sr-only">Reading List</span>
+        </button>
       </div>
 
       {/* Spacer */}
@@ -146,4 +151,3 @@ export const IconRail: React.FC<IconRailProps> = ({
     </aside>
   );
 };
-

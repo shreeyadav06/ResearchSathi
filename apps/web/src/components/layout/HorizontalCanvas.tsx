@@ -50,6 +50,7 @@ export function HorizontalCanvas({ children, className = "" }: HorizontalCanvasP
   return (
     <main
       ref={containerRef}
+      data-lenis-prevent
       className={`flex-1 h-[calc(100vh-46px)] flex overflow-x-auto overflow-y-hidden select-none bg-[#f8fafc] scroll-smooth ${className}`}
       style={{
         scrollbarWidth: "thin",

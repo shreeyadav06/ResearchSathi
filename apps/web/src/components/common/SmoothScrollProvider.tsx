@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useRef } from "react";
+import { usePathname } from "next/navigation";
 import Lenis from "lenis";
 
 interface SmoothScrollProviderProps {
@@ -8,13 +9,21 @@ interface SmoothScrollProviderProps {
 }
 
 export const SmoothScrollProvider: React.FC<SmoothScrollProviderProps> = ({ children }) => {
+  const pathname = usePathname();
   const lenisRef = useRef<Lenis | null>(null);
 
   useEffect(() => {
-    // Check if user prefers reduced motion
+    // Only run Lenis smooth scroll on document-scrolling pages (e.g. landing page '/')
+    // Do NOT run on app workspaces ('/app', '/split-academic-workspace', etc.) which manage their own nested overflow & canvas pan
+    const isAppWorkspace = pathname?.startsWith("/app") || pathname?.startsWith("/split");
     const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    if (prefersReducedMotion) {
-      return; // Skip smooth scrolling if reduced motion is requested
+
+    if (isAppWorkspace || prefersReducedMotion) {
+      if (lenisRef.current) {
+        lenisRef.current.destroy();
+        lenisRef.current = null;
+      }
+      return;
     }
 
     const lenis = new Lenis({
@@ -42,8 +51,7 @@ export const SmoothScrollProvider: React.FC<SmoothScrollProviderProps> = ({ chil
       lenis.destroy();
       lenisRef.current = null;
     };
-  }, []);
+  }, [pathname]);
 
   return <>{children}</>;
 };
-

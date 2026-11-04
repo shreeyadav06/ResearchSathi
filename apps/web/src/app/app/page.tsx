@@ -237,7 +237,7 @@ function DashboardContent() {
         {/* Dynamic Canvas: Capped to 3 Columns Max */}
         <HorizontalCanvas className="flex-1 flex overflow-hidden">
           {showOnboarding ? (
-            <div className="flex-1 h-full overflow-y-auto">
+            <div className="flex-1 h-full overflow-y-auto" data-lenis-prevent>
               <EmptyOnboarding
                 onSearch={(q) => {
                   performSearch(q);

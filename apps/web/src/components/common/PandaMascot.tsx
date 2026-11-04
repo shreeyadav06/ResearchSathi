@@ -5,7 +5,7 @@ import React, { useState, useEffect, useRef, useCallback } from "react";
 interface PandaMascotProps {
   size?: number | string;
   className?: string;
-  interactive?: boolean; // When true, smoothly tilts, tracks cursor with eyes & reacts to click
+  interactive?: boolean; // When true, smoothly tilts towards cursor & reacts to click
   onClick?: () => void;
   speechBubble?: string;
   showSpeechOnHover?: boolean;
@@ -13,12 +13,12 @@ interface PandaMascotProps {
 }
 
 const SCHOLAR_QUOTES = [
-  "Hi! I'm your ResearchSathi copilot! 🐼",
-  "Zero hallucinations, 100% verified citations! 🎯",
-  "Tectonic compiles your LaTeX in milliseconds! ⚡",
-  "Click 'Workspace' to explore paper citation graphs! 📚",
-  "Need help with your literature synthesis? Ask me! ✨",
-  "Multilingual embeddings active across 50+ languages! 🌐",
+  "ResearchSathi copilot online. Ready to synthesize literature.",
+  "Zero hallucinations with cross-encoder NLI verification.",
+  "Tectonic engine active. Compiling LaTeX in milliseconds.",
+  "Cross-lingual dense retrieval active across 50+ languages.",
+  "Explore multi-paper citation networks on the canvas.",
+  "Draft publication-grade manuscripts with automatic citations.",
 ];
 
 interface SparkleParticle {
@@ -38,9 +38,7 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
 }) => {
   const containerRef = useRef<HTMLDivElement>(null);
   const [tilt, setTilt] = useState<{ x: number; y: number; z: number }>({ x: 0, y: 0, z: 0 });
-  const [eyeOffset, setEyeOffset] = useState<{ x: number; y: number }>({ x: 0, y: 0 });
   const [isHovered, setIsHovered] = useState<boolean>(false);
-  const [isBlinking, setIsBlinking] = useState<boolean>(false);
   const [isBouncing, setIsBouncing] = useState<boolean>(false);
   const [sparkles, setSparkles] = useState<SparkleParticle[]>([]);
   const [activeSpeech, setActiveSpeech] = useState<string | null>(speechBubble || null);
@@ -48,19 +46,7 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
 
   const numSize = typeof size === "number" ? size : parseInt(size as string, 10) || 48;
 
-  // 1. Natural periodic idle blinking
-  useEffect(() => {
-    if (!interactive) return;
-
-    const blinkInterval = setInterval(() => {
-      setIsBlinking(true);
-      setTimeout(() => setIsBlinking(false), 160);
-    }, 4200 + Math.random() * 2000);
-
-    return () => clearInterval(blinkInterval);
-  }, [interactive]);
-
-  // 2. Smooth cursor tracking (Head 3D tilt + Eye pupils vector tracking)
+  // 1. Smooth cursor tracking (3D perspective head tilt & lean towards pointer)
   useEffect(() => {
     if (!interactive) return;
 
@@ -68,8 +54,6 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
     let targetTiltX = 0;
     let targetTiltY = 0;
     let targetTiltZ = 0;
-    let targetEyeX = 0;
-    let targetEyeY = 0;
 
     const handleMouseMove = (e: MouseEvent) => {
       if (!containerRef.current) return;
@@ -85,25 +69,17 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
         targetTiltX = 0;
         targetTiltY = 0;
         targetTiltZ = 0;
-        targetEyeX = 0;
-        targetEyeY = 0;
         return;
       }
 
       const angle = Math.atan2(deltaY, deltaX);
 
-      // 3D Perspective Tilt (max 15 deg)
-      const maxTilt = 15;
-      const tiltFactor = Math.min(maxTilt, distance / 35);
+      // Natural 3D Perspective Tilt (max 14 deg)
+      const maxTilt = 14;
+      const tiltFactor = Math.min(maxTilt, distance / 40);
       targetTiltY = Math.cos(angle) * tiltFactor;
       targetTiltX = -Math.sin(angle) * tiltFactor * 0.7;
-      targetTiltZ = (deltaX / window.innerWidth) * 4;
-
-      // Eye pupil offset (clamped to max eye patch displacement: 12% of mascot size)
-      const maxEyeDisplacement = Math.max(2, numSize * 0.045);
-      const eyeClamped = Math.min(maxEyeDisplacement, distance / 40);
-      targetEyeX = Math.cos(angle) * eyeClamped;
-      targetEyeY = Math.sin(angle) * eyeClamped;
+      targetTiltZ = (deltaX / window.innerWidth) * 3;
 
       if (!rafId) {
         rafId = requestAnimationFrame(updateMotion);
@@ -112,7 +88,6 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
 
     const updateMotion = () => {
       setTilt({ x: targetTiltX, y: targetTiltY, z: targetTiltZ });
-      setEyeOffset({ x: targetEyeX, y: targetEyeY });
       rafId = 0;
     };
 
@@ -122,27 +97,27 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
       window.removeEventListener("mousemove", handleMouseMove);
       if (rafId) cancelAnimationFrame(rafId);
     };
-  }, [interactive, numSize]);
+  }, [interactive]);
 
-  // 3. Click interaction: Squish-and-hop physics, sparkle burst, rotating quote
+  // 2. Click interaction: Squish-and-hop physics, sparkle burst, rotating scholar advice
   const handleClick = useCallback(
     (e: React.MouseEvent) => {
       if (onClick) onClick();
 
       // Trigger bounce physics
       setIsBouncing(true);
-      setTimeout(() => setIsBouncing(false), 600);
+      setTimeout(() => setIsBouncing(false), 550);
 
-      // Trigger sparkle burst
-      const icons = ["✨", "⭐", "💡", "📚", "🐼"];
+      // Trigger subtle particle burst
+      const icons = ["*", "+", "o", "."];
       const newSparkles: SparkleParticle[] = Array.from({ length: 4 }).map((_, i) => ({
         id: Date.now() + i,
-        x: (Math.random() - 0.5) * 40,
-        y: -15 - Math.random() * 30,
-        icon: icons[Math.floor(Math.random() * icons.length)],
+        x: (Math.random() - 0.5) * 36,
+        y: -12 - Math.random() * 24,
+        icon: icons[i % icons.length],
       }));
       setSparkles(newSparkles);
-      setTimeout(() => setSparkles([]), 900);
+      setTimeout(() => setSparkles([]), 800);
 
       // Rotate scholar advice speech bubble
       const nextQuote = SCHOLAR_QUOTES[quoteIndexRef.current % SCHOLAR_QUOTES.length];
@@ -165,7 +140,6 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
       onMouseLeave={() => {
         setIsHovered(false);
         setTilt({ x: 0, y: 0, z: 0 });
-        setEyeOffset({ x: 0, y: 0 });
       }}
       className={`relative inline-flex items-center justify-center select-none cursor-pointer group ${className}`}
       style={{
@@ -175,13 +149,13 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
       role="button"
       tabIndex={0}
       aria-label="ResearchSathi Mascot Panda"
-      title="ResearchSathi Scholar Panda (Click to interact!)"
+      title="ResearchSathi Scholar Panda (Click to interact)"
     >
       {/* Floating Sparkles on Click */}
       {sparkles.map((sp) => (
         <span
           key={sp.id}
-          className="absolute pointer-events-none text-xs animate-out fade-out slide-out-to-top duration-700 z-50 select-none"
+          className="absolute pointer-events-none text-xs font-bold text-teal-600 animate-out fade-out slide-out-to-top duration-700 z-50 select-none"
           style={{
             transform: `translate(${sp.x}px, ${sp.y}px)`,
           }}
@@ -196,7 +170,7 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
           className="absolute -top-10 left-1/2 -translate-x-1/2 whitespace-nowrap px-3 py-1.5 rounded-full bg-slate-900 text-white text-[11px] font-medium tracking-tight shadow-xl z-50 pointer-events-none animate-in fade-in zoom-in-95 duration-200 border border-slate-700"
           style={{ letterSpacing: "0.2px" }}
         >
-          {activeSpeech || speechBubble || "Research Assistant Ready! 🐼"}
+          {activeSpeech || speechBubble || "Research Assistant Ready"}
           <div className="absolute top-full left-1/2 -translate-x-1/2 w-0 h-0 border-x-4 border-x-transparent border-t-4 border-t-slate-900" />
         </div>
       )}
@@ -206,14 +180,14 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
         className="relative w-full h-full flex items-center justify-center transition-all duration-150 ease-out"
         style={{
           transform: `perspective(500px) rotateX(${tilt.x}deg) rotateY(${tilt.y}deg) rotateZ(${tilt.z}deg) ${
-            isBouncing ? "scale(1.22) translateY(-6px)" : isHovered ? "scale(1.08)" : "scale(1)"
+            isBouncing ? "scale(1.2) translateY(-6px)" : isHovered ? "scale(1.06)" : "scale(1)"
           }`,
           filter: isHovered
-            ? "drop-shadow(0 6px 14px rgba(13, 148, 136, 0.28))"
-            : "drop-shadow(0 2px 5px rgba(0, 0, 0, 0.08))",
+            ? "drop-shadow(0 4px 12px rgba(15, 23, 42, 0.12))"
+            : "drop-shadow(0 2px 4px rgba(0, 0, 0, 0.06))",
         }}
       >
-        {/* Base Panda Mascot PNG */}
+        {/* Base Panda Mascot PNG - Clean, authentic smiling crescent eyes (^ ^) */}
         <img
           src="/mascot-panda.png"
           alt="ResearchSathi Mascot Panda"
@@ -222,59 +196,6 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
           className="w-full h-full object-contain pointer-events-none"
           loading="eager"
         />
-
-        {/* Dynamic Eye Tracking Overlays */}
-        {interactive && (
-          <div className="absolute inset-0 pointer-events-none overflow-hidden">
-            {/* Left Eye Tracking Pupil */}
-            <div
-              className="absolute rounded-full transition-transform duration-75 ease-out"
-              style={{
-                left: "41.6%",
-                top: "48.3%",
-                width: `${Math.max(4, numSize * 0.08)}px`,
-                height: `${Math.max(4, numSize * 0.08)}px`,
-                marginLeft: `-${Math.max(2, numSize * 0.04)}px`,
-                marginTop: `-${Math.max(2, numSize * 0.04)}px`,
-                transform: isBlinking
-                  ? "scaleY(0.1)"
-                  : `translate(${eyeOffset.x}px, ${eyeOffset.y}px)`,
-                backgroundColor: "#0f172a",
-                boxShadow: "0 0 2px rgba(255, 255, 255, 0.8) inset",
-              }}
-            >
-              {/* Glossy Catchlight Dot */}
-              <div
-                className="absolute w-1/3 h-1/3 rounded-full bg-white"
-                style={{ top: "15%", left: "20%" }}
-              />
-            </div>
-
-            {/* Right Eye Tracking Pupil */}
-            <div
-              className="absolute rounded-full transition-transform duration-75 ease-out"
-              style={{
-                left: "58.4%",
-                top: "48.3%",
-                width: `${Math.max(4, numSize * 0.08)}px`,
-                height: `${Math.max(4, numSize * 0.08)}px`,
-                marginLeft: `-${Math.max(2, numSize * 0.04)}px`,
-                marginTop: `-${Math.max(2, numSize * 0.04)}px`,
-                transform: isBlinking
-                  ? "scaleY(0.1)"
-                  : `translate(${eyeOffset.x}px, ${eyeOffset.y}px)`,
-                backgroundColor: "#0f172a",
-                boxShadow: "0 0 2px rgba(255, 255, 255, 0.8) inset",
-              }}
-            >
-              {/* Glossy Catchlight Dot */}
-              <div
-                className="absolute w-1/3 h-1/3 rounded-full bg-white"
-                style={{ top: "15%", left: "20%" }}
-              />
-            </div>
-          </div>
-        )}
       </div>
     </div>
   );
