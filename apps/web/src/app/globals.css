@@ -43,6 +43,11 @@
   --shadow-s: 0px 2px 3px rgba(169, 179, 198, 0.3), 0px 1px 3px rgba(169, 179, 198, 0.5);
   --shadow-m: 0px 1px 6px rgba(169, 179, 198, 0.3), 0px 6px 10px rgba(169, 179, 198, 0.5);
   --shadow-l: 0px 3px 12px rgba(169, 179, 198, 0.3), 0px 12px 18px rgba(169, 179, 198, 0.5);
+
+  /* Animation Easing Tokens per /animate skill */
+  --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
+  --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 }
 
 * {
@@ -60,7 +65,29 @@ body {
   -moz-osx-font-smoothing: grayscale;
 }
 
-/* Custom scrollbars matching ResearchRabbit minimal aesthetic */
+/* Lenis Smooth Scroll Configuration */
+html.lenis,
+html.lenis body {
+  height: auto;
+}
+
+.lenis.lenis-smooth {
+  scroll-behavior: auto !important;
+}
+
+.lenis.lenis-smooth [data-lenis-prevent] {
+  overscroll-behavior: contain;
+}
+
+.lenis.lenis-stopped {
+  overflow: hidden;
+}
+
+.lenis.lenis-scrolling iframe {
+  pointer-events: none;
+}
+
+/* Custom scrollbars matching minimal aesthetic */
 ::-webkit-scrollbar {
   width: 6px;
   height: 6px;
@@ -99,7 +126,38 @@ body {
   animation-play-state: paused;
 }
 
+/* Micro-interaction helper utilities */
+.motion-card {
+  transition: transform 0.25s var(--ease-out-quart), box-shadow 0.25s var(--ease-out-quart), border-color 0.25s var(--ease-out-quart);
+}
+
+.motion-card:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 12px 30px -8px rgba(0, 0, 0, 0.08);
+}
+
+.motion-btn {
+  transition: transform 0.15s var(--ease-out-expo), box-shadow 0.15s var(--ease-out-expo), background-color 0.15s ease;
+}
+
+.motion-btn:hover {
+  transform: translateY(-1px);
+}
+
+.motion-btn:active {
+  transform: scale(0.97);
+}
+
+/* Accessibility: Reduced Motion Override */
 @media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
   .animate-marquee {
     animation: none;
   }

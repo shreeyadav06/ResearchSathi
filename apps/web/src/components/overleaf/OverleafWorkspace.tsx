@@ -9,6 +9,8 @@ import { OverleafFileTree } from "./OverleafFileTree";
 import { OverleafEditor } from "./OverleafEditor";
 import { OverleafPreview } from "./OverleafPreview";
 import { OverleafCopilot } from "./OverleafCopilot";
+import { IconRail } from "@/components/layout/IconRail";
+import { SettingsModal } from "@/components/panels/SettingsModal";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
 import {
@@ -95,6 +97,7 @@ export const OverleafWorkspace: React.FC = () => {
   const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
   const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(true);
+  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
   const splitContainerRef = useRef<HTMLDivElement>(null);
@@ -179,7 +182,16 @@ export const OverleafWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="overleaf-root">
+    <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]">
+      {/* 0. Sleek Vertical Quick Access Rail (56px) */}
+      <IconRail
+        onOpenSettings={() => setShowSettingsModal(true)}
+        isChatbotOpen={isCopilotOpen}
+        onToggleChatbot={() => setIsCopilotOpen((v) => !v)}
+      />
+
+      {/* Main Overleaf Root Container */}
+      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
       {/* Top Overleaf Master Toolbar */}
       <header className="ol-toolbar">
         {/* Left: Navigation & Project Meta */}
@@ -301,7 +313,7 @@ export const OverleafWorkspace: React.FC = () => {
       </header>
 
       {/* Main Overleaf Workspace Body */}
-      <div className="ol-body">
+      <div className="ol-body" data-lenis-prevent>
         {/* 1. Left Project File Explorer */}
         <OverleafFileTree
           isCollapsed={isFileTreeCollapsed}
@@ -311,7 +323,7 @@ export const OverleafWorkspace: React.FC = () => {
         />
 
         {/* Dedicated Center Split Workspace */}
-        <div className="ol-split-workspace" ref={splitContainerRef}>
+        <div className="ol-split-workspace" ref={splitContainerRef} data-lenis-prevent>
         {/* 2. Center Code Editor */}
         {viewMode !== "preview-only" && (
           <div
@@ -404,6 +416,18 @@ export const OverleafWorkspace: React.FC = () => {
             </div>
           ))}
         </div>
+      )}
+      </div>
+
+      {/* System Settings & Filters Modal */}
+      {showSettingsModal && (
+        <SettingsModal
+          user={null}
+          minCitations={0}
+          openAccessOnly={false}
+          onUpdateFilters={() => {}}
+          onClose={() => setShowSettingsModal(false)}
+        />
       )}
     </div>
   );

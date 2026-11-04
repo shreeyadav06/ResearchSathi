@@ -1,34 +1,28 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
-
-const plusJakartaSans = Plus_Jakarta_Sans({
-  subsets: ["latin"],
-  weight: ["300", "400", "500", "600", "700", "800"],
-  variable: "--font-plus-jakarta",
-  display: "swap",
-  fallback: ["system-ui", "-apple-system", "BlinkMacSystemFont", "sans-serif"],
-});
+import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
 
 export const metadata: Metadata = {
-  title: "ResearchRabbit | Re-imagine Research with an Interactive Rabbit Hole",
+  title: "ResearchSathi | Multilingual Academic Research Assistant & Synthesis Engine",
   description:
-    "Jump from what you know to what you need to know. Visual citation networks, author collaborations, and personalized literature alerts across 320M+ academic papers.",
+    "Cross-lingual academic discovery, PDF matrix synthesis, citation graph exploration, and split-screen Overleaf TeX Live writing workspace.",
   keywords: [
     "academic discovery",
     "literature review",
     "citation network",
-    "ResearchRabbit",
+    "ResearchSathi",
     "paper recommendations",
-    "Zotero sync",
+    "Overleaf",
+    "LaTeX",
+    "Tectonic",
   ],
   icons: {
-    icon: "/favicon.ico",
+    icon: "/mascot-panda.png",
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#000000",
+  themeColor: "#0f172a",
   width: "device-width",
   initialScale: 1,
 };
@@ -39,9 +33,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" className={plusJakartaSans.variable}>
-      <body className="min-h-screen font-sans bg-[#fafaf9] text-primary antialiased selection:bg-turq-50 selection:text-black">
-        {children}
+    <html lang="en">
+      <body className="min-h-screen font-sans bg-[#fafaf9] text-primary antialiased selection:bg-teal-100 selection:text-teal-900">
+        <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>
   );

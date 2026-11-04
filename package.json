@@ -4,11 +4,13 @@
   "version": "1.0.0",
   "description": "ResearchSathi: Multilingual Academic Research Assistant & Split-Screen Writing Workspace",
   "scripts": {
-    "dev": "concurrently -k -p \"[{name}]\" -n \"BACKEND,FRONTEND\" -c \"cyan.bold,green.bold\" \"npm run dev:backend\" \"npm run dev:frontend\"",
+    "dev": "npm --prefix apps/web run dev",
+    "dev:all": "concurrently -k -p \"[{name}]\" -n \"BACKEND,WEB\" -c \"cyan.bold,green.bold\" \"npm run dev:backend\" \"npm run dev\"",
     "dev:runner": "node dev.js",
     "dev:frontend": "npm --prefix frontend run dev",
     "dev:backend": "powershell -ExecutionPolicy Bypass -File ./backend/run_backend.ps1",
-    "build": "npm --prefix frontend run build",
+    "build": "npm --prefix apps/web run build",
+    "build:frontend": "npm --prefix frontend run build",
     "test": "npm run test:backend && npm run test:frontend",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe tests/test_pdf_parser.py\"",
     "test:frontend": "npm --prefix frontend run build"

@@ -1,21 +1,25 @@
 /* --- ResearchSathi Landing Page Tokens --- */
 :root {
-  --brand-primary: #E8432A;
-  --brand-primary-dark: #C93820;
-  --brand-primary-light: #FF5A42;
-  --brand-primary-subtle: rgba(232, 67, 42, 0.08);
-  --brand-primary-glow: rgba(232, 67, 42, 0.25);
-  --bg-page-gradient: linear-gradient(135deg, #FDF8F5 0%, #FAEEE7 50%, #F7E4DA 100%);
-  --text-primary: #1C1917;
-  --text-secondary: #57534E;
-  --text-muted: #8C827A;
+  --brand-primary: #0f172a;
+  --brand-primary-dark: #020617;
+  --brand-primary-light: #1e293b;
+  --brand-primary-subtle: rgba(15, 23, 42, 0.05);
+  --brand-primary-glow: rgba(13, 148, 136, 0.22);
+  --brand-teal: #0d9488;
+  --brand-teal-light: #14b8a6;
+  --brand-teal-subtle: #f0fdfa;
+  --brand-teal-border: #ccfbf1;
+  --bg-page-gradient: #fafaf9;
+  --text-primary: #0f172a;
+  --text-secondary: #475569;
+  --text-muted: #64748b;
   --text-inverse: #FFFFFF;
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
   --font-serif: 'Georgia', 'Newsreader', Cambria, serif;
   --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  --glass-card-shadow: 0 20px 48px -10px rgba(232, 67, 42, 0.10), 0 6px 20px rgba(0, 0, 0, 0.04);
-  --glass-border-subtle: 1px solid rgba(232, 67, 42, 0.14);
-  --glass-border-specular: 1px solid rgba(255, 255, 255, 0.85);
+  --glass-card-shadow: 0 16px 36px -6px rgba(15, 23, 42, 0.06), 0 4px 12px rgba(0, 0, 0, 0.03);
+  --glass-border-subtle: 1px solid #e2e8f0;
+  --glass-border-specular: 1px solid rgba(255, 255, 255, 0.95);
   --glass-blur-md: blur(16px);
 }
 
@@ -35,7 +39,7 @@
   position: relative;
   transition: background 0.3s ease, color 0.3s ease;
   scroll-behavior: smooth;
-  padding-top: 68px; /* Space for fixed glass navbar */
+  padding-top: 16px;
 }
 
 .rs-landing-container {
@@ -351,7 +355,7 @@
 
 .rs-btn-primary:hover {
   transform: translateY(-1px);
-  box-shadow: 0 6px 20px rgba(232, 67, 42, 0.4);
+  box-shadow: 0 6px 20px rgba(13, 148, 136, 0.4);
 }
 
 .rs-btn-secondary {
@@ -448,7 +452,7 @@
   padding: 6px 14px;
   border-radius: 999px;
   background: rgba(255, 255, 255, 0.85);
-  border: 1px solid rgba(232, 67, 42, 0.2);
+  border: 1px solid rgba(13, 148, 136, 0.2);
   font-size: 13px;
   font-weight: 600;
   color: var(--brand-primary);
@@ -474,7 +478,7 @@
 }
 
 .rs-hero-title-highlight {
-  background: linear-gradient(135deg, var(--brand-primary) 0%, #FF5A42 100%);
+  background: linear-gradient(135deg, var(--brand-primary) 0%, #14b8a6 100%);
   -webkit-background-clip: text;
   -webkit-text-fill-color: transparent;
   font-style: italic;
@@ -715,8 +719,8 @@
 
 .rs-feature-card:hover {
   transform: translateY(-4px);
-  box-shadow: 0 16px 36px -8px rgba(232, 67, 42, 0.12), 0 4px 12px rgba(0, 0, 0, 0.04);
-  border-color: rgba(232, 67, 42, 0.3);
+  box-shadow: 0 16px 36px -8px rgba(13, 148, 136, 0.12), 0 4px 12px rgba(0, 0, 0, 0.04);
+  border-color: rgba(13, 148, 136, 0.3);
 }
 
 .rs-feature-icon {
@@ -798,14 +802,14 @@
 
 /* --- Stats Bar --- */
 .rs-stats-strip {
-  background: linear-gradient(135deg, rgba(232, 67, 42, 0.06) 0%, rgba(255, 90, 66, 0.12) 100%);
+  background: linear-gradient(135deg, rgba(13, 148, 136, 0.06) 0%, rgba(255, 90, 66, 0.12) 100%);
   border-radius: 20px;
   padding: 40px 24px;
   display: grid;
   grid-template-columns: repeat(2, 1fr);
   gap: 24px;
   text-align: center;
-  border: 1px solid rgba(232, 67, 42, 0.15);
+  border: 1px solid rgba(13, 148, 136, 0.15);
   margin: 40px auto;
 }
 
@@ -939,4 +943,236 @@
   .rs-footer-bottom {
     flex-direction: row;
   }
+}
+
+
+/* ==========================================================================
+   Vaidya-Inspired Editorial Top Canopy, Watermark & Profile Dropdown
+   ========================================================================== */
+
+/* Faint giant background watermark behind the hero */
+.rs-watermark-text {
+  position: absolute;
+  top: 18px;
+  left: 24px;
+  font-family: var(--font-serif);
+  font-size: clamp(4.5rem, 14vw, 12rem);
+  font-weight: 800;
+  letter-spacing: -0.04em;
+  line-height: 0.85;
+  color: rgba(15, 23, 42, 0.035);
+  user-select: none;
+  pointer-events: none;
+  z-index: 0;
+  white-space: nowrap;
+}
+
+/* Borderless, floating top canopy replacing the boxy navbar */
+.rs-canopy {
+  position: relative;
+  z-index: 40;
+  width: 100%;
+  padding: 12px 0 20px;
+}
+
+.rs-canopy-inner {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+}
+
+.rs-brand-lockup {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-decoration: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.rs-brand-title {
+  font-family: var(--font-serif);
+  font-size: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--text-primary);
+}
+
+.rs-canopy-links {
+  display: none;
+  align-items: center;
+  gap: 28px;
+}
+
+@media (min-width: 820px) {
+  .rs-canopy-links {
+    display: flex;
+  }
+}
+
+.rs-canopy-link {
+  font-size: 13.5px;
+  font-weight: 500;
+  color: var(--text-secondary);
+  text-decoration: none;
+  letter-spacing: -0.01em;
+  transition: color 0.15s ease;
+}
+
+.rs-canopy-link:hover {
+  color: var(--brand-teal);
+}
+
+.rs-canopy-actions {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+/* Profile avatar button & interactive popover */
+.rs-profile-wrapper {
+  position: relative;
+}
+
+.rs-profile-avatar-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 9999px;
+  background: #f0fdfa;
+  border: 1.5px solid #99f6e4;
+  color: #0f766e;
+  font-weight: 700;
+  font-size: 12px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 0 1px 3px rgba(13, 148, 136, 0.15);
+}
+
+.rs-profile-avatar-btn:hover {
+  transform: scale(1.05);
+  box-shadow: 0 4px 12px rgba(13, 148, 136, 0.25);
+  border-color: #5eead4;
+}
+
+.rs-profile-dropdown {
+  position: absolute;
+  right: 0;
+  top: calc(100% + 10px);
+  width: 270px;
+  background: #ffffff;
+  border: 1px solid #e2e8f0;
+  border-radius: 18px;
+  box-shadow: 0 20px 45px -10px rgba(15, 23, 42, 0.15), 0 0 0 1px rgba(0,0,0,0.03);
+  z-index: 100;
+  padding: 8px;
+  animation: rsDropdownIn 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes rsDropdownIn {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.96);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+
+.rs-profile-header {
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: #f8fafc;
+  margin-bottom: 6px;
+}
+
+.rs-profile-name {
+  font-size: 13px;
+  font-weight: 700;
+  color: #0f172a;
+}
+
+.rs-profile-email {
+  font-size: 11px;
+  color: #64748b;
+  margin-top: 1px;
+}
+
+.rs-profile-divider {
+  height: 1px;
+  background: #f1f5f9;
+  margin: 6px 0;
+}
+
+.rs-profile-section-label {
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.06em;
+  color: #94a3b8;
+  padding: 6px 10px 4px;
+}
+
+.rs-profile-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  padding: 8px 10px;
+  border-radius: 10px;
+  text-decoration: none;
+  color: #334155;
+  font-size: 12.5px;
+  font-weight: 500;
+  transition: all 0.15s ease;
+  border: none;
+  background: transparent;
+  text-align: left;
+  cursor: pointer;
+}
+
+.rs-profile-item:hover {
+  background: #f1f5f9;
+  color: #0f172a;
+}
+
+.rs-profile-item.logout {
+  color: #ef4444;
+}
+
+.rs-profile-item.logout:hover {
+  background: #fef2f2;
+  color: #dc2626;
+}
+
+/* ==========================================================================
+   Adhventha-Inspired Massive Architectural Edge-to-Edge Footer Wordmark
+   ========================================================================== */
+.rs-footer {
+  background: #090d16 !important;
+  color: #94a3b8 !important;
+  border-top: 1px solid rgba(255, 255, 255, 0.08) !important;
+  padding: 72px 0 36px !important;
+  margin-top: 80px !important;
+  position: relative;
+}
+
+.rs-footer-giant-wordmark {
+  width: 100%;
+  text-align: center;
+  font-family: var(--font-sans);
+  font-weight: 900;
+  font-size: clamp(3rem, 11.5vw, 10rem);
+  line-height: 0.88;
+  letter-spacing: -0.03em;
+  text-transform: uppercase;
+  color: #ffffff;
+  padding: 48px 0 24px;
+  border-top: 1px solid rgba(255, 255, 255, 0.08);
+  user-select: none;
+  pointer-events: none;
 }
