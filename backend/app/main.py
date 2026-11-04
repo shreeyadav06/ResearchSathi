@@ -695,10 +695,16 @@ def compile_project_latex(pid: str, payload: Optional[CompileRequest] = None):
 
 @app.get("/api/projects/{pid}/compile/output.pdf")
 def get_compiled_pdf(pid: str):
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", pid))
+    from app.ingestion.storage import get_project_dir
+    project_root = get_project_dir(pid)
     pdf_path = os.path.join(project_root, "build", "output.pdf")
     if not os.path.exists(pdf_path):
         pdf_path = os.path.join(project_root, "build", "main.pdf")
+    if not os.path.exists(pdf_path):
+        alt_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", pid))
+        alt_pdf = os.path.join(alt_root, "build", "output.pdf")
+        if os.path.exists(alt_pdf):
+            pdf_path = alt_pdf
     if not os.path.exists(pdf_path):
         raise HTTPException(status_code=404, detail="Compiled PDF not available.")
     return FileResponse(pdf_path, media_type="application/pdf")

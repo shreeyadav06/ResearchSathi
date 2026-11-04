@@ -73,7 +73,8 @@ def compile_manuscript(
     start_time = time.time()
     source_hash = get_source_hash(source)
 
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", project_id))
+    from app.ingestion.storage import get_project_dir
+    project_root = get_project_dir(project_id)
     build_dir = os.path.join(project_root, "build")
     os.makedirs(build_dir, exist_ok=True)
 
@@ -108,6 +109,8 @@ def compile_manuscript(
     cmd = [
         TECTONIC_BIN,
         "--untrusted",
+        "--print",
+        "--keep-intermediates",
         "--outdir", build_dir,
         tex_path
     ]

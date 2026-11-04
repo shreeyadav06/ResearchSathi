@@ -133,6 +133,7 @@ export const OverleafPreview: React.FC = () => {
     pdfUrl,
     compileStatus,
     compileLog,
+    compileEngine,
     diagnostics,
     compileManuscript,
     references,
@@ -214,9 +215,9 @@ export const OverleafPreview: React.FC = () => {
                 </span>
               )}
               {compileStatus === "ready" && (
-                <span className="ol-status-tag ready">
+                <span className="ol-status-tag ready" title={`Compiled via ${compileEngine || "tectonic"}`}>
                   <CheckCircle2 size={12} />
-                  Compiled
+                  {compileEngine === "tectonic" ? "TeX Live (Overleaf Parity)" : "Compiled"}
                 </span>
               )}
               {compileStatus === "stale" && (
