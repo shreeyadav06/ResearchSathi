@@ -1,5 +1,7 @@
 "use client";
 
+import { PandaMascot } from "@/components/common/PandaMascot";
+
 import React, { useState } from "react";
 import { Search, BookOpen, ExternalLink, Plus } from "lucide-react";
 
@@ -32,59 +34,9 @@ export function EmptyOnboarding({
       {/* ========================================================= */}
       <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#d9e2fc] via-[#e8edf8] to-[#d4f6e9] border border-white/60 p-6 sm:p-8 md:p-10 shadow-sm">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
-          {/* Left Illustration: Diving Platform into the Rabbit Hole */}
+          {/* Left Illustration: Cute Interactive Panda Mascot */}
           <div className="shrink-0 w-36 sm:w-44 md:w-52 h-36 sm:h-44 md:h-48 flex items-center justify-center">
-            <svg
-              viewBox="0 0 200 180"
-              className="w-full h-full drop-shadow-sm"
-              fill="none"
-              xmlns="http://www.w3.org/2000/svg"
-            >
-              {/* Curiosity pool / hole on the ground */}
-              <ellipse cx="120" cy="160" rx="65" ry="16" fill="#0f172a" />
-              
-              {/* Ladder & High Dive Stand */}
-              <path d="M42 30 L42 160" stroke="#b45309" strokeWidth="4" strokeLinecap="round" />
-              <path d="M56 30 L56 160" stroke="#b45309" strokeWidth="4" strokeLinecap="round" />
-              <line x1="42" y1="60" x2="56" y2="60" stroke="#b45309" strokeWidth="3" />
-              <line x1="42" y1="90" x2="56" y2="90" stroke="#b45309" strokeWidth="3" />
-              <line x1="42" y1="120" x2="56" y2="120" stroke="#b45309" strokeWidth="3" />
-              <line x1="42" y1="145" x2="56" y2="145" stroke="#b45309" strokeWidth="3" />
-
-              {/* Diving Board */}
-              <rect x="36" y="26" width="70" height="8" rx="3" fill="#1e293b" />
-              <rect x="38" y="24" width="68" height="3" fill="#64748b" />
-
-              {/* Diver Character Sitting at the Board's Edge */}
-              {/* Legs hanging down */}
-              <path d="M96 34 L96 75 L108 75" stroke="#1e1b4b" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-              <path d="M104 34 L104 75 L116 75" stroke="#312e81" strokeWidth="8" strokeLinecap="round" strokeLinejoin="round" />
-              
-              {/* Shoes */}
-              <ellipse cx="110" cy="77" rx="6" ry="4" fill="#ffffff" />
-              <ellipse cx="118" cy="77" rx="6" ry="4" fill="#ffffff" />
-
-              {/* Torso & Lilac Hoodie */}
-              <path
-                d="M84 45 C84 25, 115 25, 115 45 C115 62, 95 62, 84 45 Z"
-                fill="#a5b4fc"
-                stroke="#4338ca"
-                strokeWidth="2"
-              />
-
-              {/* Arms holding knees */}
-              <path
-                d="M90 38 Q106 50 102 65"
-                stroke="#818cf8"
-                strokeWidth="5"
-                strokeLinecap="round"
-              />
-              <circle cx="102" cy="65" r="4" fill="#fed7aa" />
-
-              {/* Head & Hair */}
-              <circle cx="94" cy="20" r="9" fill="#1e1b4b" />
-              <path d="M90 14 Q97 12 101 16 Q94 22 88 18 Z" fill="#0f172a" />
-            </svg>
+            <PandaMascot size={140} withHole={true} interactive={true} />
           </div>
 
           {/* Right Content */}

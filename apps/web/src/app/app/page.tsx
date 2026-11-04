@@ -5,11 +5,11 @@ import { useSearchParams, useRouter } from "next/navigation";
 import { Check, Sparkles, SlidersHorizontal } from "lucide-react";
 import { WorkspaceProvider, useWorkspace } from "@/context/WorkspaceContext";
 import { Navbar } from "@/components/layout/Navbar";
-import { Sidebar } from "@/components/layout/Sidebar";
+import { IconRail } from "@/components/layout/IconRail";
+import { ChatbotDrawer } from "@/components/assistant/ChatbotDrawer";
 import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
 import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
-import { SeedSelectionDrawer } from "@/components/candidates/SeedSelectionDrawer";
 import { CytoscapeGraph } from "@/components/graph/CytoscapeGraph";
 import { PaperDetailPanel } from "@/components/panels/PaperDetailPanel";
 import { CascadeListPanel } from "@/components/panels/CascadeListPanel";
@@ -79,6 +79,7 @@ function DashboardContent() {
 
   // Auth User
   const [user, setUser] = useState<User | null>(null);
+  const [isChatbotOpen, setIsChatbotOpen] = useState(false);
 
   useEffect(() => {
     const u = getStoredUser();
@@ -204,146 +205,127 @@ function DashboardContent() {
       {/* 1. Header (Fixed 46px ResearchRabbit Navbar) */}
       <Navbar
         user={user}
+        isChatbotOpen={isChatbotOpen}
+        onToggleChatbot={() => setIsChatbotOpen((prev) => !prev)}
         onLogout={() => {
           logoutUser();
           router.push("/login");
         }}
       />
 
-      {/* 2. Signature Multi-Column Sliding Canvas */}
-      <HorizontalCanvas className="flex-1 flex overflow-hidden">
-        {/* Column 0: Left Sidebar (w-64, 256px fixed) */}
-        {columns.sidebarOpen && (
-          <div className="w-64 min-w-[256px] h-full shrink-0">
-            <Sidebar
-              collections={collections}
-              activeCollectionId={activeCollectionId}
-              onSelectCollection={(col) => {
-                setActiveCollectionId(col.id);
-                const colPapers = col.paperIds
-                  .map((id) => MOCK_PAPERS.find((p) => p.id === id))
-                  .filter(Boolean) as MockPaper[];
-                if (colPapers.length > 0) {
-                  openPaperDetail(colPapers[0]);
-                }
-                setCandidateListOpen(true);
-                setActiveTab("candidates");
-              }}
-              onCreateCollection={(name) => createCollection(name)}
-              readingListIds={readingListIds}
-              onSelectReadingList={() => {
-                setActiveCollectionId(null);
-                const readPapers = readingListIds
-                  .map((id) => MOCK_PAPERS.find((p) => p.id === id))
-                  .filter(Boolean) as MockPaper[];
-                if (readPapers.length > 0) {
-                  openPaperDetail(readPapers[0]);
-                }
-                setCandidateListOpen(true);
-                setActiveTab("candidates");
-              }}
-              onSelectTopic={(topic) => {
-                performSearch(topic);
-                setActiveTab("candidates");
-              }}
-            />
-          </div>
-        )}
+            {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
+      <div className="flex-1 flex overflow-hidden relative">
+        {/* Sleek Vertical Icon Rail (56px) */}
+        <IconRail
+          onOpenSettings={() => setShowSettingsModal(true)}
+          isChatbotOpen={isChatbotOpen}
+          onToggleChatbot={() => setIsChatbotOpen((prev) => !prev)}
+          readingListCount={readingListIds.length}
+          onSelectReadingList={() => {
+            setActiveCollectionId(null);
+            const readPapers = readingListIds
+              .map((id) => MOCK_PAPERS.find((p) => p.id === id))
+              .filter(Boolean) as MockPaper[];
+            if (readPapers.length > 0) {
+              openPaperDetail(readPapers[0]);
+            }
+            setCandidateListOpen(true);
+            setActiveTab("candidates");
+          }}
+        />
 
-        {/* Column 1: Screen 1 Onboarding OR Candidate Cards List (w-96, 384px fixed) */}
-        {showOnboarding ? (
-          <div className="flex-1 h-full overflow-y-auto">
-            <EmptyOnboarding
-              onSearch={(q) => {
-                performSearch(q);
-                setActiveTab("candidates");
-              }}
-              onBrowseLibrary={() => {
-                setCandidateListOpen(true);
-                setActiveTab("candidates");
-                if (searchResults.length === 0) {
-                  performSearch("Attention Is All You Need");
-                }
-              }}
-              onSelectTutorial={(tid) => {
-                if (tid === "quickstart") {
-                  performSearch("Attention Is All You Need");
+        {/* Dynamic Canvas: Capped to 3 Columns Max */}
+        <HorizontalCanvas className="flex-1 flex overflow-hidden">
+          {showOnboarding ? (
+            <div className="flex-1 h-full overflow-y-auto">
+              <EmptyOnboarding
+                onSearch={(q) => {
+                  performSearch(q);
                   setActiveTab("candidates");
-                } else if (tid === "zotero") {
-                  setShowSettingsModal(true);
-                } else {
-                  performSearch("Deep Residual Learning");
+                }}
+                onBrowseLibrary={() => {
+                  setCandidateListOpen(true);
                   setActiveTab("candidates");
-                }
-              }}
-              onCreateCollection={() => createCollection("New Discovery Collection")}
-            />
-          </div>
-        ) : (
-          <>
-            {/* Column 1: Candidate List Column (w-96 min-w-[384px] max-w-[384px]) */}
-            <CandidateListColumn
-              className="w-96 min-w-[384px] max-w-[384px]"
-              onOpenSettings={() => setShowSettingsModal(true)}
-            />
+                  if (searchResults.length === 0) {
+                    performSearch("Attention Is All You Need");
+                  }
+                }}
+                onSelectTutorial={(tid) => {
+                  if (tid === "quickstart") {
+                    performSearch("Attention Is All You Need");
+                    setActiveTab("candidates");
+                  } else if (tid === "zotero") {
+                    setShowSettingsModal(true);
+                  } else {
+                    performSearch("Deep Residual Learning");
+                    setActiveTab("candidates");
+                  }
+                }}
+                onCreateCollection={() => createCollection("New Discovery Collection")}
+              />
+            </div>
+          ) : (
+            <>
+              {/* Column 1 of 3: Candidate List Column (w-80 or w-96) */}
+              <CandidateListColumn
+                className="w-80 sm:w-96 min-w-[320px] max-w-[384px] shrink-0"
+                onOpenSettings={() => setShowSettingsModal(true)}
+              />
 
-            {/* Next Search Seed Selection Drawer & Panel */}
-            <SeedSelectionDrawer
-              className="w-96 min-w-[340px] max-w-[384px]"
-              onSearch={handleGenerateGraph}
-            />
-          </>
-        )}
+              {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
+              <div className="flex-1 min-w-[420px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
+                <CytoscapeGraph
+                  data={effectiveGraphData}
+                  selectedPaperId={activePaper?.id}
+                  onSelectPaper={(paperId) => {
+                    const p = searchResults.find((i) => i.id === paperId) || MOCK_PAPERS.find((i) => i.id === paperId);
+                    if (p) openPaperDetail(p);
+                  }}
+                />
+              </div>
 
-        {/* Graph Pane (Cytoscape network/timeline) */}
-        {!showOnboarding && (
-          <div className="flex-1 min-w-[500px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
-            <CytoscapeGraph
-              data={effectiveGraphData}
-              selectedPaperId={activePaper?.id}
-              onSelectPaper={(paperId) => {
-                const p = searchResults.find((i) => i.id === paperId) || MOCK_PAPERS.find((i) => i.id === paperId);
-                if (p) openPaperDetail(p);
-              }}
-            />
-          </div>
-        )}
+              {/* Column 3 of 3: Context Panel (Paper Detail OR Cascade List, strictly 1 panel max) */}
+              {columns.deepDiveOpen && activePaper && deepDiveMode ? (
+                <div className="w-96 min-w-[360px] max-w-[400px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl animate-in slide-in-from-right-4 duration-200">
+                  <CascadeListPanel
+                    title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
+                    sourcePaperTitle={activePaper.title}
+                    papers={deepDivePapers}
+                    seedIds={selectedSeedIds}
+                    onAddSeed={(id) => toggleSeedSelection(id)}
+                    onSelectPaper={(p) => openPaperDetail(p)}
+                    onClose={closeDeepDive}
+                  />
+                </div>
+              ) : columns.detailOpen && activePaper ? (
+                <div className="w-96 min-w-[360px] max-w-[420px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg animate-in slide-in-from-right-4 duration-200">
+                  <PaperDetailPanel
+                    paper={activePaper as any}
+                    collections={collections}
+                    savedCollectionIds={collections
+                      .filter((c) => c.paperIds.includes(activePaper.id))
+                      .map((c) => c.id)}
+                    isInReadingList={readingListIds.includes(activePaper.id)}
+                    onToggleReadingList={toggleReadingList}
+                    onToggleCollection={toggleCollection}
+                    onOpenNotes={() => {}}
+                    onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
+                    onAuthorClick={(name) => setAuthorModalName(name)}
+                    onClose={closePaperDetail}
+                  />
+                </div>
+              ) : null}
+            </>
+          )}
+        </HorizontalCanvas>
 
-        {/* Column 2: Article Detail Panel (w-[420px]) */}
-        {columns.detailOpen && activePaper && (
-          <div className="w-[420px] min-w-[420px] max-w-[420px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg animate-in slide-in-from-right-4 duration-300 transition-all">
-            <PaperDetailPanel
-              paper={activePaper as any}
-              collections={collections}
-              savedCollectionIds={collections
-                .filter((c) => c.paperIds.includes(activePaper.id))
-                .map((c) => c.id)}
-              isInReadingList={readingListIds.includes(activePaper.id)}
-              onToggleReadingList={toggleReadingList}
-              onToggleCollection={toggleCollection}
-              onOpenNotes={() => {}}
-              onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
-              onAuthorClick={(name) => setAuthorModalName(name)}
-              onClose={closePaperDetail}
-            />
-          </div>
-        )}
-
-        {/* Column 3: Cascade Sub-List Panel (w-96) */}
-        {columns.deepDiveOpen && activePaper && deepDiveMode && (
-          <div className="w-96 min-w-[384px] max-w-[384px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-2xl animate-in slide-in-from-right-8 duration-300 transition-all">
-            <CascadeListPanel
-              title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
-              sourcePaperTitle={activePaper.title}
-              papers={deepDivePapers}
-              seedIds={selectedSeedIds}
-              onAddSeed={(id) => toggleSeedSelection(id)}
-              onSelectPaper={(p) => openPaperDetail(p)}
-              onClose={closeDeepDive}
-            />
-          </div>
-        )}
-      </HorizontalCanvas>
+        {/* Far-Right Collapsible AI Chatbot Drawer */}
+        <ChatbotDrawer
+          isOpen={isChatbotOpen}
+          onClose={() => setIsChatbotOpen(false)}
+          activePaper={activePaper}
+        />
+      </div>
 
       {/* Modals */}
       {authorModalName && (

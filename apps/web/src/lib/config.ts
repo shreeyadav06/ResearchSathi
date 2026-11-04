@@ -1,6 +1,6 @@
 export const APP_CONFIG = {
-  appName: "ResearchRabbit",
-  appTagline: "Follow your curiosity into the research rabbit hole",
+  appName: "ResearchSathi",
+  appTagline: "Your Multilingual Scholarly Research Assistant & Synthesis Platform",
   version: "1.0.0",
   isDemoMode:
     !process.env.NEXT_PUBLIC_SUPABASE_URL ||
@@ -13,9 +13,10 @@ export const APP_CONFIG = {
   apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
   navLinks: [
     { label: "Features", href: "/#features" },
+    { label: "Overleaf IDE", href: "/split-academic-workspace" },
+    { label: "Corpus Search", href: "/corpus-search" },
+    { label: "Benchmarks", href: "/cross-lingual-model-evaluation" },
     { label: "Pricing", href: "/pricing" },
-    { label: "Guides", href: "/#guides" },
-    { label: "About", href: "/#about" },
   ],
   stats: {
     indexedPapers: "320M+",

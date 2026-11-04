@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { RabbitLogoGlyph } from "./sticky-header";
+import { PandaMascot } from "@/components/common/PandaMascot";
 import { Github, Twitter, Linkedin, ExternalLink } from "lucide-react";
 
 export function Footer() {
@@ -8,11 +8,11 @@ export function Footer() {
       <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-10">
         {/* Brand Column (Span 4) */}
         <div className="md:col-span-4 flex flex-col gap-4">
-          <Link href="/" className="flex items-center gap-2 text-white">
-            <div className="w-7 h-7 rounded-lg bg-white text-black flex items-center justify-center p-1">
-              <RabbitLogoGlyph className="w-5 h-5 text-black" />
+          <Link href="/" className="flex items-center gap-2.5 text-white">
+            <div className="w-8 h-8 rounded-lg bg-[#e2f3ea] flex items-center justify-center p-0.5 overflow-hidden">
+              <PandaMascot size={28} withHole={false} interactive={true} />
             </div>
-            <span className="text-base font-extrabold tracking-tight">ResearchRabbit</span>
+            <span className="text-base font-extrabold tracking-tight">ResearchSathi</span>
           </Link>
           <p className="text-xs text-gray-400 leading-relaxed max-w-sm">
             Re-imagining academic research discovery through interactive literature graphs,

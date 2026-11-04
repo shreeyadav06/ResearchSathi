@@ -13,8 +13,9 @@ import {
   LogOut,
   Loader2,
   Code2,
+  BotMessageSquare,
 } from "lucide-react";
-import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
+import { PandaMascot } from "@/components/common/PandaMascot";
 import { useWorkspace } from "@/context/WorkspaceContext";
 
 export interface NavbarProps {
@@ -29,6 +30,8 @@ export interface NavbarProps {
   onTabChange?: (tab: "search" | "library") => void;
   onExportShare?: () => void;
   onOpenSettings?: () => void;
+  isChatbotOpen?: boolean;
+  onToggleChatbot?: () => void;
   user?: {
     fullName?: string;
     email?: string;
@@ -48,6 +51,8 @@ export function Navbar({
   onTabChange,
   onExportShare,
   onOpenSettings,
+  isChatbotOpen = false,
+  onToggleChatbot,
   user = { fullName: "ResearchSathi Scholar", email: "scholar@researchsathi.org" },
   onLogout,
 }: NavbarProps) {
@@ -153,10 +158,10 @@ export function Navbar({
       {/* Left: Brand Glyph & Workspace Switcher (researchsathi \ ∨) */}
       <div className="flex items-center gap-2.5">
         <Link href="/app" className="flex items-center gap-2 group">
-          <div className="w-7 h-7 rounded-lg bg-[#e2f3ea] flex items-center justify-center transition-transform group-hover:scale-105">
-            <RabbitLogoGlyph className="w-4 h-4 text-black" />
+          <div className="w-8 h-8 rounded-lg bg-[#e2f3ea] flex items-center justify-center transition-transform group-hover:scale-105 overflow-hidden shadow-sm">
+            <PandaMascot size={28} withHole={false} interactive={true} />
           </div>
-          <span className="font-extrabold text-sm tracking-tight text-gray-950">ResearchRabbit</span>
+          <span className="font-extrabold text-sm tracking-tight text-gray-950">ResearchSathi</span>
         </Link>
 
         <span className="text-gray-300 font-light mx-0.5">/</span>
@@ -309,6 +314,23 @@ export function Navbar({
           <Code2 className="w-3.5 h-3.5 text-emerald-600" />
           <span>Overleaf Editor</span>
         </Link>
+
+        {/* AI Scholar Copilot Drawer Trigger */}
+        {onToggleChatbot && (
+          <button
+            type="button"
+            onClick={onToggleChatbot}
+            className={`flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-semibold border transition-all shadow-sm ${
+              isChatbotOpen
+                ? "bg-amber-100 text-amber-900 border-amber-300 ring-1 ring-amber-300"
+                : "bg-amber-50 hover:bg-amber-100 text-amber-800 border-amber-200"
+            }`}
+            title="Toggle AI Scholar Copilot"
+          >
+            <BotMessageSquare className="w-3.5 h-3.5 text-amber-600" />
+            <span>Copilot</span>
+          </button>
+        )}
 
         {/* Upgrade Pill in Emerald */}
         <Link

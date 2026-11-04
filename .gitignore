@@ -71,3 +71,11 @@ ResearchSathi_Agent_Package
 PROJECT.md
 TEST_INFRA.md
 TEST_READY.md
+
+# Local Test Data & Binaries
+backend/data/projects/
+data/
+backend/bin/
+*.exe
+scratch/
+*.tsbuildinfo
