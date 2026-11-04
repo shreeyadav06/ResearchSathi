@@ -1,3 +1,5 @@
+@import "./components/latex/overleaf.css";
+
 /* ==========================================================================
    ResearchSathi — Multi-Lingual Research Assistant
    Design System & Master Stylesheet with Glassmorphism & Multi-Lingual Support
@@ -1753,6 +1755,7 @@ body.dark .pdf-tab-orientation-badge {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
 }
 
+
 /* ==========================================================================
    Theme Toggle Button & Dark Mode Component Overrides
    ========================================================================== */
@@ -2606,6 +2609,7 @@ body.dark .benchmark-table td {
   color: #F8FAFC;
 }
 
+
 /* ==========================================================================
    ACADEMIC PAGE DIVIDER (Original Document Preservation)
    ========================================================================== */
@@ -2701,6 +2705,7 @@ body.dark .academic-page-divider .page-divider-badge {
   border-color: rgba(255, 90, 66, 0.4);
   color: var(--brand-primary-light);
 }
+
 
 /* ==========================================================================
    Global User Profile Menu & Sign Out Confirmation Modal
@@ -3040,4 +3045,75 @@ body.dark .rs-confirm-btn-cancel:hover {
 .rs-confirm-btn-danger:hover {
   background: #D3361E;
   box-shadow: 0 4px 12px rgba(232, 67, 42, 0.35);
+}
+
+
+/* --- Full-Screen Overleaf Workspace Mode (Zero Bleed / 100vw x 100vh) --- */
+.page-container.workspace-mode {
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--bg-surface, #faf8f5) !important;
+}
+
+.page-container.workspace-mode::before,
+.page-container.workspace-mode::after {
+  display: none !important;
+}
+
+.app-shell.workspace-mode {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.app-shell.workspace-mode::after {
+  display: none !important;
+}
+
+.main-workspace.workspace-mode {
+  width: 100vw !important;
+  flex: 1 !important;
+  height: calc(100vh - var(--topbar-height, 54px)) !important;
+  max-width: 100vw !important;
+  max-height: calc(100vh - var(--topbar-height, 54px)) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+}
+
+.primary-canvas.workspace-mode {
+  width: calc(100vw - var(--sidebar-width)) !important;
+  height: 100% !important;
+  flex: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--ol-bg-editor, #ffffff) !important;
+}
+
+/* Sidebar rail padding and top icon alignment */
+.sidebar-rail {
+  padding: 14px 0 16px 0 !important;
+  justify-content: flex-start !important;
+}
+
+.sidebar-nav-group {
+  padding-top: 4px !important;
 }

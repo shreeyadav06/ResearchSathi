@@ -29,7 +29,10 @@ export const ROUTE_PAGES: Record<string, ActivePage> = {
 
 export const getPageFromPath = (path: string): ActivePage => {
   const clean = path.replace(/\/$/, "");
-  return ROUTE_PAGES[clean] || "assistant";
+  if (clean.startsWith("/workspace")) {
+    return "workspace";
+  }
+  return ROUTE_PAGES[clean] || "workspace";
 };
 
 export type ContentViewMode = "pdf" | "summary" | "report" | "draft";

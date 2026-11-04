@@ -16,18 +16,23 @@ WHY PARAPHRASE-MULTILINGUAL-MINILM-L12-V2?
     retrieval works out-of-the-box.
 """
 
+import os
 import re
 import torch
 import numpy as np
 from typing import List, Dict, Any, Optional
 from sentence_transformers import SentenceTransformer, util
 from rank_bm25 import BM25Okapi
+from app import model_runtime as mr
 
 # ---------------------------------------------------------------------------
 # 1. CONFIGURATION & MODEL SELECTION
 # ---------------------------------------------------------------------------
 EMBEDDING_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
 FALLBACK_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
+# Optional second-stage relevance cross-encoder (enable with RS_RERANKER=1)
+RERANKER_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+ENCODE_BATCH_SIZE = 64
 
 
 # ---------------------------------------------------------------------------
@@ -126,22 +131,29 @@ class SemanticRetriever:
     Executes hybrid retrieval with score re-ranking.
     """
 
-    def __init__(self, model_name: str = EMBEDDING_MODEL_NAME, device: Optional[str] = None):
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"[SemanticRetriever] Loading sentence encoder '{model_name}' on {self.device}...")
+    def __init__(self, model_name: str = EMBEDDING_MODEL_NAME, device: Optional[str] = None, quant: Optional[str] = None):
+        print(f"[SemanticRetriever] Loading sentence encoder '{model_name}'...")
+        self.model, self.device, self.quant = mr.load_sentence_encoder(
+            model_name, name="embedder", device=device, quant=quant, fallback_id=FALLBACK_MODEL_NAME
+        )
 
-        try:
-            self.model = SentenceTransformer(model_name, device=self.device)
-        except Exception as e:
-            print(f"[SemanticRetriever] Primary model load failed ({e}), falling back to '{FALLBACK_MODEL_NAME}'...")
-            self.model = SentenceTransformer(FALLBACK_MODEL_NAME, device=self.device)
+        # Optional cross-encoder reranker over the fused top-N candidates
+        self.reranker = None
+        if os.getenv("RS_RERANKER", "0") == "1":
+            try:
+                self.reranker, _, _ = mr.load_cross_encoder_reranker(RERANKER_MODEL_NAME, name="reranker", device=device, quant=quant)
+            except Exception as e:
+                print(f"[SemanticRetriever] Reranker unavailable ({e}); continuing with fused scores.")
 
         # In-memory corpus index
         self.chunks: List[DocumentChunk] = []
         self.embeddings: Optional[torch.Tensor] = None
         self.bm25_index: Optional[BM25Okapi] = None
         self.tokenized_corpus: List[List[str]] = []
-        print(f"[SemanticRetriever] Hybrid encoder ready on {self.device}.")
+        print(f"[SemanticRetriever] Hybrid encoder ready on {self.device} ({self.quant}).")
+
+    def warmup(self) -> None:
+        mr.warmup_encoder(self.model, "embedder")
 
     def clear(self):
         """Clears all indexed document chunks, embeddings, and BM25 index."""
@@ -153,7 +165,7 @@ class SemanticRetriever:
 
     def encode_text(self, text: str) -> np.ndarray:
         """Computes dense vector representation for arbitrary text (used by Conversation Memory)."""
-        emb = self.model.encode(text, convert_to_numpy=True, show_progress_bar=False)
+        emb = self.model.encode(text, convert_to_numpy=True, normalize_embeddings=True, show_progress_bar=False)
         return emb
 
     def index_paper(
@@ -222,9 +234,10 @@ class SemanticRetriever:
         texts_to_encode = [c.text for c in self.chunks]
         self.embeddings = self.model.encode(
             texts_to_encode,
+            batch_size=ENCODE_BATCH_SIZE,
             convert_to_tensor=True,
+            normalize_embeddings=True,
             show_progress_bar=False,
-            device=self.device
         )
 
         # Update BM25 inverted index
@@ -256,7 +269,8 @@ class SemanticRetriever:
         top_k: int = 3,
         document_id: Optional[str] = None,
         exclude_document_id: Optional[str] = None,
-        alpha: float = 0.65
+        alpha: float = 0.65,
+        document_ids: Optional[List[str]] = None
     ) -> List[Dict[str, Any]]:
         """
         Executes hybrid search:
@@ -270,9 +284,10 @@ class SemanticRetriever:
         query_embedding = self.model.encode(
             query,
             convert_to_tensor=True,
-            device=self.device
+            normalize_embeddings=True,
+            show_progress_bar=False,
         )
-        cos_scores = util.cos_sim(query_embedding, self.embeddings)[0].cpu().numpy()
+        cos_scores = util.cos_sim(query_embedding.to(self.embeddings.device), self.embeddings)[0].float().cpu().numpy()
 
         # 2. Compute BM25 Scores
         query_tokens = tokenize_for_bm25(query)
@@ -294,6 +309,7 @@ class SemanticRetriever:
 
         results = []
         rank = 1
+        pool_size = max(top_k * 4, 12) if self.reranker is not None else top_k
         for idx in candidate_indices:
             chunk = self.chunks[idx]
 
@@ -303,6 +319,10 @@ class SemanticRetriever:
 
             # Filter by document if requested
             if document_id and chunk.document_id != document_id and document_id != "all":
+                continue
+
+            # Restrict to an explicit set of papers (e.g. the active project's references)
+            if document_ids is not None and chunk.document_id not in document_ids:
                 continue
 
             citation = CitationResult(
@@ -338,7 +358,17 @@ class SemanticRetriever:
             })
 
             rank += 1
-            if len(results) >= top_k:
+            if len(results) >= pool_size:
                 break
 
-        return results
+        if self.reranker is not None and len(results) > 1:
+            try:
+                pairs = [(query, r["raw_text"][:1200]) for r in results]
+                scores = self.reranker.predict(pairs, batch_size=ENCODE_BATCH_SIZE, show_progress_bar=False)
+                for r, sc in zip(results, scores):
+                    r["rerank_score"] = float(sc)
+                results.sort(key=lambda r: r["rerank_score"], reverse=True)
+            except Exception as e:
+                print(f"[SemanticRetriever] Rerank skipped: {e}")
+
+        return results[:top_k]

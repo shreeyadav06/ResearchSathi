@@ -26,7 +26,8 @@ import os
 import re
 import torch
 from typing import List, Dict, Any, Optional
-from transformers import AutoTokenizer, AutoModelForCausalLM
+from transformers import AutoTokenizer, AutoModelForCausalLM  # noqa: F401  (kept for external importers)
+from app import model_runtime as mr
 
 # Primary LLM checkpoint (pre-cached locally on your system)
 DEFAULT_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -398,26 +399,33 @@ class LiteratureAssistant:
     and PRISMA synthesis.
     """
 
-    def __init__(self, model_id: str = DEFAULT_MODEL_ID, device: Optional[str] = None):
-        """Initializes the instruction-tuned LLM on GPU using FP16 precision."""
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"[LiteratureAssistant] Loading '{model_id}' onto {self.device}...")
-
-        self.tokenizer = AutoTokenizer.from_pretrained(
-            model_id,
-            trust_remote_code=True
+    def __init__(self, model_id: str = DEFAULT_MODEL_ID, device: Optional[str] = None, quant: Optional[str] = None):
+        """
+        Loads the instruction-tuned LLM through the shared runtime: NF4 / INT8 / FP16 on CUDA,
+        FP16 on MPS, dynamic INT8 on CPU; SDPA / FlashAttention-2 attention; KV cache enabled.
+        """
+        self.model_id = model_id
+        print(f"[LiteratureAssistant] Loading '{model_id}'...")
+        self.tokenizer, self.model, self.device, self.quant = mr.load_causal_lm(
+            model_id, name="llm", device=device, quant=quant
         )
+        print(f"[LiteratureAssistant] LLM ready on {self.device} ({self.quant}).")
 
-        # Load causal language model in half-precision (float16) to conserve GPU memory
-        self.model = AutoModelForCausalLM.from_pretrained(
-            model_id,
-            torch_dtype=torch.float16 if self.device == "cuda" else torch.float32,
-            device_map=self.device,
-            trust_remote_code=True
+    def warmup(self) -> None:
+        """Runs one tiny generation so the first user request is not cold."""
+        mr.warmup_llm(self.tokenizer, self.model, self.device, name="llm")
+
+    def chat(
+        self,
+        messages: List[Dict[str, str]],
+        max_new_tokens: int = 450,
+        temperature: float = 0.1,
+    ) -> str:
+        """Low-level chat completion used by the project chat + synthesis handlers."""
+        return mr.generate_chat(
+            self.tokenizer, self.model, self.device, messages,
+            max_new_tokens=max_new_tokens, temperature=temperature,
         )
-
-        self.model.eval()
-        print(f"[LiteratureAssistant] LLM ready on {self.device}.")
 
     def answer_query(
         self,
@@ -548,28 +556,8 @@ class LiteratureAssistant:
             {"role": "user", "content": user_content}
         ]
 
-        # Step 3: Apply model chat template
-        prompt_text = self.tokenizer.apply_chat_template(
-            messages,
-            tokenize=False,
-            add_generation_prompt=True
-        )
-
-        # Step 4: Tokenize and generate response on GPU
-        inputs = self.tokenizer(prompt_text, return_tensors="pt").to(self.device)
-
-        with torch.no_grad():
-            output_tokens = self.model.generate(
-                **inputs,
-                max_new_tokens=max_tokens,
-                temperature=0.2,
-                top_p=0.9,
-                do_sample=True,
-                repetition_penalty=1.1
-            )
-
-        generated_tokens = output_tokens[0][inputs.input_ids.shape[1]:]
-        response_text = self.tokenizer.decode(generated_tokens, skip_special_tokens=True).strip()
+        # Step 3: KV-cached generation through the shared runtime (low temperature for grounding)
+        response_text = self.chat(messages, max_new_tokens=max_tokens, temperature=0.2)
 
         return {
             "text": response_text,

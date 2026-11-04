@@ -1,6 +1,6 @@
 import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "framer-motion";
-import { FileText, Sparkles, FileEdit } from "lucide-react";
+import { FileText, ScrollText, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
 import { Sidebar } from "./Sidebar";
 import { DocumentToolbar } from "../common/DocumentToolbar";
@@ -61,20 +61,21 @@ const ViewSkeleton: React.FC = () => (
 
 export const AppShell: React.FC = () => {
   const { activePage, contentView, setContentView } = useResearch();
+  const isWorkspace = activePage === "workspace";
 
   return (
-    <div className="page-container">
-      <div className="app-shell" id="appShell" data-lenis-prevent>
-        {/* Global Top Navigation Bar */}
+    <div className={`page-container ${isWorkspace ? "workspace-mode" : ""}`}>
+      <div className={`app-shell ${isWorkspace ? "workspace-mode" : ""}`} id="appShell" data-lenis-prevent>
+        {/* Global Top Navigation Bar across all tabs */}
         <TopBar />
 
         {/* Main Workspace */}
-        <main className="main-workspace">
+        <main className={`main-workspace ${isWorkspace ? "workspace-mode" : ""}`}>
           {/* Vertical Icon Rail */}
           <Sidebar />
 
           {/* Primary View Canvas */}
-          <section className="primary-canvas" aria-label="Document Viewport">
+          <section className={`primary-canvas ${isWorkspace ? "workspace-mode" : ""}`} aria-label="Document Viewport">
             {activePage === "assistant" && (
               <>
                 {/* Content Navigation Tab Bar */}
@@ -99,8 +100,8 @@ export const AppShell: React.FC = () => {
                     className={`content-tab-btn ${contentView === "summary" ? "active" : ""}`}
                     onClick={() => setContentView("summary")}
                   >
-                    <Sparkles size={15} strokeWidth={1.8} />
-                    <span>Smart Summary</span>
+                    <ScrollText size={15} strokeWidth={1.8} />
+                    <span>Executive Summary</span>
                   </button>
                 </nav>
 
@@ -113,7 +114,10 @@ export const AppShell: React.FC = () => {
             <div 
               className="document-viewport" 
               style={{ 
-                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined,
+                display: activePage === "workspace" ? "block" : undefined,
+                overflow: activePage === "workspace" ? "hidden" : undefined,
+                height: activePage === "workspace" ? "100%" : undefined
               }}
             >
               <Suspense fallback={<ViewSkeleton />}>
@@ -124,7 +128,7 @@ export const AppShell: React.FC = () => {
                     animate={{ opacity: 1, y: 0 }}
                     exit={{ opacity: 0, y: -6 }}
                     transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-                    style={{ width: "100%", height: "100%" }}
+                    style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
                   >
                 {activePage === "workspace" && <SplitWorkspace />}
                 {activePage === "search" && <CorpusSearchView />}

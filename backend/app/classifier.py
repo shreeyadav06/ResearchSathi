@@ -35,6 +35,7 @@ from transformers import (
     Trainer,
     TrainingArguments
 )
+from app import model_runtime as mr
 
 # ---------------------------------------------------------------------------
 # 1. SCHOLARLY TAXONOMY & LABEL DICTIONARIES
@@ -76,26 +77,20 @@ class SectionClassifier:
         :param model_path: HuggingFace model ID or path to locally fine-tuned directory.
         :param device: 'cuda' or 'cpu'. Defaults to CUDA if available.
         """
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"[SectionClassifier] Initializing from '{model_path}' on device '{self.device}'...")
-
-        # Load the multilingual BPE tokenizer
-        tokenizer = AutoTokenizer.from_pretrained(model_path)
-        if tokenizer is None:
-            raise RuntimeError(f"Failed to load tokenizer from '{model_path}'")
-        self.tokenizer = tokenizer
-
-        # Load the sequence classification model with our 6-class classification head
-        self.model = AutoModelForSequenceClassification.from_pretrained(
+        print(f"[SectionClassifier] Initializing from '{model_path}'...")
+        # Shared runtime: FP16 on CUDA/MPS, dynamic INT8 on CPU, CUDA -> MPS -> CPU routing
+        self.tokenizer, self.model, self.device, self.quant = mr.load_sequence_classifier(
             model_path,
+            name="section_classifier",
+            device=device,
             num_labels=len(LABELS),
             id2label=ID2LABEL,
-            label2id=LABEL2ID
-        ).to(self.device)
+            label2id=LABEL2ID,
+        )
+        print(f"[SectionClassifier] Model ready on {self.device} ({self.quant}).")
 
-        # Set evaluation mode to disable dropout layers for deterministic output
-        self.model.eval()
-        print(f"[SectionClassifier] Model ready on {self.device}.")
+    def warmup(self) -> None:
+        mr.warmup_classifier(self.tokenizer, self.model, self.device, "section_classifier")
 
     def predict(self, text: str) -> Dict[str, Any]:
         """

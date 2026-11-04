@@ -1,243 +1,255 @@
 # ResearchSathi
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/shlokbshetty/ResearchSathi/actions)
+Autonomous Multilingual Academic Research, Scholarly Literature Ingestion, Natural Language Inference (NLI) Citation Verification, and Overleaf-Style LaTeX Authoring Platform.
+
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/shlokbshetty/ResearchSathi)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![FastAPI 0.110+](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
 [![React 18](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://react.dev/)
 [![PyTorch CUDA](https://img.shields.io/badge/PyTorch-CUDA%20FP16-EE4C2C.svg)](https://pytorch.org/)
 
-**ResearchSathi** is a multilingual academic research assistant, automated scholarly paper scraper, literature synthesis workspace, and split-screen manuscript authoring platform engineered for scholarly discovery and verification. It combines a multi-paper tabbed PDF reader (`pdfjs-dist` + CPU-safe layout parser), an integrated **Academic Paper Scraping Bot** (arXiv, Semantic Scholar, and Google Scholar), and a custom TipTap/ProseMirror academic block editor (with `@` inline citations, KaTeX equations, figure/table nodes, and one-click **"AI Write Paper"** synthesis) with a FastAPI/PyTorch backend featuring **Hybrid Dense/BM25 RAG** (`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`), **Dual-Vector Conversational Memory** persisted in SQLite, **Math-Preserving Multilingual Translation**, **Multi-Reference Authoring Synthesis** (`Qwen/Qwen2.5-1.5B-Instruct`), **Automated NLI Claim & Citation Verification** (`cross-encoder/nli-deberta-v3-base` + live Crossref REST DOI validation), and **Multi-Format Manuscript Export** (`.docx`, compile-ready `.tex`/`.zip` LaTeX bundles, and `.md` bundles in IEEE, ACM, and APA 7 styles).
+---
+
+## 1. System Overview
+
+ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates high-throughput reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), local vector-embedded semantic search, Natural Language Inference claim verification, and an Overleaf-style four-column authoring IDE powered by an embedded Tectonic typesetting engine.
+
+### Runtime Stack
+- **Frontend Client (`:5173`):** React 18.3, TypeScript 5.7, Vite 6.1, CodeMirror 6, PDF.js (`pdfjs-dist`), Zustand state store.
+- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, PyTorch (CUDA FP16 acceleration).
+- **Storage & Vector Indexing:** SQLite 3 binary vector store with FP16 quantized embedding blobs and BM25 lexical index.
+- **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (dense multi-page text), MinerU (vision extraction for formulas and graphics), PyPDF (fallback parser), and Tectonic (MSVC standalone LaTeX engine).
 
 ---
 
-## High-Level Architecture Summary
+## 2. System Architecture
 
 ```mermaid
 flowchart TD
-    subgraph ClientTier ["1. Client Workspace & Block Editor (:5173)"]
-        TipTapEditor["Academic TipTap Block Editor<br/>(KaTeX Math, CitationNode, FigureNode)"]
-        PDFViewer["Multi-Tab PDF.js Viewport<br/>(pdfjs-dist 4.10, Isolated Page State)"]
-        WorkspaceStore["Zustand Workspace Store<br/>(openTabs State, 60fps Split Ratio Slider)"]
-        AssistantDock["Assistant Discussion Dock<br/>(Dual Mode: Grounded Q&A / Authoring)"]
+    subgraph ClientWorkspace ["1. Client Authoring Workspace (:5173)"]
+        FileTree["OverleafFileTree<br/>(main.tex, refs.bib, PDF References)"]
+        Editor["OverleafEditor<br/>(CodeMirror 6, LaTeX Autocomplete)"]
+        Preview["OverleafPreview<br/>(PDF.js Canvas, Tectonic Log Drawer)"]
+        Copilot["OverleafCopilot<br/>(Grounded AI Assistant, EditOp Diffs)"]
     end
 
-    subgraph GatewayTier ["2. API Gateway & PDF Ingestion (:8000)"]
-        FastAPIGateway["FastAPI Core REST Server<br/>(18 Validated Endpoints + OpenAPI Docs)"]
-        PDFParser["CPU-Safe Layout PDF Parser<br/>(pypdf Layout Mode, Tables & Figures &lt;150ms)"]
-        DraftSyncService["Draft Synchronizer<br/>(POST /api/draft/sync to doc-draft Corpus)"]
+    subgraph APIGateway ["2. Application Gateway (:8000)"]
+        FastAPI["FastAPI Core Router<br/>(/api/projects/{pid}/*)"]
+        JobManager["Asynchronous Job Dispatcher<br/>(Background Workers & Polling)"]
     end
 
-    subgraph NLPTier ["3. Applied NLP, Translation & Verification Pipeline"]
-        Translator["Math-Preserving Translator<br/>(Token Masking: __MATH_ENTITY_N__)"]
-        HybridRetriever["Hybrid Dense & BM25 Retriever<br/>(MiniLM-L12-v2 384-d + BM25Okapi, alpha=0.65)"]
-        NLIVerifier["DeBERTa-v3 NLI Claim Verifier<br/>(ENTAILED, CONTRADICTED, NEUTRAL)"]
-        IntentClassifier["SciCite Intent Classifier<br/>(Method, Background, Result Comparison)"]
+    subgraph IngestionPipeline ["3. Reference Ingestion & Vision Extraction"]
+        Router["Ingestion Router"]
+        ODL["OpenDataLoader-PDF<br/>(High-throughput Multi-column Text)"]
+        MinerU["MinerU Pipeline<br/>(Formulas, Tables, Figures)"]
+        PyPDF["PyPDF Engine<br/>(Heuristic Fallback)"]
     end
 
-    subgraph PersistenceTier ["4. Memory, Export & Scholarly Registries"]
-        VectorMemory[("SQLite 3 Relational & Vector DB<br/>(sessions, messages, conversation_vectors BLOBs)")]
-        PaperExporter["Multi-Format Paper Exporter<br/>(Word .docx, LaTeX .tex/.zip, Markdown .md)"]
-        CrossrefService["Scholarly Verifier<br/>(Live Crossref REST API + Offline Registry)"]
+    subgraph SemanticMemory ["4. Semantic Retrieval & Claim Verification"]
+        VectorDB[("SQLite 3 Binary Vector Store<br/>(FP16 Quantized Embeddings)")]
+        BM25["BM25 Lexical Index"]
+        NLIVerifier["DeBERTa-v3 NLI Verifier<br/>(Entailment / Neutral / Contradiction)"]
     end
 
-    TipTapEditor --> WorkspaceStore
-    PDFViewer --> WorkspaceStore
-    WorkspaceStore --> AssistantDock
+    subgraph SynthesisTypesetting ["5. Synthesis & Compilation Engines"]
+        ManuscriptMgr["Manuscript Manager<br/>(Single Instance, Optimistic Concurrency 409)"]
+        ReportGen["Report Synthesizer<br/>(Strict 8-Part IMRaD Schema)"]
+        TectonicEngine["Tectonic LaTeX Engine<br/>(Incremental Compilation to PDF)"]
+    end
 
-    TipTapEditor -->|Sync Draft| DraftSyncService
-    PDFViewer -->|Upload PDF| PDFParser
-    AssistantDock -->|Query / Chat| FastAPIGateway
+    FileTree -->|Upload References| FastAPI
+    Editor -->|Save main.tex & refs.bib| FastAPI
+    Preview -->|Compile Trigger| FastAPI
+    Copilot -->|Chat & Slash Commands| FastAPI
 
-    DraftSyncService --> FastAPIGateway
-    PDFParser --> FastAPIGateway
+    FastAPI --> JobManager
+    FastAPI --> ManuscriptMgr
+    FastAPI --> TectonicEngine
 
-    FastAPIGateway --> Translator
-    FastAPIGateway --> HybridRetriever
-    FastAPIGateway --> NLIVerifier
-    FastAPIGateway --> IntentClassifier
+    JobManager --> Router
+    Router --> ODL
+    Router --> MinerU
+    Router --> PyPDF
 
-    HybridRetriever --> VectorMemory
-    FastAPIGateway --> VectorMemory
-    FastAPIGateway --> PaperExporter
-    NLIVerifier --> CrossrefService
+    ODL --> VectorDB
+    MinerU --> VectorDB
+    PyPDF --> VectorDB
 
+    Copilot --> ReportGen
+    ReportGen --> VectorDB
+    ReportGen --> BM25
+    ReportGen --> NLIVerifier
+    ReportGen --> ManuscriptMgr
+
+    ManuscriptMgr --> TectonicEngine
+    TectonicEngine --> Preview
 ```
 
-ResearchSathi operates across four tightly integrated architectural tiers:
+---
 
-1. **Client Presentation & Multi-Paper Workspace (`frontend/src/`, `:5173`)**: A React 18 + TypeScript single-page application powered by a granular **Zustand** store (`useWorkspaceStore`). It isolates per-paper viewport state (`currentPage`, `zoomLevel`, `scrollPosition`) across concurrent PDF tabs (`TabbedPdfViewer.tsx`), provides an integrated **"New Tab — Upload or Scrape Papers"** modal (`NewTabModal.tsx`), and synchronizes the live ProseMirror manuscript (`AcademicTipTapEditor.tsx`), inline citation verification badges (`CitationNode.ts`), and 5-dimension cross-paper synthesis table (`DocumentMatrix.tsx`).
-2. **Process Orchestration & FastAPI Gateway (`backend/app/main.py`, `:8000`)**: Orchestrated via `concurrently` (`npm run dev`), Vite proxies `/api/*` requests to the Uvicorn ASGI server, which exposes 21 validated REST endpoints and automatically adapts between **CUDA FP16 GPU acceleration** and **CPU-safe deterministic fallbacks**.
-3. **Applied NLP, Translation, Authoring, Scraper & Verification Microservices (`backend/app/` & `backend/scrap/`)**:
-   - **Multi-Paper Ingestion & Layout Parser (`pdf_parser.py`, `paper_ingestion.py`)**: Extracts metadata, DOIs, layout tables, Base64 page figures, and scholarly sections in `<150ms` on CPU with NFKC normalization and `xlm-roberta-base` section classification (`classifier.py`).
-   - **Academic Paper Scraping Bot (`scraper_service.py`, `backend/scrap/`)**: Searches **arXiv**, **Semantic Scholar**, and **Google Scholar**, downloads open-access PDFs (or constructs structured scholarly documents from abstracts/metadata), enriches non-English passages via `enrich_multilingual_paper()`, and indexes papers directly into the active workspace.
-   - **Math-Preserving Translation Engine (`translator.py`)**: Detects ISO 639-1 source languages (`en`, `de`, `fr`, `zh`, `es`, `ja`), masks 9 classes of LaTeX/mathematical expressions and 18 protected NLP nomenclature terms (`__MATH_ENTITY_N__`), translates via `Qwen2.5-1.5B-Instruct` or academic glossaries, and unmasks equations with zero semantic drift.
-   - **Multilingual Multi-Reference Authoring Engine (`generator.py`)**: Synthesizes complete, publication-grade 6-section research papers (Title, Abstract, Introduction, Multilingual Literature Review, Methodology, Comparative Empirical Analysis, Discussion & Conclusion, and References) across all uploaded/scraped reference papers in multiple languages, grounding every claim with `[1]`, `[2]`, `[3]` inline citations.
-   - **Hybrid RAG & Dual-Vector Memory (`retriever.py`, `conversation_memory.py`)**: Fuses 384-dimensional multilingual dense cosine similarity with normalized `BM25Okapi` keyword scores ($\alpha = 0.65$), paired with a sliding window of recent turns plus top-$k$ semantic recall over historical session embeddings.
-   - **Citation & Claim Verification (`verifier.py`, `intent_classifier.py`, `web_verifier.py`)**: Evaluates drafted claims against retrieved premises via DeBERTa-v3 NLI (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`), classifies SciCite citation intent (`BACKGROUND`, `METHOD`, `RESULT_COMPARISON`), and resolves DOIs against the live Crossref REST API (`https://api.crossref.org/works/{doi}`) with an offline scholarly registry fallback.
-   - **Academic Paper Exporter (`paper_exporter.py`)**: Compiles manuscripts and figures into IEEE, ACM, or APA 7 `.docx`, `.tex` (or `.zip` with `figures/` and `references.bib`), and `.md` bundles.
-4. **Persistence, Neural Compute & External Registries (`backend/app/database.py`)**: Persists `sessions`, `messages`, and 384-dimensional `float32` `conversation_vectors` BLOBs in `backend/data/researchsathi.db` with `ON DELETE CASCADE` referential integrity.
+## 3. Core Capabilities
 
-For an exhaustive breakdown of data flows, mathematical formulations, and database schemas, see **[`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md)** and **[`docs/API.md`](docs/API.md)**.
+### 3.1 Multilingual Cross-Lingual Retrieval
+- Normalizes multilingual academic literature across English, Hindi, Nepali, and regional dialects.
+- Utilizes multilingual sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) to perform semantic chunk matching and cross-lingual conceptual synthesis.
+
+### 3.2 Dual-Engine Scholarly Ingestion
+- High-speed structural extraction via **OpenDataLoader-PDF** for dense academic prose, section outlines, and hierarchical metadata.
+- Vision-based formula and tabular extraction via **MinerU**, parsing inline and display equations (`$$...$$`), structured data grids, and high-resolution figures.
+- Automatic routing with heuristic fallback to PyPDF ensuring zero ingestion failures on non-standard PDFs.
+
+### 3.3 NLI-Grounded Citation Verification
+- Cross-encoder Natural Language Inference (`cross-encoder/nli-deberta-v3-base`) scores every literature assertion against parsed source sentences.
+- Claims must achieve entailment threshold before receiving verified BibTeX keys with page-level provenance (e.g., `\cite{vaswani2017} (p. 4)`).
+
+### 3.4 Split-Pane Overleaf-Style IDE
+- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor, Synchronized PDF.js Preview Canvas, and Docked AI Copilot.
+- **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`.
+- **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) ensuring Tab 1 (Editable Draft) and Tab 2 (Overleaf LaTeX Workspace) maintain identical content state.
+- **Resilient Compilation Pipeline:** High-performance Tectonic compilation with an automated pure-Python multi-page PDF generator fallback (`build_pure_python_pdf`) ensuring continuous preview rendering.
+- **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` intercepts browser save to persist buffers and recompile; `Ctrl+Enter` / `Cmd+Enter` triggers incremental compilation.
+- **Single Working Manuscript Constraint:** Strictly enforces one active manuscript per project with optimistic locking (`409 Conflict`) to prevent concurrent overwrite collisions.
+
+### 3.5 Direct-Authoring AI Copilot & Anti-Hallucination Pipeline
+- **Strict Grounding:** Copilot responses anchored exclusively to retrieved SQLite 3 vector literature chunks (`temperature=0.1`).
+- **Citation Sanitization:** Deterministic regex verification against indexed BibTeX keys prevents fabricated `\cite{...}` entries.
+- **LaTeX Syntax & Brace Repair:** Deterministic balancing passes repair unbalanced `{}` and `\begin{}...\end{}` environments before compilation.
+- **Context-Aware Direct Editing:** Context-aware copilot reading active cursor selections and manuscript state.
+- **Slash Commands:** Supports `/rewrite`, `/expand`, `/cite`, and `/generate-report`.
+- **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`) with an in-editor review banner allowing one-click acceptance into `.tex`.
 
 ---
 
-## Core Neural Models (Preserved Architecture)
+## 4. Prerequisites
 
-| Model Role | Checkpoint Identifier | Precision / Device | Responsibility |
-| :--- | :--- | :--- | :--- |
-| **Causal Synthesis & Authoring LLM** | `Qwen/Qwen2.5-1.5B-Instruct` | FP16 (CUDA) / FP32 (CPU) | Multi-reference research paper authoring, literature Q&A, PRISMA synthesis, and constrained math-masked translation |
-| **Multilingual Dense Bi-Encoder** | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | FP16 / FP32 (384-d) | Cross-lingual semantic indexing across 50+ languages and conversational memory vectorization |
-| **Natural Language Inference Verifier** | `cross-encoder/nli-deberta-v3-base` | FP16 / FP32 | Premise-hypothesis entailment verification (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`) |
-| **Scholarly Section Classifier** | `xlm-roberta-base` | FP16 / FP32 | 6-class rhetorical section classification (`Abstract`, `Introduction`, `Methodology`, `Experiments`, `Results`, `Conclusion`) |
-
----
-
-## Prerequisites
-
-| Requirement | Version | Purpose |
-| :--- | :--- | :--- |
-| **Node.js & npm** | `>= 18.0.0` (npm `>= 9.0.0`) | Frontend Vite build tool, TypeScript 5.7 compiler, and root `concurrently` orchestrator |
-| **Python** | `>= 3.12` | FastAPI backend, `pypdf` layout extractor, academic scraper bot, SQLite vector persistence, and PyTorch NLP pipeline |
-| **NVIDIA CUDA GPU** *(Optional)* | CUDA `12.1+` (e.g., RTX 4050 6GB+) | Accelerates `Qwen2.5-1.5B-Instruct`, `MiniLM-L12-v2`, `DeBERTa-v3`, and `XLM-RoBERTa` in FP16. Runs in deterministic CPU mode if absent |
+- **Operating System:** Windows 10/11, Ubuntu 22.04+, or macOS 13+
+- **Python:** Version 3.12 or higher
+- **Node.js:** Version 20.x or higher (npm 10+)
+- **GPU (Recommended):** NVIDIA GPU with CUDA 12.1+ for FP16 inference; CPU execution supported via PyTorch fallback.
+- **Typesetting Binary:** Standalone `tectonic` binary placed in `backend/bin/tectonic.exe` (Windows) or available on system `PATH`.
 
 ---
 
-## Step-by-Step Local Setup
+## 5. Quickstart & Installation
 
-### 1. Clone the Repository & Install Node Dependencies
-
+### Step 1: Repository Clone
 ```bash
 git clone https://github.com/shlokbshetty/ResearchSathi.git
 cd ResearchSathi
-
-# Install root orchestrator dependencies (concurrently)
-
-npm install
-
-# Install frontend React 18 / TipTap / PDF.js dependencies
-
-npm --prefix frontend install
-
 ```
 
-### 2. Create the Python Virtual Environment & Install Backend Packages
-
-```powershell
-
-# Windows PowerShell
-
+### Step 2: Backend Setup (`:8000`)
+```bash
 cd backend
 python -m venv venv
+
+# Windows PowerShell:
 .\venv\Scripts\Activate.ps1
-pip install --upgrade pip
-pip install -r requirements.txt
+# Linux / macOS:
+# source venv/bin/activate
 
-# Optional: Install PyTorch with CUDA 12.4 support for GPU inference
-
-pip install torch --index-url https://download.pytorch.org/whl/cu124
-cd ..
-
+pip install -r requirments.txt
 ```
 
+Verify the Tectonic compilation binary:
 ```bash
-
-# Linux / macOS
-
-cd backend
-python3 -m venv venv
-source venv/bin/activate
-pip install --upgrade pip
-pip install -r requirements.txt
-cd ..
-
+# Windows:
+.\bin\tectonic.exe --version
+# Expected: tectonic 0.17.0 (or newer)
 ```
 
-### 3. Configure Environment Variables
-
-Copy `.env.example` to `.env` in the repository root:
-
+Launch the FastAPI application:
 ```bash
-cp .env.example .env
-
+python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
----
-
-## Build & Execution Instructions
-
-### Run Full-Stack Development Mode (Frontend + Backend Concurrently)
-
+### Step 3: Frontend Client Setup (`:5173`)
+Open a secondary terminal:
 ```bash
+cd frontend
+npm install
 npm run dev
-
 ```
 
-- **Frontend Workspace UI**: `http://localhost:5173`
-- **FastAPI Backend & OpenAPI Docs**: `http://localhost:8000` (`http://localhost:8000/docs`)
+Navigate to `http://localhost:5173` in your browser. Workspaces are accessible at `http://localhost:5173/workspace/{projectId}`.
 
-### Run Services Individually
+---
 
+## 6. API Reference Table
+
+All API routes are served under the `/api` prefix and proxied through Vite in development.
+
+| Method | Endpoint | Request Payload | Response Schema | Description |
+| :--- | :--- | :--- | :--- | :--- |
+| `GET` | `/api/health/parsers` | None | `{ opendataloader, mineru, latex, llm }` | Health status of ingestion engines, Tectonic compiler, and models. |
+| `GET` | `/api/projects/{pid}/manuscript` | None | `{ projectId, version, source, bib, updatedAt }` | Fetches active manuscript buffers or creates initial template. |
+| `PUT` | `/api/projects/{pid}/manuscript` | `{ source, bib, baseVersion }` | `{ projectId, version, source, bib, updatedAt }` | Saves manuscript with optimistic locking; returns `409 Conflict` on stale version. |
+| `POST` | `/api/projects/{pid}/compile` | `{ source, bib }` | `{ status, pdfUrl, sourceHash, log, diagnostics }` | Compiles `.tex` and `.bib` into PDF using Tectonic engine. |
+| `GET` | `/api/projects/{pid}/compile/pdf` | None (query: `ts`) | `application/pdf` binary stream | Serves the freshly compiled PDF document. |
+| `GET` | `/api/projects/{pid}/references` | None | `ReferenceSummary[]` | Lists all parsed literature papers, citation keys, and chunk counts. |
+| `POST` | `/api/projects/{pid}/references` | `multipart/form-data` (files) | `{ jobs: [{ id, status, stage }] }` | Ingests reference PDFs through ODL/MinerU pipeline in background. |
+| `GET` | `/api/jobs/{job_id}` | None | `{ id, status, progress, stage, result, error }` | Polls background ingestion or report generation progress. |
+| `POST` | `/api/projects/{pid}/ai/edit` | `{ instruction, selection, fullSource }` | `{ ops: EditOp[], explanation, citations, sourceHash }` | Computes structured diff patch for direct editor insertion. |
+| `POST` | `/api/projects/{pid}/ai/generate-report`| None | `{ id, status, stage }` | Initiates background 8-part grounded IMRaD manuscript generation. |
+| `POST` | `/api/projects/{pid}/ai/chat` | `{ message, currentSource, selection }` | `{ reply, citations, suggestedEdit }` | Contextual copilot dialogue with citation attribution and actions. |
+
+---
+
+## 7. Verification & Testing
+
+### 7.1 Backend Test Suite
+The automated test suite verifies parser dispatching, manuscript version locking, Tectonic compilation, report generation layout, and AI authoring edit operations:
 ```bash
-
-# Start only the FastAPI backend (:8000)
-
-npm run dev:backend
-
-# Start only the Vite React frontend (:5173)
-
-npm run dev:frontend
-
-# Alternative Node process supervisor
-
-npm run dev:runner
-
+cd backend
+.\venv\Scripts\python.exe -m pytest tests/test_latex_workspace.py -v
 ```
 
-### Production Build & Verification
+Expected output:
+```
+backend/tests/test_latex_workspace.py::test_parser_health_endpoint PASSED
+backend/tests/test_latex_workspace.py::test_manuscript_single_instance_and_version_locking PASSED
+backend/tests/test_latex_workspace.py::test_latex_compilation_with_tectonic PASSED
+backend/tests/test_latex_workspace.py::test_grounded_report_generation_structure PASSED
+backend/tests/test_latex_workspace.py::test_ai_direct_authoring_edit_ops PASSED
+==================== 5 passed in ~60s ====================
+```
 
+### 7.2 Frontend Static & Production Build Check
+Run TypeScript type-checking and the Vite production asset bundler:
 ```bash
-
-# Type-check TypeScript and build production frontend bundle into frontend/dist/
-
+cd frontend
 npm run build
+```
 
-# Preview production frontend build
-
-npm --prefix frontend run preview
-
-# Run full test suite (Backend Pytest + Frontend Build Verification)
-
-npm test
-
+Expected output:
+```
+> tsc && vite build
+vite v6.4.3 building for production...
+transforming...
+✓ 2185 modules transformed.
+rendering chunks...
+✓ built in ~16s
 ```
 
 ---
 
-## Configuration (`.env.example` Mapping)
+## 8. Development & Contribution Guidelines
 
-| Environment Variable | Default Value | Description |
-| :--- | :--- | :--- |
-| `HOST` | `0.0.0.0` | Network interface bound by Uvicorn FastAPI server |
-| `PORT` | `8000` | Backend HTTP port exposed by FastAPI |
-| `FRONTEND_PORT` | `5173` | Vite development server port |
-| `PYTHONUNBUFFERED` | `1` | Streams Python stdout/stderr logs in real time to `concurrently` |
-| `ENABLE_HEAVY_MODELS` | `1` | Forces loading of PyTorch neural models (`Qwen2.5`, `MiniLM`, `DeBERTa`, `XLM-R`) when `1`; set to `0` for instant CPU-only startup |
-| `DEFAULT_MODEL_ID` | `Qwen/Qwen2.5-1.5B-Instruct` | Hugging Face causal LLM checkpoint used by `LiteratureAssistant` and `AcademicTranslator` |
-| `EMBEDDING_MODEL_NAME` | `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` | 384-dimensional 50+ language dense encoder used for paper chunks and conversation memory |
-| `NLI_MODEL_NAME` | `cross-encoder/nli-deberta-v3-base` | Cross-encoder checkpoint used by `ClaimVerifier` for premise-hypothesis entailment scoring |
-| `DATABASE_PATH` | `./data/researchsathi.db` | SQLite 3 database path storing `sessions`, `messages`, and `conversation_vectors` |
-| `PAPERS_STORAGE_DIR` | `./data/papers` | Local directory scanned by `/api/papers/sync` and startup ingestion for PDF manuscripts |
-| `CROSSREF_MAILTO` | `team@researchsathi.edu` | Contact email injected into Crossref REST API `User-Agent` header for polite-pool rate limits |
-| `HF_TOKEN` | *(Optional)* | Hugging Face Hub authentication token for higher rate limits when downloading weights |
+1. **Branch Naming:** Use feature prefixes (`feature/`, `fix/`, `refactor/`).
+2. **Commit Convention:** Follow the Conventional Commits specification:
+   - `feat(scope): description`
+   - `fix(scope): description`
+   - `docs(scope): description`
+   - `refactor(scope): description`
+3. **Single Manuscript Scope:** Do not add multi-manuscript features to existing projects. Projects are strictly 1:1 with working manuscripts.
+4. **Code Formatting:** Maintain ESLint rules for TypeScript and PEP 8 standards for Python backend code.
 
 ---
 
-## Documentation Suite Index
+## 9. Research Paper & Publication Specifications
 
-- **[System Architecture (`docs/ARCHITECTURE.md`)](docs/ARCHITECTURE.md)**: Deep-dive into multi-paper Zustand state, multilingual authoring engine, academic paper scraper bot, hybrid dense/BM25 retrieval, dual-vector conversational memory, math-preserving translation, NLI verification, and SQLite schema.
-- **[API Reference (`docs/API.md`)](docs/API.md)**: Complete contract specifications, request payloads, and JSON responses for all 21 FastAPI endpoints.
-- **[Development Guide (`DEVELOPMENT.md`)](docs/DEVELOPMENT.md)**: Local setup, CPU vs. GPU modes, database inspection, fixture generation, and `pytest` / TypeScript test workflows.
-- **[Contributing Guidelines (`CONTRIBUTING.md`)](docs/CONTRIBUTING.md)**: Branching model, Conventional Commits, and pull request verification standards.
-- **[Security Policy (`SECURITY.md`)](docs/SECURITY.md)**: Supported versions, vulnerability disclosure SLA, and PDF sanitization safeguards.
-- **[Support & FAQ (`SUPPORT.md`)](docs/SUPPORT.md)** | **[Changelog (`CHANGELOG.md`)](docs/CHANGELOG.md)** | **[Roadmap (`ROADMAP.md`)](docs/ROADMAP.md)** | **[Vision (`VISION.md`)](docs/VISION.md)**
+For the comprehensive research paper revision guide, discrepancy audit against early CPU-only test runs, verified ML empirical benchmarks, and ready-to-paste LaTeX snippets for co-authors, refer to:
+* **[Research Paper Revision & Correction Guide](file:///c:/GitHub/ResearchSathi/RESEARCH_PAPER_CORRECTIONS_AND_UPDATE_GUIDE.md)**
+* **[System Architecture & ML Benchmark Specifications](file:///c:/GitHub/ResearchSathi/ARCHITECTURE.md)**
+
