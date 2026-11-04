@@ -10,7 +10,10 @@ into English, and restores equations with exact fidelity.
 import re
 from typing import Tuple, List, Dict, Any, Optional
 
-import torch
+try:
+    import torch
+except ImportError:
+    torch = None
 
 # Regex patterns for mathematical notations and LaTeX equations
 MATH_PATTERNS = [

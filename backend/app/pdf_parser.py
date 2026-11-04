@@ -1,21 +1,31 @@
-"""
+﻿"""
 =============================================================================
-ResearchSathi - CPU-Safe Academic PDF Extractor & Scholarly Sanitizer
+ResearchSathi - Advanced PDF Data Extraction & Multimodal Vision Engine
 =============================================================================
 
 PURPOSE:
-  Deterministically parses academic PDF files on CPU without requiring GPU models.
-  - Skips binary image streams (/XObject /Image) and raw PDF dictionary syntax.
-  - Normalizes Unicode and mathematical symbols (NFKC normalization).
-  - Cleans hyphenated line breaks, ligatures, and control characters.
-  - Extracts Title, Authors, DOI, Abstract, and Scholarly Sections.
+  Replaces raw text extraction with high-fidelity PDF data extraction:
+  1. opendataloader-pdf: High-throughput structured layout, table, and reading
+     order extraction optimized for long and heavy PDFs.
+  2. MinerU: Visual block understanding, table recovery, LaTeX equations,
+     and deep graph/image analysis powered by the local Vision model:
+     Endpoint: http://127.0.0.1:1234
+     Model: google/gemma-4-e4b
 """
 
 import io
+import os
 import re
+import glob
+import json
 import base64
+import logging
+import tempfile
 import unicodedata
+from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple
+
+import httpx
 from pypdf import PdfReader
 
 try:
@@ -24,6 +34,13 @@ except Exception:
     def detect_language(text: str) -> str:
         return "en"
 
+logger = logging.getLogger(__name__)
+
+# ---------------------------------------------------------------------------
+# LOCAL MODEL CONFIGURATION (Vision Model & LLM)
+# ---------------------------------------------------------------------------
+LOCAL_MODEL_API_BASE = os.getenv("LOCAL_MODEL_API_BASE", "http://127.0.0.1:1234")
+LOCAL_MODEL_NAME = os.getenv("LOCAL_MODEL_NAME", "google/gemma-4-e4b")
 
 # Standard scholarly section headers & numbered assignment sections
 SECTION_HEADER_PATTERN = re.compile(
@@ -31,17 +48,17 @@ SECTION_HEADER_PATTERN = re.compile(
     r'([A-Za-z0-9_ -]{3,60}:?)$'
     r'|'
     r'^\s*(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)?'
-    r'(ABSTRACT|RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG|'
-    r'INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG|'
+    r'(ABSTRACT|RESUMEN|R[E├ë]SUM[E├ë]|ZUSAMMENFASSUNG|'
+    r'INTRODUCTION|INTRODUCCI[O├ô]N|EINLEITUNG|'
     r'BACKGROUND|ESTADO DEL ARTE|ANTECEDENTES|'
     r'RELATED WORK|TRABAJOS RELACIONADOS|LITERATURE REVIEW|'
-    r'METHODOLOGY|METODOLOG[IÍ]A|M[EÉ]TODOS|METHODS|MATERIALS AND METHODS|METHODIK|M[EÉ]THODOLOGIE|'
+    r'METHODOLOGY|METODOLOG[I├ì]A|M[E├ë]TODOS|METHODS|MATERIALS AND METHODS|METHODIK|M[E├ë]THODOLOGIE|'
     r'SYSTEM ARCHITECTURE|SYSTEM MODEL|'
     r'EXPERIMENTS|EXPERIMENTOS|EXPERIMENTAL SETUP|'
-    r'RESULTS|RESULTADOS|ERGEBNISSE|R[EÉ]SULTATS|FINDINGS|EVALUATION|EVALUACI[OÓ]N|'
-    r'DISCUSSION|DISCUSI[OÓ]N|DISKUSSION|ANALYSIS|AN[AÁ]LISIS|LIMITATIONS|LIMITACIONES|'
+    r'RESULTS|RESULTADOS|ERGEBNISSE|R[E├ë]SULTATS|FINDINGS|EVALUATION|EVALUACI[O├ô]N|'
+    r'DISCUSSION|DISCUSI[O├ô]N|DISKUSSION|ANALYSIS|AN[A├ü]LISIS|LIMITATIONS|LIMITACIONES|'
     r'CONCLUSION|CONCLUSIONES|CONCLUDING REMARKS|SCHLUSSFOLGERUNG|'
-    r'REFERENCES|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAF[IÍ]A|LITERATURVERZEICHNIS)\b:?\s*$',
+    r'REFERENCES|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAF[I├ì]A|LITERATURVERZEICHNIS)\b:?\s*$',
     re.IGNORECASE | re.MULTILINE
 )
 
@@ -101,10 +118,8 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
     tbl_idx = 1
     while i < len(lines):
         line = lines[i]
-        # Split by 2+ spaces or tab
         cols = [c.strip() for c in re.split(r'\s{2,}|\t', line.strip()) if c.strip()]
 
-        # Candidate table header: 2 to max_table_cols columns, short column names, next line exists
         is_header_candidate = (
             2 <= len(cols) <= max_table_cols
             and all(len(c) < max_col_char_len for c in cols)
@@ -116,7 +131,6 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
             next_line = lines[i + 1]
             next_cols = [c.strip() for c in re.split(r'\s{2,}|\t', next_line.strip()) if c.strip()]
 
-            # Confirm header if next line has multiple columns or numbered rows (1., 2., etc.)
             is_confirmed = (
                 len(next_cols) >= 2 or
                 (len(next_cols) == 1 and bool(re.match(r'^[0-9]+[\.)]', next_cols[0])))
@@ -133,11 +147,10 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
                     stripped_row = row_line.strip()
                     if not stripped_row:
                         if j + 1 < len(lines) and not lines[j + 1].strip():
-                            break  # 2 consecutive blank lines terminate table
+                            break
                         j += 1
                         continue
 
-                    # Stop if we hit a clear new section, Roman numeral point, or assignment prompt
                     if re.match(r'^(?:[ivxlcdmIVXLCDM]+\.|\d+\.\s+[A-Z]|ABSTRACT|INTRODUCTION|REFERENCES)', stripped_row, re.I):
                         break
                     if re.search(r'\b(?:Selection Rationale|Explanation & Expected Outcome)\b', stripped_row, re.I):
@@ -145,7 +158,6 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
 
                     r_cols = [c.strip() for c in re.split(r'\s{2,}|\t', stripped_row) if c.strip()]
 
-                    # Check if this starts a new row (has matching cols or numbered indicator)
                     starts_new_row = (
                         len(r_cols) >= len(headers) - 1 or
                         bool(re.match(r'^[0-9]+[\.)]', r_cols[0] if r_cols else ''))
@@ -156,7 +168,6 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
                             rows.append(current_row)
                         current_row = r_cols
                     elif current_row and len(r_cols) >= 1:
-                        # Append wrapped text to cells in current row
                         for c_idx, c_val in enumerate(r_cols):
                             target_idx = min(c_idx + 1, len(current_row) - 1) if len(current_row) > 1 else 0
                             current_row[target_idx] += ' ' + c_val
@@ -168,12 +179,10 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
                     rows.append(current_row)
 
                 if len(rows) >= 2:
-                    # Normalize row column lengths to header length
                     for r in rows:
                         while len(r) < len(headers):
                             r.append('')
                         if len(r) > len(headers):
-                            # Merge overflow into last column
                             r[len(headers) - 1] = " ".join(r[len(headers) - 1:])
                             del r[len(headers):]
 
@@ -185,7 +194,6 @@ def extract_tables_from_layout(raw_text: str, page_num: int = 1, is_landscape: b
                         "rows": rows
                     })
 
-                    # Generate markdown table representation for document text
                     md_header = "| " + " | ".join(headers) + " |"
                     md_divider = "| " + " | ".join(["---"] * len(headers)) + " |"
                     md_rows = ["| " + " | ".join(r) + " |" for r in rows]
@@ -205,7 +213,7 @@ def format_smart_paragraphs(lines: List[str]) -> str:
     """
     Connects wrapped text lines into cohesive paragraphs while preserving:
     - Real paragraph breaks (blank lines)
-    - Numbered / bullet points (1., 2., i., ii., •, -)
+    - Numbered / bullet points (1., 2., i., ii., ΓÇó, -)
     - Mathematical equations and formulas
     - Markdown tables
     """
@@ -220,7 +228,6 @@ def format_smart_paragraphs(lines: List[str]) -> str:
                 current_para = []
             continue
 
-        # Preserve markdown tables as-is
         if stripped.startswith('|') and stripped.endswith('|'):
             if current_para:
                 paragraphs.append(' '.join(current_para))
@@ -228,7 +235,6 @@ def format_smart_paragraphs(lines: List[str]) -> str:
             paragraphs.append(stripped)
             continue
 
-        # Check for list item / roman numeral / bullet point
         is_list_item = bool(re.match(
             r'^(?:[0-9]+[\.)]|[a-zA-Z][\.)]|(?:i{1,3}|iv|v|vi{0,3}|ix|x)\.|\u2022|\-|\*)\s+',
             stripped,
@@ -242,12 +248,10 @@ def format_smart_paragraphs(lines: List[str]) -> str:
             current_para.append(stripped)
             continue
 
-        # If previous line was flushed but current line starts with lowercase, it is a continuation
         if not current_para and paragraphs and re.match(r'^[a-z]', stripped) and not paragraphs[-1].startswith('|'):
             paragraphs[-1] = paragraphs[-1] + ' ' + stripped
             continue
 
-        # Check for hyphenated end of line
         if current_para and (current_para[-1].endswith('-') and not current_para[-1].endswith(' -')):
             current_para[-1] = current_para[-1][:-1] + stripped
         else:
@@ -259,15 +263,628 @@ def format_smart_paragraphs(lines: List[str]) -> str:
     return '\n\n'.join(paragraphs)
 
 
-def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") -> Dict[str, Any]:
+# ---------------------------------------------------------------------------
+# VISION MODEL GRAPH & IMAGE ANALYSIS (google/gemma-4-e4b)
+# ---------------------------------------------------------------------------
+def analyze_graph_or_image_with_vision(
+    image_b64: str,
+    caption: str = "",
+    page_num: int = 1
+) -> str:
     """
-    Parses PDF bytes, extracts metadata, clean text per page, embedded images, tables, and detects sections.
-    Runs 100% on CPU in <150ms without requiring heavy GPU models.
+    Uses the local vision model (google/gemma-4-e4b at http://127.0.0.1:1234)
+    to inspect and extract data from graphs, charts, diagrams, and figures.
+    """
+    if not image_b64 or not image_b64.startswith("data:image/"):
+        return ""
+
+    api_url = LOCAL_MODEL_API_BASE.rstrip("/")
+    if not api_url.endswith("/v1"):
+        api_url = f"{api_url}/v1"
+
+    prompt = (
+        "You are a scientific vision assistant analyzing an academic research paper figure or graph. "
+        "Provide a concise, 2-sentence extraction of this visual data:\n"
+        "1. Identify visualization type (e.g., line chart, bar graph, scatter plot, architecture diagram, flow chart).\n"
+        "2. State key labeled axes, variables, comparison baselines, and main empirical findings or trends."
+    )
+
+    try:
+        with httpx.Client(timeout=20.0) as client:
+            resp = client.post(
+                f"{api_url}/chat/completions",
+                json={
+                    "model": LOCAL_MODEL_NAME,
+                    "messages": [
+                        {"role": "system", "content": prompt},
+                        {
+                            "role": "user",
+                            "content": [
+                                {
+                                    "type": "text",
+                                    "text": f"Extract data and scientific findings from this figure/graph (Page {page_num}{', ' + caption if caption else ''}):"
+                                },
+                                {
+                                    "type": "image_url",
+                                    "image_url": {"url": image_b64}
+                                }
+                            ]
+                        }
+                    ],
+                    "max_tokens": 160,
+                    "temperature": 0.2
+                }
+            )
+            if resp.status_code == 200:
+                data = resp.json()
+                choice = data["choices"][0]["message"]
+                content = choice.get("content") or choice.get("reasoning_content") or ""
+                # Strip thinking prefixes if present
+                content = re.sub(r'^(?:Thinking Process:?|Here\'s a thinking process:?)\s*', '', content, flags=re.I).strip()
+                return content
+    except Exception as e:
+        logger.debug(f"[VisionModel] Non-blocking vision call notice: {e}")
+
+    return ""
+
+
+def detect_pdf_orientations_and_dimensions(pdf_bytes: bytes) -> Tuple[str, float, Dict[int, str], Dict[int, Dict[str, float]]]:
+    """
+    Computes exact page orientations, rotations, dimensions, and aspect ratio.
+    """
+    page_orientations: Dict[int, str] = {}
+    page_dimensions: Dict[int, Dict[str, float]] = {}
+    landscape_count = 0
+    portrait_count = 0
+
+    try:
+        reader = PdfReader(io.BytesIO(pdf_bytes))
+        for idx, page in enumerate(reader.pages):
+            page_num = idx + 1
+            rotation = int(page.rotation or 0) % 360
+            mediabox = page.mediabox
+            raw_w = float(mediabox.width) if mediabox else 612.0
+            raw_h = float(mediabox.height) if mediabox else 792.0
+
+            if rotation != 0:
+                try:
+                    page.transfer_rotation_to_content()
+                    effective_w = float(page.mediabox.width)
+                    effective_h = float(page.mediabox.height)
+                except Exception:
+                    effective_w = raw_h if rotation in (90, 270) else raw_w
+                    effective_h = raw_w if rotation in (90, 270) else raw_h
+            else:
+                effective_w = raw_w
+                effective_h = raw_h
+
+            is_page_landscape = effective_w > effective_h
+            orient = "landscape" if is_page_landscape else "portrait"
+            page_orientations[page_num] = orient
+            page_dimensions[page_num] = {"width": round(effective_w, 1), "height": round(effective_h, 1)}
+
+            if is_page_landscape:
+                landscape_count += 1
+            else:
+                portrait_count += 1
+    except Exception:
+        pass
+
+    doc_orientation = "landscape" if landscape_count > portrait_count else "portrait"
+    avg_w = sum(d["width"] for d in page_dimensions.values()) / max(1, len(page_dimensions)) if page_dimensions else 612.0
+    avg_h = sum(d["height"] for d in page_dimensions.values()) / max(1, len(page_dimensions)) if page_dimensions else 792.0
+    aspect_ratio = round(avg_w / avg_h, 2) if avg_h > 0 else (1.33 if doc_orientation == "landscape" else 0.77)
+
+    return doc_orientation, aspect_ratio, page_orientations, page_dimensions
+
+
+# ---------------------------------------------------------------------------
+# TECHNIQUE 1: opendataloader-pdf (FOR LONG HEAVY PDFs)
+# ---------------------------------------------------------------------------
+def extract_with_opendataloader(pdf_bytes: bytes, filename: str = "document.pdf") -> Dict[str, Any]:
+    """
+    Extracts structured data from PDF using opendataloader-pdf.
+    Optimized for long and heavy PDFs requiring fast, high-accuracy layout,
+    table detection, and element hierarchy.
+    """
+    import opendataloader_pdf
+
+    clean_filename = filename.replace(".pdf", "").replace("_", " ").strip()
+    doc_orientation, aspect_ratio, page_orientations, page_dimensions = detect_pdf_orientations_and_dimensions(pdf_bytes)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        temp_pdf = os.path.join(tmpdir, "input.pdf")
+        with open(temp_pdf, "wb") as f:
+            f.write(pdf_bytes)
+
+        # Run OpenDataLoader PDF conversion
+        opendataloader_pdf.convert(
+            input_path=temp_pdf,
+            output_dir=tmpdir,
+            format=["markdown", "json"]
+        )
+
+        json_path = os.path.join(tmpdir, "input.json")
+        md_path = os.path.join(tmpdir, "input.md")
+        images_dir = os.path.join(tmpdir, "input_images")
+
+        odl_data: Dict[str, Any] = {}
+        if os.path.exists(json_path):
+            with open(json_path, "r", encoding="utf-8") as jf:
+                odl_data = json.load(jf)
+
+        md_text = ""
+        if os.path.exists(md_path):
+            with open(md_path, "r", encoding="utf-8") as mf:
+                md_text = mf.read()
+
+        total_pages = odl_data.get("number of pages") or 1
+        raw_title = odl_data.get("title") or ""
+
+        # Collect images by page
+        page_images: Dict[int, List[str]] = {p: [] for p in range(1, total_pages + 1)}
+        image_path_map: Dict[str, str] = {}
+        if os.path.isdir(images_dir):
+            for img_file in sorted(os.listdir(images_dir)):
+                full_img_p = os.path.join(images_dir, img_file)
+                try:
+                    ext = img_file.split('.')[-1].lower()
+                    if ext in ['jpg', 'jpe']:
+                        ext = 'jpeg'
+                    elif ext not in ['png', 'webp', 'jpeg', 'gif']:
+                        ext = 'png'
+                    with open(full_img_p, "rb") as imf:
+                        b64_data = base64.b64encode(imf.read()).decode("utf-8")
+                        data_uri = f"data:image/{ext};base64,{b64_data}"
+                        image_path_map[img_file] = data_uri
+                except Exception:
+                    pass
+
+        # Parse kids from JSON into pages and structured elements
+        kids = odl_data.get("kids", [])
+        pages_content: Dict[int, List[str]] = {p: [] for p in range(1, total_pages + 1)}
+        page_tables: Dict[int, List[Dict[str, Any]]] = {p: [] for p in range(1, total_pages + 1)}
+        if not page_orientations:
+            page_orientations = {p: "portrait" for p in range(1, total_pages + 1)}
+        if not page_dimensions:
+            page_dimensions = {p: {"width": 612.0, "height": 792.0} for p in range(1, total_pages + 1)}
+
+        detected_headings: List[Dict[str, Any]] = []
+        author_candidates = []
+        landscape_count = 0
+        portrait_count = 0
+
+        for kid in kids:
+            k_type = kid.get("type", "")
+            p_num = kid.get("page number", 1)
+            bbox = kid.get("bounding box", [])
+            content = (kid.get("content") or "").strip()
+
+            # Estimate orientation from bbox if wide
+            if len(bbox) == 4:
+                w = abs(bbox[2] - bbox[0])
+                h = abs(bbox[3] - bbox[1])
+                if w > 650 or w > h * 1.15:
+                    page_orientations[p_num] = "landscape"
+                    page_dimensions[p_num] = {"width": round(w, 1), "height": round(h, 1)}
+
+            if k_type == "image":
+                src = kid.get("source", "")
+                img_name = os.path.basename(src)
+                if img_name in image_path_map:
+                    uri = image_path_map[img_name]
+                    if uri not in page_images[p_num]:
+                        page_images[p_num].append(uri)
+            elif k_type == "heading":
+                lvl = kid.get("heading level", 1)
+                detected_headings.append({
+                    "page": p_num,
+                    "level": lvl,
+                    "title": content
+                })
+                pages_content[p_num].append(f"\n### {content}\n")
+            elif k_type == "paragraph":
+                if p_num == 1 and not author_candidates and len(content) > 5 and not content.startswith("http"):
+                    if any(term in content.lower() for term in ["university", "department", "school", "al.", "lab"]):
+                        author_candidates.append(content)
+                pages_content[p_num].append(content)
+            elif k_type == "table":
+                # Table detected
+                pages_content[p_num].append(content)
+                tbl_id = f"tbl-{p_num}-{len(page_tables[p_num]) + 1}"
+                page_tables[p_num].append({
+                    "id": tbl_id,
+                    "title": f"Table on Page {p_num}",
+                    "headers": ["Data"],
+                    "rows": [[content]]
+                })
+
+        for p, orient in page_orientations.items():
+            if orient == "landscape":
+                landscape_count += 1
+            else:
+                portrait_count += 1
+
+        doc_orientation = "landscape" if landscape_count > portrait_count else "portrait"
+        aspect_ratio = 1.33 if doc_orientation == "landscape" else 0.77
+
+        # Extract Title
+        title = raw_title
+        if (not title
+            or title.lower().startswith("%pdf")
+            or "doi:" in title.lower()
+            or len(title) < 5):
+            for h in detected_headings:
+                h_text = h["title"]
+                if len(h_text) > 8 and not re.match(r'^(abstract|introduction|resumen)\b', h_text, re.I):
+                    title = h_text
+                    break
+        if not title or len(title) < 3:
+            title = clean_filename
+
+        # Extract Authors
+        authors = author_candidates[0] if author_candidates else ""
+        if len(authors) > 250:
+            authors = authors[:250] + "..."
+
+        # Extract Abstract
+        full_doc_text = md_text if md_text else "\n\n".join(["\n".join(pages_content[p]) for p in sorted(pages_content.keys())])
+        abstract = ""
+        abs_match = re.search(
+            r'\b(?:ABSTRACT|RESUMEN|R[E├ë]SUM[E├ë]|ZUSAMMENFASSUNG)\b[:\s\-ΓÇö]*(.+?)(?=\n\s*(?:(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[O├ô]N|EINLEITUNG)|KEYWORDS|PALABRAS CLAVE|1\b)|\Z)',
+            full_doc_text[:3500],
+            re.DOTALL | re.IGNORECASE
+        )
+        if abs_match:
+            abstract = clean_scholarly_text(abs_match.group(1))
+            if len(abstract) > 1500:
+                abstract = abstract[:1500] + "..."
+
+        # Extract DOI
+        doi_match = DOI_PATTERN.search(full_doc_text[:3000])
+        doi = doi_match.group(1) if doi_match else (raw_title.replace("doi:", "").strip() if "10." in raw_title else "")
+
+        # Build structured sections
+        sections: List[Dict[str, Any]] = []
+        for p_num in sorted(pages_content.keys()):
+            p_text = clean_scholarly_text("\n\n".join(pages_content[p_num]))
+            p_imgs = page_images.get(p_num, [])
+            p_tbls = page_tables.get(p_num, [])
+
+            # Check if this page contains heading markers
+            lines = p_text.splitlines()
+            current_sec_label = f"Page {p_num}"
+            current_sec_lines = []
+
+            for line in lines:
+                h_match = SECTION_HEADER_PATTERN.match(line)
+                if h_match or line.startswith("### "):
+                    if current_sec_lines:
+                        sec_body = format_smart_paragraphs(current_sec_lines).strip()
+                        if sec_body:
+                            sections.append({
+                                "id": f"sec-{len(sections) + 1}",
+                                "label": current_sec_label,
+                                "page": p_num,
+                                "content": sec_body,
+                                "images": p_imgs if not sections or sections[-1]["page"] != p_num else [],
+                                "tables": p_tbls if not sections or sections[-1]["page"] != p_num else [],
+                                "orientation": page_orientations.get(p_num, "portrait")
+                            })
+                    current_sec_label = line.replace("### ", "").strip().upper()
+                    current_sec_lines = []
+                else:
+                    current_sec_lines.append(line)
+
+            if current_sec_lines:
+                sec_body = format_smart_paragraphs(current_sec_lines).strip()
+                if sec_body:
+                    sections.append({
+                        "id": f"sec-{len(sections) + 1}",
+                        "label": current_sec_label,
+                        "page": p_num,
+                        "content": sec_body,
+                        "images": p_imgs if not sections or sections[-1]["page"] != p_num else [],
+                        "tables": p_tbls if not sections or sections[-1]["page"] != p_num else [],
+                        "orientation": page_orientations.get(p_num, "portrait")
+                    })
+
+        if not sections:
+            sections.append({
+                "id": "sec-1",
+                "label": "Document Content",
+                "page": 1,
+                "content": full_doc_text[:2000],
+                "images": page_images.get(1, []),
+                "tables": page_tables.get(1, []),
+                "orientation": doc_orientation
+            })
+
+        sample_text = (full_doc_text[:2000] + " " + abstract).strip()
+        detected_lang = detect_language(sample_text).upper() if sample_text else "EN"
+
+        return {
+            "title": title,
+            "authors": authors,
+            "doi": doi,
+            "languages": [detected_lang],
+            "totalPages": max(1, total_pages),
+            "abstract": abstract,
+            "sections": sections,
+            "pageImages": page_images,
+            "pageTables": page_tables,
+            "fullTextLength": len(full_doc_text),
+            "orientation": doc_orientation,
+            "aspectRatio": aspect_ratio,
+            "pageOrientations": page_orientations,
+            "dimensions": {"width": 612.0, "height": 792.0},
+            "extraction_method": "opendataloader-pdf",
+            "visual_insights": [],
+            "figures": []
+        }
+
+
+def extract_text_from_mineru_content(content: Any) -> str:
+    """Recursively extracts text strings from MinerU block content structures."""
+    if content is None:
+        return ""
+    if isinstance(content, str):
+        return content
+    if isinstance(content, (list, tuple)):
+        parts = []
+        for item in content:
+            extracted = extract_text_from_mineru_content(item)
+            if extracted:
+                parts.append(extracted)
+        return " ".join(parts)
+    for attr in ["content", "text", "raw_text"]:
+        val = getattr(content, attr, None)
+        if val is not None and val != content:
+            extracted = extract_text_from_mineru_content(val)
+            if extracted:
+                return extracted
+    return str(content)
+
+
+# ---------------------------------------------------------------------------
+# TECHNIQUE 2: MinerU (FOR GRAPHS & IMAGES - VISION MODEL)
+# ---------------------------------------------------------------------------
+def extract_with_mineru(
+    pdf_bytes: bytes,
+    filename: str = "document.pdf",
+    use_vision: bool = True
+) -> Dict[str, Any]:
+    """
+    Extracts structured data from PDF using MinerU.
+    Specialized for documents containing graphs, figures, tables, and images.
+    Enriches visual elements via the local Vision model (google/gemma-4-e4b at http://127.0.0.1:1234).
+    """
+    from mineru.config import VlmConfig
+    from mineru.parser import MinerUParser
+
+    clean_filename = filename.replace(".pdf", "").replace("_", " ").strip()
+    doc_orientation, aspect_ratio, page_orientations, page_dimensions = detect_pdf_orientations_and_dimensions(pdf_bytes)
+
+    with tempfile.TemporaryDirectory() as tmpdir:
+        temp_pdf = os.path.join(tmpdir, "mineru_input.pdf")
+        with open(temp_pdf, "wb") as f:
+            f.write(pdf_bytes)
+
+        vlm_config = VlmConfig(
+            server_url=LOCAL_MODEL_API_BASE,
+            api_key=os.getenv("LOCAL_MODEL_API_KEY", ""),
+            model=LOCAL_MODEL_NAME,
+        )
+        parser = MinerUParser(tier="flash", image_analysis=use_vision, vlm_config=vlm_config)
+        parsed_result = parser.parse(temp_pdf)
+
+    total_pages = len(parsed_result.pages)
+    page_images: Dict[int, List[str]] = {p: [] for p in range(1, total_pages + 1)}
+    page_tables: Dict[int, List[Dict[str, Any]]] = {p: [] for p in range(1, total_pages + 1)}
+    if not page_orientations:
+        page_orientations = {p: "portrait" for p in range(1, total_pages + 1)}
+    visual_insights: List[Dict[str, Any]] = []
+    figures: List[Dict[str, Any]] = []
+
+    sections: List[Dict[str, Any]] = []
+    title_candidate = ""
+    author_candidate = ""
+    full_text_parts: List[str] = []
+
+    # Limit vision model calls to top 3 key figures to keep parsing fast and responsive
+    vision_calls_made = 0
+    max_vision_calls = 3
+
+    for p_idx, page in enumerate(parsed_result.pages):
+        page_num = p_idx + 1
+        page_lines: List[str] = []
+        page_blocks = getattr(page, "blocks", [])
+
+        current_label = f"Page {page_num}"
+        current_content_blocks: List[str] = []
+
+        for block in page_blocks:
+            b_type = getattr(block, "type", None)
+            type_str = b_type.value if hasattr(b_type, "value") else str(b_type or "").lower()
+
+            if type_str in ["doc_title", "title"]:
+                raw_c = getattr(block, "content", "")
+                t_str = clean_scholarly_text(extract_text_from_mineru_content(raw_c))
+                if t_str and not title_candidate:
+                    title_candidate = t_str
+                page_lines.append(f"\n# {t_str}\n")
+
+            elif type_str in ["paragraph_title", "heading"]:
+                raw_c = getattr(block, "content", "")
+                h_str = clean_scholarly_text(extract_text_from_mineru_content(raw_c))
+
+                if current_content_blocks:
+                    sec_text = "\n\n".join(current_content_blocks).strip()
+                    if sec_text:
+                        sections.append({
+                            "id": f"sec-{len(sections) + 1}",
+                            "label": current_label,
+                            "page": page_num,
+                            "content": sec_text,
+                            "images": list(page_images.get(page_num, [])),
+                            "tables": list(page_tables.get(page_num, [])),
+                            "orientation": page_orientations.get(page_num, "portrait")
+                        })
+                    current_content_blocks = []
+                current_label = h_str.upper()
+                page_lines.append(f"\n## {h_str}\n")
+
+            elif type_str in ["text", "paragraph"]:
+                raw_c = getattr(block, "content", "")
+                txt = clean_scholarly_text(extract_text_from_mineru_content(raw_c))
+                if txt:
+                    if page_num == 1 and not author_candidate and any(term in txt.lower() for term in ["university", "department", "lab", "author"]):
+                        author_candidate = txt
+                    current_content_blocks.append(txt)
+                    page_lines.append(txt)
+
+            elif type_str == "table":
+                raw_c = getattr(block, "content", "")
+                t_text = extract_text_from_mineru_content(raw_c).strip()
+                current_content_blocks.append(t_text)
+                tbl_id = f"tbl-{page_num}-{len(page_tables[page_num]) + 1}"
+                page_tables[page_num].append({
+                    "id": tbl_id,
+                    "title": f"Table on Page {page_num}",
+                    "headers": ["Table Data"],
+                    "rows": [[t_text]]
+                })
+
+            elif type_str in ["equation", "formula"]:
+                raw_c = getattr(block, "content", "")
+                eq_text = f"$${extract_text_from_mineru_content(raw_c).strip()}$$"
+                current_content_blocks.append(eq_text)
+                page_lines.append(eq_text)
+
+            elif type_str in ["image", "figure"]:
+                # Graph / Image extracted
+                b_content = getattr(block, "content", [])
+                img_data_uri = ""
+                if isinstance(b_content, list) and b_content:
+                    first_item = b_content[0]
+                    img_data_uri = getattr(first_item, "image_base64", "") or ""
+                if not img_data_uri:
+                    img_data_uri = getattr(block, "image_base64", "") or ""
+
+                if img_data_uri and img_data_uri.startswith("data:image/"):
+                    page_images[page_num].append(img_data_uri)
+                    fig_idx = len(figures) + 1
+
+                    # Trigger Vision Model analysis for graphs and images
+                    vision_desc = ""
+                    if use_vision and vision_calls_made < max_vision_calls:
+                        caption_hint = getattr(block, "caption", "") or ""
+                        if not isinstance(caption_hint, str):
+                            caption_hint = extract_text_from_mineru_content(caption_hint)
+                        vision_desc = analyze_graph_or_image_with_vision(
+                            img_data_uri,
+                            caption=caption_hint,
+                            page_num=page_num
+                        )
+                        if vision_desc:
+                            vision_calls_made += 1
+                            visual_insights.append({
+                                "figure_id": f"fig-{fig_idx}",
+                                "page": page_num,
+                                "analysis": vision_desc
+                            })
+                            # Ground the visual findings directly in section text
+                            current_content_blocks.append(f"\n\n**[Figure {fig_idx} Visual Data Analysis (Page {page_num})]**:\n{vision_desc}\n")
+
+                    figures.append({
+                        "id": f"fig-{fig_idx}",
+                        "page": page_num,
+                        "data_uri": img_data_uri,
+                        "vision_analysis": vision_desc
+                    })
+
+        if current_content_blocks:
+            sec_text = "\n\n".join(current_content_blocks).strip()
+            if sec_text:
+                sections.append({
+                    "id": f"sec-{len(sections) + 1}",
+                    "label": current_label,
+                    "page": page_num,
+                    "content": sec_text,
+                    "images": list(page_images.get(page_num, [])),
+                    "tables": list(page_tables.get(page_num, [])),
+                    "orientation": page_orientations.get(page_num, "portrait")
+                })
+
+        full_text_parts.append("\n".join(page_lines))
+
+    full_text = "\n\n".join(full_text_parts)
+    title = title_candidate or clean_filename
+
+    # Extract abstract
+    abstract = ""
+    abs_match = re.search(
+        r'\b(?:ABSTRACT|RESUMEN|R[E├ë]SUM[E├ë]|ZUSAMMENFASSUNG)\b[:\s\-ΓÇö]*(.+?)(?=\n\s*(?:(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[O├ô]N|EINLEITUNG)|KEYWORDS|PALABRAS CLAVE|1\b)|\Z)',
+        full_text[:3500],
+        re.DOTALL | re.IGNORECASE
+    )
+    if abs_match:
+        abstract = clean_scholarly_text(abs_match.group(1))
+        if len(abstract) > 1500:
+            abstract = abstract[:1500] + "..."
+
+    # Extract DOI
+    doi_match = DOI_PATTERN.search(full_text[:3000])
+    doi = doi_match.group(1) if doi_match else ""
+
+    if not sections:
+        sections.append({
+            "id": "sec-1",
+            "label": "Document Body",
+            "page": 1,
+            "content": full_text[:2000],
+            "images": page_images.get(1, []),
+            "tables": page_tables.get(1, []),
+            "orientation": "portrait"
+        })
+
+    sample_text = (full_text[:2000] + " " + abstract).strip()
+    detected_lang = detect_language(sample_text).upper() if sample_text else "EN"
+
+    return {
+        "title": title,
+        "authors": author_candidate[:200] if author_candidate else "",
+        "doi": doi,
+        "languages": [detected_lang],
+        "totalPages": max(1, total_pages),
+        "abstract": abstract,
+        "sections": sections,
+        "pageImages": page_images,
+        "pageTables": page_tables,
+        "fullTextLength": len(full_text),
+        "orientation": doc_orientation,
+        "aspectRatio": aspect_ratio,
+        "pageOrientations": page_orientations,
+        "dimensions": page_dimensions.get(1, {"width": 612.0, "height": 792.0}),
+        "extraction_method": "mineru",
+        "visual_insights": visual_insights,
+        "figures": figures
+    }
+
+
+# ---------------------------------------------------------------------------
+# FALLBACK: PURE CPU SAFE PARSER (PYPDF)
+# ---------------------------------------------------------------------------
+def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> Dict[str, Any]:
+    """
+    Guaranteed zero-crash deterministic CPU parser using pypdf.
+    Provides emergency fallback if native toolchain dependencies fail.
     """
     stream = io.BytesIO(pdf_bytes)
     reader = PdfReader(stream)
     total_pages = len(reader.pages)
     clean_filename = filename.replace(".pdf", "").replace("_", " ").strip()
+    doc_orientation, aspect_ratio, page_orientations, page_dimensions = detect_pdf_orientations_and_dimensions(pdf_bytes)
 
     pages_text: List[Tuple[int, str]] = []
     full_text_list: List[str] = []
@@ -278,13 +895,11 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     landscape_count = 0
     portrait_count = 0
 
-    # Extract clean text, images, and tables from each page
     for idx, page in enumerate(reader.pages):
         page_num = idx + 1
         page_images[page_num] = []
         page_tables[page_num] = []
 
-        # 0. Detect rotation, normalize upright layout coordinates, and determine orientation
         rotation = int(page.rotation or 0) % 360
         mediabox = page.mediabox
         raw_w = float(mediabox.width) if mediabox else 612.0
@@ -312,7 +927,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         else:
             portrait_count += 1
 
-        # 1. Safely extract embedded page images as base64 URIs
         try:
             for img in page.images:
                 ext = img.name.split('.')[-1].lower() if '.' in img.name else 'jpeg'
@@ -326,7 +940,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         except Exception:
             pass
 
-        # 2. Extract text using layout mode if supported for proper paragraph flow
         try:
             raw_page_text = page.extract_text(extraction_mode="layout") or ""
         except Exception:
@@ -337,7 +950,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
             except Exception:
                 raw_page_text = ""
 
-        # 3. Detect & extract tables from layout text before whitespace normalization
         text_with_tables, tables = extract_tables_from_layout(raw_page_text, page_num=page_num, is_landscape=is_page_landscape)
         page_tables[page_num] = tables
 
@@ -350,11 +962,9 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     first_page_text = pages_text[0][1] if pages_text else ""
     first_two_pages = "\n\n".join([p[1] for p in pages_text[:2]])
 
-    # 1. Extract DOI
     doi_match = DOI_PATTERN.search(first_two_pages)
     doi = doi_match.group(1) if doi_match else ""
 
-    # 2. Extract Document Title
     pdf_meta = reader.metadata or {}
     title_candidate = getattr(pdf_meta, 'title', None) or ""
     if isinstance(title_candidate, str):
@@ -373,7 +983,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                 continue
             if re.match(r'^\d{1,4}[-/.]\d{1,2}[-/.]\d{1,4}$', line) or re.search(r'\b(arxiv|doi|proceedings|vol|issue|issn|copyright|page\s+\d+)\b', line, re.I):
                 continue
-            if re.match(r'^(abstract|resumen|r[eé]sum[eé]|zusammenfassung|introduction|introducci[oó]n|einleitung)\b', line, re.I):
+            if re.match(r'^(abstract|resumen|r[e├⌐]sum[e├⌐]|zusammenfassung|introduction|introducci[o├│]n|einleitung)\b', line, re.I):
                 break
             title_lines.append(line)
             if len(" ".join(title_lines)) > 40:
@@ -387,7 +997,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     if not title or title.startswith("%"):
         title = clean_filename
 
-    # 3. Extract Authors
     author_candidate = getattr(pdf_meta, 'author', None) or ""
     if isinstance(author_candidate, str):
         author_candidate = clean_scholarly_text(author_candidate)
@@ -401,10 +1010,9 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     else:
         authors = author_candidate
 
-    # 4. Extract Abstract (multilingual: Spanish RESUMEN, French RÉSUMÉ, German ZUSAMMENFASSUNG, English ABSTRACT)
     abstract = ""
     native_abs_match = re.search(
-        r'\b(?:RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG)\b[:\s\-—]*(.+?)(?=\n\s*(?:ABSTRACT|(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCCI[OÓ]N|INTRODUCTION|EINLEITUNG)|PALABRAS CLAVE|KEYWORDS|TABLE OF CONTENTS|1\b)|\Z)',
+        r'\b(?:RESUMEN|R[E├ë]SUM[E├ë]|ZUSAMMENFASSUNG)\b[:\s\-ΓÇö]*(.+?)(?=\n\s*(?:ABSTRACT|(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCCI[O├ô]N|INTRODUCTION|EINLEITUNG)|PALABRAS CLAVE|KEYWORDS|TABLE OF CONTENTS|1\b)|\Z)',
         first_two_pages,
         re.DOTALL | re.IGNORECASE
     )
@@ -412,7 +1020,7 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         abstract = clean_scholarly_text(native_abs_match.group(1))
     else:
         abs_match = re.search(
-            r'\bABSTRACT\b[:\s\-—]*(.+?)(?=\n\s*(?:(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG)|KEYWORDS|PALABRAS CLAVE|TABLE OF CONTENTS|1\b)|\Z)',
+            r'\bABSTRACT\b[:\s\-ΓÇö]*(.+?)(?=\n\s*(?:(?:(?:\d+\.?|[IVXLCDM]+\.?)\s+)?(?:INTRODUCTION|INTRODUCCI[O├ô]N|EINLEITUNG)|KEYWORDS|PALABRAS CLAVE|TABLE OF CONTENTS|1\b)|\Z)',
             first_two_pages,
             re.DOTALL | re.IGNORECASE
         )
@@ -422,10 +1030,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
     if len(abstract) > 1500:
         abstract = abstract[:1500] + "..."
 
-    if not abstract or abstract.startswith("%") or "obj <</" in abstract or "%PDF" in abstract:
-        abstract = ""
-
-    # 5. Extract Sections and Map Exact Page Boundaries
     sections: List[Dict[str, Any]] = []
 
     for page_num, raw_text in pages_text:
@@ -463,7 +1067,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                     "content": sec_text
                 })
 
-        # If page had structured sections
         if page_sections:
             for s_idx, p_sec in enumerate(page_sections):
                 sections.append({
@@ -476,7 +1079,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                     "orientation": page_orientations.get(page_num, "portrait")
                 })
         else:
-            # Fallback per-page section
             p_text = format_smart_paragraphs(lines).strip()
             if p_text or p_imgs or p_tbls:
                 sections.append({
@@ -489,7 +1091,6 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
                     "orientation": page_orientations.get(page_num, "portrait")
                 })
 
-    # Ensure at least one section exists
     if not sections:
         sections.append({
             "id": "sec-1",
@@ -523,7 +1124,81 @@ def extract_metadata_and_text(pdf_bytes: bytes, filename: str = "document.pdf") 
         "orientation": doc_orientation,
         "aspectRatio": aspect_ratio,
         "pageOrientations": page_orientations,
-        "dimensions": {"width": round(avg_w, 1), "height": round(avg_h, 1)}
+        "dimensions": {"width": round(avg_w, 1), "height": round(avg_h, 1)},
+        "extraction_method": "cpu_fallback",
+        "visual_insights": [],
+        "figures": []
     }
 
 
+# ---------------------------------------------------------------------------
+# PRIMARY EXTRACTION DISPATCHER
+# ---------------------------------------------------------------------------
+def extract_metadata_and_text(
+    pdf_bytes: bytes,
+    filename: str = "document.pdf",
+    technique: str = "auto"
+) -> Dict[str, Any]:
+    """
+    Intelligent PDF data extraction dispatcher for ResearchSathi.
+
+    Techniques:
+      1. opendataloader-pdf: For long heavy PDFs. High-speed structured layout & table extraction.
+      2. MinerU: For graphs and images with the Vision model (google/gemma-4-e4b at http://127.0.0.1:1234).
+      3. auto: Automatically selects opendataloader-pdf for long/heavy PDFs and MinerU for visual PDFs,
+         with seamless bidirectional fallback.
+    """
+    technique_clean = (technique or "auto").lower().strip()
+
+    if technique_clean in ["opendataloader", "opendataloader-pdf", "odl"]:
+        try:
+            return extract_with_opendataloader(pdf_bytes, filename=filename)
+        except Exception as e:
+            logger.warning(f"[PDFParser] opendataloader-pdf failed: {e}. Falling back to mineru.")
+            try:
+                return extract_with_mineru(pdf_bytes, filename=filename)
+            except Exception as me:
+                logger.warning(f"[PDFParser] mineru fallback failed: {me}. Falling back to cpu safe parser.")
+                return extract_with_cpu_safe(pdf_bytes, filename=filename)
+
+    elif technique_clean in ["mineru", "miner_u", "vision"]:
+        try:
+            return extract_with_mineru(pdf_bytes, filename=filename)
+        except Exception as e:
+            logger.warning(f"[PDFParser] MinerU failed: {e}. Falling back to opendataloader-pdf.")
+            try:
+                return extract_with_opendataloader(pdf_bytes, filename=filename)
+            except Exception as oe:
+                logger.warning(f"[PDFParser] opendataloader fallback failed: {oe}. Falling back to cpu safe parser.")
+                return extract_with_cpu_safe(pdf_bytes, filename=filename)
+
+    else:
+        # Automatic Strategy:
+        # Long heavy PDFs (>= 8 pages or > 4MB) -> opendataloader-pdf
+        # Visual / standard PDFs (< 8 pages) -> MinerU (with Vision model)
+        is_long_or_heavy = len(pdf_bytes) > 4 * 1024 * 1024
+        try:
+            r = PdfReader(io.BytesIO(pdf_bytes))
+            if len(r.pages) >= 8:
+                is_long_or_heavy = True
+        except Exception:
+            pass
+
+        if is_long_or_heavy:
+            try:
+                return extract_with_opendataloader(pdf_bytes, filename=filename)
+            except Exception as e:
+                logger.warning(f"[PDFParser] Auto opendataloader-pdf notice: {e}. Falling back to mineru.")
+                try:
+                    return extract_with_mineru(pdf_bytes, filename=filename)
+                except Exception as me:
+                    return extract_with_cpu_safe(pdf_bytes, filename=filename)
+        else:
+            try:
+                return extract_with_mineru(pdf_bytes, filename=filename)
+            except Exception as e:
+                logger.warning(f"[PDFParser] Auto MinerU notice: {e}. Falling back to opendataloader-pdf.")
+                try:
+                    return extract_with_opendataloader(pdf_bytes, filename=filename)
+                except Exception as oe:
+                    return extract_with_cpu_safe(pdf_bytes, filename=filename)

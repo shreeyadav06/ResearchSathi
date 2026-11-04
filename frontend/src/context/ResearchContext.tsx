@@ -16,6 +16,7 @@ import {
 } from "../services/mockData";
 import { apiService } from "../services/api";
 import { useWorkspaceStore } from "../store/workspaceStore";
+import { useManuscriptStore } from "../store/manuscriptStore";
 import { cleanPaper, sanitizeDocumentsMap } from "../utils/documentSanitizer";
 
 interface ResearchContextType {
@@ -25,7 +26,7 @@ interface ResearchContextType {
   closeSession: (sessionId: string) => void;
   clearAllSessions: () => void;
   createSession: (title?: string, mode?: "qa" | "authoring") => Promise<void>;
-  uploadPaper: (file: File) => Promise<void>;
+  uploadPaper: (file: File, technique?: "auto" | "opendataloader" | "mineru" | "client") => Promise<void>;
   uploadProgress: UploadProgressState | null;
   chatMode: "qa" | "authoring";
   setChatMode: (mode: "qa" | "authoring") => void;
@@ -302,12 +303,17 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }
   }, [activeSessionId]);
 
-  const uploadPaper = async (file: File) => {
+  const uploadPaper = async (
+    file: File,
+    technique: "auto" | "opendataloader" | "mineru" | "client" = "auto"
+  ) => {
     setUploadProgress({
       isUploading: true,
       fileName: file.name,
       progress: 15,
-      stage: "Reading PDF bytes & extracting document structure...",
+      stage: technique === "client" 
+        ? "Parsing PDF locally in browser (zero GPU)..." 
+        : "Reading PDF bytes & extracting document structure...",
       stepIndex: 1
     });
 
@@ -319,7 +325,9 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
         clearInterval(progressTimer);
       }
 
-      let stage = "Reading PDF stream & extracting document structure...";
+      let stage = technique === "client"
+        ? "Extracting text, sections and metadata locally in browser..."
+        : "Reading PDF stream & extracting document structure...";
       let stepIndex = 1;
       if (currentProgress >= 28 && currentProgress < 58) {
         stage = "Parsing scholarly metadata, authors & section hierarchy...";
@@ -342,7 +350,7 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
     }, 180);
 
     try {
-      const res = await apiService.uploadDocument(file);
+      const res = await apiService.uploadDocument(file, technique);
       clearInterval(progressTimer);
 
       if (res.success && res.data) {
@@ -390,6 +398,13 @@ export const ResearchProvider: React.FC<{ children: React.ReactNode }> = ({ chil
           });
         } catch (syncErr) {
           console.warn("[ResearchContext] Error syncing with workspace store:", syncErr);
+        }
+
+        // Bidirectional sync: notify ManuscriptStore to reload reference catalog
+        try {
+          useManuscriptStore.getState().loadReferences();
+        } catch (refErr) {
+          console.warn("[ResearchContext] Error reloading manuscript references:", refErr);
         }
 
         const newSessionId = `session-${Date.now()}`;

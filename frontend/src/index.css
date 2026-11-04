@@ -1,95 +1,38 @@
+@import "./components/latex/overleaf.css";
+
 /* ==========================================================================
-   ResearchSathi / ResearchRabbit — Master Design System
-   Dual Brand Support: Exact 1:1 ResearchRabbit Clone + ResearchSathi Coral
+   ResearchSathi — Multi-Lingual Research Assistant
+   Design System & Master Stylesheet with Glassmorphism & Multi-Lingual Support
    ========================================================================== */
 
-/* --- Default & Brand Tokens --- */
-:root,
-[data-brand="researchrabbit"] {
-  /* Brand: ResearchRabbit 1:1 Exact Clone */
-  --brand-name: "ResearchRabbit";
-  --brand-primary: #1A1A1A;
-  --brand-primary-dark: #000000;
-  --brand-primary-light: #333333;
-  --brand-primary-subtle: rgba(0, 0, 0, 0.05);
-  --brand-primary-glow: rgba(74, 144, 217, 0.25);
-  --brand-accent: #4A90D9; /* Focus node blue halo */
-  --brand-upgrade-bg: #D4A843; /* Signature gold button */
-  --brand-upgrade-hover: #C59835;
-  --brand-upgrade-text: #1A1A1A;
-  --brand-saved-bg: #2C2C2C;
-  --brand-saved-icon: #22C55E;
-  --brand-node-active: #4A90D9;
-
-  /* Surfaces & Canvas */
-  --bg-page: #FFFFFF;
-  --bg-page-gradient: #FFFFFF;
-  --bg-app-shell: #FFFFFF;
-  --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F8F9FA;
-  --bg-content-area: #FFFFFF;
-  --bg-card-subtle: #FAFAFA;
-  --bg-graph-canvas: #525252;
-  --bg-graph-grid: rgba(255, 255, 255, 0.06);
-
-  /* Typography Colors */
-  --text-primary: #1A1A1A;
-  --text-secondary: #555555;
-  --text-muted: #888888;
-  --text-inverse: #FFFFFF;
-
-  /* Borders & Dividers */
-  --border-light: #E5E7EB;
-  --border-subtle: #ECECEC;
-  --border-focus: #4A90D9;
-  --border-dotted: #D2D2D2;
-
-  /* Action Pills */
-  --pill-dark-bg: #2C2C2C;
-  --pill-dark-hover: #181818;
-  --pill-dark-text: #FFFFFF;
-  --pill-light-bg: #F3F4F6;
-  --pill-light-hover: #E5E7EB;
-  --pill-light-text: #1A1A1A;
-
-  /* Layout Dimensions */
-  --topbar-height: 52px;
-  --panel-left-width: 330px;
-  --panel-right-width: 410px;
-  --shell-radius: 0px;
-
-  /* Typography Scale */
-  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-  --font-serif: 'Georgia', 'Newsreader', Cambria, serif;
-  --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, monospace;
-}
-
-[data-brand="researchsathi"] {
-  /* Brand: ResearchSathi Coral Adaptation */
-  --brand-name: "ResearchSathi";
+/* --- Design Tokens --- */
+:root {
+  /* Brand Colors */
   --brand-primary: #E8432A;
   --brand-primary-dark: #C93820;
   --brand-primary-light: #FF5A42;
   --brand-primary-subtle: rgba(232, 67, 42, 0.08);
   --brand-primary-glow: rgba(232, 67, 42, 0.25);
-  --brand-accent: #E8432A;
-  --brand-upgrade-bg: #E8432A;
-  --brand-upgrade-hover: #D0351E;
-  --brand-upgrade-text: #FFFFFF;
-  --brand-saved-bg: #1E293B;
-  --brand-saved-icon: #E8432A;
-  --brand-node-active: #E8432A;
 
-  /* Surfaces & Canvas */
-  --bg-page: #FFFFFF;
-  --bg-page-gradient: #FFFFFF;
-  --bg-app-shell: #FFFFFF;
+  /* Page Ambient Background (Signature Peach to Salmon Gradient) */
+  --bg-page-gradient: linear-gradient(135deg, #F9E8E0 0%, #F5D5C8 50%, #F2C4B8 100%);
+  --bg-app-shell: rgba(255, 255, 255, 0.90);
   --bg-surface: #FFFFFF;
-  --bg-surface-subtle: #F8F8F8;
   --bg-content-area: #F8F8F8;
   --bg-card-subtle: #FBFBFA;
-  --bg-graph-canvas: #1E293B;
-  --bg-graph-grid: rgba(232, 67, 42, 0.04);
+
+  /* Glassmorphism Specification */
+  --glass-shell-bg: rgba(255, 255, 255, 0.88);
+  --glass-panel-bg: rgba(255, 255, 255, 0.82);
+  --glass-card-bg: rgba(255, 255, 255, 0.72);
+  --glass-input-bg: rgba(246, 246, 242, 0.85);
+  --glass-blur-lg: blur(24px);
+  --glass-blur-md: blur(14px);
+  --glass-blur-sm: blur(8px);
+  --glass-border-specular: 1px solid rgba(255, 255, 255, 0.8);
+  --glass-border-subtle: 1px solid rgba(226, 226, 224, 0.65);
+  --glass-shadow: 0 24px 64px -12px rgba(184, 105, 90, 0.15), 0 8px 24px -4px rgba(0, 0, 0, 0.04);
+  --glass-card-shadow: 0 4px 20px -2px rgba(0, 0, 0, 0.03), 0 2px 6px rgba(0, 0, 0, 0.02);
 
   /* Typography Colors */
   --text-primary: #1A1A1A;
@@ -97,25 +40,29 @@
   --text-muted: #949494;
   --text-inverse: #FFFFFF;
 
-  /* Borders & Dividers */
+  /* UI Accents & Status */
   --border-light: #EBEBEB;
-  --border-subtle: #E2E2E0;
-  --border-focus: #E8432A;
   --border-dotted: #D2D2D2;
+  --citation-red: #E8432A;
+  --status-active-red: #E8432A;
+  --status-inactive-dark: #2C2C2C;
+  --icon-inactive: #9E9E9E;
+  --icon-active: #E8432A;
+  --btn-dark-bg: #181818;
+  --btn-dark-hover: #2E2E2E;
 
-  /* Action Pills */
-  --pill-dark-bg: #1A1A1A;
-  --pill-dark-hover: #E8432A;
-  --pill-dark-text: #FFFFFF;
-  --pill-light-bg: #F3F4F6;
-  --pill-light-hover: rgba(232, 67, 42, 0.1);
-  --pill-light-text: #1A1A1A;
+  /* Typography Scale */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  --font-serif: 'Georgia', 'Newsreader', Cambria, serif;
+  --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   /* Layout Dimensions */
-  --topbar-height: 52px;
-  --panel-left-width: 330px;
-  --panel-right-width: 410px;
-  --shell-radius: 0px;
+  --shell-max-width: 1680px;
+  --shell-height: calc(100vh - 48px);
+  --shell-radius: 22px;
+  --sidebar-width: 68px;
+  --right-panel-width: 410px;
+  --topbar-height: 54px;
 }
 
 /* --- Dark Mode Tokens (Deep Space / Cosmic Dark Architecture) --- */
@@ -299,32 +246,75 @@ input, textarea {
   outline: none;
 }
 
-/* --- Clean Full-Viewport Workspace Canvas --- */
+/* --- Ambient Outer Page Canvas --- */
 .page-container {
   width: 100vw;
   height: 100vh;
   display: flex;
-  padding: 0;
-  margin: 0;
-  background: var(--bg-page);
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: var(--bg-page-gradient);
   position: relative;
   overflow: hidden;
 }
 
-/* --- Clean Flat App Shell (ResearchRabbit Design Language) --- */
+.page-container::before {
+  content: "";
+  position: absolute;
+  top: -10%;
+  left: -5%;
+  width: 500px;
+  height: 500px;
+  background: radial-gradient(circle, rgba(255, 255, 255, 0.4) 0%, rgba(255, 255, 255, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+.page-container::after {
+  content: "";
+  position: absolute;
+  bottom: -15%;
+  right: -5%;
+  width: 600px;
+  height: 600px;
+  background: radial-gradient(circle, rgba(232, 67, 42, 0.09) 0%, rgba(232, 67, 42, 0) 70%);
+  pointer-events: none;
+  z-index: 0;
+}
+
+/* --- Floating App Shell with Glassmorphism --- */
 .app-shell {
   position: relative;
   z-index: 1;
-  width: 100vw;
-  height: 100vh;
-  max-width: 100vw;
-  background: var(--bg-surface);
-  border-radius: 0;
-  border: none;
-  box-shadow: none;
+  width: 100%;
+  max-width: var(--shell-max-width);
+  height: var(--shell-height);
+  background: var(--glass-shell-bg);
+  backdrop-filter: var(--glass-blur-lg);
+  -webkit-backdrop-filter: var(--glass-blur-lg);
+  border-radius: var(--shell-radius);
+  border: var(--glass-border-specular);
+  box-shadow: var(--glass-shadow);
   display: flex;
   flex-direction: column;
   overflow: hidden;
+}
+
+/* Architectural Dotted Border Arc (Decorative Detail from Dribbble Reference) */
+.app-shell::after {
+  content: "";
+  position: absolute;
+  bottom: 0;
+  right: 0;
+  width: 180px;
+  height: 180px;
+  border-right: 2px dotted var(--border-dotted);
+  border-bottom: 2px dotted var(--border-dotted);
+  border-bottom-right-radius: var(--shell-radius);
+  pointer-events: none;
+  z-index: 20;
+  opacity: 0.75;
 }
 
 /* --- Top Navigation Bar --- */
@@ -1765,6 +1755,7 @@ body.dark .pdf-tab-orientation-badge {
   box-shadow: 0 4px 16px rgba(0, 0, 0, 0.07);
 }
 
+
 /* ==========================================================================
    Theme Toggle Button & Dark Mode Component Overrides
    ========================================================================== */
@@ -2618,6 +2609,7 @@ body.dark .benchmark-table td {
   color: #F8FAFC;
 }
 
+
 /* ==========================================================================
    ACADEMIC PAGE DIVIDER (Original Document Preservation)
    ========================================================================== */
@@ -2713,6 +2705,7 @@ body.dark .academic-page-divider .page-divider-badge {
   border-color: rgba(255, 90, 66, 0.4);
   color: var(--brand-primary-light);
 }
+
 
 /* ==========================================================================
    Global User Profile Menu & Sign Out Confirmation Modal
@@ -3054,614 +3047,73 @@ body.dark .rs-confirm-btn-cancel:hover {
   box-shadow: 0 4px 12px rgba(232, 67, 42, 0.35);
 }
 
-/* ==========================================================================
-   RESEARCHRABBIT UI ARCHITECTURE (Flat 3-Panel & Miller Columns Layout)
-   ========================================================================== */
 
-/* --- Top Navigation Bar --- */
-.rr-topbar {
-  height: var(--topbar-height);
-  width: 100vw;
-  background: var(--bg-surface);
-  border-bottom: 1px solid var(--border-light);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  padding: 0 16px;
-  flex-shrink: 0;
-  z-index: 50;
-  user-select: none;
-}
-
-.rr-topbar-left {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-
-.rr-logo {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  font-size: 17px;
-  font-weight: 700;
-  letter-spacing: -0.4px;
-  color: var(--text-primary);
-  text-decoration: none;
-  cursor: pointer;
-  padding: 4px 6px;
-  border-radius: 6px;
-}
-
-.rr-history-controls {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
-  background: var(--bg-surface-subtle);
-  border: 1px solid var(--border-light);
-  border-radius: 9999px;
-  padding: 2px 6px;
-}
-
-.rr-history-btn {
-  width: 24px;
-  height: 24px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  color: var(--text-secondary);
-  border-radius: 50%;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.rr-history-btn:hover {
-  color: var(--text-primary);
-  background: rgba(0, 0, 0, 0.05);
-}
-
-.rr-nav-pill-group {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-  margin-left: 8px;
-}
-
-.rr-nav-pill {
-  padding: 6px 14px;
-  border-radius: 9999px;
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  background: transparent;
-  cursor: pointer;
-  transition: all 0.15s ease;
-  border: 1px solid transparent;
-}
-
-.rr-nav-pill:hover {
-  color: var(--text-primary);
-  background: var(--bg-surface-subtle);
-}
-
-.rr-nav-pill.active {
-  color: var(--text-primary);
-  font-weight: 600;
-  background: var(--bg-surface);
-  border-color: var(--border-light);
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
-}
-
-.rr-topbar-right {
-  display: flex;
-  align-items: center;
-  gap: 10px;
-}
-
-.rr-upgrade-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 14px;
-  border-radius: 9999px;
-  background: var(--brand-upgrade-bg);
-  color: var(--brand-upgrade-text);
-  font-size: 13px;
-  font-weight: 600;
-  cursor: pointer;
-  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.08);
-  transition: all 0.15s ease;
-}
-
-.rr-upgrade-btn:hover {
-  filter: brightness(0.96);
-  transform: translateY(-1px);
-}
-
-.rr-brand-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 5px 12px;
-  border-radius: 9999px;
-  border: 1px solid var(--border-light);
-  background: var(--bg-surface-subtle);
-  color: var(--text-primary);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.rr-brand-toggle:hover {
-  border-color: var(--brand-accent);
-}
-
-/* --- 3-Panel Main Layout --- */
-.rr-workspace-container {
-  display: flex;
-  width: 100vw;
-  height: calc(100vh - var(--topbar-height));
-  overflow: hidden;
-  background: var(--bg-surface);
-}
-
-/* --- Left Column: Paper List Panel --- */
-.rr-left-panel {
-  width: var(--panel-left-width);
-  min-width: 300px;
-  max-width: 440px;
-  border-right: 1px solid var(--border-light);
-  background: var(--bg-surface);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex-shrink: 0;
-}
-
-.rr-panel-header {
-  padding: 10px 14px;
-  border-bottom: 1px solid var(--border-light);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
-  background: var(--bg-surface);
-  flex-shrink: 0;
-}
-
-.rr-breadcrumb-pill {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 4px 10px;
-  border-radius: 9999px;
-  background: var(--brand-saved-bg);
-  color: #FFFFFF;
-  font-size: 12px;
-  font-weight: 500;
-  max-width: 220px;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.rr-breadcrumb-pill svg {
-  color: var(--brand-saved-icon);
-  flex-shrink: 0;
-}
-
-.rr-view-toggles {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  color: var(--text-muted);
-}
-
-.rr-view-btn {
-  width: 26px;
-  height: 26px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  border-radius: 6px;
-  cursor: pointer;
-  color: var(--text-muted);
-  transition: all 0.12s ease;
-}
-
-.rr-view-btn:hover,
-.rr-view-btn.active {
-  color: var(--text-primary);
-  background: var(--bg-surface-subtle);
-}
-
-.rr-card-list {
-  flex: 1;
-  overflow-y: auto;
-  padding: 0;
-  margin: 0;
-  list-style: none;
-}
-
-/* Paper Card Item */
-.rr-paper-card {
-  padding: 12px 14px;
-  border-bottom: 1px solid var(--border-subtle);
-  cursor: pointer;
-  transition: background 0.15s ease;
-  position: relative;
-  display: flex;
-  flex-direction: column;
-  gap: 4px;
-}
-
-.rr-paper-card:hover {
-  background: var(--bg-surface-subtle);
-}
-
-.rr-paper-card.active {
-  background: rgba(74, 144, 217, 0.05);
-}
-
-[data-brand="researchsathi"] .rr-paper-card.active {
-  background: rgba(232, 67, 42, 0.06);
-}
-
-.rr-paper-card-top {
-  display: flex;
-  align-items: flex-start;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.rr-paper-author-year {
-  font-size: 13.5px;
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.rr-paper-select-circle {
-  width: 16px;
-  height: 16px;
-  border-radius: 50%;
-  border: 1.5px solid var(--text-muted);
-  flex-shrink: 0;
-  margin-top: 2px;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  transition: all 0.15s ease;
-}
-
-.rr-paper-card.selected .rr-paper-select-circle {
-  border-color: var(--brand-accent);
-  background: var(--brand-accent);
-}
-
-.rr-paper-title {
-  font-size: 13px;
-  font-weight: 500;
-  color: var(--text-primary);
-  line-height: 1.4;
-  margin: 2px 0;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-}
-
-.rr-paper-journal {
-  font-size: 12px;
-  font-style: italic;
-  color: var(--text-secondary);
-}
-
-.rr-paper-abstract-snippet {
-  font-size: 12px;
-  color: var(--text-muted);
-  line-height: 1.45;
-  display: -webkit-box;
-  -webkit-line-clamp: 2;
-  -webkit-box-orient: vertical;
-  overflow: hidden;
-  margin-top: 2px;
-}
-
-/* Pagination Bar */
-.rr-pagination-bar {
-  padding: 8px 14px;
-  border-top: 1px solid var(--border-light);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  gap: 12px;
-  font-size: 12px;
-  color: var(--text-secondary);
-  background: var(--bg-surface);
-  flex-shrink: 0;
-}
-
-/* --- Center Column: Citation Graph Canvas --- */
-.rr-center-panel {
-  flex: 1;
-  display: flex;
-  flex-direction: column;
-  position: relative;
-  background: var(--bg-graph-canvas);
-  overflow: hidden;
-}
-
-.rr-graph-top-tabs {
-  position: absolute;
-  top: 12px;
-  left: 20px;
-  display: inline-flex;
-  align-items: center;
-  gap: 14px;
-  background: rgba(255, 255, 255, 0.85);
-  backdrop-filter: blur(8px);
-  padding: 6px 14px;
-  border-radius: 9999px;
-  border: 1px solid rgba(0, 0, 0, 0.08);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.06);
-  z-index: 10;
-  font-size: 12.5px;
-  font-weight: 500;
-  color: #333333;
-}
-
-.rr-graph-top-tab {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  cursor: pointer;
-  transition: color 0.15s ease;
-}
-
-.rr-graph-top-tab:hover,
-.rr-graph-top-tab.active {
-  color: var(--brand-accent);
-  font-weight: 600;
-}
-
-.rr-graph-controls {
-  position: absolute;
-  bottom: 20px;
-  right: 20px;
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  z-index: 10;
-}
-
-.rr-graph-btn {
-  width: 32px;
-  height: 32px;
-  border-radius: 8px;
-  background: rgba(255, 255, 255, 0.9);
-  backdrop-filter: blur(6px);
-  border: 1px solid rgba(0, 0, 0, 0.1);
-  color: #333333;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  cursor: pointer;
-  box-shadow: 0 2px 6px rgba(0, 0, 0, 0.08);
-  transition: all 0.15s ease;
-}
-
-.rr-graph-btn:hover {
-  background: #FFFFFF;
-  color: var(--brand-accent);
-  transform: scale(1.05);
-}
-
-.rr-toast-pill {
-  position: absolute;
-  bottom: 20px;
-  left: 50%;
-  transform: translateX(-50%);
-  background: #D4A843;
-  color: #1A1A1A;
-  font-size: 12px;
-  font-weight: 600;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.15);
-  z-index: 10;
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-}
-
-/* --- Right Column: Article Detail Panel --- */
-.rr-right-panel {
-  width: var(--panel-right-width);
-  min-width: 320px;
-  max-width: 480px;
-  border-left: 1px solid var(--border-light);
-  background: var(--bg-surface);
-  display: flex;
-  flex-direction: column;
-  overflow: hidden;
-  flex-shrink: 0;
-  position: relative;
-}
-
-.rr-right-tabs {
-  padding: 10px 16px;
-  border-bottom: 1px solid var(--border-light);
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-shrink: 0;
-}
-
-.rr-tabs-group {
-  display: flex;
-  align-items: center;
-  gap: 16px;
-}
-
-.rr-tab-btn {
-  font-size: 13.5px;
-  font-weight: 500;
-  color: var(--text-secondary);
-  cursor: pointer;
-  background: transparent;
-  padding: 4px 0;
-  position: relative;
-  transition: color 0.15s ease;
-}
-
-.rr-tab-btn:hover,
-.rr-tab-btn.active {
-  color: var(--text-primary);
-  font-weight: 600;
-}
-
-.rr-tab-btn.active::after {
-  content: "";
-  position: absolute;
-  bottom: -11px;
-  left: 0;
-  right: 0;
-  height: 2px;
-  background: var(--brand-accent);
-}
-
-.rr-article-scroll-body {
-  flex: 1;
-  overflow-y: auto;
-  padding: 18px 20px;
-  padding-bottom: 80px;
-}
-
-.rr-article-meta-year {
-  font-size: 15px;
-  font-weight: 600;
-  color: var(--text-primary);
-  margin-bottom: 4px;
-}
-
-.rr-article-meta-title {
-  font-size: 16px;
-  font-weight: 700;
-  color: var(--text-primary);
-  line-height: 1.4;
-  margin-bottom: 6px;
-}
-
-.rr-article-meta-journal {
-  font-size: 13.5px;
-  font-style: italic;
-  color: var(--text-secondary);
-  margin-bottom: 10px;
-}
-
-.rr-article-authors {
-  font-size: 13px;
-  color: var(--text-secondary);
-  line-height: 1.5;
-  margin-bottom: 16px;
-}
-
-.rr-library-actions-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 18px;
-}
-
-.rr-library-btn {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  padding: 6px 14px;
-  border-radius: 9999px;
-  background: var(--pill-dark-bg);
-  color: var(--pill-dark-text);
-  font-size: 12.5px;
-  font-weight: 600;
-  cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-.rr-library-btn:hover {
-  background: var(--pill-dark-hover);
-}
-
-.rr-doi-label {
-  font-size: 11.5px;
-  color: var(--text-muted);
-  margin-bottom: 14px;
-  word-break: break-all;
-}
-
-.rr-abstract-heading {
-  font-size: 13.5px;
-  font-weight: 700;
-  color: var(--text-primary);
-  margin-bottom: 8px;
-  text-transform: uppercase;
-  letter-spacing: 0.5px;
-}
-
-.rr-abstract-text {
-  font-size: 13px;
-  line-height: 1.65;
-  color: var(--text-secondary);
-}
-
-/* Sticky Dive Deeper Tray */
-.rr-dive-deeper-tray {
-  position: absolute;
-  bottom: 0;
-  left: 0;
-  right: 0;
-  background: #181818;
-  color: #FFFFFF;
-  border-top-left-radius: 14px;
-  border-top-right-radius: 14px;
-  padding: 12px 14px;
-  box-shadow: 0 -4px 16px rgba(0, 0, 0, 0.2);
-  z-index: 20;
-}
-
-.rr-dive-deeper-header {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  font-size: 13px;
-  font-weight: 600;
-  margin-bottom: 8px;
-  cursor: pointer;
-}
-
-.rr-dive-pills-row {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-}
-
-.rr-dive-btn {
-  flex: 1;
-  padding: 6px 10px;
-  border-radius: 9999px;
-  background: rgba(255, 255, 255, 0.95);
-  color: #1A1A1A;
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  transition: all 0.15s ease;
-}
-
-.rr-dive-btn:hover {
-  background: #FFFFFF;
-  transform: translateY(-1px);
+/* --- Full-Screen Overleaf Workspace Mode (Zero Bleed / 100vw x 100vh) --- */
+.page-container.workspace-mode {
+  padding: 0 !important;
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--bg-surface, #faf8f5) !important;
+}
+
+.page-container.workspace-mode::before,
+.page-container.workspace-mode::after {
+  display: none !important;
+}
+
+.app-shell.workspace-mode {
+  width: 100vw !important;
+  height: 100vh !important;
+  max-width: 100vw !important;
+  max-height: 100vh !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border: none !important;
+  border-radius: 0 !important;
+  box-shadow: none !important;
+  overflow: hidden !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+.app-shell.workspace-mode::after {
+  display: none !important;
+}
+
+.main-workspace.workspace-mode {
+  width: 100vw !important;
+  flex: 1 !important;
+  height: calc(100vh - var(--topbar-height, 54px)) !important;
+  max-width: 100vw !important;
+  max-height: calc(100vh - var(--topbar-height, 54px)) !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  overflow: hidden !important;
+  display: flex !important;
+}
+
+.primary-canvas.workspace-mode {
+  width: calc(100vw - var(--sidebar-width)) !important;
+  height: 100% !important;
+  flex: 1 !important;
+  margin: 0 !important;
+  padding: 0 !important;
+  border-radius: 0 !important;
+  overflow: hidden !important;
+  background: var(--ol-bg-editor, #ffffff) !important;
+}
+
+/* Sidebar rail padding and top icon alignment */
+.sidebar-rail {
+  padding: 14px 0 16px 0 !important;
+  justify-content: flex-start !important;
+}
+
+.sidebar-nav-group {
+  padding-top: 4px !important;
 }

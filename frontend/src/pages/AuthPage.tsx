@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Link, useNavigate, useLocation } from "react-router-dom";
 import { motion } from "framer-motion";
-import { ArrowLeft, Sparkles, AlertCircle } from "lucide-react";
+import { ArrowLeft, ArrowRight, AlertCircle } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
 import "./AuthPage.css";
 
@@ -262,7 +262,7 @@ export const AuthPage: React.FC<AuthPageProps> = ({ initialMode = "login" }) => 
               navigate("/projects");
             }}
           >
-            <Sparkles size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "text-bottom" }} />
+            <ArrowRight size={14} style={{ display: "inline", marginRight: 6, verticalAlign: "text-bottom" }} />
             Continue as Guest (Instant Access)
           </motion.button>
         </div>

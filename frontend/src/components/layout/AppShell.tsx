@@ -1,15 +1,26 @@
 import React, { Suspense, lazy } from "react";
 import { motion, AnimatePresence } from "framer-motion";
+import { FileText, ScrollText, FileEdit } from "lucide-react";
 import { TopBar } from "./TopBar";
-import { PaperListPanel } from "../panels/PaperListPanel";
-import { CitationGraph } from "../graph/CitationGraph";
-import { ArticleDetailPanel } from "../panels/ArticleDetailPanel";
+import { Sidebar } from "./Sidebar";
+import { DocumentToolbar } from "../common/DocumentToolbar";
+import { DocumentViewer } from "../views/DocumentViewer";
+import { AssistantPanel } from "../assistant/AssistantPanel";
 import { UploadProgressModal } from "../common/UploadProgressModal";
 import { useResearch } from "../../context/ResearchContext";
 
-// Lazy-loaded alternative deep views
+// Lazy-loaded views to reduce initial bundle parse time
+const AcademicTipTapEditor = lazy(() =>
+  import("../editor/AcademicTipTapEditor").then((m) => ({ default: m.AcademicTipTapEditor }))
+);
 const SplitWorkspace = lazy(() =>
   import("../workspace/SplitWorkspace").then((m) => ({ default: m.SplitWorkspace }))
+);
+const ResearchReportView = lazy(() =>
+  import("../views/ResearchReport").then((m) => ({ default: m.ResearchReportView }))
+);
+const SmartSummaryView = lazy(() =>
+  import("../views/SmartSummary").then((m) => ({ default: m.SmartSummaryView }))
 );
 const CorpusSearchView = lazy(() =>
   import("../views/CorpusSearch").then((m) => ({ default: m.CorpusSearchView }))
@@ -32,67 +43,114 @@ const ViewSkeleton: React.FC = () => (
     justifyContent: 'center',
     height: '100%',
     width: '100%',
-    color: 'var(--text-muted)',
+    minHeight: '350px',
+    color: '#64748B',
     gap: '12px'
   }}>
     <div style={{
-      width: '30px',
-      height: '30px',
-      border: '3px solid var(--border-light)',
-      borderTopColor: 'var(--brand-accent)',
+      width: '32px',
+      height: '32px',
+      border: '3px solid #E2E8F0',
+      borderTopColor: '#E8432A',
       borderRadius: '50%',
       animation: 'spin 0.8s linear infinite'
     }} />
-    <span style={{ fontSize: '13px', fontWeight: 500 }}>Loading research workspace...</span>
+    <span style={{ fontSize: '13px', fontWeight: 500 }}>Loading scholarly workspace...</span>
   </div>
 );
 
 export const AppShell: React.FC = () => {
-  const { activePage } = useResearch();
+  const { activePage, contentView, setContentView } = useResearch();
+  const isWorkspace = activePage === "workspace";
 
   return (
-    <div className="page-container">
-      <div className="app-shell" id="appShell">
-        {/* Global ResearchRabbit Top Navigation Bar */}
+    <div className={`page-container ${isWorkspace ? "workspace-mode" : ""}`}>
+      <div className={`app-shell ${isWorkspace ? "workspace-mode" : ""}`} id="appShell" data-lenis-prevent>
+        {/* Global Top Navigation Bar across all tabs */}
         <TopBar />
 
-        {/* Main Workspace Body */}
-        <main style={{ flex: 1, display: "flex", overflow: "hidden", position: "relative" }}>
-          {activePage === "assistant" ? (
-            // Core ResearchRabbit 3-Panel Discovery Layout
-            <div className="rr-workspace-container">
-              {/* 1. Left Column: Paper Card List & Filters */}
-              <PaperListPanel />
+        {/* Main Workspace */}
+        <main className={`main-workspace ${isWorkspace ? "workspace-mode" : ""}`}>
+          {/* Vertical Icon Rail */}
+          <Sidebar />
 
-              {/* 2. Center Column: Citation Network Graph */}
-              <CitationGraph />
+          {/* Primary View Canvas */}
+          <section className={`primary-canvas ${isWorkspace ? "workspace-mode" : ""}`} aria-label="Document Viewport">
+            {activePage === "assistant" && (
+              <>
+                {/* Content Navigation Tab Bar */}
+                <nav className="content-tab-bar">
+                  <button
+                    className={`content-tab-btn ${contentView === "pdf" ? "active" : ""}`}
+                    onClick={() => setContentView("pdf")}
+                  >
+                    <FileText size={15} strokeWidth={1.8} />
+                    <span>Reference Paper</span>
+                  </button>
 
-              {/* 3. Right Column: Article Details & Notes & Dive Deeper */}
-              <ArticleDetailPanel />
-            </div>
-          ) : (
-            // Deep Scholarly Views (Split Workspace, Benchmarks, History, PRISMA)
-            <div style={{ flex: 1, overflow: "hidden", position: "relative" }}>
+                  <button
+                    className={`content-tab-btn ${contentView === "draft" ? "active" : ""}`}
+                    onClick={() => setContentView("draft")}
+                  >
+                    <FileEdit size={15} strokeWidth={1.8} />
+                    <span>Editable Draft</span>
+                  </button>
+
+                  <button
+                    className={`content-tab-btn ${contentView === "summary" ? "active" : ""}`}
+                    onClick={() => setContentView("summary")}
+                  >
+                    <ScrollText size={15} strokeWidth={1.8} />
+                    <span>Executive Summary</span>
+                  </button>
+                </nav>
+
+                {/* Toolbar (shown for PDF view) */}
+                {contentView === "pdf" && <DocumentToolbar />}
+              </>
+            )}
+
+            {/* Scrollable Viewport Canvas */}
+            <div 
+              className="document-viewport" 
+              style={{ 
+                padding: (activePage === "workspace" || activePage === "tasks" || activePage === "history" || contentView === "draft") ? 0 : undefined,
+                display: activePage === "workspace" ? "block" : undefined,
+                overflow: activePage === "workspace" ? "hidden" : undefined,
+                height: activePage === "workspace" ? "100%" : undefined
+              }}
+            >
               <Suspense fallback={<ViewSkeleton />}>
                 <AnimatePresence mode="wait">
                   <motion.div
-                    key={activePage}
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    transition={{ duration: 0.18 }}
-                    style={{ width: "100%", height: "100%" }}
+                    key={`${activePage}-${contentView}`}
+                    initial={{ opacity: 0, y: 8 }}
+                    animate={{ opacity: 1, y: 0 }}
+                    exit={{ opacity: 0, y: -6 }}
+                    transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
+                    style={{ width: "100%", height: "100%", display: "flex", flexDirection: "column" }}
                   >
-                    {activePage === "workspace" && <SplitWorkspace />}
-                    {activePage === "search" && <CorpusSearchView />}
-                    {activePage === "benchmark" && <ModelBenchmarkView />}
-                    {activePage === "tasks" && <PrismaTasksView />}
-                    {activePage === "history" && <SessionHistoryView />}
+                {activePage === "workspace" && <SplitWorkspace />}
+                {activePage === "search" && <CorpusSearchView />}
+                {activePage === "benchmark" && <ModelBenchmarkView />}
+                {activePage === "tasks" && <PrismaTasksView />}
+                {activePage === "history" && <SessionHistoryView />}
+                {activePage === "assistant" && (
+                  <>
+                    {contentView === "pdf" && <DocumentViewer />}
+                    {contentView === "draft" && <AcademicTipTapEditor />}
+                    {contentView === "report" && <ResearchReportView />}
+                    {contentView === "summary" && <SmartSummaryView />}
+                  </>
+                )}
                   </motion.div>
                 </AnimatePresence>
               </Suspense>
             </div>
-          )}
+          </section>
+
+          {/* Right Assistant Panel (Docked for Active Document Assistant) */}
+          {activePage === "assistant" && <AssistantPanel />}
         </main>
       </div>
 

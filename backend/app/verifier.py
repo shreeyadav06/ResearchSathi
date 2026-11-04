@@ -22,7 +22,8 @@ MODELS:
 import torch
 import numpy as np
 from typing import List, Dict, Any, Optional
-from transformers import AutoTokenizer, AutoModelForSequenceClassification
+from transformers import AutoTokenizer, AutoModelForSequenceClassification  # noqa: F401
+from app import model_runtime as mr
 
 # Standard NLI Label Mapping for Cross-Encoder / DeBERTa
 NLI_LABELS = ["CONTRADICTION", "NEUTRAL", "ENTAILED"]
@@ -34,23 +35,62 @@ class ClaimVerifier:
     Evaluates draft claims against scientific literature evidence.
     """
 
-    def __init__(self, model_name: str = NLI_MODEL_ID, device: Optional[str] = None):
-        """Initializes the NLI cross-encoder on CUDA/CPU."""
-        self.device = device or ("cuda" if torch.cuda.is_available() else "cpu")
-        print(f"[ClaimVerifier] Loading NLI model '{model_name}' on {self.device}...")
-
+    def __init__(self, model_name: str = NLI_MODEL_ID, device: Optional[str] = None, quant: Optional[str] = None):
+        """Initializes the NLI cross-encoder (FP16 on CUDA/MPS, dynamic INT8 on CPU)."""
+        print(f"[ClaimVerifier] Loading NLI model '{model_name}'...")
+        self.label_index = {"CONTRADICTION": 0, "NEUTRAL": 1, "ENTAILED": 2}
         try:
-            self.tokenizer = AutoTokenizer.from_pretrained(model_name)
-            self.model = AutoModelForSequenceClassification.from_pretrained(
-                model_name,
-                torch_dtype=torch.float16 if self.device == "cuda" else torch.float32
-            ).to(self.device)
-            self.model.eval()
+            self.tokenizer, self.model, self.device, self.quant = mr.load_sequence_classifier(
+                model_name, name="nli_verifier", device=device, quant=quant
+            )
+            self.label_index = self._label_index_from_config(self.model.config)
             self.is_ready = True
-            print(f"[ClaimVerifier] Cross-encoder ready on {self.device}.")
+            print(f"[ClaimVerifier] Cross-encoder ready on {self.device} ({self.quant}).")
         except Exception as e:
+            self.device = device or "cpu"
+            self.quant = "heuristic"
             print(f"[ClaimVerifier] Remote load failed or offline ({e}). Activating heuristic NLI engine.")
             self.is_ready = False
+
+    @staticmethod
+    def _label_index_from_config(config: Any) -> Dict[str, int]:
+        """
+        Reads the checkpoint's own id2label instead of assuming an order.
+        cross-encoder/nli-deberta-v3-* ships {0: contradiction, 1: entailment, 2: neutral}.
+        """
+        mapping: Dict[str, int] = {}
+        for idx, label in (getattr(config, "id2label", None) or {}).items():
+            low = str(label).lower()
+            if "contradict" in low:
+                mapping["CONTRADICTION"] = int(idx)
+            elif "entail" in low:
+                mapping["ENTAILED"] = int(idx)
+            elif "neutral" in low:
+                mapping["NEUTRAL"] = int(idx)
+        if len(mapping) == 3:
+            return mapping
+        return {"CONTRADICTION": 0, "NEUTRAL": 1, "ENTAILED": 2}
+
+    def warmup(self) -> None:
+        if self.is_ready:
+            mr.warmup_classifier(self.tokenizer, self.model, self.device, "nli_verifier")
+
+    def nli_probabilities(self, premises: List[str], hypothesis: str, batch_size: int = 16) -> np.ndarray:
+        """Batched NLI forward pass -> array [N, 3] ordered (CONTRADICTION, NEUTRAL, ENTAILED)."""
+        rows: List[np.ndarray] = []
+        for i in range(0, len(premises), batch_size):
+            chunk = premises[i:i + batch_size]
+            enc = self.tokenizer(
+                chunk, [hypothesis] * len(chunk),
+                truncation=True, max_length=512, padding=True, return_tensors="pt"
+            )
+            enc = {k: v.to(self.device) for k, v in enc.items()}
+            with torch.inference_mode():
+                logits = self.model(**enc).logits.float()
+            probs = torch.softmax(logits, dim=-1).cpu().numpy()
+            order = [self.label_index["CONTRADICTION"], self.label_index["NEUTRAL"], self.label_index["ENTAILED"]]
+            rows.append(probs[:, order])
+        return np.concatenate(rows, axis=0) if rows else np.zeros((0, 3))
 
     def verify_claim(
         self,
@@ -85,33 +125,17 @@ class ClaimVerifier:
         best_premise_data = premises[0]
         best_probabilities = {"ENTAILED": 0.33, "NEUTRAL": 0.34, "CONTRADICTION": 0.33}
 
-        for p_item in premises:
+        valid = [p for p in premises if p.get("text", "").strip()]
+        model_probs = self.nli_probabilities([p["text"] for p in valid], hypothesis) if (self.is_ready and valid) else None
+
+        for row_idx, p_item in enumerate(valid):
             premise_text = p_item.get("text", "")
-            if not premise_text.strip():
-                continue
 
-            if self.is_ready:
-                # Pair premise and hypothesis into cross-encoder
-                inputs = self.tokenizer(
-                    premise_text,
-                    hypothesis,
-                    truncation=True,
-                    max_length=512,
-                    return_tensors="pt"
-                ).to(self.device)
-
-                with torch.no_grad():
-                    logits = self.model(**inputs).logits
-                    probs = torch.softmax(logits, dim=-1).cpu().numpy()[0]
-
-                # DeBERTa NLI index order: 0: Contradiction, 1: Neutral, 2: Entailment
-                p_contradiction = float(probs[0])
-                p_neutral = float(probs[1])
-                p_entailed = float(probs[2]) if len(probs) > 2 else float(1.0 - probs[0] - probs[1])
-
-                top_idx = int(np.argmax(probs))
-                status = NLI_LABELS[min(top_idx, len(NLI_LABELS) - 1)]
-                confidence = float(probs[top_idx])
+            if model_probs is not None:
+                p_contradiction, p_neutral, p_entailed = (float(x) for x in model_probs[row_idx])
+                top_idx = int(np.argmax(model_probs[row_idx]))
+                status = NLI_LABELS[top_idx]
+                confidence = float(model_probs[row_idx][top_idx])
             else:
                 # Heuristic semantic overlap matching (offline fallback)
                 h_words = set(hypothesis.lower().split())

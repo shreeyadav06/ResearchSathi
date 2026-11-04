@@ -5,6 +5,8 @@ import { CitationNode } from './extensions/CitationNode';
 import { FigureNode } from './extensions/FigureNode';
 import { useWorkspaceStore } from '../../store/workspaceStore';
 import { apiService } from '../../services/api';
+import { useManuscriptStore } from '../../store/manuscriptStore';
+import { sectionsToLatex } from '../../utils/latexSync';
 import { CitationReference } from '../../types/workspace';
 import { 
   Bold, 
@@ -16,7 +18,7 @@ import {
   Download, 
   AtSign, 
   CheckCircle2, 
-  Sparkles,
+  FileText,
   Table,
   Plus,
   ImagePlus,
@@ -264,12 +266,19 @@ export const AcademicTipTapEditor: React.FC = () => {
     window.addEventListener('insert-figure-to-editor', handleInsertFigEvent);
     window.addEventListener('insert-table-to-editor', handleInsertTableEvent);
     window.addEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+    const handleDraftSynced = (e: any) => {
+      if (e.detail?.fromLatex && editor && !editor.isFocused) {
+        applyGeneratedManuscriptToEditor(e.detail);
+      }
+    };
+    window.addEventListener('academic-draft-synced', handleDraftSynced);
     window.addEventListener('apply-chat-to-editor', handleInsertMarkdownText);
     return () => {
       window.removeEventListener('insert-evidence-to-editor', handleInsertEvidence);
       window.removeEventListener('insert-figure-to-editor', handleInsertFigEvent);
       window.removeEventListener('insert-table-to-editor', handleInsertTableEvent);
       window.removeEventListener('authoring-manuscript-generated', handleManuscriptGenerated);
+      window.removeEventListener('academic-draft-synced', handleDraftSynced);
       window.removeEventListener('apply-chat-to-editor', handleInsertMarkdownText);
     };
   }, [editor]);
@@ -473,6 +482,12 @@ export const AcademicTipTapEditor: React.FC = () => {
           window.dispatchEvent(new CustomEvent('academic-draft-synced', {
             detail: { ...ms, fullText }
           }));
+          try {
+            const tex = sectionsToLatex(ms.title, ms.abstract, ms.sections);
+            useManuscriptStore.getState().updateSourceFromDraft(tex);
+          } catch (texErr) {
+            console.warn('[AcademicEditor] LaTeX draft conversion error:', texErr);
+          }
           apiService.syncDraft({
             title: ms.title,
             abstract: ms.abstract,
@@ -886,7 +901,7 @@ ${bibLatex}
       {Object.keys(citationsInDraft).length > 0 && (
         <div className="verified-claims-shelf">
           <span className="verified-claims-label">
-            <Sparkles size={12} color="var(--brand-primary)" /> Verified Claims:
+            <CheckCircle2 size={12} color="var(--brand-primary)" /> Verified Claims:
           </span>
           {Object.values(citationsInDraft).map((cit) => (
             <div
@@ -1185,8 +1200,8 @@ ${bibLatex}
                   gap: 6
                 }}
               >
-                <Sparkles size={14} />
-                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Write Full Research Paper'}</span>
+                <FileText size={14} />
+                <span>{isGeneratingPaper ? 'Synthesizing Paper & Citations...' : 'Synthesize Research Manuscript'}</span>
               </button>
             </div>
           </div>

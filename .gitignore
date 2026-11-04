@@ -60,17 +60,19 @@ backend/saved_classifier/
 frontend/.env
 env
 
-# Local Test PDFs
+# Local Test PDFs & Data
 Histogram Assignment.pdf
 *.pdf
 backend/data/papers/
 rabbit.html
-ResearchSathi_Agent_Package
+frontend/rabbit.html
+ResearchSathi_Agent_Package/
 
 # Teamwork and test documentation
 PROJECT.md
 TEST_INFRA.md
 TEST_READY.md
+skills-lock.json
 
 # Local Test Data & Binaries
 backend/data/projects/

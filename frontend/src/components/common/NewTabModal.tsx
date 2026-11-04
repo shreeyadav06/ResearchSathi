@@ -1,5 +1,5 @@
 import React, { useRef, useState } from "react";
-import { Upload, FileEdit, X, Globe, Search, CheckCircle2, ArrowLeft, PlusCircle, Sparkles } from "lucide-react";
+import { Upload, FileEdit, X, Globe, Search, CheckCircle2, ArrowLeft, PlusCircle } from "lucide-react";
 import { useResearch } from "../../context/ResearchContext";
 import { apiService } from "../../services/api";
 import { useWorkspaceStore } from "../../store/workspaceStore";
@@ -10,7 +10,7 @@ interface NewTabModalProps {
 }
 
 export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => {
-  const { uploadPaper, createSession, selectDraftAsActive, setContentView } = useResearch();
+  const { uploadPaper } = useResearch();
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const [viewMode, setViewMode] = useState<"menu" | "scraper">("menu");
@@ -41,11 +41,9 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => 
     }
   };
 
-  const handleCreateDraft = async () => {
+  const handleCreateDraft = () => {
     handleClose();
-    await createSession("New Manuscript Draft", "authoring");
-    selectDraftAsActive();
-    setContentView("draft");
+    window.location.href = "/projects";
   };
 
   const handleRunScraper = async (e?: React.FormEvent) => {
@@ -293,7 +291,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => 
                 </div>
               </div>
 
-              {/* Option 3: Create Blank Manuscript Draft */}
+              {/* Option 3: New Project (New Manuscript) */}
               <div
                 onClick={handleCreateDraft}
                 style={{
@@ -350,7 +348,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => 
                     </span>
                   </div>
                   <p style={{ margin: 0, fontSize: "12.5px", color: "#64748B", lineHeight: 1.45 }}>
-                    Start a fresh academic manuscript from scratch with AI research paper synthesis, multilingual citation linking, and LaTeX/DOCX export.
+                    Each project maintains exactly one active LaTeX manuscript. Initialize a new project to author an additional manuscript (multiple reference papers per project remain supported).
                   </p>
                 </div>
               </div>
@@ -441,7 +439,7 @@ export const NewTabModal: React.FC<NewTabModalProps> = ({ isOpen, onClose }) => 
             <div style={{ flex: 1, overflowY: "auto", maxHeight: "340px", border: "1px solid #E2E8F0", borderRadius: "10px", padding: "10px", background: "#F8FAFC" }}>
               {scrapedResults.length === 0 ? (
                 <div style={{ textAlign: "center", padding: "36px 16px", color: "#64748B", fontSize: "13px" }}>
-                  <Sparkles size={22} color="#0D9488" style={{ marginBottom: "8px" }} />
+                  <Search size={22} color="#0D9488" style={{ marginBottom: "8px" }} />
                   <div>Enter a research topic above to scrape papers from arXiv, Semantic Scholar, or Google Scholar.</div>
                 </div>
               ) : (

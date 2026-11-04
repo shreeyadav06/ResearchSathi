@@ -10,6 +10,7 @@ interface ReferencePaperUploadZoneProps {
 export const ReferencePaperUploadZone: React.FC<ReferencePaperUploadZoneProps> = ({ onUploaded, style }) => {
   const { uploadPaper, uploadProgress } = useResearch();
   const [isDragging, setIsDragging] = useState(false);
+  const [technique, setTechnique] = useState<"auto" | "opendataloader" | "mineru" | "client">("auto");
   const fileInputRef = useRef<HTMLInputElement>(null);
 
   const handleDragOver = (e: React.DragEvent) => {
@@ -27,7 +28,7 @@ export const ReferencePaperUploadZone: React.FC<ReferencePaperUploadZoneProps> =
     setIsDragging(false);
     const file = e.dataTransfer.files?.[0];
     if (file && file.name.toLowerCase().endsWith(".pdf")) {
-      await uploadPaper(file);
+      await uploadPaper(file, technique);
       onUploaded?.();
     }
   };
@@ -35,7 +36,7 @@ export const ReferencePaperUploadZone: React.FC<ReferencePaperUploadZoneProps> =
   const handleFileChange = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (file) {
-      await uploadPaper(file);
+      await uploadPaper(file, technique);
       if (fileInputRef.current) fileInputRef.current.value = "";
       onUploaded?.();
     }
@@ -95,9 +96,52 @@ export const ReferencePaperUploadZone: React.FC<ReferencePaperUploadZoneProps> =
         <h3 style={{ margin: "0 0 8px 0", fontSize: "19px", fontWeight: 700, color: "#0F172A" }}>
           Upload Reference Research Paper
         </h3>
-        <p style={{ margin: "0 0 24px 0", fontSize: "13.5px", color: "#64748B", lineHeight: 1.5 }}>
+        <p style={{ margin: "0 0 16px 0", fontSize: "13.5px", color: "#64748B", lineHeight: 1.5 }}>
           Drag & drop an academic PDF here, or click to browse. ResearchSathi automatically extracts sections, metadata, formulas, and scientific diagrams.
         </p>
+
+        {/* Engine Selection Pills */}
+        <div
+          onClick={(e) => e.stopPropagation()}
+          style={{
+            display: "flex",
+            flexWrap: "wrap",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: "8px",
+            marginBottom: "20px"
+          }}
+        >
+          {[
+            { id: "auto", label: "Auto (GPU / Hybrid)", desc: "Smart router" },
+            { id: "opendataloader", label: "OpenDataLoader-PDF", desc: "Long & Heavy" },
+            { id: "mineru", label: "MinerU Vision", desc: "Graphs & Figures" },
+            { id: "client", label: "In-Browser (Zero GPU)", desc: "100% Client" }
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTechnique(item.id as any)}
+              style={{
+                display: "inline-flex",
+                alignItems: "center",
+                gap: "5px",
+                padding: "4px 10px",
+                fontSize: "11px",
+                fontWeight: technique === item.id ? 600 : 500,
+                color: technique === item.id ? "#E8432A" : "#64748B",
+                background: technique === item.id ? "#FFF0ED" : "#F8FAFC",
+                border: technique === item.id ? "1.5px solid #E8432A" : "1px solid #E2E8F0",
+                borderRadius: "20px",
+                cursor: "pointer",
+                transition: "all 0.15s ease"
+              }}
+              title={item.desc}
+            >
+              <span>{item.label}</span>
+            </button>
+          ))}
+        </div>
 
         <button
           type="button"
