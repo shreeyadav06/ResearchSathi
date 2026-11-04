@@ -10,6 +10,8 @@ import hashlib
 import subprocess
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
+from app.manuscript_manager import ensure_reference_entries, find_undefined_citations
+from app.ingestion.storage import get_project_dir
 
 TECTONIC_BIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tectonic.exe"))
 
@@ -64,7 +66,32 @@ def parse_diagnostics(log_text: str) -> List[CompileDiagnostic]:
     return diagnostics
 
 
+def _with_citation_diagnostics(result: "CompileResult", undefined: List[str]) -> "CompileResult":
+    """Surfaces citations missing from refs.bib (the cause of [?]) as compiler warnings."""
+    if not undefined:
+        return result
+    extra = [
+        CompileDiagnostic(line=None, severity="warning",
+                          message=f"Citation '{k}' is not defined in refs.bib and will render as [?]. Remove it or add a BibTeX entry.")
+        for k in undefined
+    ]
+    result.diagnostics = list(result.diagnostics) + extra
+    result.log = (result.log or "") + "\n" + "\n".join(d.message for d in extra)
+    return result
+
+
 def compile_manuscript(
+    project_id: str,
+    source: str,
+    bib: Optional[str] = None,
+    assets_dir: Optional[str] = None
+) -> CompileResult:
+    bib = ensure_reference_entries(project_id, bib)
+    result = _compile_manuscript_inner(project_id, source, bib, assets_dir)
+    return _with_citation_diagnostics(result, find_undefined_citations(source, bib))
+
+
+def _compile_manuscript_inner(
     project_id: str,
     source: str,
     bib: Optional[str] = None,
@@ -73,7 +100,7 @@ def compile_manuscript(
     start_time = time.time()
     source_hash = get_source_hash(source)
 
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", project_id))
+    project_root = get_project_dir(project_id)
     build_dir = os.path.join(project_root, "build")
     os.makedirs(build_dir, exist_ok=True)
 
@@ -81,10 +108,11 @@ def compile_manuscript(
     with open(tex_path, "w", encoding="utf-8") as f:
         f.write(source)
 
-    if bib is not None:
-        bib_path = os.path.join(build_dir, "refs.bib")
-        with open(bib_path, "w", encoding="utf-8") as f:
-            f.write(bib)
+    # Every project reference key must exist in refs.bib, otherwise \cite renders as [?]
+    bib = ensure_reference_entries(project_id, bib)
+    bib_path = os.path.join(build_dir, "refs.bib")
+    with open(bib_path, "w", encoding="utf-8") as f:
+        f.write(bib)
 
     pdf_out_path = os.path.join(build_dir, "main.pdf")
     final_pdf_path = os.path.join(build_dir, "output.pdf")
@@ -178,6 +206,34 @@ def compile_manuscript(
         )
 
 
+def _pdf_escape(text: str) -> str:
+    text = re.sub(r'[^\x20-\x7E]', '', text)
+    return text.replace('\\', '\\\\').replace('(', '\\(').replace(')', '\\)')
+
+
+def _plain(latex: str) -> str:
+    """Rough LaTeX -> plain text for the fallback preview."""
+    t = re.sub(r'\\(?:cite\w*|label|ref|eqref)\{[^}]*\}', '', latex)
+    t = t.replace('\\\\', ' ')
+    t = re.sub(r'\\[a-zA-Z]+\*?(?:\[[^\]]*\])?\{([^}]*)\}', r'\1', t)
+    t = re.sub(r'\\[a-zA-Z]+\*?', '', t)
+    t = re.sub(r'[{}$%#&~^]', '', t)
+    return re.sub(r'\s+', ' ', t).strip()
+
+
+def _wrap(text: str, width: int) -> List[str]:
+    words, lines, cur = text.split(), [], ''
+    for w in words:
+        if len(cur) + len(w) + 1 > width:
+            lines.append(cur)
+            cur = w
+        else:
+            cur = f'{cur} {w}'.strip()
+    if cur:
+        lines.append(cur)
+    return lines[:40]
+
+
 def build_pure_python_pdf(source: str, bib: Optional[str] = None) -> bytes:
     """
     Zero-dependency pure-Python multi-page PDF generator.
@@ -187,7 +243,7 @@ def build_pure_python_pdf(source: str, bib: Optional[str] = None) -> bytes:
     title = title_m.group(1).replace('\\\\', ' ').strip() if title_m else 'Academic Research Manuscript'
 
     author_m = re.search(r'\\author\{([^}]+)\}', source)
-    author = author_m.group(1).strip() if author_m else 'Research Author'
+    author = _plain(author_m.group(1)) if author_m else 'Research Author'
 
     # Extract sections
     sections = []
@@ -198,57 +254,53 @@ def build_pure_python_pdf(source: str, bib: Optional[str] = None) -> bytes:
         start = m.end()
         end = matches[i+1].start() if i+1 < len(matches) else len(source)
         chunk = source[start:end]
-        clean = re.sub(r'\\[a-zA-Z]+\*?(?:\{[^}]*\})?', '', chunk)
-        clean = re.sub(r'[{}\\$%#&~^]', '', clean).strip()
-        clean_lines = [l.strip() for l in clean.split('\n') if l.strip() and not l.strip().startswith('%')]
-        clean_text = ' '.join(clean_lines[:6])
-        sections.append((s_title, clean_text[:280]))
+        body = '\n'.join(l for l in chunk.split('\n') if not l.strip().startswith('%'))
+        sections.append((_plain(s_title), _plain(body)[:900]))
 
     if not sections:
-        sections = [('Introduction', 'This manuscript synthesizes grounded research literature across domain benchmarks.')]
+        sections = [('Introduction', 'No \\section commands were found in the manuscript source.')]
+
+    abstract_m = re.search(r'\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}', source)
+    abstract_text = _plain(abstract_m.group(1)) if abstract_m else ''
 
     objects = []
     def add_obj(content: str) -> int:
         objects.append(content)
         return len(objects)
 
-    font_reg = add_obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
-    font_bold = add_obj('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>')
+    font_reg = add_obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Roman >>')
+    font_bold = add_obj('<< /Type /Font /Subtype /Type1 /BaseFont /Times-Bold >>')
+
+    def page_stream(blocks) -> str:
+        """blocks: list of (font, size, leading, text). Wraps text and flows top-to-bottom."""
+        out = ['BT', '50 790 Td']
+        for font, size, leading, text in blocks:
+            width = max(30, int(520 / (size * 0.47)))
+            for line in _wrap(text, width) or ['']:
+                out.append(f'/{font} {size} Tf 0 -{leading} Td ({_pdf_escape(line)}) Tj')
+        out.append('ET')
+        return '\n'.join(out)
 
     pages = []
 
-    # Page 1: Title, Author, Abstract, Table of Contents
-    p1_lines = ['BT']
-    clean_title = re.sub(r'[^\x20-\x7E]', '', title[:55])
-    clean_author = re.sub(r'[^\x20-\x7E]', '', author[:60])
-    p1_lines.append(f'50 780 Td /F2 18 Tf ({clean_title}) Tj')
-    p1_lines.append(f'0 -24 Td /F1 12 Tf ({clean_author}) Tj')
-    p1_lines.append('0 -36 Td /F2 14 Tf (Abstract) Tj')
-    p1_lines.append('0 -18 Td /F1 10 Tf (This manuscript presents empirical academic literature synthesis and grounded evaluation.) Tj')
-    p1_lines.append('0 -36 Td /F2 14 Tf (Table of Contents) Tj')
-    for idx, (st, _) in enumerate(sections[:7], 1):
-        clean_st = re.sub(r'[^\x20-\x7E]', '', st[:50])
-        p1_lines.append(f'0 -16 Td /F1 10 Tf ({idx}. {clean_st}) Tj')
-    p1_lines.append('ET')
+    # Page 1 (research-paper layout): title, authors, abstract and Section 1 start together
+    p1 = [('F2', 16, 20, title), ('F1', 11, 16, author), ('F2', 11, 24, 'Abstract')]
+    if abstract_text:
+        p1.append(('F1', 9, 12, abstract_text))
+    if sections:
+        p1.append(('F2', 11, 22, f'1 {sections[0][0]}'))
+        p1.append(('F1', 9, 12, sections[0][1]))
+    s1 = page_stream(p1)
+    pages.append(add_obj(f'<< /Length {len(s1)} >>\nstream\n{s1}\nendstream'))
 
-    p1_stream = '\n'.join(p1_lines)
-    p1_cobj = add_obj(f'<< /Length {len(p1_stream)} >>\nstream\n{p1_stream}\nendstream')
-    pages.append(p1_cobj)
-
-    # Page 2: Detailed Section Content & Empirical Findings
-    p2_lines = ['BT', '50 780 Td /F2 16 Tf (Main Chapters & Methodological Syntheses) Tj']
-    for st, text in sections[:4]:
-        clean_st = re.sub(r'[^\x20-\x7E]', '', st[:50])
-        clean_tx = re.sub(r'[^\x20-\x7E]', '', text[:180])
-        p2_lines.append(f'0 -28 Td /F2 12 Tf ({clean_st}) Tj')
-        p2_lines.append(f'0 -16 Td /F1 9 Tf ({clean_tx[:85]}) Tj')
-        if len(clean_tx) > 85:
-            p2_lines.append(f'0 -12 Td /F1 9 Tf ({clean_tx[85:170]}) Tj')
-    p2_lines.append('ET')
-
-    p2_stream = '\n'.join(p2_lines)
-    p2_cobj = add_obj(f'<< /Length {len(p2_stream)} >>\nstream\n{p2_stream}\nendstream')
-    pages.append(p2_cobj)
+    # Page 2: remaining sections
+    if len(sections) > 1:
+        p2 = []
+        for idx, (st, text) in enumerate(sections[1:7], 2):
+            p2.append(('F2', 11, 22, f'{idx} {st}'))
+            p2.append(('F1', 9, 12, text))
+        s2 = page_stream(p2)
+        pages.append(add_obj(f'<< /Length {len(s2)} >>\nstream\n{s2}\nendstream'))
 
     pages_obj_idx = len(objects) + len(pages) + 1
     page_objs = []

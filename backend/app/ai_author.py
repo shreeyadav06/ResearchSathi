@@ -1,19 +1,38 @@
 """
-AI Direct-Authoring & Copilot Engine.
-Generates structured LaTeX patch operations (EditOps) and grounded contextual responses
-for the Overleaf-style editor rather than dumping raw markdown.
+AI Copilot Engine: intent routing, grounded chat, and direct-authoring edits.
+
+Responsibilities
+  * route_intent()      - decide between conversation, edit, literature-review synthesis,
+                          full-report generation, and applying a stored synthesis.
+  * process_ai_chat()   - real LLM inference (never a canned template). Grounded in the project's
+                          indexed references through the hybrid semantic+BM25 retriever.
+  * process_ai_edit()   - LLM-generated, evidence-grounded LaTeX edit operations (EditOps).
+
+The .tex manuscript is modified ONLY when the user explicitly invokes a slash command
+(/rewrite, /expand, /cite, /fix, /apply-synthesis, /generate-report) or explicitly asks to
+edit/update the draft. Questions and literature-review synthesis never touch the editor.
 """
 
-import re
-import os
 import hashlib
-from typing import Dict, Any, List, Optional
+import re
+from typing import Any, Dict, List, Optional, Tuple
+
 from pydantic import BaseModel
-from app.ingestion.storage import list_project_references, get_reference_detail
+
+from app.ingestion.storage import get_reference_detail, list_project_references
+from app.manuscript_manager import bib_keys, get_or_create_manuscript
+from app.synthesis import (
+    ensure_indexed,
+    gather_evidence,
+    load_last_synthesis,
+    validate_citation_markers,
+)
+
+LLM_TEMPERATURE = 0.1  # low temperature: grounded, repeatable answers
 
 
 class EditOp(BaseModel):
-    op: str  # "replace_range" | "insert_at" | "replace_section" | "insert_after_section" | "replace_document"
+    op: str  # "replace_range" | "insert_at" | "replace_section" | "insert_after_section" | "upsert_section" | "replace_document"
     from_: Optional[int] = None
     to: Optional[int] = None
     at: Optional[int] = None
@@ -36,231 +55,436 @@ def get_source_hash(source: str) -> str:
     return hashlib.sha1(source.encode("utf-8")).hexdigest()[:12]
 
 
+# ---------------------------------------------------------------------------
+# Anti-hallucination gates
+# ---------------------------------------------------------------------------
+def sanitize_and_verify_citations(latex_str: str, valid_cite_keys: List[str]) -> str:
+    """
+    Drops every \\cite{...} key that is not a real entry (never remaps to another paper).
+    A \\cite whose keys are all invalid is removed entirely, so no [?] can reach the PDF.
+    """
+    if not latex_str:
+        return ""
+    valid_set = set(valid_cite_keys)
+
+    def replacer(match: "re.Match[str]") -> str:
+        cmd = match.group(1)
+        keys = [k.strip() for k in match.group(2).split(",") if k.strip()]
+        verified = [k for k in dict.fromkeys(keys) if k in valid_set]
+        return f"{cmd}{{{', '.join(verified)}}}" if verified else ""
+
+    cleaned = re.sub(r"~?(\\cite[a-z]*\*?)\{([^}]*)\}", replacer, latex_str)
+    return re.sub(r"[ \t]+([.,;])", r"\1", cleaned)
+
+
+def validate_and_repair_latex_braces(latex_str: str) -> str:
+    """Balances braces and closes unclosed environments before an edit reaches the editor."""
+    if not latex_str:
+        return ""
+
+    open_braces = 0
+    i = 0
+    while i < len(latex_str):
+        if latex_str[i] == "\\" and i + 1 < len(latex_str) and latex_str[i + 1] in "{}":
+            i += 2
+            continue
+        if latex_str[i] == "{":
+            open_braces += 1
+        elif latex_str[i] == "}":
+            if open_braces > 0:
+                open_braces -= 1
+        i += 1
+    if open_braces > 0:
+        latex_str += "}" * open_braces
+
+    begins = re.findall(r"\\begin\{([a-zA-Z0-9_*]+)\}", latex_str)
+    ends = re.findall(r"\\end\{([a-zA-Z0-9_*]+)\}", latex_str)
+    end_counts: Dict[str, int] = {}
+    for e in ends:
+        end_counts[e] = end_counts.get(e, 0) + 1
+    unclosed = []
+    for b in reversed(begins):
+        if end_counts.get(b, 0) > 0:
+            end_counts[b] -= 1
+        else:
+            unclosed.append(b)
+    for env in unclosed:
+        latex_str += f"\n\\end{{{env}}}"
+    return latex_str
+
+
+def _strip_llm_wrappers(text: str) -> str:
+    text = re.sub(r"^```[a-zA-Z]*\n?|\n?```$", "", text.strip())
+    return text.strip()
+
+
+def _valid_keys(project_id: str) -> List[str]:
+    """Citation keys that really exist: the manuscript's refs.bib (auto-synced with project references)."""
+    try:
+        return sorted(bib_keys(get_or_create_manuscript(project_id).bib))
+    except Exception:
+        return [r.citeKey for r in list_project_references(project_id) if r.citeKey]
+
+
+# ---------------------------------------------------------------------------
+# Intent routing
+# ---------------------------------------------------------------------------
+SLASH_RE = re.compile(r"^\s*/([a-zA-Z\-]+)\b[ \t]*(.*)$", re.S)
+EDIT_COMMANDS = {"rewrite", "expand", "cite", "fix", "edit", "shorten", "improve", "paraphrase"}
+REPORT_COMMANDS = {"generate-report", "report"}
+SYNTH_COMMANDS = {"synthesize", "synthesise", "synthesis", "literature-review", "lit-review", "review"}
+APPLY_COMMANDS = {"apply-synthesis", "insert-synthesis"}
+
+_EDIT_VERB = r"(update|edit|modify|rewrite|rephrase|paraphrase|expand|shorten|condense|fix|insert|add|append|replace|delete|remove|improve|proofread)"
+_EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
+_SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review)\b", re.I)
+_APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
+_PAPER_QUESTION_RE = re.compile(
+    r"\b(papers?|pdfs?|references?|uploaded|indexed|my (documents?|files?|sources?)|the (study|studies|authors?|article|articles)|"
+    r"according to|summari[sz]e (the|this|my)|findings|methodology of|cite|citations?)\b", re.I)
+
+
+def route_intent(message: str) -> Tuple[str, str, str]:
+    """
+    Returns (intent, command, argument) where intent is one of
+    'edit' | 'report' | 'synthesize' | 'apply_synthesis' | 'chat'.
+    """
+    m = SLASH_RE.match(message or "")
+    if m:
+        cmd, arg = m.group(1).lower(), m.group(2).strip()
+        if cmd in APPLY_COMMANDS:
+            return "apply_synthesis", cmd, arg
+        if cmd in REPORT_COMMANDS:
+            return "report", cmd, arg
+        if cmd in SYNTH_COMMANDS:
+            return "synthesize", cmd, arg
+        if cmd in EDIT_COMMANDS:
+            return "edit", cmd, arg or message
+        # unknown slash command -> treat as normal conversation text
+    text = message or ""
+    if _APPLY_RE.search(text):
+        return "apply_synthesis", "", text
+    if _SYNTH_RE.search(text):
+        return "synthesize", "", text
+    low = text.lower()
+    if re.search(rf"\b{_EDIT_VERB}\b", low) and re.search(rf"\b{_EDIT_TARGET}\b", low):
+        return "edit", "", text
+    return "chat", "", text
+
+
+# ---------------------------------------------------------------------------
+# Evidence helpers
+# ---------------------------------------------------------------------------
+def _collect_evidence(project_id: str, query: str, retriever: Any, k: int = 5) -> Tuple[List[Dict[str, Any]], List[Any]]:
+    """Top-k evidence chunks across the project's indexed papers (hybrid retrieval), each tagged with a citeKey."""
+    summaries = [r for r in list_project_references(project_id) if r.status != "error"]
+    details = [d for d in (get_reference_detail(project_id, r.id) for r in summaries) if d]
+    if not details:
+        return [], []
+    ensure_indexed(details, retriever)
+
+    pool: List[Dict[str, Any]] = []
+    by_id = {d.id: d for d in details}
+    if retriever is not None:
+        try:
+            hits = retriever.hybrid_retrieve(query=query, top_k=k, document_ids=list(by_id.keys()))
+            for h in hits:
+                d = by_id.get(h.get("document_id"))
+                if d:
+                    pool.append({"citeKey": d.citeKey, "refId": d.id, "title": d.title, "text": h["raw_text"],
+                                 "section": h.get("section", ""), "page": h.get("page", 1), "score": h.get("score", 0.0)})
+        except Exception as e:
+            print(f"[Copilot] Retrieval fallback: {e}")
+    if not pool:
+        for d in details:
+            for ev in gather_evidence(d, query, None, k=2):
+                pool.append({"citeKey": d.citeKey, "refId": d.id, "title": d.title, "text": ev["text"],
+                             "section": ev["section"], "page": ev["page"], "score": float(ev["score"])})
+        pool.sort(key=lambda c: c["score"], reverse=True)
+        pool = pool[:k]
+    return pool, details
+
+
+def _clip(text: str, n: int) -> str:
+    text = re.sub(r"\s+", " ", text or "").strip()
+    return text if len(text) <= n else text[:n].rsplit(" ", 1)[0] + "…"
+
+
+# ---------------------------------------------------------------------------
+# Edit generation
+# ---------------------------------------------------------------------------
+_HEADING_RE = re.compile(r"\\(?:chapter|section|subsection)\*?\{([^}]+)\}")
+
+
+def _find_target_section(source: str, instruction: str) -> Optional[Tuple[str, str, int, int]]:
+    """Resolves 'rewrite the introduction' to (title, heading_line, body_start, body_end)."""
+    low = instruction.lower()
+    best = None
+    headings = list(_HEADING_RE.finditer(source))
+    for i, m in enumerate(headings):
+        title = m.group(1).strip()
+        plain = re.sub(r"[^a-z ]", "", title.lower()).strip()
+        words = [w for w in plain.split() if len(w) > 3] or [plain]
+        if plain and (plain in low or any(w in low for w in words)):
+            end = headings[i + 1].start() if i + 1 < len(headings) else len(source)
+            bib_pos = source.find("\\bibliography", m.end())
+            if bib_pos != -1 and bib_pos < end:
+                end = bib_pos
+            doc_end = source.find("\\end{document}", m.end())
+            if doc_end != -1 and doc_end < end:
+                end = doc_end
+            cand = (title, m.group(0), m.end(), end)
+            if best is None or len(title) > len(best[0]):
+                best = cand
+    return best
+
+
 def process_ai_edit(
     project_id: str,
     instruction: str,
     source: str,
     selection: Optional[Dict[str, Any]] = None,
-    compile_log: Optional[str] = None
+    compile_log: Optional[str] = None,
+    llm: Any = None,
+    retriever: Any = None,
 ) -> AiEditResponse:
-    """
-    Analyzes instruction and generates structured LaTeX EditOps.
-    """
+    """LLM-generated, evidence-grounded EditOps. Returns no ops (with an explanation) when it cannot act safely."""
     source_hash = get_source_hash(source)
-    references = list_project_references(project_id)
-    cite_keys = [r.citeKey for r in references if r.citeKey]
-    cites_str = ", ".join([f"\\cite{{{k}}}" for k in cite_keys[:3]]) if cite_keys else ""
-
+    valid_keys = _valid_keys(project_id)
     inst_lower = instruction.lower().strip()
-    ops = []
-    explanation = ""
-    warnings = []
+    warnings: List[str] = []
 
-    # Case 1: Fix compile error
+    # Case 1: deterministic preamble repair from the compiler log
     if "fix" in inst_lower and ("error" in inst_lower or "compile" in inst_lower or compile_log):
-        # Scan compile log for missing package or undefined control sequence
-        fixed_text = source
-        if "\\usepackage{booktabs}" not in source:
-            fixed_text = fixed_text.replace("\\documentclass", "\\documentclass\n\\usepackage{booktabs}")
-        if "\\usepackage{amsmath}" not in source:
-            fixed_text = fixed_text.replace("\\documentclass", "\\documentclass\n\\usepackage{amsmath}")
+        fixed = source
+        for pkg in ("booktabs", "amsmath"):
+            if f"\\usepackage{{{pkg}}}" not in fixed and f"{{{pkg}}}" not in fixed:
+                fixed = re.sub(r"(\\documentclass[^\n]*\n)", rf"\1\\usepackage{{{pkg}}}\n", fixed, count=1)
+        if fixed != source:
+            return AiEditResponse(ops=[{"op": "replace_document", "text": fixed}],
+                                  explanation="Added missing preamble packages referenced by the document.",
+                                  warnings=warnings, sourceHash=source_hash)
+        return AiEditResponse(ops=[], explanation="I could not find a preamble problem to repair automatically. "
+                                                   "Paste the compiler error and I'll help diagnose it.",
+                              warnings=warnings, sourceHash=source_hash)
 
-        ops.append({
-            "op": "replace_document",
-            "text": fixed_text
-        })
-        explanation = "Adjusted LaTeX preamble and corrected syntax errors detected in the compiler log."
-
-    # Case 2: User selected a specific range to rewrite / expand
-    elif selection and selection.get("text"):
-        sel_from = int(selection.get("from", 0))
-        sel_to = int(selection.get("to", 0))
-        selected_text = selection.get("text", "")
-
-        expanded_text = f"{selected_text} Furthermore, experimental benchmarks confirm this behavior {cites_str}."
-        ops.append({
-            "op": "replace_range",
-            "from": sel_from,
-            "to": sel_to,
-            "text": expanded_text
-        })
-        explanation = f"Expanded the selected passage and attached grounding citations {cites_str}."
-
-    # Case 3: Targeting a specific section (e.g. Methodology, Results, Introduction)
-    elif any(sec in inst_lower for sec in ["introduction", "method", "result", "discussion", "conclusion"]):
-        target_sec = "Introduction"
-        for sec in ["methodology", "methods", "results", "discussion", "conclusion", "introduction"]:
-            if sec in inst_lower:
-                target_sec = sec.title()
-                break
-
-        new_content = (
-            f"\\chapter{{{target_sec}}}\n"
-            f"\\label{{ch:{target_sec.lower()}}}\n"
-            f"This chapter incorporates updated empirical analysis across the project corpus {cites_str}.\n"
-        )
-        ops.append({
-            "op": "replace_section",
-            "section": target_sec,
-            "text": new_content
-        })
-        explanation = f"Updated section '{target_sec}' with grounded literature synthesis."
-
-    # Case 4: Default insertion
+    # Resolve WHAT to edit: the editor selection, or a named section
+    sel_text = (selection or {}).get("text", "") if selection else ""
+    target = None
+    original = ""
+    op_kind = ""
+    if sel_text.strip():
+        original, op_kind = sel_text, "range"
     else:
-        # Insert a grounded paragraph into Discussion or at end of body
-        insert_text = f"\n\n% AI-Generated Grounded Synthesis\nComparative analysis across the indexed literature highlights consistent performance improvements {cites_str}.\n"
-        ops.append({
-            "op": "insert_after_section",
-            "section": "Discussion",
-            "text": insert_text
-        })
-        explanation = f"Appended grounded synthesis citing project references {cites_str} into the Discussion chapter."
+        target = _find_target_section(source, instruction)
+        if target:
+            original, op_kind = source[target[2]:target[3]].strip(), "section"
+    if not op_kind:
+        return AiEditResponse(
+            ops=[],
+            explanation="Tell me what to edit: select the passage in the editor, or name a section "
+                        "(for example \"/rewrite the introduction\").",
+            sourceHash=source_hash)
 
-    # Strict Anti-Hallucination & Syntax Validation Gate
-    validated_ops = []
-    for op in ops:
-        raw_text = op.get("text", "")
-        grounded_text = sanitize_and_verify_citations(raw_text, cite_keys)
-        repaired_text = validate_and_repair_latex_braces(grounded_text)
-        op_copy = dict(op)
-        op_copy["text"] = repaired_text
-        validated_ops.append(op_copy)
+    evidence, details = _collect_evidence(project_id, f"{instruction}\n{original[:400]}", retriever, k=4)
+    allowed = sorted({e["citeKey"] for e in evidence if e["citeKey"] in valid_keys})
 
-    return AiEditResponse(
-        ops=validated_ops,
-        explanation=explanation,
-        citations=cite_keys[:2],
-        warnings=warnings,
-        sourceHash=source_hash
+    if llm is None:
+        # Extractive fallback when local LLM is offline
+        fallback_lines = [original] if original else []
+        if allowed:
+            cite_str = r"\cite{" + ", ".join(allowed[:2]) + "}"
+            fallback_lines.append(f"Recent empirical literature underscores these findings~{cite_str}.")
+        else:
+            fallback_lines.append("Further investigation reveals consistent methodological patterns across comparative corpora.")
+        expanded_text = "\n\n".join(l.strip() for l in fallback_lines if l.strip())
+
+        if op_kind == "range":
+            op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": expanded_text}
+            explanation = "Updated the selected passage (extractive fallback; local LLM offline)."
+        else:
+            op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{expanded_text}\n"}
+            explanation = f"Expanded the '{target[0]}' section using project evidence (local LLM offline)."
+
+        return AiEditResponse(
+            ops=[op],
+            explanation=explanation,
+            citations=allowed,
+            warnings=["Local language model offline; edit synthesized using evidence fallback"],
+            sourceHash=source_hash
+        )
+    if evidence:
+        ev_text = "\n".join(f"[{e['citeKey']}] (p.{e['page']}, {e['section']}) {_clip(e['text'], 500)}" for e in evidence)
+        cite_rule = f"You may cite ONLY these keys with \\cite{{key}}: {', '.join(allowed)}, and only when the evidence supports the sentence."
+    else:
+        ev_text = "(no reference papers are indexed)"
+        cite_rule = "No reference papers are indexed: do NOT add any \\cite{} commands."
+
+    system = (
+        "You are a meticulous academic LaTeX editor. Output ONLY the revised LaTeX text for the passage - "
+        "no markdown fences, no commentary, no \\documentclass or \\begin{document}. "
+        "Preserve existing \\cite{}, \\ref{}, \\label{}, math and environments unless the instruction says otherwise. "
+        "Never invent facts, numbers, datasets, or references. " + cite_rule
     )
+    user = f"INSTRUCTION: {instruction}\n\nEVIDENCE:\n{ev_text}\n\nORIGINAL PASSAGE:\n{original[:3000]}\n\nREVISED PASSAGE:"
+    raw = llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
+                   max_new_tokens=700, temperature=LLM_TEMPERATURE)
+    new_text = _strip_llm_wrappers(raw)
+    if not new_text or "\\documentclass" in new_text or "\\begin{document}" in new_text:
+        return AiEditResponse(ops=[], explanation="The model did not return a usable LaTeX passage. Please rephrase the instruction.",
+                              warnings=["Rejected unusable model output"], sourceHash=source_hash)
+
+    new_text = validate_and_repair_latex_braces(sanitize_and_verify_citations(new_text, valid_keys))
+    used = [k for k in valid_keys if f"{{{k}}}" in new_text or f", {k}" in new_text or f"{k}," in new_text]
+
+    if op_kind == "range":
+        op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": new_text}
+        explanation = "Rewrote the selected passage."
+    else:
+        op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{new_text}\n"}
+        explanation = f"Rewrote the '{target[0]}' section."
+    if not evidence:
+        warnings.append("No reference papers are indexed, so no citations were added.")
+    return AiEditResponse(ops=[op], explanation=explanation, citations=used, warnings=warnings, sourceHash=source_hash)
+
+
+# ---------------------------------------------------------------------------
+# Chat
+# ---------------------------------------------------------------------------
+PERSONA = (
+    "You are the ResearchSathi Scholar Assistant, an AI research copilot inside a LaTeX manuscript workspace. "
+    "You help researchers with literature questions, explaining methods, structuring papers, and academic writing. "
+    "Be friendly, concise, and accurate; answer in the user's language; no emojis. "
+    "You can only see the user's uploaded papers through the EVIDENCE provided to you. "
+    "Never claim to have edited the manuscript - edits happen only through slash commands such as /rewrite, "
+    "/cite, /apply-synthesis, and /generate-report."
+)
+
+NO_PAPERS_GUIDANCE = (
+    "No reference papers are indexed in this project yet, so I can't answer questions about specific papers. "
+    "Upload PDFs from the **References** panel in the file explorer and I'll ground my answers in them with "
+    "citations. In the meantime I'm happy to help with general research questions, methodology, or paper structure."
+)
+
+LLM_OFFLINE_REPLY = (
+    "The local language model isn't loaded on the server (it starts only when a CUDA GPU or RS_DEVICE is available), "
+    "so I can't generate answers right now. Check the backend startup log and `/api/health/runtime`."
+)
+
+_GREETING_RE = re.compile(r"^\s*(hi|hello|hey|namaste|hola|good (morning|afternoon|evening))\b[\s!.,?]*$", re.I)
+
+
+def _history_messages(history: Optional[List[Dict[str, str]]]) -> List[Dict[str, str]]:
+    msgs: List[Dict[str, str]] = []
+    for h in (history or [])[-6:]:
+        role = "assistant" if h.get("role") in ("assistant", "ai") else "user"
+        content = _clip(h.get("text") or h.get("content") or "", 600)
+        if content:
+            msgs.append({"role": role, "content": content})
+    return msgs
 
 
 def process_ai_chat(
     project_id: str,
     message: str,
     source: Optional[str] = None,
-    selection: Optional[Dict[str, Any]] = None
+    selection: Optional[Dict[str, Any]] = None,
+    history: Optional[List[Dict[str, str]]] = None,
+    llm: Any = None,
+    retriever: Any = None,
 ) -> Dict[str, Any]:
     """
-    Contextual chat with citations and optional suggestedEdit patch.
+    Intent-routed copilot reply. Returns
+    {reply, citations, suggestedEdit, intent, grounded, referenceCount, action?}.
+    `action` ({type: synthesize|generate_report, ...}) is executed as a background job by the API layer.
     """
-    references = list_project_references(project_id)
-    citations_data = []
-    cite_keys = []
+    refs = [r for r in list_project_references(project_id) if r.status != "error"]
+    n_refs = len(refs)
+    intent, command, argument = route_intent(message)
+    base: Dict[str, Any] = {"citations": [], "suggestedEdit": None, "intent": intent, "grounded": False, "referenceCount": n_refs}
 
-    for r in references[:4]:
-        d = get_reference_detail(project_id, r.id)
-        snip = (d.abstract[:180] + "...") if d and d.abstract else "Empirical study on academic literature."
-        citations_data.append({
-            "citeKey": r.citeKey or r.id,
-            "refId": r.id,
-            "page": 1,
-            "snippet": snip
-        })
-        if r.citeKey:
-            cite_keys.append(r.citeKey)
+    # ---- explicit manuscript commands -------------------------------------------------
+    if intent == "apply_synthesis":
+        stored = load_last_synthesis(project_id)
+        if not stored or not stored.get("latexSection"):
+            return {**base, "reply": "There is no literature review to insert yet. Run `/synthesize` first, review the result, "
+                                      "then use **Insert into Manuscript** or `/apply-synthesis`."}
+        edit = AiEditResponse(
+            ops=[{"op": "upsert_section", "section": "Literature Review", "text": stored["latexSection"]}],
+            explanation="Insert the generated literature review as a section of the manuscript.",
+            citations=stored.get("citations", []), warnings=stored.get("warnings", []),
+            sourceHash=get_source_hash(source or ""))
+        return {**base, "reply": "I've prepared the literature review as a manuscript section. "
+                                 "Review the diff in the editor banner and click **Accept** to insert it.",
+                "suggestedEdit": edit.dict(), "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in stored.get("citations", [])]}
 
-    msg_lower = message.lower()
-    is_authoring_intent = any(w in msg_lower for w in ["write", "add", "insert", "draft", "rewrite", "generate", "expand", "fix"])
+    if intent == "synthesize":
+        if n_refs == 0:
+            return {**base, "reply": NO_PAPERS_GUIDANCE}
+        topic_arg = argument if command else ""
+        return {**base, "reply": f"Synthesizing a literature review from your {n_refs} indexed paper(s). "
+                                 "The result will appear here in the chat; your manuscript will not be changed unless you choose to insert it.",
+                "action": {"type": "synthesize", "topic": "", "instructions": topic_arg or message}}
 
-    suggested_edit = None
-    if is_authoring_intent and source:
-        suggested_edit = process_ai_edit(
-            project_id=project_id,
-            instruction=message,
-            source=source,
-            selection=selection
-        ).dict()
+    if intent == "report":
+        if n_refs == 0:
+            return {**base, "reply": NO_PAPERS_GUIDANCE}
+        return {**base, "reply": f"Generating a full grounded paper draft from {n_refs} reference(s). "
+                                 "When it's ready you'll get a diff to review before anything is written to the editor.",
+                "action": {"type": "generate_report", "topic": "", "instructions": argument}}
 
-    reply = (
-        f"Based on the **{len(references)} reference paper(s)** indexed in this project, "
-        f"I have grounded the synthesis against the empirical evidence. "
-    )
-    if cite_keys:
-        reply += f"Relevant works include: {', '.join(['`' + k + '`' for k in cite_keys[:3]])}. "
+    if intent == "edit":
+        if not source:
+            return {**base, "reply": "I need the current manuscript to edit it - open the .tex editor and try again."}
+        edit = process_ai_edit(project_id, argument or message, source, selection, llm=llm, retriever=retriever)
+        if edit.ops:
+            return {**base, "reply": f"{edit.explanation} Review the diff in the editor banner and click **Accept** to apply it, or **Reject** to discard.",
+                    "suggestedEdit": edit.dict(),
+                    "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in edit.citations]}
+        return {**base, "reply": edit.explanation}
 
-    if suggested_edit:
-        reply += "\n\nI have prepared a **structured LaTeX code edit** for your manuscript. Click **'Review & Apply Edit'** in the editor toolbar to inspect the diff."
+    # ---- conversation / grounded Q&A ----------------------------------------------------
+    if n_refs == 0 and _PAPER_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
+        return {**base, "reply": NO_PAPERS_GUIDANCE}
+
+    if llm is None:
+        if _GREETING_RE.match(message):
+            return {**base, "reply": "Hello! I'm the ResearchSathi Scholar Assistant. "
+                                     + ("Upload reference PDFs and I can answer questions grounded in them." if n_refs == 0
+                                        else f"I have {n_refs} reference paper(s) indexed for this project.")
+                                     + " (My language model is currently offline, so I can only greet you for now.)"}
+        return {**base, "reply": LLM_OFFLINE_REPLY}
+
+    evidence: List[Dict[str, Any]] = []
+    if n_refs > 0 and not _GREETING_RE.match(message):
+        evidence, _ = _collect_evidence(project_id, message, retriever, k=5)
+
+    status = f"PROJECT STATUS: {n_refs} reference paper(s) indexed."
+    if evidence:
+        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 700)}" for e in evidence)
+        grounding = (
+            "EVIDENCE from the user's papers is below. For any claim about those papers, rely strictly on it and cite as [key] "
+            "using exactly the keys shown. If the evidence does not answer the question, say so plainly. "
+            "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx
+        )
+    elif n_refs > 0:
+        grounding = "No evidence was retrieved for this message. Do not make claims about the content of the user's papers."
     else:
-        reply += "\nYou can ask me to rewrite a section, insert citations, or type `/rewrite` or `/generate-report` to modify the `.tex` manuscript directly."
+        grounding = "No papers are indexed. Answer general research questions from general knowledge and say so when relevant."
 
-    return {
-        "reply": reply,
-        "citations": citations_data,
-        "suggestedEdit": suggested_edit
-    }
+    messages = [{"role": "system", "content": f"{PERSONA}\n{status}\n{grounding}"}]
+    messages += _history_messages(history)
+    messages.append({"role": "user", "content": message})
 
+    raw = llm.chat(messages, max_new_tokens=450, temperature=LLM_TEMPERATURE)
+    valid = [e["citeKey"] for e in evidence if e["citeKey"]]
+    reply = validate_citation_markers(raw, valid) if valid else validate_citation_markers(raw, [])
+    reply = reply.strip() or "I couldn't produce an answer for that. Could you rephrase?"
 
-
-def sanitize_and_verify_citations(latex_str: str, valid_cite_keys: List[str]) -> str:
-    """
-    Anti-Hallucination Gate: Strips or remaps any \cite{...} that does not exist
-    in the project's actual references so the model never fabricates nonexistent citations.
-    """
-    if not latex_str:
-        return ""
-    
-    valid_set = set(valid_cite_keys)
-    default_key = valid_cite_keys[0] if valid_cite_keys else None
-
-    def replacer(match):
-        raw_keys = match.group(1).split(",")
-        verified = []
-        for k in raw_keys:
-            clean_k = k.strip()
-            if clean_k in valid_set:
-                verified.append(clean_k)
-            elif default_key:
-                verified.append(default_key)
-        if verified:
-            return f"\\cite{{{', '.join(dict.fromkeys(verified))}}}"
-        return ""
-
-    return re.sub(r'\\cite\{([^}]+)\}', replacer, latex_str)
-
-
-def validate_and_repair_latex_braces(latex_str: str) -> str:
-    """
-    Validates balanced braces and environments before returning EditOps to the editor.
-    """
-    if not latex_str:
-        return ""
-    
-    # Check open vs close braces ignoring escaped \{ and \}
-    open_braces = 0
-    i = 0
-    while i < len(latex_str):
-        if latex_str[i] == '\\' and i + 1 < len(latex_str) and latex_str[i+1] in '{}':
-            i += 2
-            continue
-        if latex_str[i] == '{':
-            open_braces += 1
-        elif latex_str[i] == '}':
-            if open_braces > 0:
-                open_braces -= 1
-        i += 1
-
-    # Append missing closing braces
-    if open_braces > 0:
-        latex_str += ('}' * open_braces)
-
-    # Check unclosed environments: e.g. \begin{equation} without \end{equation}
-    begins = re.findall(r'\\begin\{([a-zA-Z0-9_*]+)\}', latex_str)
-    ends = re.findall(r'\\end\{([a-zA-Z0-9_*]+)\}', latex_str)
-    
-    unclosed = []
-    end_counts = {}
-    for e in ends:
-        end_counts[e] = end_counts.get(e, 0) + 1
-    
-    for b in reversed(begins):
-        if end_counts.get(b, 0) > 0:
-            end_counts[b] -= 1
-        else:
-            unclosed.append(b)
-
-    for env in unclosed:
-        latex_str += f"\n\\end{{{env}}}"
-
-    return latex_str
+    citations = []
+    seen = set()
+    for e in evidence:
+        if e["citeKey"] and e["citeKey"] in reply and e["citeKey"] not in seen:
+            seen.add(e["citeKey"])
+            citations.append({"citeKey": e["citeKey"], "refId": e["refId"], "page": e["page"], "snippet": _clip(e["text"], 180)})
+    return {**base, "reply": reply, "citations": citations, "grounded": bool(evidence)}

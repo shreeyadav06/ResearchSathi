@@ -40,7 +40,8 @@ from app.ingestion.storage import (
     get_reference_detail,
     delete_reference,
     get_ref_pdf_path,
-    get_ref_assets_dir
+    get_ref_assets_dir,
+    get_project_dir
 )
 from app.ingestion.jobs import create_job, get_job, update_job, run_async_job
 from app.latex_compiler import compile_manuscript, CompileResult, TECTONIC_BIN
@@ -53,6 +54,8 @@ from app.manuscript_manager import (
 )
 from app.report_generator import synthesize_project_report
 from app.ai_author import process_ai_edit, process_ai_chat, AiEditResponse
+from app.synthesis import synthesize_literature_review, load_last_synthesis
+import app.model_runtime as mr
 from app.ingestion.odl_adapter import HAS_ODL
 from pydantic import BaseModel
 
@@ -693,9 +696,18 @@ def compile_project_latex(pid: str, payload: Optional[CompileRequest] = None):
     return res
 
 
+@app.get("/api/health/runtime")
+def get_runtime_health():
+    """
+    Returns local model quantization, hardware acceleration routing (CUDA -> MPS -> CPU),
+    resident VRAM/RAM footprints, and KV-cache performance metrics.
+    """
+    return mr.runtime_report()
+
+
 @app.get("/api/projects/{pid}/compile/output.pdf")
 def get_compiled_pdf(pid: str):
-    project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", pid))
+    project_root = get_project_dir(pid)
     pdf_path = os.path.join(project_root, "build", "output.pdf")
     if not os.path.exists(pdf_path):
         pdf_path = os.path.join(project_root, "build", "main.pdf")
@@ -711,7 +723,9 @@ def edit_project_manuscript(pid: str, payload: AiEditRequest):
         instruction=payload.instruction,
         source=payload.source,
         selection=payload.selection,
-        compile_log=payload.compileLog
+        compile_log=payload.compileLog,
+        llm=generator_service,
+        retriever=retriever_service
     )
     return res
 
@@ -735,14 +749,57 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
     return job
 
 
+@app.post("/api/projects/{pid}/ai/synthesize-review", status_code=202)
+def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
+    topic = (payload or {}).get("topic")
+    instructions = (payload or {}).get("instructions")
+    ref_ids = (payload or {}).get("referenceIds")
+    job = create_job("synthesize_review", stage="Gathering project literature evidence")
+
+    def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]]):
+        def on_step(progress: float, stage: str):
+            update_job(job_id, status="running", progress=progress, stage=stage)
+
+        res = synthesize_literature_review(
+            proj_id,
+            topic=top,
+            instructions=inst,
+            llm=generator_service,
+            retriever=retriever_service,
+            on_step=on_step
+        )
+        update_job(job_id, status="done", progress=1.0, stage="Literature synthesis ready", result=res)
+
+    run_async_job(job.id, review_worker, pid, topic, instructions, ref_ids)
+    return job
+
+
 @app.post("/api/projects/{pid}/ai/chat")
 def chat_project_ai(pid: str, payload: AiChatRequest):
     res = process_ai_chat(
         project_id=pid,
         message=payload.message,
         source=payload.source,
-        selection=payload.selection
+        selection=payload.selection,
+        llm=generator_service,
+        retriever=retriever_service
     )
+    # If the user explicitly requested a literature synthesis via /synthesize,
+    # generate the synthesis and attach the review so it is directly rendered in chat
+    if res.get("action", {}).get("type") == "synthesize":
+        try:
+            synth = synthesize_literature_review(
+                project_id=pid,
+                topic=res.get("action", {}).get("topic"),
+                instructions=res.get("action", {}).get("instructions"),
+                llm=generator_service,
+                retriever=retriever_service
+            )
+            res["reply"] = synth["review"] + "\n\n💡 *To insert this synthesis into your manuscript as a section, type `/apply-synthesis` or click the button below.*"
+            res["synthesis"] = synth
+            res["citations"] = [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in synth.get("citations", [])]
+        except Exception as e:
+            res["reply"] = f"Literature synthesis could not be completed: {e}"
     return res
 
 

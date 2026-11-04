@@ -110,6 +110,8 @@ export interface AiChatResponse {
   reply: string;
   citations: CitationReference[];
   suggestedEdit?: AiEditResponse;
+  synthesis?: any;
+  action?: any;
 }
 
 export interface ParserHealth {

@@ -17,6 +17,7 @@ interface Message {
   text: string;
   citations?: CitationReference[];
   suggestedEdit?: any;
+  synthesis?: any;
 }
 
 interface OverleafCopilotProps {
@@ -121,7 +122,8 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         sender: "ai",
         text: resp.reply,
         citations: resp.citations,
-        suggestedEdit: resp.suggestedEdit
+        suggestedEdit: resp.suggestedEdit,
+        synthesis: resp.synthesis
       };
       setMessages((prev) => [...prev, aiMsg]);
 
@@ -191,6 +193,23 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               </div>
             )}
 
+            {/* Insert synthesis into manuscript button */}
+            {m.synthesis && (
+              <button
+                onClick={() => handleSend("/apply-synthesis")}
+                className="ol-apply-edit-btn"
+                style={{
+                  background: "rgba(16, 185, 129, 0.12)",
+                  borderColor: "rgba(16, 185, 129, 0.35)",
+                  color: "#34d399",
+                  marginTop: "6px"
+                }}
+              >
+                <FileCode2 size={13} />
+                <span>Insert into Manuscript (/apply-synthesis)</span>
+              </button>
+            )}
+
             {/* Apply Code to Editor button */}
             {m.suggestedEdit && (
               <button
@@ -234,6 +253,18 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           className="ol-cmd-chip"
         >
           /cite
+        </button>
+        <button
+          onClick={() => handleSend("/synthesize literature review")}
+          className="ol-cmd-chip"
+        >
+          /synthesize
+        </button>
+        <button
+          onClick={() => handleSend("/apply-synthesis")}
+          className="ol-cmd-chip"
+        >
+          /apply-synthesis
         </button>
         <button
           onClick={() => handleSend("/generate-report synthesize complete grounded IMRaD manuscript")}

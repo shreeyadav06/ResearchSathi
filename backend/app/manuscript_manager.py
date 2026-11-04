@@ -8,7 +8,7 @@ import os
 import re
 import json
 import time
-from typing import Dict, Any, Optional, Tuple
+from typing import Dict, Any, List, Optional, Tuple
 from pydantic import BaseModel, Field
 from app.ingestion.storage import get_project_dir, list_project_references
 
@@ -21,93 +21,110 @@ class Manuscript(BaseModel):
     updatedAt: str = Field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
 
 
-DEFAULT_SKELETON_TEMPLATE = r"""\documentclass[11pt,a4paper]{report}
+# ---------------------------------------------------------------------------
+# Research-paper layout (two-column article, title/abstract/Section 1 on page 1)
+# ---------------------------------------------------------------------------
+PAPER_PREAMBLE = r"""\documentclass[10pt,twocolumn,a4paper]{article}
 \usepackage[utf8]{inputenc}
-\usepackage[margin=1in]{geometry}
+\usepackage[T1]{fontenc}
+\usepackage{mathptmx}
+\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}
 \usepackage{amsmath,amssymb}
 \usepackage{graphicx}
 \usepackage{booktabs}
-\usepackage{hyperref}
+\usepackage[hidelinks]{hyperref}
 \usepackage{cite}
-
-\title{\textbf{Scholarly Literature Synthesis \& Research Report}}
-\author{Research Author \and ResearchSathi AI Copilot}
-\date{\today}
-
-\begin{document}
-
-\maketitle
-
-\begin{abstract}
-This research report presents a grounded literature synthesis across project reference papers. 
-It categorizes methodological paradigms, empirical findings, and identified limitations across 
-the current corpus.
-\end{abstract}
-
-\tableofcontents
-\listoftables
-\listoffigures
-
-\chapter*{Nomenclature and Abbreviations}
-\addcontentsline{toc}{chapter}{Nomenclature and Abbreviations}
-\begin{description}
-    \item[AI] Artificial Intelligence
-    \item[BPE] Byte-Pair Encoding
-    \item[LLM] Large Language Model
-    \item[NLI] Natural Language Inference
-    \item[RAG] Retrieval-Augmented Generation
-\end{description}
-
-\chapter{Introduction}
-\label{ch:introduction}
-Recent advancements in computational scholarship require robust synthesis across large multilingual corpora. 
-This chapter outlines the problem domain, theoretical foundations, and the primary research questions addressed in this synthesis.
-
-\chapter{Methodology}
-\label{ch:methodology}
-\label{sec:methodology}
-This section details the retrieval strategies, evaluation baselines, and data extraction pipelines implemented. 
-
-\begin{equation}
-\label{eq:retrieval_score}
-\text{Score}(q, d) = \alpha \cdot \text{BM25}(q, d) + (1 - \alpha) \cdot \cos(\mathbf{e}_q, \mathbf{e}_d)
-\end{equation}
-
-\chapter{Results}
-\label{ch:results}
-\label{sec:results}
-Empirical findings across evaluation tasks are synthesized below.
-
-\begin{table}[ht]
-\centering
-\caption{Baseline Comparison Across Evaluated Literature}
-\label{tab:baselines}
-\begin{tabular}{lcccc}
-\toprule
-\textbf{Framework} & \textbf{Precision} & \textbf{Recall} & \textbf{F1 Score} & \textbf{Latency (ms)} \\
-\midrule
-BM25 Standard & 0.764 & 0.712 & 0.737 & 12 \\
-Dense Embedding & 0.842 & 0.819 & 0.830 & 45 \\
-Hybrid RAG Pipeline & \textbf{0.918} & \textbf{0.895} & \textbf{0.906} & 48 \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\chapter{Discussion}
-\label{ch:discussion}
-\label{sec:discussion}
-The experimental results demonstrate the efficacy of multimodal layout-aware extraction and cross-lingual topological representation. 
-
-\chapter{Conclusion and Future Work}
-\label{ch:conclusion}
-\label{sec:conclusion}
-In conclusion, automated scholarly synthesis benefits significantly from structured document parsing and grounded neural generation. Future directions include end-to-end multi-agent verification and expanded visual mathematical reasoning.
-
-\bibliographystyle{plain}
-\bibliography{refs}
-
-\end{document}
 """
+
+
+def paper_front_matter(abstract: str) -> str:
+    """Title block + abstract spanning both columns, followed directly by Section 1 on page 1."""
+    return (
+        "\\makeatletter\n"
+        "\\twocolumn[{%\n"
+        "  \\begin{@twocolumnfalse}\n"
+        "    \\maketitle\n"
+        "    \\begin{abstract}\n"
+        f"{abstract.strip()}\n"
+        "    \\end{abstract}\n"
+        "    \\vspace{1em}\n"
+        "  \\end{@twocolumnfalse}\n"
+        "}]\n"
+        "\\makeatother\n"
+    )
+
+
+def build_paper_template(
+    title: str = "Untitled Research Paper",
+    abstract: str = "",
+    author: str = "Author Name\\\\Institution",
+    with_bibliography: bool = False,
+) -> str:
+    """Standard academic research-paper skeleton. Contains NO fabricated citations, tables or metrics."""
+    abstract = abstract.strip() or (
+        "Summarize the research problem, the approach, the main results, and the conclusion "
+        "in roughly 150--250 words."
+    )
+    bib = "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n" if with_bibliography else ""
+    return (
+        PAPER_PREAMBLE
+        + f"\n\\title{{{title}}}\n\\author{{{author}}}\n\\date{{}}\n\n\\begin{{document}}\n\n"
+        + paper_front_matter(abstract)
+        + "\n\\section{Introduction}\n\\label{sec:introduction}\n"
+        "State the research problem, why it matters, and the main contributions of this paper.\n\n"
+        "\\section{Related Work}\n\\label{sec:related-work}\n"
+        "Summarize prior work. Use the Copilot to synthesize a literature review from your uploaded reference "
+        "papers, then insert it here.\n\n"
+        "\\section{Methodology}\n\\label{sec:methodology}\n"
+        "Describe the approach, data, and evaluation protocol.\n\n"
+        "\\section{Results}\n\\label{sec:results}\n"
+        "Report quantitative and qualitative findings.\n\n"
+        "\\section{Discussion}\n\\label{sec:discussion}\n"
+        "Interpret the results and discuss limitations.\n\n"
+        "\\section{Conclusion}\n\\label{sec:conclusion}\n"
+        "Summarize the contributions and outline future work.\n"
+        + bib
+        + "\n\\end{document}\n"
+    )
+
+
+DEFAULT_SKELETON_TEMPLATE = build_paper_template()
+
+
+def convert_report_to_paper(source: str) -> str:
+    """
+    Non-destructive layout conversion: `report`-class documents (title page, TOC, chapters)
+    become a two-column research paper. All user prose is preserved.
+    """
+    out = source
+
+    out = re.sub(r"\\documentclass(\[[^\]]*\])?\{report\}", r"\\documentclass[10pt,twocolumn,a4paper]{article}", out, count=1)
+    out = re.sub(r"\\usepackage\[[^\]]*\]\{geometry\}", r"\\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}", out, count=1)
+    if "{geometry}" not in out:
+        out = re.sub(r"(\\documentclass[^\n]*\n)", r"\1\\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}\n", out, count=1)
+    if not re.search(r"\\usepackage(\[[^\]]*\])?\{(mathptmx|times|newtxtext|newtxmath)\}", out):
+        out = re.sub(r"(\\documentclass[^\n]*\n)", r"\1\\usepackage{mathptmx}\n", out, count=1)
+
+    # Title-page apparatus that does not belong in a paper
+    out = re.sub(r"^[ \t]*\\(tableofcontents|listoftables|listoffigures)[ \t]*\n?", "", out, flags=re.M)
+    out = re.sub(r"^[ \t]*\\addcontentsline\{toc\}\{chapter\}\{[^}]*\}[ \t]*\n?", "", out, flags=re.M)
+    out = re.sub(r"\\(newpage|clearpage)\b[ \t]*\n?", "", out)
+    out = re.sub(r"\\begin\{titlepage\}[\s\S]*?\\end\{titlepage\}\n?", "\\\\maketitle\n", out)
+
+    out = out.replace("\\chapter*{", "\\section*{").replace("\\chapter{", "\\section{")
+    out = re.sub(r"\\cite\{sample2026research\}", "", out)  # legacy placeholder key, never a real entry
+
+    if "\\twocolumn[" not in out:
+        pattern = re.compile(r"\\maketitle[ \t]*\n?\s*(\\begin\{abstract\}([\s\S]*?)\\end\{abstract\})?")
+        m = pattern.search(out)
+        if m:
+            abstract_text = (m.group(2) or "").strip()
+            if abstract_text:
+                replacement = paper_front_matter(abstract_text)
+            else:
+                replacement = "\\maketitle\n"
+            out = out[:m.start()] + replacement + out[m.end():]
+    return out
 
 
 def get_manuscript_dir(project_id: str) -> str:
@@ -128,34 +145,84 @@ def get_manuscript_meta_path(project_id: str) -> str:
     return os.path.join(get_manuscript_dir(project_id), "meta.json")
 
 
+BIB_ENTRY_RE = re.compile(r"(?m)^@(\w+)\s*\{\s*([^,\s]+)\s*,")
+LEGACY_PLACEHOLDER_KEYS = {"sample2026research"}
+NO_REFERENCES_BIB = "% ResearchSathi: no reference papers are indexed for this project yet.\n"
+
+
+def _bib_escape(value: str) -> str:
+    value = (value or "").replace("{", "").replace("}", "").replace('"', "")
+    for ch, rep in (("\\", ""), ("&", r"\&"), ("%", r"\%"), ("#", r"\#"), ("_", r"\_")):
+        value = value.replace(ch, rep)
+    return re.sub(r"\s+", " ", value).strip()
+
+
+def parse_bib_entries(bib: str) -> Dict[str, str]:
+    """Returns {citeKey: full entry text} in file order."""
+    entries: Dict[str, str] = {}
+    matches = list(BIB_ENTRY_RE.finditer(bib or ""))
+    for i, m in enumerate(matches):
+        end = matches[i + 1].start() if i + 1 < len(matches) else len(bib)
+        entries[m.group(2)] = bib[m.start():end].strip() + "\n"
+    return entries
+
+
+def bib_keys(bib: str) -> set:
+    return set(parse_bib_entries(bib).keys())
+
+
 def generate_project_bib(project_id: str) -> str:
-    """Generates standard BibTeX entries from all parsed project references."""
+    """BibTeX for every parsed project reference. Empty (comment only) when nothing is indexed."""
     references = list_project_references(project_id)
     bib_entries = []
     for ref in references:
+        if ref.status == "error":
+            continue
         cite_key = ref.citeKey or re.sub(r'[^a-zA-Z0-9]', '', ref.id)
-        author_str = " and ".join(ref.authors) if ref.authors else "Unknown"
-        title_clean = ref.title.replace("{", "").replace("}", "").replace('"', '')
+        authors = [_bib_escape(a) for a in (ref.authors or []) if a.strip()]
+        author_str = " and ".join(authors) if authors else "Unknown"
         entry = (
             f"@article{{{cite_key},\n"
             f"  author = {{{author_str}}},\n"
-            f"  title = {{{{{title_clean}}}}},\n"
+            f"  title = {{{{{_bib_escape(ref.title)}}}}},\n"
             f"  year = {{{ref.year or 2026}}}"
         )
         if ref.doi:
-            entry += f",\n  doi = {{{ref.doi}}}"
+            entry += f",\n  doi = {{{_bib_escape(ref.doi)}}}"
         entry += "\n}\n"
         bib_entries.append(entry)
 
-    if not bib_entries:
-        bib_entries.append(
-            "@article{sample2026research,\n"
-            "  author = {ResearchSathi Author},\n"
-            "  title = {{Scholarly Multi-Reference Knowledge Synthesis}},\n"
-            "  year = {2026}\n"
-            "}\n"
-        )
-    return "\n".join(bib_entries)
+    return "\n".join(bib_entries) if bib_entries else NO_REFERENCES_BIB
+
+
+def merge_bib(existing: Optional[str], generated: str) -> str:
+    """
+    Project references always win for their own keys; user-authored entries for other keys are kept;
+    the legacy placeholder entry is dropped. Guarantees every project cite key exists in refs.bib.
+    """
+    gen_entries = parse_bib_entries(generated)
+    user_entries = {
+        k: v for k, v in parse_bib_entries(existing or "").items()
+        if k not in gen_entries and k not in LEGACY_PLACEHOLDER_KEYS
+    }
+    merged = list(gen_entries.values()) + list(user_entries.values())
+    return "\n".join(merged) if merged else NO_REFERENCES_BIB
+
+
+def ensure_reference_entries(project_id: str, bib: Optional[str]) -> str:
+    return merge_bib(bib, generate_project_bib(project_id))
+
+
+def find_undefined_citations(source: str, bib: str) -> List[str]:
+    """Cite keys used in the TeX source that have no entry in refs.bib (these render as [?])."""
+    known = bib_keys(bib)
+    missing: List[str] = []
+    for m in re.finditer(r"\\(?:cite|citep|citet|parencite|textcite)\*?(?:\[[^\]]*\])*\{([^}]+)\}", source or ""):
+        for key in m.group(1).split(","):
+            key = key.strip()
+            if key and key not in known and key not in missing:
+                missing.append(key)
+    return missing
 
 
 def get_or_create_manuscript(project_id: str) -> Manuscript:
@@ -187,8 +254,9 @@ def get_or_create_manuscript(project_id: str) -> Manuscript:
     if os.path.exists(bib_path):
         with open(bib_path, "r", encoding="utf-8") as f:
             bib = f.read()
-    if not bib.strip():
-        bib = generate_project_bib(project_id)
+    synced_bib = ensure_reference_entries(project_id, bib)
+    if synced_bib.strip() != bib.strip():
+        bib = synced_bib
         with open(bib_path, "w", encoding="utf-8") as f:
             f.write(bib)
 
