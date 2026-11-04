@@ -27,6 +27,7 @@ import time
 from typing import Any, Dict, List, Optional, Tuple
 
 import torch
+import torch.ao.quantization
 
 RUNTIME_REGISTRY: Dict[str, Dict[str, Any]] = {}
 
@@ -188,8 +189,10 @@ def runtime_report() -> Dict[str, Any]:
 # ---------------------------------------------------------------------------
 # Encoders (classification / cross-encoder / sentence-embedding)
 # ---------------------------------------------------------------------------
-def quantize_module_dynamic_int8(model: torch.nn.Module) -> torch.nn.Module:
+def quantize_module_dynamic_int8(model: Any) -> Any:
     """Post-training dynamic INT8 quantization of every nn.Linear (CPU kernels)."""
+    if model is None:
+        return None
     return torch.ao.quantization.quantize_dynamic(model, {torch.nn.Linear}, dtype=torch.qint8)
 
 
@@ -225,7 +228,8 @@ def load_sequence_classifier(
         model = AutoModelForSequenceClassification.from_pretrained(model_id, **_dtype_kwarg(torch.float16), **kwargs).to(device)
     elif quant == "int8-dynamic":
         model = AutoModelForSequenceClassification.from_pretrained(model_id, **kwargs)
-        model = quantize_module_dynamic_int8(model.to("cpu"))
+        if model is not None:
+            model = quantize_module_dynamic_int8(model.to("cpu"))
         device = "cpu"
     else:
         model = AutoModelForSequenceClassification.from_pretrained(model_id, **kwargs).to(device)
@@ -249,7 +253,7 @@ def load_sentence_encoder(model_id: str, name: str, device: Optional[str] = None
         if quant == "fp16":
             kwargs["model_kwargs"] = _dtype_kwarg(torch.float16)
         st = SentenceTransformer(mid, **kwargs)
-        if quant == "int8-dynamic":
+        if quant == "int8-dynamic" and st is not None:
             st = quantize_module_dynamic_int8(st)
         return st
 
@@ -279,9 +283,15 @@ def load_cross_encoder_reranker(model_id: str, name: str, device: Optional[str] 
     if quant == "fp16":
         kwargs["model_kwargs"] = _dtype_kwarg(torch.float16)
     ce = CrossEncoder(model_id, **kwargs)
-    if quant == "int8-dynamic":
-        ce.model = quantize_module_dynamic_int8(ce.model)
-    register_model(name, ce.model, st_device, quant, time.time() - t0, {"modelId": model_id})
+    inner = getattr(ce, "transformers_model", None) or getattr(ce, "model", None)
+    if quant == "int8-dynamic" and inner is not None:
+        quantized = quantize_module_dynamic_int8(inner)
+        if hasattr(ce, "transformers_model"):
+            ce.transformers_model = quantized
+        elif hasattr(ce, "_model"):
+            setattr(ce, "_model", quantized)
+    registered_inner = getattr(ce, "transformers_model", None) or getattr(ce, "model", None) or ce
+    register_model(name, registered_inner, st_device, quant, time.time() - t0, {"modelId": model_id})
     return ce, st_device, quant
 
 
@@ -321,14 +331,25 @@ def load_causal_lm(model_id: str, name: str = "llm", device: Optional[str] = Non
         model = AutoModelForCausalLM.from_pretrained(model_id, **_dtype_kwarg(dt), **common).to(device)
     elif quant == "int8-dynamic":
         model = AutoModelForCausalLM.from_pretrained(model_id, **_dtype_kwarg(torch.float32), **common)
-        model = quantize_module_dynamic_int8(model.to("cpu"))
+        if model is not None:
+            model = quantize_module_dynamic_int8(model.to("cpu"))
         device = "cpu"
     else:
         model = AutoModelForCausalLM.from_pretrained(model_id, **_dtype_kwarg(torch.float32), **common).to(device)
 
     model.eval()
-    if getattr(model, "generation_config", None) is not None:
-        model.generation_config.use_cache = True  # KV cache for incremental decoding
+    gen_cfg = getattr(model, "generation_config", None)
+    if gen_cfg is not None:
+        try:
+            setattr(gen_cfg, "use_cache", True)
+        except Exception:
+            pass
+    cfg = getattr(model, "config", None)
+    if cfg is not None:
+        try:
+            setattr(cfg, "use_cache", True)
+        except Exception:
+            pass
     register_model(name, model, device, quant, time.time() - t0, {"modelId": model_id, "attention": attn})
     return tokenizer, model, device, quant
 
