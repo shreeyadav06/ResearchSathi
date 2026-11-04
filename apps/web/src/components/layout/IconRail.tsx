@@ -18,6 +18,7 @@ interface IconRailProps {
   onToggleChatbot?: () => void;
   readingListCount?: number;
   onSelectReadingList?: () => void;
+  isReadingListActive?: boolean;
 }
 
 export const IconRail: React.FC<IconRailProps> = ({
@@ -26,6 +27,7 @@ export const IconRail: React.FC<IconRailProps> = ({
   onToggleChatbot,
   readingListCount = 0,
   onSelectReadingList,
+  isReadingListActive = false,
 }) => {
   const pathname = usePathname();
   const router = useRouter();
@@ -110,10 +112,17 @@ export const IconRail: React.FC<IconRailProps> = ({
         {/* Reading List (Always visible across all workspaces) */}
         <button
           onClick={handleReadingListClick}
-          className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-all relative group"
+          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative group ${
+            isReadingListActive
+              ? "bg-teal-50 text-teal-700 font-semibold"
+              : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+          }`}
           title={`Reading List (${readingListCount})`}
         >
           <Bookmark size={19} strokeWidth={1.8} />
+          {isReadingListActive && (
+            <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-teal-600 rounded-r-full" />
+          )}
           {readingListCount > 0 && (
             <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-teal-600 text-[9px] font-bold text-white flex items-center justify-center">
               {readingListCount}

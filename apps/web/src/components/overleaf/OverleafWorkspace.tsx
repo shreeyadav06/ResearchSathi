@@ -2,6 +2,7 @@
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
 import Link from "next/link";
+import { useRouter } from "next/navigation";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import "./overleaf.css";
 
@@ -93,6 +94,19 @@ export const OverleafWorkspace: React.FC = () => {
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [saveManuscript, compileManuscript, addToast]);
+
+  const router = useRouter();
+  const [readingListCount, setReadingListCount] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("rr_reading_list");
+      if (stored) {
+        const ids = JSON.parse(stored);
+        if (Array.isArray(ids)) setReadingListCount(ids.length);
+      }
+    } catch (e) {}
+  }, []);
 
   const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
   const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
@@ -188,6 +202,8 @@ export const OverleafWorkspace: React.FC = () => {
         onOpenSettings={() => setShowSettingsModal(true)}
         isChatbotOpen={isCopilotOpen}
         onToggleChatbot={() => setIsCopilotOpen((v) => !v)}
+        readingListCount={readingListCount}
+        onSelectReadingList={() => router.push("/app?view=reading-list")}
       />
 
       {/* Main Overleaf Root Container */}

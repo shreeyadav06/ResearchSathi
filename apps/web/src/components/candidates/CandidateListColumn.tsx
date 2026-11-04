@@ -12,6 +12,7 @@ import {
   ChevronRight,
   Check,
   Quote,
+  Bookmark,
   Sparkles,
 } from "lucide-react";
 
@@ -283,7 +284,12 @@ export function CandidateListColumn({
     performSearch,
     isSearching,
     setShowSettingsModal,
+    activeView,
+    readingListPapers,
+    openSearchView,
   } = useWorkspace();
+
+  const isReadingListMode = activeView === "reading-list";
 
   const [currentPage, setCurrentPage] = useState(1);
   const [localQuery, setLocalQuery] = useState(searchQuery || "");
@@ -306,9 +312,25 @@ export function CandidateListColumn({
     [localQuery, performSearch]
   );
 
+  // Filtered source papers based on active view and local query
+  const sourcePapers = useMemo(() => {
+    if (isReadingListMode) {
+      if (!localQuery.trim()) return readingListPapers;
+      const q = localQuery.toLowerCase();
+      return readingListPapers.filter(
+        (p) =>
+          p.title.toLowerCase().includes(q) ||
+          p.authors?.some((a) => a.name.toLowerCase().includes(q)) ||
+          (p.abstract && p.abstract.toLowerCase().includes(q)) ||
+          (p.venue && p.venue.toLowerCase().includes(q))
+      );
+    }
+    return searchResults;
+  }, [isReadingListMode, readingListPapers, searchResults, localQuery]);
+
   // Sorting
   const sortedPapers = useMemo(() => {
-    const list = [...searchResults];
+    const list = [...sourcePapers];
     if (sortMode === "citations") {
       return list.sort((a, b) => b.citationCount - a.citationCount);
     }
@@ -316,7 +338,7 @@ export function CandidateListColumn({
       return list.sort((a, b) => (b.year || 0) - (a.year || 0));
     }
     return list;
-  }, [searchResults, sortMode]);
+  }, [sourcePapers, sortMode]);
 
   // Pagination slice
   const paginatedPapers = useMemo(() => {
@@ -341,7 +363,7 @@ export function CandidateListColumn({
               type="text"
               value={localQuery}
               onChange={(e) => setLocalQuery(e.target.value)}
-              placeholder="Search candidates..."
+              placeholder={isReadingListMode ? "Filter reading list..." : "Search candidates..."}
               className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400 truncate"
             />
           </form>
@@ -390,16 +412,32 @@ export function CandidateListColumn({
       </div>
 
       {/* Subheader with Results Count */}
-      <div className="px-4 py-2 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
-        <span className="font-semibold text-gray-700">
-          Search Results ({searchResults.length})
-        </span>
-        {searchQuery && (
-          <span className="truncate max-w-[180px] italic">
-            &ldquo;{searchQuery}&rdquo;
+      {isReadingListMode ? (
+        <div className="px-4 py-2 bg-teal-50/80 border-b border-teal-100 flex items-center justify-between text-xs text-teal-800">
+          <span className="font-semibold flex items-center gap-1.5">
+            <Bookmark className="w-3.5 h-3.5 fill-teal-600 text-teal-600" />
+            Reading List ({readingListPapers.length})
           </span>
-        )}
-      </div>
+          <button
+            type="button"
+            onClick={openSearchView}
+            className="text-[11px] text-teal-700 hover:text-teal-950 font-medium hover:underline"
+          >
+            Back to Search
+          </button>
+        </div>
+      ) : (
+        <div className="px-4 py-2 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
+          <span className="font-semibold text-gray-700">
+            Search Results ({searchResults.length})
+          </span>
+          {searchQuery && (
+            <span className="truncate max-w-[180px] italic">
+              &ldquo;{searchQuery}&rdquo;
+            </span>
+          )}
+        </div>
+      )}
 
       {/* Candidate Cards Scrollable Feed */}
       <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
@@ -410,15 +448,38 @@ export function CandidateListColumn({
             <CandidateSkeletonCard />
           </>
         ) : paginatedPapers.length === 0 ? (
-          <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
-            <Sparkles className="w-6 h-6 text-gray-300" />
-            <p className="text-xs font-semibold text-gray-600">
-              No candidate articles found.
-            </p>
-            <p className="text-[11px] text-gray-400 max-w-[220px]">
-              Try searching for title keywords or DOI to discover related literature.
-            </p>
-          </div>
+          isReadingListMode ? (
+            <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
+              <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
+                <Bookmark className="w-6 h-6 stroke-[1.8]" />
+              </div>
+              <div className="space-y-1">
+                <p className="text-xs font-bold text-gray-800">
+                  Your reading list is empty
+                </p>
+                <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                  Save papers while exploring by clicking &ldquo;Add to List&rdquo; on any article detail panel to access them here.
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={openSearchView}
+                className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+              >
+                Explore Literature
+              </button>
+            </div>
+          ) : (
+            <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
+              <Sparkles className="w-6 h-6 text-gray-300" />
+              <p className="text-xs font-semibold text-gray-600">
+                No candidate articles found.
+              </p>
+              <p className="text-[11px] text-gray-400 max-w-[220px]">
+                Try searching for title keywords or DOI to discover related literature.
+              </p>
+            </div>
+          )
         ) : (
           paginatedPapers.map((paper) => (
             <CandidateCard

@@ -1,7 +1,5 @@
 "use client";
 
-
-
 import { useState, useEffect, useMemo, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
@@ -50,8 +48,6 @@ import {
 } from "@/lib/mock-data";
 
 import { getStoredUser, logoutUser, User } from "@/lib/auth";
-
-
 
 /*
 
@@ -145,8 +141,6 @@ import { getStoredUser, logoutUser, User } from "@/lib/auth";
 
  */
 
-
-
 function DashboardContent() {
 
   const searchParams = useSearchParams();
@@ -154,16 +148,13 @@ function DashboardContent() {
   const router = useRouter();
 
   const initialQ = searchParams.get("q") || "";
-
-
+  const initialView = searchParams.get("view");
 
   // Auth User
 
   const [user, setUser] = useState<User | null>(null);
 
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
-
-
 
   useEffect(() => {
 
@@ -172,8 +163,6 @@ function DashboardContent() {
     if (u) setUser(u);
 
   }, []);
-
-
 
   const {
 
@@ -239,9 +228,15 @@ function DashboardContent() {
 
     searchQuery,
 
+    activeView,
+
+    openReadingList,
+
+    openSearchView,
+
+    readingListPapers,
+
   } = useWorkspace();
-
-
 
   // Compatibility state & tab mapping for multi-column navigation
 
@@ -253,13 +248,17 @@ function DashboardContent() {
 
   const setSelectedPaper = openPaperDetail;
 
-
-
   // Initial search from URL query parameter
 
   useEffect(() => {
 
-    if (initialQ) {
+    if (initialView === "reading-list") {
+
+      openReadingList();
+
+      setActiveTab("candidates");
+
+    } else if (initialQ) {
 
       performSearch(initialQ);
 
@@ -267,15 +266,13 @@ function DashboardContent() {
 
     }
 
-  }, [initialQ, performSearch]);
-
-
+  }, [initialView, initialQ, openReadingList, performSearch]);
 
   // Keep activeTab aligned with column states
 
   useEffect(() => {
 
-    if (searchResults.length > 0 || columns.candidateListOpen) {
+    if (searchResults.length > 0 || columns.candidateListOpen || activeView === "reading-list") {
 
       setActiveTab("candidates");
 
@@ -285,17 +282,49 @@ function DashboardContent() {
 
     }
 
-  }, [searchResults.length, columns.candidateListOpen]);
+  }, [searchResults.length, columns.candidateListOpen, activeView]);
 
-
-
-  const showOnboarding = searchResults.length === 0 && !isSearching && !columns.candidateListOpen && activeTab === "onboarding";
-
-
+  const showOnboarding = activeView !== "reading-list" && searchResults.length === 0 && !isSearching && !columns.candidateListOpen && activeTab === "onboarding";
 
   // Build effective graph data if not yet fetched from recommendations
 
   const effectiveGraphData = useMemo(() => {
+
+    if (activeView === "reading-list") {
+
+      if (readingListPapers.length === 0) return { nodes: [], edges: [] };
+
+      return {
+
+        nodes: readingListPapers.map((p, idx) => ({
+
+          id: p.id,
+
+          title: p.title,
+
+          year: p.year,
+
+          citationCount: p.citationCount,
+
+          isSeed: selectedSeedIds.includes(p.id),
+
+          cluster: idx % 4,
+
+          firstAuthor: p.authors?.[0]?.name?.split(" ").pop() || "Author",
+
+          authors: p.authors?.map((a) => a.name).join(", ") || "",
+
+        })),
+
+        edges: readingListPapers.length >= 2 ? [
+
+          { id: "e1", source: readingListPapers[0].id, target: readingListPapers[1].id, type: "cites" as const }
+
+        ] : [],
+
+      };
+
+    }
 
     if (graphData.nodes.length > 0) return graphData;
 
@@ -333,9 +362,7 @@ function DashboardContent() {
 
     };
 
-  }, [graphData, searchResults, selectedSeedIds]);
-
-
+  }, [activeView, readingListPapers, graphData, searchResults, selectedSeedIds]);
 
   // Deep dive papers resolution
 
@@ -365,8 +392,6 @@ function DashboardContent() {
 
   }, [activePaper, deepDiveMode]);
 
-
-
   const handleGenerateGraph = async () => {
 
     if (selectedSeedIds.length === 0) return;
@@ -386,8 +411,6 @@ function DashboardContent() {
     }
 
   };
-
-
 
   return (
 
@@ -413,8 +436,6 @@ function DashboardContent() {
 
       />
 
-
-
             {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
 
       <div className="flex-1 flex overflow-hidden relative">
@@ -431,35 +452,31 @@ function DashboardContent() {
 
           readingListCount={readingListIds.length}
 
+          isReadingListActive={activeView === "reading-list"}
+
           onSelectReadingList={() => {
 
             setActiveCollectionId(null);
 
-            const readPapers = readingListIds
+            if (activeView === "reading-list") {
 
-              .map((id) => searchResults.find((p) => p.id === id) || getPaperById(id))
-
-              .filter(Boolean) as MockPaper[];
-
-            if (readPapers.length > 0) {
-
-              openPaperDetail(readPapers[0]);
+              openSearchView();
 
             } else {
 
-              closePaperDetail();
+              openReadingList();
+
+              if (readingListPapers.length > 0) {
+
+                openPaperDetail(readingListPapers[0]);
+
+              }
 
             }
-
-            setCandidateListOpen(true);
-
-            setActiveTab("candidates");
 
           }}
 
         />
-
-
 
         {/* Dynamic Canvas: Capped to 3 Columns Max */}
 
@@ -529,8 +546,6 @@ function DashboardContent() {
 
               />
 
-
-
               {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
 
               <div className="flex-1 min-w-[420px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
@@ -543,17 +558,17 @@ function DashboardContent() {
 
                   onSelectPaper={(paperId) => {
 
-                    const p = searchResults.find((i) => i.id === paperId) || getPaperById(paperId);
+                    const pool = activeView === "reading-list" ? readingListPapers : searchResults;
 
-                    if (p) openPaperDetail(p);
+                    const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
+
+                    if (p) openPaperDetail(p as any);
 
                   }}
 
                 />
 
               </div>
-
-
 
               {/* Column 3 of 3: Context Panel (Paper Detail OR Cascade List, strictly 1 panel max) */}
 
@@ -623,8 +638,6 @@ function DashboardContent() {
 
         </HorizontalCanvas>
 
-
-
         {/* Far-Right Collapsible AI Chatbot Drawer */}
 
         <ChatbotDrawer
@@ -638,8 +651,6 @@ function DashboardContent() {
         />
 
       </div>
-
-
 
       {/* Modals */}
 
@@ -657,8 +668,6 @@ function DashboardContent() {
 
       )}
 
-
-
       {showShareModal && (
 
         <ShareCollectionModal
@@ -672,8 +681,6 @@ function DashboardContent() {
         />
 
       )}
-
-
 
       {showSettingsModal && (
 
@@ -698,8 +705,6 @@ function DashboardContent() {
   );
 
 }
-
-
 
 export default function AppDashboardPage() {
 
