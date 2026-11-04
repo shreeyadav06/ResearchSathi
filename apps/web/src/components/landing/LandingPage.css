@@ -4,15 +4,16 @@
    ========================================================================== */
 
 :root {
-  --brand-primary: #000000;
+  --brand-primary: #e0533c;
   --brand-secondary: #1f2937;
-  --bg-page: #ffffff;
-  --text-primary: #000000;
-  --text-secondary: #4b5563;
-  --text-muted: #6b7280;
+  --bg-page: #fdf8f5;
+  --text-primary: #1c1917;
+  --text-secondary: #57534e;
+  --text-muted: #8c827a;
   --text-inverse: #ffffff;
   --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-  --font-serif: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+  --font-serif: 'Newsreader', 'Georgia', Cambria, serif;
+  --font-mono: 'JetBrains Mono', SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   --radius-pill: 9999px;
   --radius-card: 28px;
 }
@@ -21,8 +22,8 @@
 .rr-landing {
   min-height: 100vh;
   width: 100%;
-  background: #ffffff;
-  color: #000000;
+  background: #fdf8f5;
+  color: #1c1917;
   font-family: var(--font-sans);
   overflow-x: hidden;
   position: relative;
@@ -41,11 +42,11 @@
   }
 }
 
-/* --- Flat White Navbar (Exact ResearchRabbit Header) --- */
+/* --- Flat Clean Navbar --- */
 .rr-nav {
   width: 100%;
-  background: #ffffff;
-  border-bottom: 1px solid rgba(0, 0, 0, 0.05);
+  background: #fdf8f5;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
   position: sticky;
   top: 0;
   z-index: 100;
@@ -188,137 +189,190 @@
   padding: 8px;
 }
 
-/* --- Hero Section (Exact Split Layout with Holes) --- */
-.rr-hero {
-  padding: 56px 0 72px;
-  background: #ffffff;
+/* --- Hero Section (Centered Layout with Panda Above Text) --- */
+.rs-hero {
+  padding: 56px 0 64px;
+  text-align: center;
   position: relative;
+  background: transparent;
 }
 
-.rr-hero-grid {
-  display: grid;
-  grid-template-columns: 1fr;
-  gap: 48px;
-  align-items: center;
-}
-
-@media (min-width: 960px) {
-  .rr-hero-grid {
-    grid-template-columns: 1fr 1.1fr;
-    gap: 64px;
-  }
-}
-
-/* Hero Left: Curiosity Holes Area */
-.rr-holes-area {
-  position: relative;
-  width: 100%;
-  height: 320px;
+.rs-hero-mascot-wrapper {
   display: flex;
-  align-items: center;
   justify-content: center;
+  align-items: center;
+  margin-bottom: 24px;
 }
 
-.rr-hole-main-wrapper {
-  position: absolute;
-  bottom: 12px;
-  left: 15%;
+.rs-hero-title {
+  font-family: var(--font-serif);
+  font-size: clamp(2.35rem, 5.5vw, 4.25rem);
+  font-weight: 700;
+  line-height: 1.1;
+  letter-spacing: -0.03em;
+  color: #1c1917;
+  max-width: 980px;
+  margin: 0 auto 20px;
+  text-align: center;
+}
+
+.rs-hero-title-highlight {
+  color: #e0533c;
+  font-style: italic;
+  font-weight: 700;
+}
+
+.rs-hero-subtitle {
+  font-family: var(--font-sans);
+  font-size: clamp(1rem, 2vw, 1.18rem);
+  line-height: 1.6;
+  color: #57534e;
+  max-width: 740px;
+  margin: 0 auto 36px;
+  text-align: center;
+  font-weight: 400;
+}
+
+.rs-hero-cta-group {
   display: flex;
   flex-direction: column;
   align-items: center;
-  z-index: 10;
+  justify-content: center;
+  gap: 14px;
+  margin-bottom: 52px;
 }
 
-/* Scattered Perspective Holes matching ResearchRabbit 1:1 */
-.rr-scatter-hole-1 {
-  position: absolute;
-  top: 125px;
-  left: 6%;
-  width: 78px;
-  height: 20px;
-  background: #000000;
-  border-radius: 9999px;
+@media (min-width: 480px) {
+  .rs-hero-cta-group {
+    flex-direction: row;
+    gap: 16px;
+  }
 }
 
-.rr-scatter-hole-2 {
-  position: absolute;
-  top: 32px;
-  left: 48%;
-  width: 28px;
-  height: 8px;
-  background: #000000;
-  border-radius: 9999px;
-}
-
-.rr-scatter-hole-3 {
-  position: absolute;
-  top: 68px;
-  right: 22%;
-  width: 46px;
-  height: 12px;
-  background: #000000;
-  border-radius: 9999px;
-}
-
-.rr-scatter-hole-4 {
-  position: absolute;
-  top: 165px;
-  right: 10%;
-  width: 112px;
-  height: 28px;
-  background: #000000;
-  border-radius: 9999px;
-}
-
-/* Hero Right: Typography */
-.rr-hero-h1 {
-  font-family: var(--font-sans);
-  font-size: clamp(2.75rem, 5.5vw, 4.25rem);
-  font-weight: 800;
-  line-height: 1.05;
-  letter-spacing: -0.035em;
-  color: #000000;
-  margin: 0 0 20px 0;
-}
-
-.rr-hero-p {
-  font-size: 16.5px;
-  line-height: 1.6;
-  color: #374151;
-  max-width: 480px;
-  margin: 0 0 32px 0;
-}
-
-.rr-hero-cta {
+.rs-btn-coral {
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  padding: 12px 32px;
+  gap: 8px;
+  padding: 13px 30px;
   border-radius: var(--radius-pill);
-  border: 2px solid #000000;
-  background: #ffffff;
-  color: #000000;
-  font-size: 15px;
+  background: #e0533c;
+  color: #ffffff;
+  font-size: 15.5px;
   font-weight: 700;
   text-decoration: none;
   cursor: pointer;
   transition: all 0.15s ease;
+  box-shadow: 0 4px 14px rgba(224, 83, 60, 0.25);
 }
 
-.rr-hero-cta:hover {
-  background: #000000;
-  color: #ffffff;
+.rs-btn-coral:hover {
+  background: #cb432d;
+  transform: translateY(-1px);
 }
 
-/* --- Floating Graph Card --- */
-.rr-graph-card {
-  max-width: 760px;
-  margin: 0 auto 80px;
+.rs-btn-white {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 13px 28px;
+  border-radius: var(--radius-pill);
   background: #ffffff;
-  border: 1.5px solid #e5e7eb;
+  border: 1px solid #e5e7eb;
+  color: #1f2937;
+  font-size: 15px;
+  font-weight: 600;
+  text-decoration: none;
+  cursor: pointer;
+  transition: all 0.15s ease;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.05);
+}
+
+.rs-btn-white:hover {
+  background: #f9fafb;
+  border-color: #d1d5db;
+  transform: translateY(-1px);
+}
+
+/* --- Hero Mockup Studio Card (Matching Attached Screenshot 1:1) --- */
+.rs-mockup-wrapper {
+  max-width: 1100px;
+  margin: 0 auto 80px;
   border-radius: 20px;
-  box-shadow: 0 20px 48px -12px rgba(0, 0, 0, 0.08);
-  overflow: hidden;
+  background: #ffffff;
+  border: 1px solid rgba(0, 0, 0, 0.08);
+  box-shadow: 0 16px 40px rgba(0, 0, 0, 0.06);
+  padding: 16px;
+  text-align: left;
+}
+
+.rs-mockup-topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 6px 12px 14px;
+  border-bottom: 1px solid rgba(0, 0, 0, 0.06);
+}
+
+.rs-mockup-title {
+  font-size: 12px;
+  font-weight: 500;
+  color: #6b7280;
+  font-family: var(--font-mono);
+}
+
+.rs-mockup-grid {
+  display: grid;
+  grid-template-columns: 1fr;
+  gap: 16px;
+  padding-top: 16px;
+}
+
+@media (min-width: 820px) {
+  .rs-mockup-grid {
+    grid-template-columns: 1fr 1fr;
+  }
+}
+
+.rs-mockup-panel {
+  background: #ffffff;
+  border-radius: 14px;
+  padding: 20px;
+  border: 1px solid #f1f5f9;
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+}
+
+.rs-mockup-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 8px;
+  border-radius: 6px;
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: 0.04em;
+}
+
+.rs-badge-blue {
+  background: #eff6ff;
+  color: #2563eb;
+  border: 1px solid #dbeafe;
+}
+
+.rs-badge-green {
+  background: #f0fdf4;
+  color: #16a34a;
+  border: 1px solid #dcfce7;
+}
+
+.rs-mockup-code {
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.6;
+  background: #f8fafc;
+  padding: 12px;
+  border-radius: 8px;
+  color: #475569;
+  border-left: 3px solid #e0533c;
 }
 
 /* --- Solid Black Trust Banner --- */

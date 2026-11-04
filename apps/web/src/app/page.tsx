@@ -19,6 +19,7 @@ import {
   ChevronRight,
   Menu,
   X,
+  ArrowRight,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { getStoredUser, logoutUser, User } from "@/lib/auth";
@@ -78,20 +79,16 @@ export default function HomePage() {
 
           {/* Center Navigation Links */}
           <nav className="rr-nav-links">
-            <a href="#about" className="rr-nav-link">About</a>
-            <a href="#features" className="rr-nav-link">Features</a>
-            <a href="#workflow" className="rr-nav-link">Help</a>
-            <a href="#uses" className="rr-nav-link">Uses</a>
+            <a href="#features" className="rr-nav-link">Capabilities</a>
+            <a href="#workflow" className="rr-nav-link">Workflow</a>
+            <a href="#architecture" className="rr-nav-link">Neural Core</a>
           </nav>
 
           {/* Right Action Buttons */}
           <div className="rr-nav-actions">
-            <Link href="/login" className="rr-btn-outline hidden sm:inline-flex">
-              Login
-            </Link>
-
-            <Link href="/app" className="rr-btn-black">
-              Workspace
+            <Link href="/app" className="rs-btn-coral" style={{ padding: "8px 20px", fontSize: "13px" }}>
+              <span>Workspace</span>
+              <ArrowRight size={14} />
             </Link>
 
             {/* Profile Avatar Popover Trigger */}
@@ -190,115 +187,112 @@ export default function HomePage() {
       </header>
 
       {/* =================================================================== */}
-      {/* 2. Hero Section (Exact 1:1 ResearchRabbit Split Layout with Holes)   */}
+      {/* 2. Hero Section (Centered Layout with Panda Above Text)              */}
       {/* =================================================================== */}
-      <section className="rr-hero">
+      <section className="rs-hero">
         <div className="rr-container">
-          <div className="rr-hero-grid">
-            {/* Left Column: Living Mascot Panda in Main Hole + Perspective Holes */}
-            <div className="rr-holes-area">
-              {/* Scattered Perspective Holes */}
-              {/* Scattered Perspective Holes matching ResearchRabbit */}
-              <div className="rr-scatter-hole-1" title="Curiosity Hole" />
-              <div className="rr-scatter-hole-2" title="Curiosity Hole" />
-              <div className="rr-scatter-hole-3" title="Curiosity Hole" />
-              <div className="rr-scatter-hole-4" title="Curiosity Hole" />
+          {/* Living Panda Mascot Centered Above Headline */}
+          <div className="rs-hero-mascot-wrapper">
+            <PandaMascot
+              size={96}
+              interactive={true}
+              showSpeechOnHover={true}
+            />
+          </div>
 
-              {/* Main Hole with Mascot Panda (Clean, no default tooltip bubble) */}
-              <div className="rr-hole-main-wrapper">
-                <PandaMascot
-                  size={155}
-                  withHole={false}
-                  interactive={true}
-                  showSpeechOnHover={true}
-                />
+          {/* Centered Editorial Serif Headline matching user's image */}
+          <h1 className="rs-hero-title">
+            The Multilingual Academic<br />
+            <span className="rs-hero-title-highlight">Research Assistant &amp;</span><br />
+            <span className="rs-hero-title-highlight">Synthesis Engine</span>
+          </h1>
+
+          {/* Centered Subtitle */}
+          <p className="rs-hero-subtitle">
+            Ingest scholarly literature from arXiv &amp; Semantic Scholar, synthesize comparative matrix analyses across 50+ languages, and draft NLI-verified publication-grade manuscripts with automatic LaTeX citations.
+          </p>
+
+          {/* Centered Action Buttons */}
+          <div className="rs-hero-cta-group">
+            <Link href="/app" className="rs-btn-coral">
+              <span>Enter Your Workspace</span>
+              <ArrowRight size={18} />
+            </Link>
+            <a href="#features" className="rs-btn-white">
+              Explore Architecture
+            </a>
+          </div>
+
+          {/* Floating Studio Visualizer Preview Card matching attached screenshot 1:1 */}
+          <div className="rs-mockup-wrapper motion-card">
+            <div className="rs-mockup-topbar">
+              <div className="flex items-center gap-2">
+                <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]" />
+                <span className="w-2.5 h-2.5 rounded-full bg-[#27c93f]" />
               </div>
+              <span className="rs-mockup-title">
+                ResearchSathi Studio &mdash; Cross-Lingual Evidence Graph &amp; Split Manuscript
+              </span>
             </div>
 
-            {/* Right Column: Display Typography & Outline Pill CTA */}
-            <div>
-              <h1 className="rr-hero-h1">
-                Follow your<br />
-                curiosity
-              </h1>
-              <p className="rr-hero-p">
-                ResearchSathi analyzes papers you love and finds the research you&apos;ve been missing. Dive down the rabbit hole of discovery with cross-lingual embeddings across 50+ languages.
-              </p>
-              <div>
-                <Link href="/app" className="rr-hero-cta">
-                  Sign up &ndash; it&apos;s free
-                </Link>
+            <div className="rs-mockup-grid">
+              {/* Left Panel: arXiv Ingestion & Dense Retrieval */}
+              <div className="rs-mockup-panel">
+                <div className="flex items-center justify-between">
+                  <span className="rs-mockup-badge rs-badge-blue">
+                    <BookOpen size={12} className="mr-1 inline" /> arXiv:2403.11892 &middot; INGESTED
+                  </span>
+                  <span className="text-[11px] text-gray-500 font-mono">
+                    CPU Extracted &lt;128ms
+                  </span>
+                </div>
+                <h3 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
+                  Attention Across Orthographies: Multilingual Dense Retrieval Invariance
+                </h3>
+                <div className="rs-mockup-code">
+                  Section: Empirical Methodology (p. 4){"\n"}
+                  &ldquo;We evaluate bi-encoder cosine similarity under zero-shot transfer across Hindi, German, and English. Dense embeddings maintain an 89.2% alignment score.&rdquo;
+                </div>
+                <div className="mt-3 flex items-center justify-between">
+                  <span className="rs-mockup-badge rs-badge-green">
+                    <ShieldCheck size={12} className="mr-1 inline" /> DEBERTA NLI: ENTAILED (98.4%)
+                  </span>
+                  <span className="text-[11px] text-gray-500 font-medium">Crossref DOI Verified</span>
+                </div>
+              </div>
+
+              {/* Right Panel: LaTeX Manuscript & Inline Citations */}
+              <div className="rs-mockup-panel">
+                <div className="flex items-center justify-between">
+                  <span className="rs-mockup-badge rs-badge-green">
+                    <FileText size={12} className="mr-1 inline" /> MANUSCRIPT DRAFT (LATEX EXPORT)
+                  </span>
+                  <span className="text-[11px] text-gray-500 font-medium">IEEE Format</span>
+                </div>
+                <h3 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
+                  Automated Literature Synthesis &amp; Matrix
+                </h3>
+                <p className="text-[13px] text-gray-600 leading-relaxed mb-3">
+                  Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
+                  <span className="bg-orange-50 text-[#e0533c] px-1.5 py-0.5 rounded text-xs font-mono font-semibold">
+                    [@vaswani2024]
+                  </span>
+                  . By decoupling surface morphology from latent semantics via multilingual MiniLM, the retrieval pipeline achieves invariant recall.
+                </p>
+                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px] text-gray-500">
+                  <code className="font-mono text-gray-700 bg-gray-50 px-2 py-1 rounded">
+                    Equation: $E_{"{"}norm{"}"} = \frac{"{"}v_1 \cdot v_2{"}"}{"{"}\|v_1\| \|v_2\|{"}"}$
+                  </code>
+                  <span className="text-teal-700 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
+                    KaTeX Rendered
+                  </span>
+                </div>
               </div>
             </div>
           </div>
         </div>
       </section>
-
-      {/* =================================================================== */}
-      {/* 3. Floating Interactive Graph Preview Card                          */}
-      {/* =================================================================== */}
-      <div className="rr-container">
-        <div className="rr-graph-card motion-card">
-          <div className="p-4 bg-gray-50 border-b border-gray-200 flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="w-3 h-3 rounded-full bg-red-400" />
-              <span className="w-3 h-3 rounded-full bg-yellow-400" />
-              <span className="w-3 h-3 rounded-full bg-green-400" />
-              <span className="ml-2 text-xs font-bold text-gray-700">Citation Network &amp; Cross-Lingual Evidence Graph</span>
-            </div>
-            <span className="text-xs font-bold text-teal-800 bg-teal-50 border border-teal-200 px-2 py-0.5 rounded-full">320M+ Papers</span>
-          </div>
-
-          <div className="p-8 bg-white grid grid-cols-1 md:grid-cols-2 gap-8 items-center">
-            {/* Visual Graph Mockup */}
-            <div className="relative h-64 bg-slate-50 border border-gray-200 rounded-xl p-4 flex items-center justify-center overflow-hidden">
-              <svg className="w-full h-full" viewBox="0 0 300 200" fill="none">
-                {/* Node Link Edges */}
-                <line x1="50" y1="100" x2="120" y2="60" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="50" y1="100" x2="120" y2="140" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="120" y1="60" x2="200" y2="50" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="120" y1="60" x2="200" y2="110" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="120" y1="140" x2="200" y2="110" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="120" y1="140" x2="250" y2="160" stroke="#cbd5e1" strokeWidth="2" />
-                <line x1="200" y1="50" x2="270" y2="70" stroke="#cbd5e1" strokeWidth="2" />
-
-                {/* Nodes */}
-                <circle cx="50" cy="100" r="14" fill="#0d9488" />
-                <circle cx="120" cy="60" r="12" fill="#8add8a" />
-                <circle cx="120" cy="140" r="12" fill="#61dce2" />
-                <circle cx="200" cy="50" r="10" fill="#d8d2fb" />
-                <circle cx="200" cy="110" r="16" fill="#000000" />
-                <circle cx="250" cy="160" r="11" fill="#fef3c7" stroke="#000" strokeWidth="1.5" />
-                <circle cx="270" cy="70" r="10" fill="#10b981" />
-              </svg>
-              <div className="absolute bottom-3 left-3 bg-white border border-gray-200 px-2 py-1 rounded text-[10px] font-bold text-gray-700 shadow-xs">
-                Interactive Graph Visualizer
-              </div>
-            </div>
-
-            {/* Matrix Metadata */}
-            <div className="space-y-4">
-              <span className="text-xs font-extrabold uppercase tracking-wider text-teal-700 bg-teal-50 px-2.5 py-1 rounded-full border border-teal-200">
-                Grounding Engine
-              </span>
-              <h3 className="text-xl font-extrabold text-black tracking-tight">
-                Attention Across Orthographies
-              </h3>
-              <p className="text-sm text-gray-600 leading-relaxed">
-                Bi-encoder cosine similarity under zero-shot transfer across 50+ languages. Dense representations achieve invariant recall without losing mathematical syntax.
-              </p>
-              <div className="pt-2 flex items-center gap-3">
-                <Link href="/app" className="rr-btn-black text-xs py-2 px-4">
-                  Explore Graph in Canvas
-                </Link>
-                <Link href="/split-academic-workspace" className="rr-btn-outline text-xs py-2 px-4">
-                  Open LaTeX Editor
-                </Link>
-              </div>
-            </div>
-          </div>
-        </div>
-      </div>
 
       {/* =================================================================== */}
       {/* 4. Solid Black Trust Card (No Gradients)                            */}
