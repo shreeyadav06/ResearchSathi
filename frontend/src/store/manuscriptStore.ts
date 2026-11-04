@@ -26,6 +26,7 @@ interface ManuscriptState {
   compiledSourceHash: string | null;
   diagnostics: CompileDiagnostic[];
   compileLog: string;
+  compileEngine?: string | null;
 
   pendingPatch: AiEditResponse | null;
 
@@ -122,6 +123,7 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   compiledSourceHash: null,
   diagnostics: [],
   compileLog: "",
+  compileEngine: null,
 
   pendingPatch: null,
 
@@ -282,7 +284,8 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
         pdfUrl: result.pdfUrl || get().pdfUrl,
         compiledSourceHash: result.sourceHash,
         diagnostics: result.diagnostics || [],
-        compileLog: result.log || ""
+        compileLog: result.log || "",
+        compileEngine: result.engine || "tectonic"
       });
     } catch (err: any) {
       set({

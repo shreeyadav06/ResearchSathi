@@ -712,6 +712,11 @@ def get_compiled_pdf(pid: str):
     if not os.path.exists(pdf_path):
         pdf_path = os.path.join(project_root, "build", "main.pdf")
     if not os.path.exists(pdf_path):
+        alt_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", pid))
+        alt_pdf = os.path.join(alt_root, "build", "output.pdf")
+        if os.path.exists(alt_pdf):
+            pdf_path = alt_pdf
+    if not os.path.exists(pdf_path):
         raise HTTPException(status_code=404, detail="Compiled PDF not available.")
     return FileResponse(pdf_path, media_type="application/pdf")
 
