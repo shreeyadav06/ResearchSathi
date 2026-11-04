@@ -424,7 +424,7 @@ def retrieve_corpus_evidence(
 # ---------------------------------------------------------------------------
 print("\n[Server Startup] Checking hardware acceleration...")
 # Strict Zero-GPU mode: heavy neural models bypassed by default for fast CPU-only execution
-has_cuda = os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+has_cuda = False  # Strictly zero models
 
 classifier_service = None
 retriever_service = None
