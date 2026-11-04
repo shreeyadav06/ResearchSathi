@@ -196,7 +196,6 @@ export default function HomePage() {
             <PandaMascot
               size={96}
               interactive={true}
-              showSpeechOnHover={true}
             />
           </div>
 
@@ -204,7 +203,7 @@ export default function HomePage() {
           <h1 className="rs-hero-title">
             The Multilingual Academic<br />
             <span className="rs-hero-title-highlight">Research Assistant &amp;</span><br />
-            <span className="rs-hero-title-highlight">Synthesis Engine</span>
+            <span className="rs-hero-title-black text-black">Synthesis Engine</span>
           </h1>
 
           {/* Centered Subtitle */}

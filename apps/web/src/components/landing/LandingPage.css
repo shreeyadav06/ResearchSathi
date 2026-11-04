@@ -222,6 +222,11 @@
   font-weight: 800;
 }
 
+.rs-hero-title-black {
+  color: #000000;
+  font-weight: 800;
+}
+
 .rs-hero-subtitle {
   font-family: var(--font-sans);
   font-size: clamp(1rem, 2vw, 1.18rem);
