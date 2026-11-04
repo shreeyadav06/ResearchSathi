@@ -283,15 +283,9 @@ def load_cross_encoder_reranker(model_id: str, name: str, device: Optional[str] 
     if quant == "fp16":
         kwargs["model_kwargs"] = _dtype_kwarg(torch.float16)
     ce = CrossEncoder(model_id, **kwargs)
-    inner = getattr(ce, "transformers_model", None) or getattr(ce, "model", None)
-    if quant == "int8-dynamic" and inner is not None:
-        quantized = quantize_module_dynamic_int8(inner)
-        if hasattr(ce, "transformers_model"):
-            ce.transformers_model = quantized
-        elif hasattr(ce, "_model"):
-            setattr(ce, "_model", quantized)
-    registered_inner = getattr(ce, "transformers_model", None) or getattr(ce, "model", None) or ce
-    register_model(name, registered_inner, st_device, quant, time.time() - t0, {"modelId": model_id})
+    if quant == "int8-dynamic" and ce is not None:
+        ce = quantize_module_dynamic_int8(ce)
+    register_model(name, ce, st_device, quant, time.time() - t0, {"modelId": model_id})
     return ce, st_device, quant
 
 
