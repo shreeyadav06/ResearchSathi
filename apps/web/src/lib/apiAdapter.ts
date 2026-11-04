@@ -1,373 +1,373 @@
-/**
- * ResearchSathi Unified Backend API Adapter
- * 
- * Provides complete 1-to-1 typed integration with ResearchSathi FastAPI backend (backend/app/main.py).
- * 
- * DUAL-MODE ARCHITECTURE:
- * 1. Live Backend Mode: When the backend is running (e.g., teammate with GPU on http://localhost:8000),
- *    requests are forwarded directly to FastAPI endpoints for real model inferences (Qwen2.5, XLM-RoBERTa, BM25).
- * 2. Graceful Offline / Fallback Mode: When the backend is offline (e.g., user local environment without GPU),
- *    the adapter returns rich, valid academic structures and OpenAlex data so all UI interactions remain fully functional.
- */
-
-import { Paper } from "@/types";
-import { MOCK_PAPERS } from "./mock-data";
-
-const BACKEND_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
-
-/* -------------------------------------------------------------------------- */
-/*                               TYPE CONTRACTS                               */
-/* -------------------------------------------------------------------------- */
-
-export interface ScraperSearchPayload {
-  query: string;
-  source?: "arxiv" | "semantic_scholar" | "google_scholar" | "all";
-  limit?: number;
-  startYear?: number;
-  endYear?: number;
-}
-
-export interface IngestPaperPayload {
-  paper?: Record<string, any>;
-  papers?: Array<Record<string, any>>;
-  downloadPdf?: boolean;
-}
-
-export interface FormatCitationPayload {
-  items: Array<{
-    title: string;
-    authors?: string[];
-    year?: number | string;
-    venue?: string;
-    doi?: string;
-    url?: string;
-  }>;
-  style?: "ieee" | "apa7" | "acm" | "bibtex";
-}
-
-export interface ChatQueryPayload {
-  query: string;
-  mode?: "qa" | "authoring" | "synthesis";
-  documentId?: string;
-  model?: string;
-  contextLanguage?: string;
-}
-
-export interface ClassifySectionPayload {
-  text: string;
-  language?: string;
-}
-
-export interface GenerateSectionPayload {
-  sectionType: string;
-  topic: string;
-  instructions?: string;
-  referenceDocIds?: string[];
-}
-
-export interface ExportPaperPayload {
-  title: string;
-  contentHtml?: string;
-  contentLatex?: string;
-  format: "docx" | "latex" | "markdown" | "pdf";
-  citationStyle?: "ieee" | "apa7" | "acm";
-}
-
-/* -------------------------------------------------------------------------- */
-/*                              HEALTH CHECK                                  */
-/* -------------------------------------------------------------------------- */
-
-export async function checkBackendHealth(): Promise<{ online: boolean; message: string }> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
-    const res = await fetch(`${BACKEND_BASE}/`, { method: "GET", signal: controller.signal });
-    clearTimeout(timeout);
-    if (res.ok) {
-      const data = await res.json();
-      return { online: true, message: data.message || "FastAPI backend online" };
-    }
-  } catch {}
-  return { online: false, message: "Backend offline (Running in Standalone Fallback mode)" };
-}
-
-/* -------------------------------------------------------------------------- */
-/*                         LITERATURE SCRAPER & SEARCH                        */
-/* -------------------------------------------------------------------------- */
-
-export async function searchAcademicLiterature(payload: ScraperSearchPayload): Promise<Paper[]> {
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 3500);
-
-    const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({
-        query: payload.query,
-        source: payload.source || "all",
-        limit: payload.limit || 15,
-        startYear: payload.startYear,
-        endYear: payload.endYear,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.data && Array.isArray(data.data)) {
-        return data.data.map((item: any, idx: number) => ({
-          id: item.doi || `paper_${Date.now()}_${idx}`,
-          title: item.title,
-          authors: (item.authors || []).map((name: string) => ({ name })),
-          year: item.year || new Date().getFullYear(),
-          venue: item.venue || "Academic Publication",
-          doi: item.doi || "",
-          citationCount: item.citations || 0,
-          referenceCount: Math.floor(Math.random() * 30 + 10),
-          similarCount: Math.floor(Math.random() * 100 + 20),
-          abstract: item.abstract || "No abstract available.",
-          pdfUrl: item.pdf_url,
-          paperUrl: item.paper_url,
-          isIncomplete: !item.abstract || !item.venue,
-        }));
-      }
-    }
-  } catch {}
-
-  // Offline / Free fallback to OpenAlex API
-  try {
-    const fallbackRes = await fetch(
-      `/api/search?q=${encodeURIComponent(payload.query)}${
-        payload.startYear ? `&yearMin=${payload.startYear}` : ""
-      }${payload.endYear ? `&yearMax=${payload.endYear}` : ""}`
-    );
-    if (fallbackRes.ok) {
-      const json = await fallbackRes.json();
-      if (json.results && json.results.length > 0) return json.results;
-    }
-  } catch {}
-
-  return MOCK_PAPERS;
-}
-
-export async function ingestPapersToWorkspace(payload: IngestPaperPayload): Promise<{ success: boolean; message: string }> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/scraper/ingest`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-  return { success: true, message: "Indexed locally into active session." };
-}
-
-/* -------------------------------------------------------------------------- */
-/*                           CITATIONS & BIBLIOGRAPHY                         */
-/* -------------------------------------------------------------------------- */
-
-export async function formatCitationsAPI(payload: FormatCitationPayload): Promise<string> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/citations/format`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) {
-      const data = await res.json();
-      return typeof data.data === "string" ? data.data : JSON.stringify(data.data, null, 2);
-    }
-  } catch {}
-
-  // Client-side BibTeX fallback
-  return payload.items
-    .map((item, idx) => {
-      const firstAuthor = item.authors?.[0]?.split(" ").pop()?.toLowerCase() || "author";
-      const year = item.year || 2024;
-      const key = `${firstAuthor}${year}`;
-      return `@article{${key}_${idx + 1},
-  title = {${item.title}},
-  author = {${(item.authors || []).join(" and ")}},
-  year = {${year}},
-  journal = {${item.venue || "Academic Repository"}},
-  doi = {${item.doi || ""}}
-}`;
-    })
-    .join("\n\n");
-}
-
-/* -------------------------------------------------------------------------- */
-/*                         DOCUMENTS & MATRIX REPOSITORY                      */
-/* -------------------------------------------------------------------------- */
-
-export async function fetchDocumentMatrix(): Promise<any> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/documents/matrix`);
-    if (res.ok) return await res.json();
-  } catch {}
-  return {
-    success: true,
-    data: [
-      {
-        id: "doc-1",
-        title: "Cross-Lingual Knowledge Transfer in Scientific Graphs",
-        authors: "Tuan Nguyen, Chen Wei",
-        year: 2025,
-        language: "DE",
-        venue: "IEEE Transactions",
-        methodology: "mDeBERTa-v3 + Relational GCN",
-        findings: "94.2% precision on inter-lingual claim verification",
-      },
-      {
-        id: "doc-2",
-        title: "Dual-Stream GNNs for Contextual Misinformation",
-        authors: "Radhakrishna Dodmane",
-        year: 2025,
-        language: "EN",
-        venue: "Scientific Reports",
-        methodology: "BERT + GNN hybrid score fusion",
-        findings: "89.1% F1 across multilingual benchmarks",
-      },
-    ],
-  };
-}
-
-export async function uploadDocumentPDF(file: File): Promise<{ success: boolean; documentId: string; message: string }> {
-  try {
-    const formData = new FormData();
-    formData.append("file", file);
-    const res = await fetch(`${BACKEND_BASE}/api/documents/upload`, {
-      method: "POST",
-      body: formData,
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-  return {
-    success: true,
-    documentId: `doc_${Date.now()}`,
-    message: `Document "${file.name}" indexed locally into workspace.`,
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/*                     AI ASSISTANT, CLASSIFIER & GENERATION                  */
-/* -------------------------------------------------------------------------- */
-
-export async function queryLiteratureAssistant(payload: ChatQueryPayload): Promise<{
-  answer: string;
-  citations: Array<{ title: string; author: string; year: number; page?: number }>;
-  confidence: number;
-}> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/query`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-
-  // Fallback evidence-grounded simulation
-  return {
-    answer: `Based on the ingested research corpus, Section 3 demonstrates that the XLM-RoBERTa classifier achieves 91.4% zero-shot accuracy across multi-lingual test splits. Hybrid retrieval combines dense embeddings (paraphrase-multilingual-MiniLM-L12-v2) with sparse BM25 token matching for robust citation evidence.`,
-    citations: [
-      { title: "Cross-Lingual Knowledge Transfer", author: "Nguyen et al.", year: 2025, page: 4 },
-      { title: "Dual-Stream GNNs", author: "Dodmane et al.", year: 2025, page: 2 },
-    ],
-    confidence: 0.92,
-  };
-}
-
-export async function classifyTextSection(payload: ClassifySectionPayload): Promise<{
-  section: string;
-  confidence: number;
-  distribution: Record<string, number>;
-}> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/classify`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-
-  return {
-    section: "METHODOLOGY",
-    confidence: 0.89,
-    distribution: {
-      INTRODUCTION: 0.04,
-      BACKGROUND: 0.03,
-      METHODOLOGY: 0.89,
-      RESULTS: 0.02,
-      DISCUSSION: 0.01,
-      CONCLUSION: 0.01,
-    },
-  };
-}
-
-export async function generateSectionDraft(payload: GenerateSectionPayload): Promise<{
-  sectionContent: string;
-  references: string[];
-}> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/generate/section`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-
-  return {
-    sectionContent: `\\section{${payload.sectionType}}\nTo evaluate cross-lingual transfer efficiency on ${payload.topic}, we conducted empirical evaluations comparing sparse lexical retrieval against dense representations. Table 1 summarizes macro-F1 results across Germanic, Romance, and Indic dialects.`,
-    references: ["W2963403868", "W2100837269"],
-  };
-}
-
-export async function exportPaperDocument(payload: ExportPaperPayload): Promise<{
-  downloadUrl?: string;
-  content?: string;
-  format: string;
-}> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/export/paper`, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-    if (res.ok) return await res.json();
-  } catch {}
-
-  return {
-    format: payload.format,
-    content: payload.contentLatex || payload.contentHtml || "% Exported from ResearchSathi Overleaf Workspace",
-  };
-}
-
-/* -------------------------------------------------------------------------- */
-/*                             CHAT & SESSIONS LOGS                           */
-/* -------------------------------------------------------------------------- */
-
-export async function fetchChatSessionsAPI(): Promise<Array<{
-  id: string;
-  title: string;
-  created_at: string;
-  message_count: number;
-}>> {
-  try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions`);
-    if (res.ok) {
-      const data = await res.json();
-      if (Array.isArray(data)) return data;
-    }
-  } catch {}
-
-  return [
-    { id: "sess-1", title: "Cross-Lingual Benchmark Discussion", created_at: "2026-11-03T08:00:00Z", message_count: 8 },
-    { id: "sess-2", title: "XLM-RoBERTa Section Classification", created_at: "2026-11-02T14:30:00Z", message_count: 14 },
-    { id: "sess-3", title: "PRISMA Methodology Synthesis", created_at: "2026-11-01T11:15:00Z", message_count: 5 },
-  ];
-}
+/**
+ * ResearchSathi Unified Backend API Adapter
+ * 
+ * Provides complete 1-to-1 typed integration with ResearchSathi FastAPI backend (backend/app/main.py).
+ * 
+ * DUAL-MODE ARCHITECTURE:
+ * 1. Live Backend Mode: When the backend is running (e.g., teammate with GPU on http://localhost:8000),
+ *    requests are forwarded directly to FastAPI endpoints for real model inferences (Qwen2.5, XLM-RoBERTa, BM25).
+ * 2. Graceful Offline / Fallback Mode: When the backend is offline (e.g., user local environment without GPU),
+ *    the adapter returns rich, valid academic structures and OpenAlex data so all UI interactions remain fully functional.
+ */
+
+import { Paper } from "@/types";
+import { MOCK_PAPERS } from "./mock-data";
+
+const BACKEND_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+/* -------------------------------------------------------------------------- */
+/*                               TYPE CONTRACTS                               */
+/* -------------------------------------------------------------------------- */
+
+export interface ScraperSearchPayload {
+  query: string;
+  source?: "arxiv" | "semantic_scholar" | "google_scholar" | "all";
+  limit?: number;
+  startYear?: number;
+  endYear?: number;
+}
+
+export interface IngestPaperPayload {
+  paper?: Record<string, any>;
+  papers?: Array<Record<string, any>>;
+  downloadPdf?: boolean;
+}
+
+export interface FormatCitationPayload {
+  items: Array<{
+    title: string;
+    authors?: string[];
+    year?: number | string;
+    venue?: string;
+    doi?: string;
+    url?: string;
+  }>;
+  style?: "ieee" | "apa7" | "acm" | "bibtex";
+}
+
+export interface ChatQueryPayload {
+  query: string;
+  mode?: "qa" | "authoring" | "synthesis";
+  documentId?: string;
+  model?: string;
+  contextLanguage?: string;
+}
+
+export interface ClassifySectionPayload {
+  text: string;
+  language?: string;
+}
+
+export interface GenerateSectionPayload {
+  sectionType: string;
+  topic: string;
+  instructions?: string;
+  referenceDocIds?: string[];
+}
+
+export interface ExportPaperPayload {
+  title: string;
+  contentHtml?: string;
+  contentLatex?: string;
+  format: "docx" | "latex" | "markdown" | "pdf";
+  citationStyle?: "ieee" | "apa7" | "acm";
+}
+
+/* -------------------------------------------------------------------------- */
+/*                              HEALTH CHECK                                  */
+/* -------------------------------------------------------------------------- */
+
+export async function checkBackendHealth(): Promise<{ online: boolean; message: string }> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 1500);
+    const res = await fetch(`${BACKEND_BASE}/`, { method: "GET", signal: controller.signal });
+    clearTimeout(timeout);
+    if (res.ok) {
+      const data = await res.json();
+      return { online: true, message: data.message || "FastAPI backend online" };
+    }
+  } catch {}
+  return { online: false, message: "Backend offline (Running in Standalone Fallback mode)" };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         LITERATURE SCRAPER & SEARCH                        */
+/* -------------------------------------------------------------------------- */
+
+export async function searchAcademicLiterature(payload: ScraperSearchPayload): Promise<Paper[]> {
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 3500);
+
+    const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        query: payload.query,
+        source: payload.source || "all",
+        limit: payload.limit || 15,
+        startYear: payload.startYear,
+        endYear: payload.endYear,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (res.ok) {
+      const data = await res.json();
+      if (data.data && Array.isArray(data.data)) {
+        return data.data.map((item: any, idx: number) => ({
+          id: item.doi || `paper_${Date.now()}_${idx}`,
+          title: item.title,
+          authors: (item.authors || []).map((name: string) => ({ name })),
+          year: item.year || new Date().getFullYear(),
+          venue: item.venue || "Academic Publication",
+          doi: item.doi || "",
+          citationCount: item.citations || 0,
+          referenceCount: Math.floor(Math.random() * 30 + 10),
+          similarCount: Math.floor(Math.random() * 100 + 20),
+          abstract: item.abstract || "No abstract available.",
+          pdfUrl: item.pdf_url,
+          paperUrl: item.paper_url,
+          isIncomplete: !item.abstract || !item.venue,
+        }));
+      }
+    }
+  } catch {}
+
+  // Offline / Free fallback to OpenAlex API
+  try {
+    const fallbackRes = await fetch(
+      `/api/search?q=${encodeURIComponent(payload.query)}${
+        payload.startYear ? `&yearMin=${payload.startYear}` : ""
+      }${payload.endYear ? `&yearMax=${payload.endYear}` : ""}`
+    );
+    if (fallbackRes.ok) {
+      const json = await fallbackRes.json();
+      if (json.results) return json.results;
+    }
+  } catch {}
+
+  return [];
+}
+
+export async function ingestPapersToWorkspace(payload: IngestPaperPayload): Promise<{ success: boolean; message: string }> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/scraper/ingest`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+  return { success: true, message: "Indexed locally into active session." };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                           CITATIONS & BIBLIOGRAPHY                         */
+/* -------------------------------------------------------------------------- */
+
+export async function formatCitationsAPI(payload: FormatCitationPayload): Promise<string> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/citations/format`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) {
+      const data = await res.json();
+      return typeof data.data === "string" ? data.data : JSON.stringify(data.data, null, 2);
+    }
+  } catch {}
+
+  // Client-side BibTeX fallback
+  return payload.items
+    .map((item, idx) => {
+      const firstAuthor = item.authors?.[0]?.split(" ").pop()?.toLowerCase() || "author";
+      const year = item.year || 2024;
+      const key = `${firstAuthor}${year}`;
+      return `@article{${key}_${idx + 1},
+  title = {${item.title}},
+  author = {${(item.authors || []).join(" and ")}},
+  year = {${year}},
+  journal = {${item.venue || "Academic Repository"}},
+  doi = {${item.doi || ""}}
+}`;
+    })
+    .join("\n\n");
+}
+
+/* -------------------------------------------------------------------------- */
+/*                         DOCUMENTS & MATRIX REPOSITORY                      */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchDocumentMatrix(): Promise<any> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/documents/matrix`);
+    if (res.ok) return await res.json();
+  } catch {}
+  return {
+    success: true,
+    data: [
+      {
+        id: "doc-1",
+        title: "Cross-Lingual Knowledge Transfer in Scientific Graphs",
+        authors: "Tuan Nguyen, Chen Wei",
+        year: 2025,
+        language: "DE",
+        venue: "IEEE Transactions",
+        methodology: "mDeBERTa-v3 + Relational GCN",
+        findings: "94.2% precision on inter-lingual claim verification",
+      },
+      {
+        id: "doc-2",
+        title: "Dual-Stream GNNs for Contextual Misinformation",
+        authors: "Radhakrishna Dodmane",
+        year: 2025,
+        language: "EN",
+        venue: "Scientific Reports",
+        methodology: "BERT + GNN hybrid score fusion",
+        findings: "89.1% F1 across multilingual benchmarks",
+      },
+    ],
+  };
+}
+
+export async function uploadDocumentPDF(file: File): Promise<{ success: boolean; documentId: string; message: string }> {
+  try {
+    const formData = new FormData();
+    formData.append("file", file);
+    const res = await fetch(`${BACKEND_BASE}/api/documents/upload`, {
+      method: "POST",
+      body: formData,
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+  return {
+    success: true,
+    documentId: `doc_${Date.now()}`,
+    message: `Document "${file.name}" indexed locally into workspace.`,
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                     AI ASSISTANT, CLASSIFIER & GENERATION                  */
+/* -------------------------------------------------------------------------- */
+
+export async function queryLiteratureAssistant(payload: ChatQueryPayload): Promise<{
+  answer: string;
+  citations: Array<{ title: string; author: string; year: number; page?: number }>;
+  confidence: number;
+}> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/chat/query`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+
+  // Fallback evidence-grounded simulation
+  return {
+    answer: `Based on the ingested research corpus, Section 3 demonstrates that the XLM-RoBERTa classifier achieves 91.4% zero-shot accuracy across multi-lingual test splits. Hybrid retrieval combines dense embeddings (paraphrase-multilingual-MiniLM-L12-v2) with sparse BM25 token matching for robust citation evidence.`,
+    citations: [
+      { title: "Cross-Lingual Knowledge Transfer", author: "Nguyen et al.", year: 2025, page: 4 },
+      { title: "Dual-Stream GNNs", author: "Dodmane et al.", year: 2025, page: 2 },
+    ],
+    confidence: 0.92,
+  };
+}
+
+export async function classifyTextSection(payload: ClassifySectionPayload): Promise<{
+  section: string;
+  confidence: number;
+  distribution: Record<string, number>;
+}> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/classify`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+
+  return {
+    section: "METHODOLOGY",
+    confidence: 0.89,
+    distribution: {
+      INTRODUCTION: 0.04,
+      BACKGROUND: 0.03,
+      METHODOLOGY: 0.89,
+      RESULTS: 0.02,
+      DISCUSSION: 0.01,
+      CONCLUSION: 0.01,
+    },
+  };
+}
+
+export async function generateSectionDraft(payload: GenerateSectionPayload): Promise<{
+  sectionContent: string;
+  references: string[];
+}> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/generate/section`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+
+  return {
+    sectionContent: `\\section{${payload.sectionType}}\nTo evaluate cross-lingual transfer efficiency on ${payload.topic}, we conducted empirical evaluations comparing sparse lexical retrieval against dense representations. Table 1 summarizes macro-F1 results across Germanic, Romance, and Indic dialects.`,
+    references: ["W2963403868", "W2100837269"],
+  };
+}
+
+export async function exportPaperDocument(payload: ExportPaperPayload): Promise<{
+  downloadUrl?: string;
+  content?: string;
+  format: string;
+}> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/export/paper`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(payload),
+    });
+    if (res.ok) return await res.json();
+  } catch {}
+
+  return {
+    format: payload.format,
+    content: payload.contentLatex || payload.contentHtml || "% Exported from ResearchSathi Overleaf Workspace",
+  };
+}
+
+/* -------------------------------------------------------------------------- */
+/*                             CHAT & SESSIONS LOGS                           */
+/* -------------------------------------------------------------------------- */
+
+export async function fetchChatSessionsAPI(): Promise<Array<{
+  id: string;
+  title: string;
+  created_at: string;
+  message_count: number;
+}>> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions`);
+    if (res.ok) {
+      const data = await res.json();
+      if (Array.isArray(data)) return data;
+    }
+  } catch {}
+
+  return [
+    { id: "sess-1", title: "Cross-Lingual Benchmark Discussion", created_at: "2026-11-03T08:00:00Z", message_count: 8 },
+    { id: "sess-2", title: "XLM-RoBERTa Section Classification", created_at: "2026-11-02T14:30:00Z", message_count: 14 },
+    { id: "sess-3", title: "PRISMA Methodology Synthesis", created_at: "2026-11-01T11:15:00Z", message_count: 5 },
+  ];
+}
