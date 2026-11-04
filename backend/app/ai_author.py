@@ -135,6 +135,14 @@ REPORT_COMMANDS = {"generate-report", "report"}
 SYNTH_COMMANDS = {"synthesize", "synthesise", "synthesis", "literature-review", "lit-review", "review"}
 APPLY_COMMANDS = {"apply-synthesis", "insert-synthesis"}
 
+_QUESTION_STARTERS = re.compile(
+    r"^\s*(what|why|how|when|where|who|which|explain|tell me|describe|can you explain|summarize|clarify|elaborate|is there|are there|does|do|can you tell)\b",
+    re.I
+)
+_IMPERATIVE_EDIT_RE = re.compile(
+    r"^\s*(please\s+)?(rewrite|rephrase|paraphrase|expand|shorten|condense|fix|edit|modify|update|insert|add|replace|improve|proofread)\b",
+    re.I
+)
 _EDIT_VERB = r"(update|edit|modify|rewrite|rephrase|paraphrase|expand|shorten|condense|fix|insert|add|append|replace|delete|remove|improve|proofread)"
 _EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
 _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review)\b", re.I)
@@ -167,7 +175,11 @@ def route_intent(message: str) -> Tuple[str, str, str]:
     if _SYNTH_RE.search(text):
         return "synthesize", "", text
     low = text.lower()
-    if re.search(rf"\b{_EDIT_VERB}\b", low) and re.search(rf"\b{_EDIT_TARGET}\b", low):
+    # Explicit question phrasing or question mark -> conversational Q&A
+    if text.strip().endswith("?") or _QUESTION_STARTERS.search(text):
+        return "chat", "", text
+    # Imperative command to modify the document -> edit
+    if _IMPERATIVE_EDIT_RE.search(low) and re.search(rf"\b{_EDIT_TARGET}\b", low):
         return "edit", "", text
     return "chat", "", text
 
@@ -438,9 +450,24 @@ def process_ai_chat(
             return {**base, "reply": "I need the current manuscript to edit it - open the .tex editor and try again."}
         edit = process_ai_edit(project_id, argument or message, source, selection, llm=llm, retriever=retriever)
         if edit.ops:
-            return {**base, "reply": f"{edit.explanation} Review the diff in the editor banner and click **Accept** to apply it, or **Reject** to discard.",
-                    "suggestedEdit": edit.dict(),
-                    "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in edit.citations]}
+            proposed_text = edit.ops[0].get("text", "").strip()
+            reply_lines = [
+                f"### {edit.explanation}",
+                "",
+                "I have drafted the revised LaTeX content for this section below:",
+                "",
+                "```latex",
+                proposed_text,
+                "```",
+                "",
+                "💡 *A proposed update diff is staged in your LaTeX editor. Click **Apply Update** in the editor banner to merge it, or click **Review & Apply Edit** below.*"
+            ]
+            return {
+                **base,
+                "reply": "\n".join(reply_lines),
+                "suggestedEdit": edit.dict(),
+                "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in edit.citations]
+            }
         return {**base, "reply": edit.explanation}
 
     # ---- conversation / grounded Q&A ----------------------------------------------------

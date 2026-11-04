@@ -54,32 +54,39 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   }, [messages]);
 
   const renderFormattedContent = (rawText: string) => {
-    const lines = rawText.split("\n");
-    return lines.map((line, lineIdx) => {
-      const parts: React.ReactNode[] = [];
-      const regex = /(\*\*[^*]+\*\*|`[^`]+`)/g;
-      let lastIndex = 0;
-      let match;
+    const segments: React.ReactNode[] = [];
+    const codeBlockRegex = /```([a-zA-Z0-9_\-]*)\n([\s\S]*?)```/g;
+    let lastIdx = 0;
+    let match;
 
-      while ((match = regex.exec(line)) !== null) {
-        if (match.index > lastIndex) {
-          parts.push(line.substring(lastIndex, match.index));
+    const renderInline = (line: string, keyPrefix: string): React.ReactNode => {
+      const parts: React.ReactNode[] = [];
+      const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+      let lastIndex = 0;
+      let m;
+
+      while ((m = regex.exec(line)) !== null) {
+        if (m.index > lastIndex) {
+          parts.push(line.substring(lastIndex, m.index));
         }
-        const token = match[0];
+        const token = m[0];
         if (token.startsWith("**") && token.endsWith("**")) {
           parts.push(
-            <strong key={`b-${lineIdx}-${match.index}`} style={{ fontWeight: 600, color: "var(--ol-text-primary)" }}>
+            <strong key={`${keyPrefix}-b-${m.index}`} style={{ fontWeight: 600, color: "var(--ol-text-primary)" }}>
               {token.slice(2, -2)}
             </strong>
           );
         } else if (token.startsWith("`") && token.endsWith("`")) {
           parts.push(
-            <code
-              key={`c-${lineIdx}-${match.index}`}
-              className="ol-inline-code"
-            >
+            <code key={`${keyPrefix}-c-${m.index}`} className="ol-inline-code">
               {token.slice(1, -1)}
             </code>
+          );
+        } else if (token.startsWith("*") && token.endsWith("*")) {
+          parts.push(
+            <em key={`${keyPrefix}-i-${m.index}`} style={{ fontStyle: "italic", opacity: 0.9 }}>
+              {token.slice(1, -1)}
+            </em>
           );
         }
         lastIndex = regex.lastIndex;
@@ -87,13 +94,121 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       if (lastIndex < line.length) {
         parts.push(line.substring(lastIndex));
       }
+      return parts.length > 0 ? parts : "\u00A0";
+    };
 
-      return (
-        <div key={lineIdx} style={{ minHeight: line.trim() ? undefined : "8px" }}>
-          {parts.length > 0 ? parts : "\u00A0"}
+    const renderTextChunk = (chunk: string, chunkKey: string) => {
+      const lines = chunk.split("\n");
+      return lines.map((line, lIdx) => {
+        const trimmed = line.trim();
+        if (trimmed.startsWith("### ")) {
+          return (
+            <div key={`${chunkKey}-h3-${lIdx}`} style={{ fontWeight: 600, fontSize: "12px", color: "var(--ol-text-primary)", marginTop: "6px", marginBottom: "4px" }}>
+              {renderInline(trimmed.slice(4), `${chunkKey}-h3-${lIdx}`)}
+            </div>
+          );
+        }
+        if (trimmed.startsWith("## ")) {
+          return (
+            <div key={`${chunkKey}-h2-${lIdx}`} style={{ fontWeight: 700, fontSize: "13px", color: "var(--ol-text-primary)", marginTop: "8px", marginBottom: "4px" }}>
+              {renderInline(trimmed.slice(3), `${chunkKey}-h2-${lIdx}`)}
+            </div>
+          );
+        }
+        if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
+          return (
+            <div key={`${chunkKey}-li-${lIdx}`} style={{ display: "flex", gap: "6px", marginLeft: "4px", margin: "2px 0" }}>
+              <span style={{ color: "var(--ol-accent, #e04f33)" }}>•</span>
+              <div>{renderInline(trimmed.slice(2), `${chunkKey}-li-${lIdx}`)}</div>
+            </div>
+          );
+        }
+        return (
+          <div key={`${chunkKey}-l-${lIdx}`} style={{ minHeight: trimmed ? undefined : "6px", margin: "1px 0" }}>
+            {renderInline(line, `${chunkKey}-l-${lIdx}`)}
+          </div>
+        );
+      });
+    };
+
+    let blockCounter = 0;
+    while ((match = codeBlockRegex.exec(rawText)) !== null) {
+      if (match.index > lastIdx) {
+        segments.push(renderTextChunk(rawText.substring(lastIdx, match.index), `txt-${blockCounter}`));
+      }
+      const lang = match[1] || "latex";
+      const code = match[2];
+      segments.push(
+        <div
+          key={`code-${blockCounter}`}
+          style={{
+            margin: "8px 0",
+            borderRadius: "6px",
+            background: "rgba(0, 0, 0, 0.4)",
+            border: "1px solid var(--ol-border-subtle, rgba(255,255,255,0.08))",
+            overflow: "hidden"
+          }}
+        >
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "space-between",
+              alignItems: "center",
+              padding: "4px 8px",
+              background: "rgba(255, 255, 255, 0.04)",
+              borderBottom: "1px solid var(--ol-border-subtle, rgba(255,255,255,0.06))",
+              fontSize: "10px",
+              color: "var(--ol-text-muted, #94a3b8)",
+              textTransform: "uppercase",
+              letterSpacing: "0.5px"
+            }}
+          >
+            <span>{lang}</span>
+            <button
+              type="button"
+              onClick={(e) => {
+                e.stopPropagation();
+                navigator.clipboard.writeText(code);
+              }}
+              style={{
+                background: "transparent",
+                border: "none",
+                color: "var(--ol-text-secondary, #cbd5e1)",
+                cursor: "pointer",
+                fontSize: "10px",
+                padding: "2px 4px"
+              }}
+              title="Copy code"
+            >
+              Copy
+            </button>
+          </div>
+          <pre
+            style={{
+              margin: 0,
+              padding: "8px 10px",
+              fontFamily: "ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace",
+              fontSize: "11px",
+              lineHeight: "1.45",
+              color: "var(--ol-text-primary, #e2e8f0)",
+              overflowX: "auto",
+              whiteSpace: "pre-wrap",
+              wordBreak: "break-word"
+            }}
+          >
+            {code}
+          </pre>
         </div>
       );
-    });
+      blockCounter++;
+      lastIdx = codeBlockRegex.lastIndex;
+    }
+
+    if (lastIdx < rawText.length) {
+      segments.push(renderTextChunk(rawText.substring(lastIdx), `txt-${blockCounter}`));
+    }
+
+    return segments;
   };
 
   const handleSend = async (customPrompt?: string) => {
