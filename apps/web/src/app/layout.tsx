@@ -34,7 +34,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen font-sans bg-[#fdf8f5] text-primary antialiased selection:bg-orange-100 selection:text-orange-900">
+      <body className="min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900">
         <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>

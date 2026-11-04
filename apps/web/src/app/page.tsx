@@ -86,9 +86,9 @@ export default function HomePage() {
 
           {/* Right Action Buttons */}
           <div className="rr-nav-actions">
-            <Link href="/app" className="rs-btn-coral" style={{ padding: "8px 20px", fontSize: "13px" }}>
+            <Link href="/app" className="rr-btn-black">
               <span>Workspace</span>
-              <ArrowRight size={14} />
+              <ArrowRight size={14} className="ml-1.5" />
             </Link>
 
             {/* Profile Avatar Popover Trigger */}
@@ -214,7 +214,7 @@ export default function HomePage() {
 
           {/* Centered Action Buttons */}
           <div className="rs-hero-cta-group">
-            <Link href="/app" className="rs-btn-coral">
+            <Link href="/app" className="rs-btn-primary">
               <span>Enter Your Workspace</span>
               <ArrowRight size={18} />
             </Link>
@@ -275,7 +275,7 @@ export default function HomePage() {
                 </h3>
                 <p className="text-[13px] text-gray-600 leading-relaxed mb-3">
                   Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
-                  <span className="bg-orange-50 text-[#e0533c] px-1.5 py-0.5 rounded text-xs font-mono font-semibold">
+                  <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-xs font-mono font-semibold">
                     [@vaswani2024]
                   </span>
                   . By decoupling surface morphology from latent semantics via multilingual MiniLM, the retrieval pipeline achieves invariant recall.
