@@ -41,7 +41,7 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
   const [isHovered, setIsHovered] = useState<boolean>(false);
   const [isBouncing, setIsBouncing] = useState<boolean>(false);
   const [sparkles, setSparkles] = useState<SparkleParticle[]>([]);
-  const [activeSpeech, setActiveSpeech] = useState<string | null>(speechBubble || null);
+  const [activeSpeech, setActiveSpeech] = useState<string | null>(null);
   const quoteIndexRef = useRef<number>(0);
 
   const numSize = typeof size === "number" ? size : parseInt(size as string, 10) || 48;

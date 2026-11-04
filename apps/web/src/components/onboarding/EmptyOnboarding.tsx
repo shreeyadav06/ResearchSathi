@@ -32,7 +32,7 @@ export function EmptyOnboarding({
       {/* ========================================================= */}
       {/* HERO BANNER: "Follow your curiosity"                       */}
       {/* ========================================================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-gradient-to-r from-[#d9e2fc] via-[#e8edf8] to-[#d4f6e9] border border-white/60 p-6 sm:p-8 md:p-10 shadow-sm">
+      <div className="relative overflow-hidden rounded-3xl bg-[#f8fafc] border border-gray-200 p-6 sm:p-8 md:p-10 shadow-xs">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
           {/* Left Illustration: Cute Interactive Panda Mascot */}
           <div className="shrink-0 w-36 sm:w-44 md:w-52 h-36 sm:h-44 md:h-48 flex items-center justify-center">
