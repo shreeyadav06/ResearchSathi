@@ -423,8 +423,12 @@ def retrieve_corpus_evidence(
 # 4. SERVICE INITIALIZATION & SINGLETONS
 # ---------------------------------------------------------------------------
 print("\n[Server Startup] Checking hardware acceleration...")
-# Strict Zero-GPU mode: heavy neural models bypassed by default for fast CPU-only execution
-has_cuda = False  # Strictly zero models
+try:
+    import importlib
+    _torch = importlib.import_module("torch")
+    has_cuda = bool(_torch.cuda.is_available()) or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+except Exception:
+    has_cuda = False
 
 classifier_service = None
 retriever_service = None
