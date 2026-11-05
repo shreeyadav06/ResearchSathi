@@ -1640,7 +1640,7 @@ def generate_section_content(payload: GenerateSectionRequest):
 
     if generator_service and retrieved:
         res = generator_service.answer_query(
-            query=f"Draft a comprehensive academic section for '{payload.sectionTitle}'. Ground every claim in the reference papers using [1], [2]. {payload.instructions or ''}",
+            query=f"Draft a comprehensive academic section for '{sec_title}'. Ground every claim in the reference papers using [1], [2]. {payload.instructions or ''}",
             retrieved_contexts=retrieved,
             model_name="arc-1a",
             mode="authoring",
@@ -1650,14 +1650,14 @@ def generate_section_content(payload: GenerateSectionRequest):
         citations = res["citations"]
     elif ref_papers and synthesize_multilingual_research_paper is not None:
         paper_syn = synthesize_multilingual_research_paper(
-            topic=payload.sectionTitle,
+            topic=sec_title,
             reference_papers=ref_papers,
             retrieved_contexts=retrieved,
             generator_service=None,
             instructions=payload.instructions
         )
         # Pick the best matching section from the synthesized paper
-        sec_lower = payload.sectionTitle.lower()
+        sec_lower = sec_title.lower()
         matched_sec = paper_syn["sections"][0]
         for s in paper_syn["sections"]:
             if any(w in s["title"].lower() for w in sec_lower.split() if len(w) > 3):
@@ -1668,7 +1668,7 @@ def generate_section_content(payload: GenerateSectionRequest):
     else:
         paper = get_paper_or_default(payload.documentId)
         sec_sample = paper.get("sections", [{}])[0].get("content", paper.get("abstract", ""))
-        content = f"Regarding {payload.sectionTitle}: Empirical findings confirm that {sec_sample[:280]} [1]."
+        content = f"Regarding {sec_title}: Empirical findings confirm that {sec_sample[:280]} [1]."
         citations = [{"id": 1, "text": "Section 1 (Page 1)", "page": 1, "section": "INTRODUCTION"}]
 
     return {
