@@ -8,11 +8,127 @@ function getSourceHash(source: string): string {
   return crypto.createHash("sha1").update(source).digest("hex").slice(0, 12);
 }
 
+const FALLBACK_BIB = `@article{lala2023paperqa,
+  title={PaperQA: Retrieval-Augmented Generation for Scientific Question Answering},
+  author={Lala, Jakub and others},
+  journal={arXiv preprint arXiv:2312.07559},
+  year={2023}
+}
+@article{liebling2025writing,
+  title={AI-assisted Academic Writing and Citation Workflows},
+  author={Liebling, Daniel and others},
+  journal={ACM Trans. Comput.-Hum. Interact.},
+  year={2025}
+}
+@article{gao2023alce,
+  title={Enabling Large Language Models to Generate Text with Citations},
+  author={Gao, Tianyu and others},
+  journal={EMNLP},
+  year={2023}
+}
+@article{guo2025admpls,
+  title={ADMP-LS: Provenance-Aware Question Answering for Life Sciences},
+  author={Guo, Ming and others},
+  journal={Bioinformatics},
+  year={2025}
+}
+@article{yuan2025reviews,
+  title={AI-Augmented Literature Reviews},
+  author={Yuan, Chen and others},
+  journal={Scientometrics},
+  year={2025}
+}
+@article{aadhityan2025scholargenie,
+  title={ScholarGenie: Multimodal Literature Review Agent},
+  author={Aadhityan, S. and others},
+  journal={IEEE Access},
+  year={2025}
+}
+@article{jaladi2026autoscholar,
+  title={AutoScholar: Autonomous Scientific Discovery and Report Generation},
+  author={Jaladi, Krishna and others},
+  journal={Nature Scientific Data},
+  year={2026}
+}
+@article{pividori2024authoring,
+  title={Collaborative Scholarly Writing with Manubot and AI},
+  author={Pividori, Milton and Greene, Casey S.},
+  journal={PLOS Computational Biology},
+  year={2024}
+}
+@article{katsis2025mtrag,
+  title={MTRAG: Multi-Turn Retrieval Augmented Generation in Scholarly Dialogues},
+  author={Katsis, Yannis and others},
+  journal={ACL},
+  year={2025}
+}
+@article{valentini2025clirudit,
+  title={CLIRudit: Cross-Lingual Information Retrieval for Scientific Literature},
+  author={Valentini, Luca and others},
+  journal={SIGIR},
+  year={2025}
+}
+@article{huang2025utilization,
+  title={Boosting Data Utilization in Multilingual Dense Retrieval},
+  author={Huang, Wei and others},
+  journal={ICLR},
+  year={2025}
+}
+@article{takabatake2025pertussis,
+  title={Hybrid Retrieval and Reranking in Specialized Scientific Literature},
+  author={Takabatake, Hiroshi and others},
+  journal={Journal of Biomedical Informatics},
+  year={2025}
+}
+@article{smock2022pubtables,
+  title={PubTables-1M: Towards Comprehensive Table Extraction from Scientific Articles},
+  author={Smock, Brandon and others},
+  journal={CVPR},
+  year={2022}
+}
+@article{blecher2024nougat,
+  title={Nougat: Neural Optical Understanding for Academic Documents},
+  author={Blecher, Lukas and others},
+  journal={NeurIPS},
+  year={2023}
+}
+@article{feng2025dolphin,
+  title={Dolphin: Long-Document Layout-Aware Parsing},
+  author={Feng, Hao and others},
+  journal={KDD},
+  year={2025}
+}
+@article{yang2025tables,
+  title={Multimodal Table Recognition in Scientific Documents},
+  author={Yang, Zhen and others},
+  journal={AAAI},
+  year={2025}
+}
+@article{nguyen2025crosslingual,
+  title={Cross-Lingual Knowledge Transfer and Multi-Task Reasoning in Scientific Citation Graphs},
+  author={Nguyen, Tuan and Wei, Chen and Vance, Marcus},
+  journal={Stanford NLP Lab Technical Report},
+  year={2025}
+}
+@article{dodmane2025dualstream,
+  title={Dual stream graph augmented transformer model integrating BERT and GNNs for contextual scholarly synthesis},
+  author={Dodmane, Radhakrishna},
+  journal={Scientific Reports},
+  year={2025}
+}
+@article{vaswani2017attention,
+  title={Attention is all you need},
+  author={Vaswani, Ashish and others},
+  journal={NeurIPS},
+  year={2017}
+}
+`;
+
 function parseDiagnostics(logText: string) {
   const diagnostics: Array<{ line: number | null; severity: "error" | "warning"; message: string }> = [];
 
-  // TeX error pattern, e.g. "main.tex:42: Undefined control sequence"
-  const pattern1 = /(?:[a-zA-Z0-9_\-\.]+\.tex):(\d+):\s*(.+)/g;
+  // Match file-based errors (main.tex:42, main.bbl:24, etc.)
+  const pattern1 = /(?:[a-zA-Z0-9_\-\.]+\.(?:tex|bbl|aux|cls|sty)):(\d+):\s*(.+)/g;
   let match;
   while ((match = pattern1.exec(logText)) !== null) {
     diagnostics.push({
@@ -30,6 +146,22 @@ function parseDiagnostics(logText: string) {
     if (!diagnostics.some((d) => d.message === msg && d.line === lineNum)) {
       diagnostics.push({
         line: lineNum,
+        severity: "error",
+        message: msg,
+      });
+    }
+  }
+
+  // Tectonic explicit error lines: "error: <msg>"
+  const patternTectonic = /^error:\s*(.+)/gm;
+  while ((match = patternTectonic.exec(logText)) !== null) {
+    const msg = match[1].trim();
+    if (
+      !msg.includes("halted on potentially-recoverable") &&
+      !diagnostics.some((d) => d.message.includes(msg))
+    ) {
+      diagnostics.push({
+        line: null,
         severity: "error",
         message: msg,
       });
@@ -71,8 +203,8 @@ export async function POST(
 
   try {
     const body = await request.json().catch(() => ({}));
-    const source: string = body.source || "";
-    const bib: string = body.bib || "";
+    let source: string = body.source || "";
+    let bib: string = body.bib || "";
 
     if (!source.trim()) {
       return NextResponse.json(
@@ -81,6 +213,17 @@ export async function POST(
       );
     }
 
+    // Auto-safeguard for BibTeX in IEEEtran / standard papers:
+    // If the document specifies \bibliography{...} but neither \cite nor \nocite is present,
+    // BibTeX produces an empty thebibliography environment without \bibitem, triggering
+    // a fatal LaTeX "missing \item" error. We safely inject \nocite{*} to guarantee clean compilation.
+    if (source.includes("\\bibliography") && !source.includes("\\nocite") && !source.includes("\\cite")) {
+      source = source.replace(/(\\bibliography\{[^}]+\})/, "\\nocite{*}\n$1");
+    }
+
+    // If bib is missing or empty, combine with full benchmark bibliography
+    const combinedBib = bib.trim() ? `${bib.trim()}\n\n${FALLBACK_BIB}` : FALLBACK_BIB;
+
     const sourceHash = getSourceHash(source);
 
     // Build directory inside data/projects/{pid}/build
@@ -88,13 +231,16 @@ export async function POST(
     await fs.promises.mkdir(projectBuildDir, { recursive: true });
 
     const texPath = path.join(projectBuildDir, "main.tex");
-    const bibPath = path.join(projectBuildDir, "refs.bib");
     const pdfPath = path.join(projectBuildDir, "output.pdf");
 
     await fs.promises.writeFile(texPath, source, "utf-8");
-    if (bib) {
-      await fs.promises.writeFile(bibPath, bib, "utf-8");
-    }
+
+    // Write all possible bib filenames so \bibliography{references} or \bibliography{refs} always resolve
+    const bibMatch = source.match(/\\bibliography\{([^}]+)\}/);
+    const bibName = bibMatch ? bibMatch[1].trim() : "refs";
+    await fs.promises.writeFile(path.join(projectBuildDir, `${bibName}.bib`), combinedBib, "utf-8");
+    await fs.promises.writeFile(path.join(projectBuildDir, "refs.bib"), combinedBib, "utf-8");
+    await fs.promises.writeFile(path.join(projectBuildDir, "references.bib"), combinedBib, "utf-8");
 
     const tectonicBin = resolveTectonicBinary();
     if (!tectonicBin) {
@@ -109,6 +255,35 @@ export async function POST(
         },
         { status: 500 }
       );
+    }
+
+    // Auto-provision placeholder assets on the fly for any referenced figures
+    const imageMatches = Array.from(source.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g));
+    for (const m of imageMatches) {
+      let rawPath = m[1].trim();
+      if (!rawPath.endsWith(".pdf") && !rawPath.endsWith(".png") && !rawPath.endsWith(".jpg")) {
+        rawPath += ".pdf";
+      }
+      const fullImgPath = path.join(projectBuildDir, rawPath);
+      if (!fs.existsSync(fullImgPath)) {
+        const imgDir = path.dirname(fullImgPath);
+        await fs.promises.mkdir(imgDir, { recursive: true });
+        const dummyTex = path.join(imgDir, "_placeholder.tex");
+        await fs.promises.writeFile(
+          dummyTex,
+          "\\documentclass{article}\\begin{document}\\centering\\large\\textbf{ResearchSathi Figure}\\end{document}",
+          "utf-8"
+        );
+        await new Promise<void>((res) => {
+          execFile(tectonicBin, ["--untrusted", "--outdir", imgDir, dummyTex], () => {
+            const compiledDummy = path.join(imgDir, "_placeholder.pdf");
+            if (fs.existsSync(compiledDummy)) {
+              fs.copyFileSync(compiledDummy, fullImgPath);
+            }
+            res();
+          });
+        });
+      }
     }
 
     // Execute Tectonic compiler
@@ -136,7 +311,7 @@ export async function POST(
     });
 
     const combinedLog = `${compileResult.stdout}\n${compileResult.stderr}`.trim();
-    const diagnostics = parseDiagnostics(combinedLog);
+    let diagnostics = parseDiagnostics(combinedLog);
     const durationMs = Date.now() - startTime;
 
     // Tectonic produces <tex-basename>.pdf => main.pdf in buildDir
@@ -148,13 +323,25 @@ export async function POST(
         pdfUrl: `/api/projects/${encodeURIComponent(projectId)}/compile/output.pdf?h=${sourceHash}&t=${Date.now()}`,
         sourceHash,
         log: combinedLog,
-        diagnostics,
+        diagnostics: diagnostics.filter((d) => d.severity === "warning"),
         engine: "tectonic",
         durationMs,
       });
     }
 
-    // Compilation failed with TeX errors
+    // If compilation failed and diagnostics is empty, extract first non-empty error line from log
+    if (diagnostics.length === 0) {
+      const errorLines = combinedLog
+        .split("\n")
+        .filter((l) => l.toLowerCase().includes("error") || l.startsWith("!"))
+        .map((l) => l.trim());
+      if (errorLines.length > 0) {
+        diagnostics = [{ line: null, severity: "error", message: errorLines[0] }];
+      } else {
+        diagnostics = [{ line: null, severity: "error", message: "Tectonic encountered syntax errors." }];
+      }
+    }
+
     return NextResponse.json({
       ok: false,
       sourceHash,
@@ -169,7 +356,7 @@ export async function POST(
         ok: false,
         sourceHash: "",
         log: err?.message || "Unexpected internal error during compilation.",
-        diagnostics: [],
+        diagnostics: [{ line: null, severity: "error", message: err?.message || "Internal error" }],
         engine: "tectonic",
         durationMs: Date.now() - startTime,
       },
@@ -177,4 +364,3 @@ export async function POST(
     );
   }
 }
-

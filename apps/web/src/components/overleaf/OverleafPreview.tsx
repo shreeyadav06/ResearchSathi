@@ -237,7 +237,7 @@ export const OverleafPreview: React.FC = () => {
                   title="Click to inspect Tectonic compiler errors"
                 >
                   <AlertCircle size={12} />
-                  Tectonic Error ({diagnostics.length})
+                  Tectonic Error {diagnostics.length > 0 ? `(${diagnostics.length})` : "(Click for log)"}
                 </span>
               )}
             </>
