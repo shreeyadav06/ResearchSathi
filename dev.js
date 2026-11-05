@@ -4,7 +4,7 @@ const fs = require('fs');
 
 const rootDir = __dirname;
 const backendDir = path.join(rootDir, 'backend');
-const frontendDir = path.join(rootDir, 'frontend');
+const frontendDir = path.join(rootDir, 'apps', 'web');
 
 console.log('\x1b[36m%s\x1b[0m', '======================================================');
 console.log('\x1b[36m%s\x1b[0m', '  ResearchSathi - Starting Frontend & Backend Together');
@@ -41,7 +41,7 @@ if (uvAvailable && fs.existsSync(venvPath)) {
 }
 
 console.log(`\x1b[34m[RUNNER]\x1b[0m Starting Backend on port 8000...`);
-console.log(`\x1b[34m[RUNNER]\x1b[0m Starting Frontend on port 5173...\n`);
+console.log(`\x1b[34m[RUNNER]\x1b[0m Starting Frontend on port 3000...\n`);
 
 // 2. Spawn Backend process
 const backendProcess = spawn(backendCmd, backendArgs, {

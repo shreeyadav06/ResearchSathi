@@ -240,6 +240,7 @@ export function SettingsModal({
                 <div className="flex flex-col gap-3">
                   <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gray-50 border border-gray-200/80 shadow-sm">
                     {user?.avatarUrl ? (
+                      /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={user.avatarUrl}
                         alt={user.fullName || "User Avatar"}

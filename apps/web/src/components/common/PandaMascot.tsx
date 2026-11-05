@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, useRef } from "react";
+import Image from "next/image";
 
 interface PandaMascotProps {
   size?: number | string;
@@ -106,13 +107,13 @@ export const PandaMascot: React.FC<PandaMascotProps> = ({
         }}
       >
         {/* Base Panda Mascot PNG - Clean, authentic smiling crescent eyes (^ ^) */}
-        <img
+        <Image
           src="/mascot-panda.png"
           alt="ResearchSathi Mascot Panda"
           width={numSize}
           height={numSize}
           className="w-full h-full object-contain pointer-events-none"
-          loading="eager"
+          priority
         />
       </div>
     </div>

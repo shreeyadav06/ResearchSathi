@@ -325,6 +325,7 @@ export function Navbar({
             className="flex items-center gap-2 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
           >
             {user?.avatarUrl ? (
+              /* eslint-disable-next-line @next/next/no-img-element */
               <img
                 src={user.avatarUrl}
                 alt={user.fullName || "User"}
