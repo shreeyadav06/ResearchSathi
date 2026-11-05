@@ -7,6 +7,7 @@ historical conversation turns. Allows the LLM to recall past equations,
 methodology decisions, and questions asked earlier in the session.
 """
 
+import os
 import re
 import numpy as np
 from typing import List, Dict, Any, Tuple, Optional, Callable
@@ -85,9 +86,11 @@ class ConversationMemoryManager:
         self,
         session_id: str,
         query: str,
-        recent_window_size: int = 4,
-        top_k_semantic: int = 3
+        recent_window_size: Optional[int] = None,
+        top_k_semantic: Optional[int] = None
     ) -> Tuple[List[Dict[str, Any]], List[Dict[str, Any]]]:
+        win_size = recent_window_size if recent_window_size is not None else int(os.getenv("RS_MEMORY_WINDOW", "4"))
+        k_sem = top_k_semantic if top_k_semantic is not None else int(os.getenv("RS_MEMORY_TOP_K", "3"))
         """
         Retrieves:
         1. Recent chronological message window (last N messages).
@@ -98,18 +101,18 @@ class ConversationMemoryManager:
             return [], []
 
         # Sliding window: last N messages
-        recent_window = all_messages[-recent_window_size:]
+        recent_window = all_messages[-win_size:]
         recent_ids = set(m["id"] for m in recent_window)
 
         # Semantic retrieval over older turns
         semantic_excerpts = []
-        if self.embed_fn and len(all_messages) > recent_window_size:
+        if self.embed_fn and len(all_messages) > win_size:
             try:
                 q_emb = self.embed_fn(query)
                 semantic_excerpts = search_conversation_vectors(
                     session_id=session_id,
                     query_embedding=q_emb,
-                    top_k=top_k_semantic,
+                    top_k=k_sem,
                     threshold=0.30,
                     exclude_message_ids=list(recent_ids)
                 )

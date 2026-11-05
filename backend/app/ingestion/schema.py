@@ -19,6 +19,13 @@ class ReferenceBlock(BaseModel):
     caption: Optional[str] = None
     level: Optional[int] = 1
     orientation: Optional[str] = "portrait"
+    section: Optional[str] = None
+    source_line_id: Optional[str] = None
+    char_start: Optional[int] = None
+    char_end: Optional[int] = None
+    bbox: Optional[List[float]] = None  # [x0, y0, x1, y1]
+    source_language: Optional[str] = None
+    translated_text: Optional[str] = None
 
 
 class ReferenceCounts(BaseModel):
@@ -54,7 +61,7 @@ class ReferenceDetail(ReferenceSummary):
 
 class Job(BaseModel):
     id: str
-    kind: str  # "parse" | "report"
+    kind: str  # "parse" | "report" | "synthesize_review"
     status: str = "queued"  # "queued" | "running" | "done" | "error"
     progress: float = 0.0  # 0.0 .. 1.0
     stage: str = "Initialized"
@@ -62,4 +69,3 @@ class Job(BaseModel):
     result: Optional[Any] = None
     createdAt: str = Field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
     updatedAt: str = Field(default_factory=lambda: time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()))
-

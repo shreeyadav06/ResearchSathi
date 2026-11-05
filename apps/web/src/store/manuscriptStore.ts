@@ -1,4 +1,4 @@
-﻿import { create } from "zustand";
+import { create } from "zustand";
 import { projectApi, DEFAULT_MANUSCRIPT_SOURCE } from "../services/projectApi";
 import { latexToSections } from "../utils/latexSync";
 import {
@@ -79,7 +79,7 @@ export function applyEditOps(source: string, ops: any[]): string {
       result = result.slice(0, op.from) + op.text + result.slice(op.to);
     } else if (op.op === "insert_at" && typeof op.at === "number") {
       result = result.slice(0, op.at) + op.text + result.slice(op.at);
-    } else if (op.op === "replace_section" && op.section) {
+    } else if ((op.op === "replace_section" || op.op === "upsert_section") && op.section) {
       const escapedSec = op.section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
       const secRegex = new RegExp(
         `(\\\\(?:chapter|section|subsection)\\*?\\{${escapedSec}\\}[\\s\\S]*?)(?=\\\\(?:chapter|section)\\*?\\{|\\\\end\\{document\\}|$)`,

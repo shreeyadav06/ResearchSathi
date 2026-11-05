@@ -34,13 +34,27 @@ def parse_with_pypdf(
     for idx, page in enumerate(reader.pages):
         page_num = idx + 1
         page_text = ""
+        layout_text = ""
+        plain_text = ""
         try:
-            page_text = page.extract_text(extraction_mode="layout") or page.extract_text() or ""
+            layout_text = page.extract_text(extraction_mode="layout") or ""
         except Exception:
-            try:
-                page_text = page.extract_text() or ""
-            except Exception:
-                pass
+            layout_text = ""
+        try:
+            plain_text = page.extract_text() or ""
+        except Exception:
+            plain_text = ""
+
+        layout_chars = len(re.sub(r'\s+', '', layout_text))
+        plain_chars = len(re.sub(r'\s+', '', plain_text))
+
+        # Enforce yield recovery: if layout extraction yields < 50% of plain text, recover body from plain text
+        if plain_chars > 0 and (layout_chars < 0.50 * plain_chars or (layout_chars < 120 and plain_chars >= 120)):
+            page_text = plain_text
+        elif layout_text.strip():
+            page_text = layout_text
+        else:
+            page_text = plain_text
 
         page_text = re.sub(r'[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]', '', page_text).strip()
         if page_num <= 2 and page_text:
@@ -70,10 +84,29 @@ def parse_with_pypdf(
         except Exception:
             pass
 
-        # Split page text into blocks
+        # Split page text into blocks with exact span tracking and bbox approximation
+        char_cursor = 0
         paragraphs = [p.strip() for p in page_text.split("\n\n") if p.strip()]
+        total_p = max(1, len(paragraphs))
+        page_h = float(page.mediabox.height) if page.mediabox else 792.0
+        page_w = float(page.mediabox.width) if page.mediabox else 612.0
+        block_h = page_h / total_p
+
         for p_idx, para in enumerate(paragraphs):
-            # Check if heading
+            c_start = page_text.find(para, char_cursor)
+            if c_start == -1:
+                c_start = char_cursor
+            c_end = c_start + len(para)
+            char_cursor = c_end
+
+            line_start = page_text[:c_start].count('\n') + 1
+            line_end = page_text[:c_end].count('\n') + 1
+            src_line_id = f"p{page_num}-L{line_start}-L{line_end}"
+
+            y_top = round(page_h - (p_idx * block_h), 1)
+            y_bot = round(max(0.0, y_top - block_h), 1)
+            bbox = [36.0, y_bot, round(page_w - 36.0, 1), y_top]
+
             is_heading = len(para) < 120 and (
                 re.match(r'^(?:[0-9]+(\.[0-9]+)*|[IVXLCDM]+\.?)\s+[A-Z]', para) or
                 re.match(r'^(ABSTRACT|INTRODUCTION|METHODOLOGY|METHODS|RESULTS|DISCUSSION|CONCLUSION|REFERENCES)\b', para, re.I)
@@ -84,10 +117,13 @@ def parse_with_pypdf(
                     type="heading",
                     page=page_num,
                     text=para,
-                    level=2
+                    level=2,
+                    source_line_id=src_line_id,
+                    char_start=c_start,
+                    char_end=c_end,
+                    bbox=bbox
                 ))
             else:
-                # Check for basic table
                 if "|" in para or "\t" in para:
                     counts.tables += 1
                     blocks.append(ReferenceBlock(
@@ -95,14 +131,22 @@ def parse_with_pypdf(
                         type="table",
                         page=page_num,
                         text=para,
-                        caption=f"Table {counts.tables} (Page {page_num})"
+                        caption=f"Table {counts.tables} (Page {page_num})",
+                        source_line_id=src_line_id,
+                        char_start=c_start,
+                        char_end=c_end,
+                        bbox=bbox
                     ))
                 else:
                     blocks.append(ReferenceBlock(
                         id=f"blk-tx-{page_num}-{p_idx+1}",
                         type="text",
                         page=page_num,
-                        text=para
+                        text=para,
+                        source_line_id=src_line_id,
+                        char_start=c_start,
+                        char_end=c_end,
+                        bbox=bbox
                     ))
 
         if page_text:
@@ -110,7 +154,11 @@ def parse_with_pypdf(
                 "id": f"sec-{page_num}",
                 "label": f"Page {page_num}",
                 "page": page_num,
-                "content": page_text
+                "content": page_text,
+                "source_line_id": f"p{page_num}-L1-L{page_text.count('\n')+1}",
+                "char_start": 0,
+                "char_end": len(page_text),
+                "bbox": [0.0, 0.0, page_w, page_h]
             })
 
     full_text = "\n\n".join(full_text_list)

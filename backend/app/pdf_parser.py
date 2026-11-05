@@ -74,8 +74,15 @@ def clean_scholarly_text(text: str) -> str:
     if not text:
         return ""
 
-    # 1. Unicode NFKC normalization (expands ligatures like fi -> f+i, normalizes math glyphs)
-    text = unicodedata.normalize('NFKC', text)
+    # 1. Unicode NFC normalization (preserves superscripts, subscripts & math glyphs)
+    text = unicodedata.normalize('NFC', text)
+    # Expand typographic ligatures without corrupting math superscripts/subscripts
+    ligatures = {
+        '\ufb00': 'ff', '\ufb01': 'fi', '\ufb02': 'fl', '\ufb03': 'ffi',
+        '\ufb04': 'ffl', '\ufb05': 'ft', '\ufb06': 'st'
+    }
+    for lig, rep in ligatures.items():
+        text = text.replace(lig, rep)
 
     # 2. Strip binary object remnants and replacement characters
     text = text.replace('\ufffd', '')  # Unicode replacement char (diamond ?)
@@ -940,15 +947,27 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
         except Exception:
             pass
 
+        layout_text = ""
+        plain_text = ""
         try:
-            raw_page_text = page.extract_text(extraction_mode="layout") or ""
+            layout_text = page.extract_text(extraction_mode="layout") or ""
         except Exception:
-            raw_page_text = ""
-        if not raw_page_text.strip():
-            try:
-                raw_page_text = page.extract_text() or ""
-            except Exception:
-                raw_page_text = ""
+            layout_text = ""
+        try:
+            plain_text = page.extract_text() or ""
+        except Exception:
+            plain_text = ""
+
+        layout_chars = len(re.sub(r'\s+', '', layout_text))
+        plain_chars = len(re.sub(r'\s+', '', plain_text))
+
+        # Enforce yield recovery: if layout extraction yields < 50% of plain text, recover body from plain text
+        if plain_chars > 0 and (layout_chars < 0.50 * plain_chars or (layout_chars < 120 and plain_chars >= 120)):
+            raw_page_text = plain_text
+        elif layout_text.strip():
+            raw_page_text = layout_text
+        else:
+            raw_page_text = plain_text
 
         text_with_tables, tables = extract_tables_from_layout(raw_page_text, page_num=page_num, is_landscape=is_page_landscape)
         page_tables[page_num] = tables
@@ -1067,16 +1086,35 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
                     "content": sec_text
                 })
 
+        p_dim = page_dimensions.get(page_num, {"width": 612.0, "height": 792.0})
+        p_w = float(p_dim.get("width", 612.0))
+        p_h = float(p_dim.get("height", 792.0))
+
         if page_sections:
+            sec_count = max(1, len(page_sections))
+            sec_h = p_h / sec_count
             for s_idx, p_sec in enumerate(page_sections):
+                s_text = p_sec["content"]
+                c_start = raw_text.find(s_text[:50]) if s_text else 0
+                if c_start == -1: c_start = 0
+                c_end = c_start + len(s_text)
+                l_start = raw_text[:c_start].count('\n') + 1
+                l_end = raw_text[:c_end].count('\n') + 1
+                y_top = round(p_h - (s_idx * sec_h), 1)
+                y_bot = round(max(0.0, y_top - sec_h), 1)
+
                 sections.append({
                     "id": f"sec-{len(sections) + 1}",
                     "label": p_sec["label"] if total_pages > 1 or p_sec["label"] != f"Page {page_num}" else "",
                     "page": page_num,
-                    "content": p_sec["content"],
+                    "content": s_text,
                     "images": p_imgs if s_idx == 0 else [],
                     "tables": p_tbls if s_idx == 0 else [],
-                    "orientation": page_orientations.get(page_num, "portrait")
+                    "orientation": page_orientations.get(page_num, "portrait"),
+                    "source_line_id": f"p{page_num}-L{l_start}-L{l_end}",
+                    "char_start": c_start,
+                    "char_end": c_end,
+                    "bbox": [36.0, y_bot, round(p_w - 36.0, 1), y_top]
                 })
         else:
             p_text = format_smart_paragraphs(lines).strip()
@@ -1088,7 +1126,11 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
                     "content": p_text,
                     "images": p_imgs,
                     "tables": p_tbls,
-                    "orientation": page_orientations.get(page_num, "portrait")
+                    "orientation": page_orientations.get(page_num, "portrait"),
+                    "source_line_id": f"p{page_num}-L1-L{raw_text.count('\n')+1}",
+                    "char_start": 0,
+                    "char_end": len(raw_text),
+                    "bbox": [0.0, 0.0, p_w, p_h]
                 })
 
     if not sections:

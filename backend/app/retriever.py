@@ -18,6 +18,7 @@ WHY PARAPHRASE-MULTILINGUAL-MINILM-L12-V2?
 
 import os
 import re
+import unicodedata
 import torch
 import numpy as np
 from typing import List, Dict, Any, Optional
@@ -52,7 +53,11 @@ class DocumentChunk:
         year: int = 2026,
         doi: str = "",
         language: str = "EN",
-        orientation: str = "portrait"
+        orientation: str = "portrait",
+        source_line_id: Optional[str] = None,
+        char_start: Optional[int] = None,
+        char_end: Optional[int] = None,
+        bbox: Optional[List[float]] = None
     ):
         self.chunk_id = chunk_id
         self.document_id = document_id
@@ -65,6 +70,10 @@ class DocumentChunk:
         self.doi = doi
         self.language = language
         self.orientation = orientation
+        self.source_line_id = source_line_id
+        self.char_start = char_start
+        self.char_end = char_end
+        self.bbox = bbox
 
 
 class CitationResult:
@@ -82,7 +91,13 @@ class CitationResult:
         year: int = 2026,
         doi: str = "",
         language: str = "EN",
-        orientation: str = "portrait"
+        orientation: str = "portrait",
+        source_line_id: Optional[str] = None,
+        char_start: Optional[int] = None,
+        char_end: Optional[int] = None,
+        bbox: Optional[List[float]] = None,
+        nli_status: Optional[str] = None,
+        nli_confidence: Optional[float] = None
     ):
         self.id = citation_id
         self.text = text
@@ -96,10 +111,16 @@ class CitationResult:
         self.doi = doi
         self.language = language
         self.orientation = orientation
+        self.source_line_id = source_line_id
+        self.char_start = char_start
+        self.char_end = char_end
+        self.bbox = bbox
+        self.nli_status = nli_status
+        self.nli_confidence = nli_confidence
 
     def to_dict(self) -> Dict[str, Any]:
         prefix = f"{self.paper_title} — " if self.paper_title else ""
-        return {
+        d = {
             "id": self.id,
             "text": f"{prefix}Section {self.section} (Page {self.page}): {self.text[:90]}...",
             "page": self.page,
@@ -111,13 +132,44 @@ class CitationResult:
             "year": self.year,
             "doi": self.doi,
             "language": self.language,
-            "orientation": self.orientation
+            "orientation": self.orientation,
+            "source_line_id": self.source_line_id,
+            "char_start": self.char_start,
+            "char_end": self.char_end,
+            "bbox": self.bbox
         }
+        if self.nli_status:
+            d["nli_status"] = self.nli_status
+        if self.nli_confidence is not None:
+            d["nli_confidence"] = round(self.nli_confidence, 4)
+        return d
 
 
 def tokenize_for_bm25(text: str) -> List[str]:
-    """Simple alphanumeric tokenization with lowercasing for BM25 keyword indexing."""
-    return [w.lower() for w in re.findall(r'\b[a-zA-Z0-9_-]+\b', text)]
+    """
+    Multilingual BM25 tokenizer:
+    - Normalizes text with NFC (preserving math symbols, super/subscripts).
+    - Extracts alphanumeric words including accented Latin (e.g. café, español, Über) and Greek letters (e.g. α, β, θ).
+    - Extracts CJK characters as unigrams and consecutive overlapping bigrams for fine-grained character-level indexing.
+    """
+    if not text:
+        return []
+    text = unicodedata.normalize('NFC', text)
+    tokens: List[str] = []
+    
+    # Extract standard unicode words (Latin accented, Greek, alphanumeric, underscore)
+    words = re.findall(r'[a-zA-Z0-9_\u00C0-\u024F\u0370-\u03FF]+', text.lower())
+    tokens.extend(words)
+    
+    # Extract CJK ideographs & Kana (\u4E00-\u9FFF, \u3040-\u30FF)
+    cjk_seqs = re.findall(r'[\u4e00-\u9fff\u3040-\u30ff]+', text)
+    for seq in cjk_seqs:
+        for i in range(len(seq)):
+            tokens.append(seq[i])
+            if i + 1 < len(seq):
+                tokens.append(seq[i:i+2])
+                
+    return tokens
 
 
 # ---------------------------------------------------------------------------
@@ -206,7 +258,16 @@ class SemanticRetriever:
             if not paragraphs and content.strip():
                 paragraphs = [content.strip()]
 
+            sec_line_id = sec.get("source_line_id")
+            sec_char_start = sec.get("char_start")
+            sec_char_end = sec.get("char_end")
+            sec_bbox = sec.get("bbox")
+            running_offset = 0
+
             for idx, para in enumerate(paragraphs):
+                p_start = (sec_char_start or 0) + running_offset
+                p_end = p_start + len(para)
+                running_offset += len(para) + 1
                 chunk = DocumentChunk(
                     chunk_id=f"{document_id}_{label}_{idx}",
                     document_id=document_id,
@@ -218,7 +279,11 @@ class SemanticRetriever:
                     year=year,
                     doi=doi,
                     language=sec.get("source_language", language).upper(),
-                    orientation=sec_orientation
+                    orientation=sec_orientation,
+                    source_line_id=sec_line_id or f"p{page}-L{idx*4+1}-L{idx*4+4}",
+                    char_start=p_start,
+                    char_end=p_end,
+                    bbox=sec_bbox or [72.0, 72.0, 540.0, 720.0]
                 )
                 new_chunks.append(chunk)
 
@@ -337,7 +402,11 @@ class SemanticRetriever:
                 year=chunk.year,
                 doi=chunk.doi,
                 language=chunk.language,
-                orientation=getattr(chunk, "orientation", "portrait")
+                orientation=getattr(chunk, "orientation", "portrait"),
+                source_line_id=chunk.source_line_id,
+                char_start=chunk.char_start,
+                char_end=chunk.char_end,
+                bbox=chunk.bbox
             )
 
             results.append({
@@ -354,7 +423,11 @@ class SemanticRetriever:
                 "year": chunk.year,
                 "doi": chunk.doi,
                 "language": chunk.language,
-                "orientation": getattr(chunk, "orientation", "portrait")
+                "orientation": getattr(chunk, "orientation", "portrait"),
+                "source_line_id": chunk.source_line_id,
+                "char_start": chunk.char_start,
+                "char_end": chunk.char_end,
+                "bbox": chunk.bbox
             })
 
             rank += 1

@@ -17,6 +17,7 @@ Grounding rules enforced here (not just requested in a prompt):
 import json
 import os
 import re
+import unicodedata
 import time
 from typing import Any, Callable, Dict, List, Optional
 
@@ -46,7 +47,15 @@ def latex_escape_text(text: str) -> str:
 
 
 def _tokens(text: str) -> List[str]:
-    return [w for w in re.findall(r"[a-zA-Z0-9]{3,}", (text or "").lower()) if w not in _STOP]
+    norm = unicodedata.normalize('NFC', text or '')
+    words = [w for w in re.findall(r"[a-zA-Z0-9_À-ɏͰ-Ͽ]{2,}", norm.lower()) if w not in _STOP]
+    cjk_seqs = re.findall(r'[一-鿿぀-ヿ]+', norm)
+    for seq in cjk_seqs:
+        for i in range(len(seq)):
+            words.append(seq[i])
+            if i + 1 < len(seq):
+                words.append(seq[i:i+2])
+    return words
 
 
 def _clean_sentence_block(text: str, limit: int) -> str:

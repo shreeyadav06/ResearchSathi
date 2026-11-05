@@ -21,12 +21,13 @@ MODELS:
 
 import torch
 import numpy as np
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
+import re
 from transformers import AutoTokenizer, AutoModelForSequenceClassification  # noqa: F401
 from app import model_runtime as mr
 
 # Standard NLI Label Mapping for Cross-Encoder / DeBERTa
-NLI_LABELS = ["CONTRADICTION", "NEUTRAL", "ENTAILED"]
+NLI_LABELS = ["CONTRADICTED", "NEUTRAL", "ENTAILED"]
 NLI_MODEL_ID = "cross-encoder/nli-deberta-v3-base"
 
 
@@ -156,9 +157,10 @@ class ClaimVerifier:
                 p_contradiction = confidence if status == "CONTRADICTED" else 0.10
                 p_neutral = 1.0 - p_entailed - p_contradiction
 
-            # Keep the premise that offers the highest evidential conviction
-            if confidence > best_score:
-                best_score = confidence
+            # Prioritize definitive empirical evidence (ENTAILED or CONTRADICTED) over vague NEUTRAL
+            effective_score = confidence + (0.20 if status in ("ENTAILED", "CONTRADICTED") else 0.0)
+            if effective_score > best_score:
+                best_score = effective_score
                 best_status = status
                 best_premise_data = p_item
                 best_probabilities = {
@@ -167,14 +169,129 @@ class ClaimVerifier:
                     "CONTRADICTION": round(p_contradiction, 4)
                 }
 
+        if best_status == "CONTRADICTION":
+            best_status = "CONTRADICTED"
+        final_conf = best_probabilities.get(best_status, best_probabilities.get("CONTRADICTION", round(best_score, 4)))
+        if final_conf > 1.0:
+            final_conf = 1.0
+
         return {
             "status": best_status,
-            "confidence": round(best_score, 4),
+            "confidence": round(final_conf, 4),
             "best_premise": best_premise_data.get("text", ""),
             "source_page": best_premise_data.get("page", 1),
             "source_section": best_premise_data.get("section", "Section"),
+            "source_line_id": best_premise_data.get("source_line_id"),
+            "char_start": best_premise_data.get("char_start"),
+            "char_end": best_premise_data.get("char_end"),
+            "bbox": best_premise_data.get("bbox"),
             "all_scores": best_probabilities
         }
+
+    def verify_response_claims(
+        self,
+        response_text: str,
+        citations: List[Dict[str, Any]],
+        retrieved_chunks: List[Dict[str, Any]],
+        strip_contradicted: bool = False
+    ) -> Tuple[str, List[Dict[str, Any]], Dict[str, Any]]:
+        """
+        Runs batched NLI verification across cited sentences against source premises.
+        Enforces a hard entailment gate:
+        - Labels each citation with nli_status (ENTAILED, NEUTRAL, CONTRADICTED) and nli_confidence.
+        - Attaches exact source_line_id, char_start, char_end, bbox.
+        - If strip_contradicted is True, removes or marks citations where status == 'CONTRADICTED'.
+        """
+        if not citations:
+            return response_text, [], {"total": 0, "entailed": 0, "neutral": 0, "contradicted": 0}
+
+        annotated_citations: List[Dict[str, Any]] = []
+        contradicted_keys = set()
+        status_counts = {"total": len(citations), "entailed": 0, "neutral": 0, "contradicted": 0}
+
+        # Split response into candidate claim sentences
+        sentences = [s.strip() for s in re.split(r'(?<=[.!?])\s+', response_text) if s.strip()]
+
+        for cit in citations:
+            cit_copy = dict(cit)
+            c_id = str(cit_copy.get("id") or "")
+            c_key = str(cit_copy.get("citeKey") or "")
+            c_doc_id = str(cit_copy.get("documentId") or cit_copy.get("paperId") or cit_copy.get("refId") or "")
+
+            # 1. Identify claim sentence corresponding to this citation
+            claim_sentence = ""
+            for s in sentences:
+                if (c_id and f"[{c_id}]" in s) or (c_key and f"[{c_key}]" in s) or (c_key and f"\\cite{{{c_key}}}" in s):
+                    claim_sentence = s
+                    break
+            if not claim_sentence:
+                claim_sentence = cit_copy.get("snippetText") or cit_copy.get("snippet") or cit_copy.get("text") or response_text[:200]
+
+            # 2. Gather candidate premises for this citation
+            premises = []
+            for ch in retrieved_chunks:
+                ch_doc = str(ch.get("document_id") or ch.get("refId") or "")
+                ch_key = str(ch.get("citeKey") or "")
+                if (c_doc_id and ch_doc == c_doc_id) or (c_key and ch_key == c_key) or not c_doc_id:
+                    premises.append({
+                        "text": ch.get("raw_text") or ch.get("text") or "",
+                        "page": ch.get("page", 1),
+                        "section": ch.get("section", "GENERAL"),
+                        "source_line_id": ch.get("source_line_id"),
+                        "char_start": ch.get("char_start"),
+                        "char_end": ch.get("char_end"),
+                        "bbox": ch.get("bbox")
+                    })
+
+            if not premises and retrieved_chunks:
+                premises = [
+                    {
+                        "text": ch.get("raw_text") or ch.get("text") or "",
+                        "page": ch.get("page", 1),
+                        "section": ch.get("section", "GENERAL"),
+                        "source_line_id": ch.get("source_line_id"),
+                        "char_start": ch.get("char_start"),
+                        "char_end": ch.get("char_end"),
+                        "bbox": ch.get("bbox")
+                    }
+                    for ch in retrieved_chunks
+                ]
+
+            v_res = self.verify_claim(claim_sentence, premises)
+            st = v_res.get("status", "NEUTRAL")
+            conf = v_res.get("confidence", 0.70)
+
+            cit_copy["nli_status"] = st
+            cit_copy["nli_confidence"] = conf
+            if v_res.get("source_line_id") and not cit_copy.get("source_line_id"):
+                cit_copy["source_line_id"] = v_res["source_line_id"]
+            if v_res.get("bbox") and not cit_copy.get("bbox"):
+                cit_copy["bbox"] = v_res["bbox"]
+            if v_res.get("char_start") is not None and cit_copy.get("char_start") is None:
+                cit_copy["char_start"] = v_res["char_start"]
+            if v_res.get("char_end") is not None and cit_copy.get("char_end") is None:
+                cit_copy["char_end"] = v_res["char_end"]
+
+            if st == "ENTAILED":
+                status_counts["entailed"] += 1
+            elif st == "CONTRADICTED":
+                status_counts["contradicted"] += 1
+                if c_key:
+                    contradicted_keys.add(c_key)
+                if c_id:
+                    contradicted_keys.add(c_id)
+            else:
+                status_counts["neutral"] += 1
+
+            annotated_citations.append(cit_copy)
+
+        verified_text = response_text
+        if strip_contradicted and contradicted_keys:
+            for k in contradicted_keys:
+                verified_text = re.sub(rf"\\cite\{{[^}}]*\b{re.escape(k)}\b[^}}]*\}}", "", verified_text)
+                verified_text = re.sub(rf"\[{re.escape(k)}\]", "[UNVERIFIED]", verified_text)
+
+        return verified_text, annotated_citations, status_counts
 
 
 # ---------------------------------------------------------------------------

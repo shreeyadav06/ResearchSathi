@@ -317,10 +317,12 @@ def get_messages(session_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         cursor = conn.cursor()
         cursor.execute(
             """
-            SELECT * FROM messages 
-            WHERE session_id = ?
-            ORDER BY created_at ASC
-            LIMIT ?
+            SELECT * FROM (
+                SELECT * FROM messages 
+                WHERE session_id = ?
+                ORDER BY created_at DESC
+                LIMIT ?
+            ) ORDER BY created_at ASC
             """,
             (session_id, limit)
         )

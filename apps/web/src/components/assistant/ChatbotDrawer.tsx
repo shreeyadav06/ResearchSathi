@@ -11,6 +11,9 @@ import {
   Copy,
   Check,
   RotateCcw,
+  ShieldCheck,
+  AlertCircle,
+  HelpCircle,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { MockPaper } from "@/lib/mock-data";
@@ -20,7 +23,22 @@ interface ChatMessage {
   sender: "user" | "ai";
   text: string;
   timestamp: string;
-  citations?: Array<{ title: string; year?: number; doi?: string }>;
+  citations?: Array<{
+    title: string;
+    year?: number;
+    doi?: string;
+    page?: number;
+    nli_status?: "ENTAILED" | "NEUTRAL" | "CONTRADICTED";
+    nli_confidence?: number;
+    source_line_id?: string;
+    bbox?: number[];
+  }>;
+  verificationSummary?: {
+    total: number;
+    entailed: number;
+    neutral: number;
+    contradicted: number;
+  };
 }
 
 interface ChatbotDrawerProps {
@@ -81,20 +99,31 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           query: q,
-          paper_id: activePaper?.id || null,
-          paper_title: activePaper?.title || null,
-          abstract: activePaper?.abstract || null,
+          documentId: activePaper?.id || "all",
+          sessionId: "default-session",
+          mode: "qa",
         }),
       });
 
       if (res.ok) {
-        const data = await res.json();
+        const resJson = await res.json();
+        const data = resJson.data || resJson;
         const aiMsg: ChatMessage = {
           id: `ai-${Date.now()}`,
           sender: "ai",
-          text: data.reply || data.answer || "Analyzed your request against retrieved scholarly context.",
+          text: data.text || data.reply || data.answer || "Analyzed your request against retrieved scholarly context.",
           timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          citations: data.citations || (activePaper ? [{ title: activePaper.title, year: activePaper.year, doi: activePaper.doi }] : undefined),
+          citations: (data.citations || []).map((c: any) => ({
+            title: c.paperTitle || c.title || (activePaper ? activePaper.title : "Scholarly Evidence"),
+            year: c.year || activePaper?.year || 2026,
+            doi: c.doi || activePaper?.doi,
+            page: c.page || 1,
+            nli_status: c.nli_status,
+            nli_confidence: c.nli_confidence,
+            source_line_id: c.source_line_id,
+            bbox: c.bbox,
+          })),
+          verificationSummary: data.verificationSummary,
         };
         setMessages((prev) => [...prev, aiMsg]);
       } else {
@@ -178,18 +207,49 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             >
               <div className="whitespace-pre-wrap">{m.text}</div>
 
-              {/* Inline Citations */}
+              {/* Inline Citations & NLI Entailment Badges */}
               {m.citations && m.citations.length > 0 && (
-                <div className="mt-2 pt-2 border-t border-gray-200/60 flex flex-wrap gap-1.5">
-                  {m.citations.map((c, i) => (
-                    <span
-                      key={i}
-                      className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded bg-white border border-gray-200 text-[10px] text-teal-700 font-medium truncate max-w-full"
-                    >
-                      <BookOpen size={9} />
-                      <span className="truncate">{c.title} ({c.year || 2026})</span>
-                    </span>
-                  ))}
+                <div className="mt-2.5 pt-2 border-t border-gray-200/70 flex flex-col gap-1.5">
+                  <div className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                    <ShieldCheck size={11} className="text-teal-600" />
+                    <span>Attributed Citations ({m.citations.length})</span>
+                  </div>
+                  <div className="flex flex-wrap gap-1.5">
+                    {m.citations.map((c, i) => (
+                      <div
+                        key={i}
+                        className="inline-flex items-center gap-1.5 px-2 py-1 rounded bg-white border border-gray-200 shadow-xs text-[10px] max-w-full"
+                      >
+                        <BookOpen size={10} className="text-gray-500 shrink-0" />
+                        <span className="font-medium text-gray-700 truncate max-w-[140px]">{c.title}</span>
+                        {c.page && <span className="text-gray-400">p.{c.page}</span>}
+                        {c.source_line_id && (
+                          <span className="font-mono text-[9px] px-1 py-0.2 bg-gray-100 text-gray-600 rounded">
+                            {c.source_line_id}
+                          </span>
+                        )}
+                        {c.nli_status && (
+                          <span
+                            className={`inline-flex items-center gap-0.5 px-1.5 py-0.2 rounded font-semibold text-[9px] ${
+                              c.nli_status === "ENTAILED"
+                                ? "bg-emerald-50 text-emerald-700 border border-emerald-200"
+                                : c.nli_status === "CONTRADICTED"
+                                ? "bg-rose-50 text-rose-700 border border-rose-200"
+                                : "bg-amber-50 text-amber-700 border border-amber-200"
+                            }`}
+                          >
+                            {c.nli_status === "ENTAILED" && <Check size={9} />}
+                            {c.nli_status === "CONTRADICTED" && <AlertCircle size={9} />}
+                            {c.nli_status === "NEUTRAL" && <HelpCircle size={9} />}
+                            <span>{c.nli_status}</span>
+                            {c.nli_confidence && (
+                              <span>{Math.round(c.nli_confidence * 100)}%</span>
+                            )}
+                          </span>
+                        )}
+                      </div>
+                    ))}
+                  </div>
                 </div>
               )}
             </div>

@@ -2,7 +2,7 @@ export type JobStatus = "queued" | "running" | "done" | "error";
 
 export interface Job {
   id: string;
-  kind: "parse" | "report";
+  kind: "parse" | "report" | "synthesize_review";
   status: JobStatus;
   progress: number;
   stage: string;
@@ -22,6 +22,13 @@ export interface ReferenceBlock {
   caption?: string;
   level?: number;
   orientation?: string;
+  section?: string;
+  source_line_id?: string;
+  char_start?: number;
+  char_end?: number;
+  bbox?: number[]; // [x0, y0, x1, y1]
+  source_language?: string;
+  translated_text?: string;
 }
 
 export interface ReferenceCounts {
@@ -57,6 +64,12 @@ export interface ReferenceDetail extends ReferenceSummary {
     label: string;
     page: number;
     content: string;
+    source_line_id?: string;
+    char_start?: number;
+    char_end?: number;
+    bbox?: number[];
+    source_language?: string;
+    translated_content?: string;
   }>;
 }
 
@@ -89,6 +102,7 @@ export type EditOp =
   | { op: "insert_at"; at: number; text: string }
   | { op: "replace_section"; section: string; text: string }
   | { op: "insert_after_section"; section: string; text: string }
+  | { op: "upsert_section"; section: string; text: string }
   | { op: "replace_document"; text: string };
 
 export interface AiEditResponse {
@@ -104,12 +118,28 @@ export interface CitationReference {
   refId: string;
   page: number;
   snippet: string;
+  source_line_id?: string;
+  char_start?: number;
+  char_end?: number;
+  bbox?: number[];
+  nli_status?: "ENTAILED" | "NEUTRAL" | "CONTRADICTED";
+  nli_confidence?: number;
+}
+
+export interface VerificationSummary {
+  total_claims: number;
+  entailed_count: number;
+  neutral_count: number;
+  contradicted_count: number;
+  support_rate: number;
+  model_used: string;
 }
 
 export interface AiChatResponse {
   reply: string;
   citations: CitationReference[];
   suggestedEdit?: AiEditResponse;
+  verificationSummary?: VerificationSummary;
 }
 
 export interface ParserHealth {
@@ -118,4 +148,3 @@ export interface ParserHealth {
   latex: { ok: boolean; engine: string; detail: string };
   llm: { ok: boolean; backend: string; detail: string };
 }
-
