@@ -6,7 +6,14 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
 import { CheckCircle2, ArrowLeft, Loader2, UserCheck, Sparkles } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
-import { loginUser, signupUser, loginAsGuest, getGuestUsageStatus } from "@/lib/auth";
+import {
+  loginUser,
+  signupUser,
+  loginWithGoogle,
+  resetUserPassword,
+  loginAsGuest,
+  getGuestUsageStatus,
+} from "@/lib/auth";
 
 interface AuthCardProps {
   mode: "login" | "signup" | "forgot";
@@ -72,10 +79,9 @@ export function AuthCard({ mode }: AuthCardProps) {
 
     try {
       if (isForgot) {
-        setTimeout(() => {
-          setLoading(false);
-          setSuccessMsg("Password reset email sent! Check your inbox.");
-        }, 600);
+        await resetUserPassword(email);
+        setSuccessMsg("Password reset email sent! Check your inbox.");
+        setLoading(false);
         return;
       }
 
@@ -91,7 +97,24 @@ export function AuthCard({ mode }: AuthCardProps) {
         router.push(getDestination());
       }, 700);
     } catch (err: any) {
-      setErrorMsg(err.message || "Authentication failed");
+      const msg = err?.message || "Authentication failed";
+      if (
+        msg.includes("auth/invalid-credential") ||
+        msg.includes("auth/wrong-password") ||
+        msg.includes("auth/user-not-found")
+      ) {
+        setErrorMsg("Invalid email or password combination.");
+      } else if (msg.includes("auth/email-already-in-use")) {
+        setErrorMsg("An account with this email already exists. Try logging in.");
+      } else if (msg.includes("auth/weak-password")) {
+        setErrorMsg("Password should be at least 6 characters.");
+      } else if (msg.includes("auth/missing-password")) {
+        setErrorMsg("Please enter your password.");
+      } else if (msg.includes("auth/invalid-email")) {
+        setErrorMsg("Please enter a valid email address.");
+      } else {
+        setErrorMsg(msg);
+      }
     } finally {
       setLoading(false);
     }
@@ -181,15 +204,29 @@ export function AuthCard({ mode }: AuthCardProps) {
         <>
           <button
             type="button"
+            disabled={loading}
             onClick={async () => {
               setLoading(true);
-              await loginUser(email || "google.researcher@univ.edu", "google_sso");
-              setSuccessMsg("Signed in with Google! Opening dashboard...");
-              setTimeout(() => {
-                router.push(getDestination());
-              }, 700);
+              setErrorMsg("");
+              try {
+                const user = await loginWithGoogle();
+                setSuccessMsg(`Welcome, ${user.fullName || "Scholar"}! Opening dashboard...`);
+                setTimeout(() => {
+                  router.push(getDestination());
+                }, 600);
+              } catch (err: any) {
+                if (err?.code === "auth/popup-closed-by-user") {
+                  setErrorMsg("Google sign-in was cancelled.");
+                } else if (err?.code === "auth/cancelled-popup-request") {
+                  // Another popup request was triggered
+                } else {
+                  setErrorMsg(err?.message || "Google sign-in failed. Please try again.");
+                }
+              } finally {
+                setLoading(false);
+              }
             }}
-            className="w-full py-2.5 px-4 border border-gray-300 hover:border-black rounded-full text-xs font-semibold text-gray-800 hover:bg-gray-50 transition-all flex items-center justify-center gap-2 shadow-sm"
+            className="w-full py-2.5 px-4 border border-gray-300 hover:border-black rounded-full text-xs font-semibold text-gray-800 hover:bg-gray-50 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path

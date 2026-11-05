@@ -1,3 +1,14 @@
+import {
+  signInWithGooglePopup,
+  signInWithEmail as fbSignInWithEmail,
+  signUpWithEmail as fbSignUpWithEmail,
+  sendPasswordReset as fbSendPasswordReset,
+  logoutFirebase,
+  subscribeToFirebaseAuthState,
+  isFirebaseConfigured,
+  type FirebaseUser,
+} from "./firebase";
+
 export interface User {
   id: string;
   email: string;
@@ -7,6 +18,7 @@ export interface User {
   createdAt: string;
   isGuest?: boolean;
   guestExpiresAt?: number;
+  authProvider?: "google" | "email" | "guest";
 }
 
 const STORAGE_KEY = "rr_user_session";
@@ -67,8 +79,20 @@ export function getStoredUser(): User | null {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
       const user = JSON.parse(raw) as User;
+
+      // Purge legacy mock data if present
+      if (
+        user.email === "google.researcher@univ.edu" ||
+        user.fullName === "Google Researcher" ||
+        user.id === "usr_google_mock"
+      ) {
+        localStorage.removeItem(STORAGE_KEY);
+        document.cookie = `rr_session=; path=/; max-age=0; SameSite=Lax`;
+        return null;
+      }
+
       // Auto-expire guest if 1 hour limit reached
-      if (user.isGuest || user.id?.startsWith("guest_")) {
+      if (user.isGuest || user.id?.startsWith("guest_") || user.authProvider === "guest") {
         const status = getGuestUsageStatus();
         if (!status.allowed) {
           logoutUser();
@@ -98,7 +122,40 @@ export function setStoredUser(user: User | null): void {
   }
 }
 
+export async function loginWithGoogle(): Promise<User> {
+  const cred = await signInWithGooglePopup();
+  const fbUser = cred.user;
+  const user: User = {
+    id: fbUser.uid,
+    email: fbUser.email || "scholar@researchsathi.org",
+    fullName: fbUser.displayName || fbUser.email?.split("@")[0] || "Researcher",
+    institution: "Academic Institution",
+    avatarUrl: fbUser.photoURL || undefined,
+    createdAt: new Date().toISOString(),
+    isGuest: false,
+    authProvider: "google",
+  };
+  setStoredUser(user);
+  return user;
+}
+
 export async function loginUser(email: string, password: string): Promise<User> {
+  if (isFirebaseConfigured) {
+    const cred = await fbSignInWithEmail(email, password);
+    const fbUser = cred.user;
+    const user: User = {
+      id: fbUser.uid,
+      email: fbUser.email || email,
+      fullName: fbUser.displayName || email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
+      institution: "Academic Institution",
+      avatarUrl: fbUser.photoURL || undefined,
+      createdAt: new Date().toISOString(),
+      isGuest: false,
+      authProvider: "email",
+    };
+    setStoredUser(user);
+    return user;
+  }
   const user: User = {
     id: `usr_${Date.now()}`,
     email,
@@ -106,12 +163,34 @@ export async function loginUser(email: string, password: string): Promise<User> 
     institution: "Independent Researcher",
     createdAt: new Date().toISOString(),
     isGuest: false,
+    authProvider: "email",
   };
   setStoredUser(user);
   return user;
 }
 
-export async function signupUser(email: string, password: string, fullName: string, institution?: string): Promise<User> {
+export async function signupUser(
+  email: string,
+  password: string,
+  fullName: string,
+  institution?: string
+): Promise<User> {
+  if (isFirebaseConfigured) {
+    const cred = await fbSignUpWithEmail(email, password, fullName);
+    const fbUser = cred.user;
+    const user: User = {
+      id: fbUser.uid,
+      email: fbUser.email || email,
+      fullName: fullName || fbUser.displayName || email.split("@")[0],
+      institution: institution || "Academic Institution",
+      avatarUrl: fbUser.photoURL || undefined,
+      createdAt: new Date().toISOString(),
+      isGuest: false,
+      authProvider: "email",
+    };
+    setStoredUser(user);
+    return user;
+  }
   const user: User = {
     id: `usr_${Date.now()}`,
     email,
@@ -119,9 +198,16 @@ export async function signupUser(email: string, password: string, fullName: stri
     institution: institution || "Academic Institution",
     createdAt: new Date().toISOString(),
     isGuest: false,
+    authProvider: "email",
   };
   setStoredUser(user);
   return user;
+}
+
+export async function resetUserPassword(email: string): Promise<void> {
+  if (isFirebaseConfigured) {
+    await fbSendPasswordReset(email);
+  }
 }
 
 export async function loginAsGuest(): Promise<User> {
@@ -152,17 +238,53 @@ export async function loginAsGuest(): Promise<User> {
 
   const guestUser: User = {
     id: `guest_${now}`,
-    email: "guest.researcher@researchsathi.org",
-    fullName: "Guest Researcher",
+    email: "guest@researchsathi.org",
+    fullName: "Guest",
     institution: "Open Science Initiative",
     createdAt: new Date().toISOString(),
     isGuest: true,
     guestExpiresAt: windowData.expiresAt,
+    authProvider: "guest",
   };
   setStoredUser(guestUser);
   return guestUser;
 }
 
 export function logoutUser(): void {
+  logoutFirebase().catch(() => {});
   setStoredUser(null);
+}
+
+export function subscribeToAuth(callback: (user: User | null) => void): () => void {
+  if (typeof window === "undefined") return () => {};
+
+  // First notify with current stored user
+  const initial = getStoredUser();
+  if (initial) {
+    callback(initial);
+  }
+
+  // Subscribe to Firebase auth state changes
+  return subscribeToFirebaseAuthState((fbUser) => {
+    if (fbUser) {
+      const googleUser: User = {
+        id: fbUser.uid,
+        email: fbUser.email || "scholar@researchsathi.org",
+        fullName: fbUser.displayName || fbUser.email?.split("@")[0] || "Researcher",
+        institution: "Academic Institution",
+        avatarUrl: fbUser.photoURL || undefined,
+        createdAt: new Date().toISOString(),
+        isGuest: false,
+        authProvider: "google",
+      };
+      setStoredUser(googleUser);
+      callback(googleUser);
+    } else {
+      const current = getStoredUser();
+      if (!current?.isGuest) {
+        // If logged out from Firebase and not a guest, clear session
+        callback(null);
+      }
+    }
+  });
 }
