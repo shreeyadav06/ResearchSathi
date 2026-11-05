@@ -77,12 +77,7 @@ export default function HomePage() {
             </span>
           </Link>
 
-          {/* Center Navigation Links */}
-          <nav className="rr-nav-links">
-            <a href="#features" className="rr-nav-link">Capabilities</a>
-            <a href="#workflow" className="rr-nav-link">Workflow</a>
-            <a href="#architecture" className="rr-nav-link">Neural Core</a>
-          </nav>
+
 
           {/* Right Action Buttons */}
           <div className="rr-nav-actions">
