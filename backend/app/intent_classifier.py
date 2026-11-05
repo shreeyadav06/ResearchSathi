@@ -79,7 +79,7 @@ class CitationIntentClassifier:
             "Background": round(p_bg, 3)
         }
 
-        top_intent = max(scores, key=scores.get)
+        top_intent = max(scores, key=lambda k: scores[k])
 
         return {
             "intent": top_intent,

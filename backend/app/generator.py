@@ -365,7 +365,8 @@ def synthesize_multilingual_research_paper(
     ]
     for sec in sections:
         html_parts.append(f"<h2>{sec['title']}</h2>")
-        for para in sec["content"].split("\n\n"):
+        sec_content = str(sec.get("content") or "")
+        for para in sec_content.split("\n\n"):
             clean_p = para.strip().replace("\n", "<br/>")
             if clean_p:
                 html_parts.append(f"<p>{clean_p}</p>")
@@ -378,7 +379,7 @@ def synthesize_multilingual_research_paper(
         f"**Abstract:** *{abstract_text}*"
     ]
     for sec in sections:
-        md_parts.append(f"## {sec['title']}\n{sec['content']}")
+        md_parts.append(f"## {sec['title']}\n{str(sec.get('content') or '')}")
     markdown_output = "\n\n".join(md_parts)
 
     return {
