@@ -202,16 +202,29 @@ export function PaperDetailPanel({
                 </span>
               </div>
 
-              {paper.doi && (
-                <a
-                  href={`https://doi.org/${paper.doi}`}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="flex items-center gap-1 text-teal-700 hover:text-teal-900 font-semibold text-[11px]"
-                >
-                  DOI <ExternalLink className="w-3 h-3" />
-                </a>
-              )}
+              <div className="flex items-center gap-2">
+                {paper.pdfUrl && (
+                  <a
+                    href={paper.pdfUrl}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
+                    title="Open full-text PDF"
+                  >
+                    View PDF <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+                {paper.doi && (
+                  <a
+                    href={`https://doi.org/${paper.doi}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="flex items-center gap-1 text-teal-700 hover:text-teal-900 font-semibold text-[11px]"
+                  >
+                    DOI <ExternalLink className="w-3 h-3" />
+                  </a>
+                )}
+              </div>
             </div>
 
             {/* Abstract Section */}

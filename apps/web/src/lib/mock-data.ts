@@ -10,6 +10,8 @@ export interface MockPaper {
   similarCount: number;
   abstract: string;
   keywords: string[];
+  pdfUrl?: string;
+  paperUrl?: string;
   isOpenAccess?: boolean;
   isIncomplete?: boolean;
 }

@@ -270,6 +270,24 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (results && results.length > 0) {
           setSearchResults(results);
           setSelectedSeedIds([results[0].id]);
+          setActivePaper(results[0]);
+
+          // Automatically build real-time interactive graph from discovered papers
+          try {
+            const recRes = await fetch("/api/recommendations", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({ seedIds: [results[0].id], papers: results }),
+            });
+            if (recRes.ok) {
+              const recData = await recRes.json();
+              if (recData.graph) {
+                setGraphData(recData.graph);
+              }
+            }
+          } catch (graphErr) {
+            console.warn("Failed to generate graph from search results:", graphErr);
+          }
         } else {
           throw new Error("No results from search");
         }
@@ -286,6 +304,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         setSearchResults(results);
         if (results.length > 0) {
           setSelectedSeedIds([results[0].id]);
+          setActivePaper(results[0]);
         } else {
           setSelectedSeedIds([]);
         }
@@ -306,7 +325,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const res = await fetch("/api/recommendations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seedIds: selectedSeedIds }),
+        body: JSON.stringify({ seedIds: selectedSeedIds, papers: searchResults }),
       });
       if (res.ok) {
         const data = await res.json();

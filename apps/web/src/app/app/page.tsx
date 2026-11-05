@@ -47,7 +47,7 @@ import {
 
 } from "@/lib/mock-data";
 
-import { getStoredUser, logoutUser, getGuestUsageStatus, User } from "@/lib/auth";
+import { getStoredUser, logoutUser, getGuestUsageStatus, subscribeToAuth, User } from "@/lib/auth";
 
 /*
 
@@ -169,6 +169,13 @@ function DashboardContent() {
       }
     }
 
+    // Subscribe to real-time auth changes (e.g. Firebase Google Auth)
+    const unsub = subscribeToAuth((activeUser) => {
+      if (activeUser) {
+        setUser(activeUser);
+      }
+    });
+
     // Interval to detect guest expiration (1 hour limit)
     const timer = setInterval(() => {
       const active = getStoredUser();
@@ -176,7 +183,10 @@ function DashboardContent() {
         router.push("/signup?reason=guest_expired");
       }
     }, 5000);
-    return () => clearInterval(timer);
+    return () => {
+      unsub();
+      clearInterval(timer);
+    };
   }, [router]);
 
   const {
@@ -710,6 +720,11 @@ function DashboardContent() {
           onUpdateFilters={() => {}}
 
           onClose={() => setShowSettingsModal(false)}
+
+          onLogout={() => {
+            logoutUser();
+            router.push("/login");
+          }}
 
         />
 

@@ -36,6 +36,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     updateBib,
     saveManuscript,
     compileManuscript,
+    autoCompile,
     diagnostics,
     references,
     pendingPatch,
@@ -165,6 +166,8 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
 
   const editorRef = useRef<ReactCodeMirrorRef>(null);
 
+  const autoCompileTimerRef = useRef<any>(null);
+
   const handleChange = useCallback(
     (value: string) => {
       if (activeFile === "main.tex") {
@@ -172,8 +175,16 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
       } else {
         updateBib(value);
       }
+
+      // Live debounced real-time Tectonic compilation (Overleaf parity)
+      if (autoCompile) {
+        if (autoCompileTimerRef.current) clearTimeout(autoCompileTimerRef.current);
+        autoCompileTimerRef.current = setTimeout(() => {
+          compileManuscript();
+        }, 1500);
+      }
     },
-    [activeFile, updateSource, updateBib]
+    [activeFile, updateSource, updateBib, autoCompile, compileManuscript]
   );
 
   const lastSelRef = useRef<{ from: number; to: number; text: string }>({ from: 0, to: 0, text: "" });
