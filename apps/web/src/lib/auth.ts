@@ -17,14 +17,7 @@ export function getStoredUser(): User | null {
   } catch (e) {
     console.error("Failed to read user session", e);
   }
-  // Default demo user matching credentials provided
-  return {
-    id: "user_emperordevs",
-    email: "emperordevs2006@gmail.com",
-    fullName: "Emperor Devs",
-    institution: "Autonomous Intelligence Lab",
-    createdAt: new Date().toISOString(),
-  };
+  return null;
 }
 
 export function setStoredUser(user: User | null): void {
@@ -64,6 +57,18 @@ export async function signupUser(email: string, password: string, fullName: stri
   };
   setStoredUser(user);
   return user;
+}
+
+export async function loginAsGuest(): Promise<User> {
+  const guestUser: User = {
+    id: `guest_${Date.now()}`,
+    email: "guest.researcher@researchsathi.org",
+    fullName: "Guest Researcher",
+    institution: "Open Science Initiative",
+    createdAt: new Date().toISOString(),
+  };
+  setStoredUser(guestUser);
+  return guestUser;
 }
 
 export function logoutUser(): void {

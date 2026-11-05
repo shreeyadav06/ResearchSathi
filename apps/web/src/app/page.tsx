@@ -22,7 +22,7 @@ import {
   ArrowRight,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
-import { getStoredUser, logoutUser, User } from "@/lib/auth";
+import { getStoredUser, logoutUser, loginAsGuest, User } from "@/lib/auth";
 import "@/components/landing/LandingPage.css";
 
 export default function HomePage() {
@@ -58,8 +58,8 @@ export default function HomePage() {
 
   const handleLogout = () => {
     logoutUser();
+    setCurrentUser(null);
     setProfileDropdownOpen(false);
-    router.push("/login");
   };
 
   return (
@@ -86,80 +86,115 @@ export default function HomePage() {
 
           {/* Right Action Buttons */}
           <div className="rr-nav-actions">
-            <Link href="/app" className="rr-btn-black">
-              <span>Workspace</span>
-              <ArrowRight size={14} className="ml-1.5" />
-            </Link>
+            {currentUser ? (
+              <>
+                <Link href="/app" className="rr-btn-black">
+                  <span>Workspace</span>
+                  <ArrowRight size={14} className="ml-1.5" />
+                </Link>
 
-            {/* Profile Avatar Popover Trigger */}
-            <div className="rr-profile-wrapper" ref={dropdownRef}>
-              <button
-                type="button"
-                onClick={() => setProfileDropdownOpen((v) => !v)}
-                className="rr-profile-btn"
-                aria-expanded={profileDropdownOpen}
-                aria-haspopup="true"
-                title="Scholar Workspaces & Settings"
-              >
-                RS
-              </button>
-
-              {/* Profile Dropdown Menu */}
-              {profileDropdownOpen && (
-                <div className="rr-profile-dropdown" role="menu">
-                  <div className="p-3 bg-gray-50 rounded-xl mb-2">
-                    <div className="text-xs font-bold text-black">
-                      {currentUser?.fullName || "Scholar Researcher"}
-                    </div>
-                    <div className="text-[11px] text-gray-500 truncate mt-0.5">
-                      {currentUser?.email || "scholar@researchsathi.org"}
-                    </div>
-                  </div>
-
-                  <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 px-2 py-1">
-                    Switch Workspace
-                  </div>
-
-                  <Link
-                    href="/app"
-                    className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
-                    onClick={() => setProfileDropdownOpen(false)}
-                    role="menuitem"
-                  >
-                    <Compass size={16} className="text-black shrink-0" />
-                    <div>
-                      <div>Discovery Canvas</div>
-                      <div className="text-[10px] font-normal text-gray-500">Citation graph &amp; literature matrix</div>
-                    </div>
-                  </Link>
-
-                  <Link
-                    href="/split-academic-workspace"
-                    className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
-                    onClick={() => setProfileDropdownOpen(false)}
-                    role="menuitem"
-                  >
-                    <FileCode2 size={16} className="text-black shrink-0" />
-                    <div>
-                      <div>Overleaf TeX IDE</div>
-                      <div className="text-[10px] font-normal text-gray-500">Split manuscript &amp; Tectonic engine</div>
-                    </div>
-                  </Link>
-
-                  <div className="h-px bg-gray-100 my-1.5" />
-
+                {/* Profile Avatar Popover Trigger */}
+                <div className="rr-profile-wrapper" ref={dropdownRef}>
                   <button
                     type="button"
-                    onClick={handleLogout}
-                    className="flex items-center gap-2 w-full p-2 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors text-left"
-                    role="menuitem"
+                    onClick={() => setProfileDropdownOpen((v) => !v)}
+                    className="rr-profile-btn"
+                    aria-expanded={profileDropdownOpen}
+                    aria-haspopup="true"
+                    title="Scholar Workspaces & Settings"
                   >
-                    <LogOut size={14} />
-                    <span>Log Out</span>
+                    {currentUser.fullName
+                      ? currentUser.fullName
+                          .split(" ")
+                          .map((n) => n[0])
+                          .join("")
+                          .slice(0, 2)
+                          .toUpperCase()
+                      : "RS"}
                   </button>
+
+                  {/* Profile Dropdown Menu */}
+                  {profileDropdownOpen && (
+                    <div className="rr-profile-dropdown" role="menu">
+                      <div className="p-3 bg-gray-50 rounded-xl mb-2">
+                        <div className="text-xs font-bold text-black">
+                          {currentUser.fullName || "Scholar Researcher"}
+                        </div>
+                        <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                          {currentUser.email || "scholar@researchsathi.org"}
+                        </div>
+                      </div>
+
+                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 px-2 py-1">
+                        Switch Workspace
+                      </div>
+
+                      <Link
+                        href="/app"
+                        className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
+                        onClick={() => setProfileDropdownOpen(false)}
+                        role="menuitem"
+                      >
+                        <Compass size={16} className="text-black shrink-0" />
+                        <div>
+                          <div>Discovery Canvas</div>
+                          <div className="text-[10px] font-normal text-gray-500">Citation graph &amp; literature matrix</div>
+                        </div>
+                      </Link>
+
+                      <Link
+                        href="/split-academic-workspace"
+                        className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
+                        onClick={() => setProfileDropdownOpen(false)}
+                        role="menuitem"
+                      >
+                        <FileCode2 size={16} className="text-black shrink-0" />
+                        <div>
+                          <div>Overleaf TeX IDE</div>
+                          <div className="text-[10px] font-normal text-gray-500">Split manuscript &amp; Tectonic engine</div>
+                        </div>
+                      </Link>
+
+                      <div className="h-px bg-gray-100 my-1.5" />
+
+                      <button
+                        type="button"
+                        onClick={handleLogout}
+                        className="flex items-center gap-2 w-full p-2 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        role="menuitem"
+                      >
+                        <LogOut size={14} />
+                        <span>Log Out</span>
+                      </button>
+                    </div>
+                  )}
                 </div>
-              )}
-            </div>
+              </>
+            ) : (
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={async () => {
+                    const guest = await loginAsGuest();
+                    setCurrentUser(guest);
+                    router.push("/app");
+                  }}
+                  className="text-xs font-semibold px-3 py-1.5 rounded-full border border-gray-300 hover:border-black text-gray-700 hover:text-black transition-colors cursor-pointer bg-white"
+                  title="Explore instantly without creating an account"
+                >
+                  Guest Access
+                </button>
+                <Link
+                  href="/login"
+                  className="text-xs font-semibold px-3 py-1.5 text-gray-700 hover:text-black transition-colors"
+                >
+                  Log In
+                </Link>
+                <Link href="/signup" className="rr-btn-black text-xs py-1.5 px-3.5">
+                  <span>Sign Up</span>
+                </Link>
+              </div>
+            )}
 
             {/* Mobile Menu Button */}
             <button
@@ -180,7 +215,52 @@ export default function HomePage() {
             <a href="#workflow" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>Help</a>
             <a href="#uses" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>Uses</a>
             <div className="pt-2 flex flex-col gap-2">
-              <Link href="/app" className="rr-btn-black w-full text-center" onClick={() => setMobileMenuOpen(false)}>Enter Workspace</Link>
+              {currentUser ? (
+                <>
+                  <Link href="/app" className="rr-btn-black w-full text-center" onClick={() => setMobileMenuOpen(false)}>
+                    Enter Workspace
+                  </Link>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      handleLogout();
+                      setMobileMenuOpen(false);
+                    }}
+                    className="w-full text-center py-2 text-xs font-semibold text-red-600 bg-red-50 rounded-lg cursor-pointer"
+                  >
+                    Log Out
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      const guest = await loginAsGuest();
+                      setCurrentUser(guest);
+                      setMobileMenuOpen(false);
+                      router.push("/app");
+                    }}
+                    className="w-full text-center py-2 text-xs font-semibold text-teal-800 bg-teal-50 rounded-lg border border-teal-200 cursor-pointer"
+                  >
+                    Continue as Guest
+                  </button>
+                  <Link
+                    href="/login"
+                    className="w-full text-center py-2 text-xs font-semibold text-gray-800 border border-gray-200 rounded-lg"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Log In
+                  </Link>
+                  <Link
+                    href="/signup"
+                    className="rr-btn-black w-full text-center"
+                    onClick={() => setMobileMenuOpen(false)}
+                  >
+                    Sign Up Free
+                  </Link>
+                </>
+              )}
             </div>
           </div>
         )}

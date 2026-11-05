@@ -4,9 +4,9 @@ import { useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
-import { CheckCircle2, ArrowLeft, Loader2 } from "lucide-react";
+import { CheckCircle2, ArrowLeft, Loader2, UserCheck, Sparkles } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
-import { loginUser, signupUser } from "@/lib/auth";
+import { loginUser, signupUser, loginAsGuest } from "@/lib/auth";
 
 interface AuthCardProps {
   mode: "login" | "signup" | "forgot";
@@ -17,10 +17,10 @@ export function AuthCard({ mode }: AuthCardProps) {
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
 
-  const [email, setEmail] = useState("emperordevs2006@gmail.com");
-  const [password, setPassword] = useState("test123");
-  const [fullName, setFullName] = useState("Emperor Devs");
-  const [institution, setInstitution] = useState("AI Lab");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [institution, setInstitution] = useState("");
   const [loading, setLoading] = useState(false);
   const [successMsg, setSuccessMsg] = useState("");
   const [errorMsg, setErrorMsg] = useState("");
@@ -175,6 +175,31 @@ export function AuthCard({ mode }: AuthCardProps) {
               />
             </svg>
             Continue with Google
+          </button>
+
+          {/* Dedicated Guest Login Action */}
+          <button
+            type="button"
+            disabled={loading}
+            onClick={async () => {
+              setLoading(true);
+              setErrorMsg("");
+              try {
+                await loginAsGuest();
+                setSuccessMsg("Welcome, Guest Researcher! Opening dashboard...");
+                setTimeout(() => {
+                  const dest = initialQuery ? `/app?q=${encodeURIComponent(initialQuery)}` : "/app";
+                  router.push(dest);
+                }, 600);
+              } catch (err: any) {
+                setErrorMsg(err.message || "Guest login failed");
+                setLoading(false);
+              }
+            }}
+            className="w-full mt-2.5 py-2.5 px-4 bg-teal-50/80 hover:bg-teal-100/80 border border-teal-300/80 rounded-full text-xs font-semibold text-teal-950 transition-all flex items-center justify-center gap-2 shadow-sm"
+          >
+            <UserCheck className="w-4 h-4 text-teal-700" />
+            Continue as Guest (No password or sign up)
           </button>
 
           <div className="relative my-5">

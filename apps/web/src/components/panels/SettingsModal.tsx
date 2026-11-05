@@ -159,11 +159,11 @@ export function SettingsModal({
             <div className="flex flex-col gap-4">
               <div className="flex items-center gap-3 p-3 rounded-2xl bg-gray-50 border border-gray-100">
                 <div className="w-10 h-10 rounded-full bg-teal-100 text-teal-800 font-bold flex items-center justify-center text-sm">
-                  {user?.fullName?.slice(0, 2) || "ED"}
+                  {user?.fullName?.slice(0, 2) || "SR"}
                 </div>
                 <div>
-                  <div className="text-xs font-bold text-gray-900">{user?.fullName || "Emperor Devs"}</div>
-                  <div className="text-[11px] text-gray-500">{user?.email || "emperordevs2006@gmail.com"}</div>
+                  <div className="text-xs font-bold text-gray-900">{user?.fullName || "Scholar Researcher"}</div>
+                  <div className="text-[11px] text-gray-500">{user?.email || "scholar@researchsathi.org"}</div>
                 </div>
               </div>
 
