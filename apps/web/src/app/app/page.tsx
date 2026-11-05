@@ -47,7 +47,7 @@ import {
 
 } from "@/lib/mock-data";
 
-import { getStoredUser, logoutUser, User } from "@/lib/auth";
+import { getStoredUser, logoutUser, getGuestUsageStatus, User } from "@/lib/auth";
 
 /*
 
@@ -157,12 +157,27 @@ function DashboardContent() {
   const [isChatbotOpen, setIsChatbotOpen] = useState(false);
 
   useEffect(() => {
-
     const u = getStoredUser();
+    if (u) {
+      setUser(u);
+    } else {
+      const status = getGuestUsageStatus();
+      if (!status.allowed) {
+        router.push("/signup?reason=guest_expired");
+      } else {
+        router.push("/signup?redirect=/app");
+      }
+    }
 
-    if (u) setUser(u);
-
-  }, []);
+    // Interval to detect guest expiration (1 hour limit)
+    const timer = setInterval(() => {
+      const active = getStoredUser();
+      if (!active) {
+        router.push("/signup?reason=guest_expired");
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [router]);
 
   const {
 

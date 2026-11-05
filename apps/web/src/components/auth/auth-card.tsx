@@ -1,12 +1,12 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
 import { CheckCircle2, ArrowLeft, Loader2, UserCheck, Sparkles } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
-import { loginUser, signupUser, loginAsGuest } from "@/lib/auth";
+import { loginUser, signupUser, loginAsGuest, getGuestUsageStatus } from "@/lib/auth";
 
 interface AuthCardProps {
   mode: "login" | "signup" | "forgot";
@@ -16,6 +16,17 @@ export function AuthCard({ mode }: AuthCardProps) {
   const router = useRouter();
   const searchParams = useSearchParams();
   const initialQuery = searchParams.get("q") || "";
+  const redirectParam = searchParams.get("redirect") || "";
+  const reasonParam = searchParams.get("reason") || "";
+  const errorParam = searchParams.get("error") || "";
+
+  const [guestStatus, setGuestStatus] = useState(() => getGuestUsageStatus());
+
+  const getDestination = () => {
+    if (redirectParam) return redirectParam;
+    if (initialQuery) return `/app?q=${encodeURIComponent(initialQuery)}`;
+    return "/app";
+  };
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -27,6 +38,16 @@ export function AuthCard({ mode }: AuthCardProps) {
 
   const isSignup = mode === "signup";
   const isForgot = mode === "forgot";
+
+  useEffect(() => {
+    const status = getGuestUsageStatus();
+    setGuestStatus(status);
+    if (reasonParam === "guest_expired" || !status.allowed) {
+      setErrorMsg(status.message || "Your 1-hour guest session has ended. Please sign up for a free account for unlimited access.");
+    } else if (errorParam) {
+      setErrorMsg(decodeURIComponent(errorParam));
+    }
+  }, [reasonParam, errorParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -51,8 +72,7 @@ export function AuthCard({ mode }: AuthCardProps) {
       }
 
       setTimeout(() => {
-        const dest = initialQuery ? `/app?q=${encodeURIComponent(initialQuery)}` : "/app";
-        router.push(dest);
+        router.push(getDestination());
       }, 700);
     } catch (err: any) {
       setErrorMsg(err.message || "Authentication failed");
@@ -104,7 +124,7 @@ export function AuthCard({ mode }: AuthCardProps) {
       {!isForgot && (
         <div className="grid grid-cols-2 p-1 bg-ui-bg rounded-xl mb-6 text-xs font-semibold">
           <Link
-            href="/login"
+            href={`/login${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ""}`}
             className={`py-2 text-center rounded-lg transition-all ${
               !isSignup
                 ? "bg-white text-black shadow-sm font-bold"
@@ -114,7 +134,7 @@ export function AuthCard({ mode }: AuthCardProps) {
             Log In
           </Link>
           <Link
-            href="/signup"
+            href={`/signup${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ""}`}
             className={`py-2 text-center rounded-lg transition-all ${
               isSignup
                 ? "bg-white text-black shadow-sm font-bold"
@@ -150,8 +170,7 @@ export function AuthCard({ mode }: AuthCardProps) {
               await loginUser(email || "google.researcher@univ.edu", "google_sso");
               setSuccessMsg("Signed in with Google! Opening dashboard...");
               setTimeout(() => {
-                const dest = initialQuery ? `/app?q=${encodeURIComponent(initialQuery)}` : "/app";
-                router.push(dest);
+                router.push(getDestination());
               }, 700);
             }}
             className="w-full py-2.5 px-4 border border-gray-300 hover:border-black rounded-full text-xs font-semibold text-gray-800 hover:bg-gray-50 transition-all flex items-center justify-center gap-2 shadow-sm"
@@ -177,10 +196,10 @@ export function AuthCard({ mode }: AuthCardProps) {
             Continue with Google
           </button>
 
-          {/* Dedicated Guest Login Action */}
+          {/* Dedicated Guest Login Action with 1hr/24hr Enforcement */}
           <button
             type="button"
-            disabled={loading}
+            disabled={loading || !guestStatus.allowed}
             onClick={async () => {
               setLoading(true);
               setErrorMsg("");
@@ -188,18 +207,26 @@ export function AuthCard({ mode }: AuthCardProps) {
                 await loginAsGuest();
                 setSuccessMsg("Welcome, Guest Researcher! Opening dashboard...");
                 setTimeout(() => {
-                  const dest = initialQuery ? `/app?q=${encodeURIComponent(initialQuery)}` : "/app";
-                  router.push(dest);
+                  router.push(getDestination());
                 }, 600);
               } catch (err: any) {
                 setErrorMsg(err.message || "Guest login failed");
                 setLoading(false);
+                setGuestStatus(getGuestUsageStatus());
               }
             }}
-            className="w-full mt-2.5 py-2.5 px-4 bg-teal-50/80 hover:bg-teal-100/80 border border-teal-300/80 rounded-full text-xs font-semibold text-teal-950 transition-all flex items-center justify-center gap-2 shadow-sm"
+            className={`w-full mt-2.5 py-2.5 px-4 border rounded-full text-xs font-semibold transition-all flex items-center justify-center gap-2 shadow-sm ${
+              guestStatus.allowed
+                ? "bg-teal-50/80 hover:bg-teal-100/80 border-teal-300/80 text-teal-950 cursor-pointer"
+                : "bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed"
+            }`}
           >
-            <UserCheck className="w-4 h-4 text-teal-700" />
-            Continue as Guest (No password or sign up)
+            <UserCheck className={`w-4 h-4 ${guestStatus.allowed ? "text-teal-700" : "text-gray-400"}`} />
+            <span>
+              {guestStatus.allowed
+                ? `Continue as Guest (${guestStatus.remainingMinutes}m left today)`
+                : `Guest limit reached (resets in ${guestStatus.resetHours}h)`}
+            </span>
           </button>
 
           <div className="relative my-5">

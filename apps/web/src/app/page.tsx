@@ -62,6 +62,9 @@ export default function HomePage() {
     setProfileDropdownOpen(false);
   };
 
+  const appAuthDestination = currentUser ? "/app" : "/signup?redirect=/app";
+
+
   return (
     <div className="rr-landing">
       {/* =================================================================== */}
@@ -185,7 +188,7 @@ export default function HomePage() {
                 >
                   Log In
                 </Link>
-                <Link href="/signup" className="rr-btn-black text-xs py-1.5 px-3.5">
+                <Link href="/signup?redirect=/app" className="rr-btn-black text-xs py-1.5 px-3.5">
                   <span>Sign Up</span>
                 </Link>
               </div>
@@ -288,7 +291,7 @@ export default function HomePage() {
 
           {/* Centered Action Buttons */}
           <div className="rs-hero-cta-group">
-            <Link href="/app" className="rs-btn-primary">
+            <Link href={appAuthDestination} className="rs-btn-primary">
               <span>Enter Your Workspace</span>
               <ArrowRight size={18} />
             </Link>
@@ -402,7 +405,7 @@ export default function HomePage() {
             <p className="rr-feature-desc">
               Start with one paper or seed articles. ResearchSathi generates an interactive citation graph connecting references, citations, and co-authorship across global repositories in seconds.
             </p>
-            <Link href="/app" className="rr-btn-outline">
+            <Link href={appAuthDestination} className="rr-btn-outline">
               Try a paper
             </Link>
           </div>
@@ -430,7 +433,7 @@ export default function HomePage() {
               <div className="text-xs text-gray-500 mt-1">Watch step-by-step interactive walkthrough</div>
             </div>
             <Link
-              href="/app"
+              href={appAuthDestination}
               className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
               title="Launch Guided Walkthrough"
             >
@@ -459,7 +462,7 @@ export default function HomePage() {
             <p className="rr-feature-desc">
               Import existing collections from Zotero, Mendeley, and BibTeX. ResearchSathi continuously recommends relevant preprints based on what you already read.
             </p>
-            <Link href="/app" className="rr-btn-outline">
+            <Link href={appAuthDestination} className="rr-btn-outline">
               Explore pipeline
             </Link>
           </div>
@@ -474,7 +477,7 @@ export default function HomePage() {
             <p className="rr-feature-desc">
               Get personalized preprint suggestions and cross-lingual matrix comparisons in real-time. Draft defendable manuscripts with verified citations.
             </p>
-            <Link href="/app" className="rr-btn-outline">
+            <Link href={appAuthDestination} className="rr-btn-outline">
               Get recommendations
             </Link>
           </div>
@@ -633,7 +636,7 @@ export default function HomePage() {
               Ready to jump into your literature review?
             </span>
           </div>
-          <Link href="/app" className="rr-btn-black py-3 px-8 text-sm">
+          <Link href={appAuthDestination} className="rr-btn-black py-3 px-8 text-sm">
             Sign up
           </Link>
         </div>
