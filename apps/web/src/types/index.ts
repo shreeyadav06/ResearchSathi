@@ -20,6 +20,7 @@ export interface Paper {
   abstract?: string;
   keywords?: string[];
   pdfUrl?: string;
+  paperUrl?: string;
   isOpenAccess?: boolean;
   isIncomplete?: boolean;
 }

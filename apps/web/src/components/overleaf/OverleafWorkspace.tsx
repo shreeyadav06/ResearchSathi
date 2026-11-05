@@ -42,6 +42,8 @@ export const OverleafWorkspace: React.FC = () => {
     saveManuscript,
     loadManuscript,
     compileManuscript,
+    autoCompile,
+    setAutoCompile,
     setPendingPatch,
     setActiveJob
   } = useManuscriptStore();
@@ -249,7 +251,7 @@ export const OverleafWorkspace: React.FC = () => {
             onClick={() => compileManuscript()}
             disabled={compileStatus === "compiling"}
             className="ol-recompile-btn"
-            title="Recompile LaTeX (Ctrl+S)"
+            title="Recompile LaTeX with Tectonic (Ctrl+S)"
           >
             {compileStatus === "compiling" ? (
               <Loader2 size={14} className="spin" />
@@ -257,6 +259,34 @@ export const OverleafWorkspace: React.FC = () => {
               <Play size={13} fill="currentColor" />
             )}
             <span>Recompile</span>
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              const next = !autoCompile;
+              setAutoCompile(next);
+              addToast("info", next ? "Real-time auto-compile enabled (1.5s)" : "Auto-compile paused");
+            }}
+            className={`ol-autocompile-pill ${autoCompile ? "active" : ""}`}
+            title="Toggle live background compilation on keystroke"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "5px",
+              padding: "4px 8px",
+              borderRadius: "6px",
+              fontSize: "11px",
+              fontWeight: 600,
+              cursor: "pointer",
+              border: autoCompile ? "1px solid #10b981" : "1px solid #4b5563",
+              background: autoCompile ? "rgba(16, 185, 129, 0.12)" : "rgba(31, 41, 55, 0.6)",
+              color: autoCompile ? "#10b981" : "#9ca3af",
+              transition: "all 0.15s ease",
+            }}
+          >
+            <span style={{ width: "6px", height: "6px", borderRadius: "50%", background: autoCompile ? "#10b981" : "#6b7280" }} />
+            <span>Auto: {autoCompile ? "ON" : "OFF"}</span>
           </button>
 
           <button

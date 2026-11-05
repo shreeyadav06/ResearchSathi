@@ -221,23 +221,23 @@ export const OverleafPreview: React.FC = () => {
               {compileStatus === "compiling" && (
                 <span className="ol-status-tag compiling">
                   <Loader2 size={12} className="spin" />
-                  Compiling...
+                  Compiling with Tectonic...
                 </span>
               )}
               {compileStatus === "ready" && (
-                <span className="ol-status-tag ready">
+                <span className="ol-status-tag ready" title="Typeset natively with Tectonic v0.15.0">
                   <CheckCircle2 size={12} />
-                  ✓ TeX Live (Overleaf Parity)
+                  ✓ Tectonic Engine (v0.15.0)
                 </span>
               )}
               {compileStatus === "error" && (
                 <span
                   onClick={() => setShowLog(true)}
                   className="ol-status-tag error"
-                  title="Click to inspect errors"
+                  title="Click to inspect Tectonic compiler errors"
                 >
                   <AlertCircle size={12} />
-                  Compile Error ({diagnostics.length})
+                  Tectonic Error ({diagnostics.length})
                 </span>
               )}
             </>

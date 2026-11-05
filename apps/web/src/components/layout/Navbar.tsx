@@ -273,7 +273,7 @@ export function Navbar({
       <div className="flex items-center gap-2">
         {/* Overleaf LaTeX Suite Trigger */}
         <Link
-          href="/overleaf"
+          href="/split-academic-workspace"
           className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-all shadow-sm"
           title="Open Overleaf LaTeX Scholarly Editor"
         >

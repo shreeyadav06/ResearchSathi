@@ -139,6 +139,18 @@ export function CandidateCard({
           <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-[11px] font-bold">
             {firstAuthor} {paper.year}
           </span>
+          {paper.pdfUrl && (
+            <a
+              href={paper.pdfUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              onClick={(e) => e.stopPropagation()}
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors flex items-center gap-1 shadow-2xs"
+              title="Open full-text PDF"
+            >
+              PDF ↗
+            </a>
+          )}
           {paper.isIncomplete && <IncompleteDataBadge />}
         </div>
 

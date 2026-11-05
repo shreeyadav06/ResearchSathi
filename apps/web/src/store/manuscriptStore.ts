@@ -27,6 +27,8 @@ interface ManuscriptState {
   diagnostics: CompileDiagnostic[];
   compileLog: string;
   compileEngine?: string | null;
+  autoCompile: boolean;
+  setAutoCompile: (enabled: boolean) => void;
 
   pendingPatch: AiEditResponse | null;
 
@@ -124,6 +126,8 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   diagnostics: [],
   compileLog: "",
   compileEngine: null,
+  autoCompile: true,
+  setAutoCompile: (enabled: boolean) => set({ autoCompile: enabled }),
 
   pendingPatch: null,
 

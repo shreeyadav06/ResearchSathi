@@ -498,16 +498,25 @@ class ProjectApiService {
     bib?: string
   ): Promise<CompileResult> {
     try {
-      return await this.request<CompileResult>(
-        `/projects/${encodeURIComponent(projectId)}/compile`,
-        {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ source, bib })
-        }
-      );
+      const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/compile`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ source, bib })
+      });
+      if (res.ok) {
+        return await res.json() as CompileResult;
+      }
+      const errData = await res.json().catch(() => ({}));
+      return {
+        ok: false,
+        sourceHash: sha1Short(source || ""),
+        log: errData.log || "Tectonic compilation encountered errors.",
+        diagnostics: errData.diagnostics || [],
+        engine: "tectonic",
+        durationMs: errData.durationMs || 0
+      };
     } catch {
-      // Backend offline, compile client-side using in-browser LaTeX PDF engine
+      // API offline, compile client-side using in-browser LaTeX PDF engine
     }
 
     let pdfUrl: string;
