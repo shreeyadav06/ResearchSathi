@@ -13,8 +13,12 @@ build/
 
 # System & Agent
 .agent
+.agent/
+.agents
 .agents/
-.agents/teamwork/
+.agents/**
+.pytest_cache/
+.coverage
 .DS_Store
 Thumbs.db
 
