@@ -816,7 +816,7 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
             instructions=inst,
             llm=generator_service,
             retriever=retriever_service,
-            on_step=on_step
+            progress=on_step
         )
         update_job(job_id, status="done", progress=1.0, stage="Literature synthesis ready", result=res)
 
