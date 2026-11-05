@@ -202,6 +202,7 @@ def synthesize_literature_review(
     llm: Any = None,
     retriever: Any = None,
     progress: Optional[Callable[[float, str], None]] = None,
+    on_step: Optional[Callable[[float, str], None]] = None,
 ) -> Dict[str, Any]:
     """
     Returns {ok, review (markdown), latexSection, citations, warnings, referenceCount, usedReferences, mode}.
@@ -209,7 +210,7 @@ def synthesize_literature_review(
     """
     topic = (topic or "").strip()
     instructions = (instructions or "").strip()
-    note = progress or (lambda p, s: None)
+    note = progress or on_step or (lambda p, s: None)
 
     summaries = [r for r in list_project_references(project_id) if r.status != "error"]
     if reference_ids:

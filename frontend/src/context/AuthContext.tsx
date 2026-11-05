@@ -78,7 +78,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
               setUser(null);
             }
           } else {
-            setUser(null);
+            // Auto-fallback guest user so workspace is ALWAYS viewable and usable offline!
+            const guestUser: AuthUserProfile = {
+              uid: "guest-scholar",
+              email: "scholar@researchsathi.org",
+              displayName: "Guest Scholar",
+              photoURL: null,
+              isGuest: true
+            };
+            localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(guestUser));
+            setUser(guestUser);
           }
         }
         setLoading(false);
@@ -101,6 +110,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
           localStorage.removeItem(LOCAL_STORAGE_KEY);
           setUser(null);
         }
+      } else {
+        const guestUser: AuthUserProfile = {
+          uid: "guest-scholar",
+          email: "scholar@researchsathi.org",
+          displayName: "Scholar",
+          photoURL: null,
+          isGuest: true
+        };
+        localStorage.setItem(LOCAL_STORAGE_KEY, JSON.stringify(guestUser));
+        setUser(guestUser);
       }
       setLoading(false);
     }

@@ -115,17 +115,48 @@ app = FastAPI(
     version="2.1.0"
 )
 
-# Allow React 18 / Vite dev server (http://localhost:5173) to communicate with API
+# Hardened CORS policy: strictly explicit trusted origins, no wildcard with credentials
+cors_origins_env = os.getenv("CORS_ORIGINS", "")
+if cors_origins_env:
+    allowed_origins = [o.strip() for o in cors_origins_env.split(",") if o.strip()]
+else:
+    allowed_origins = [
+        "http://localhost:3000",
+        "http://localhost:5173",
+        "http://127.0.0.1:3000",
+        "http://127.0.0.1:5173",
+    ]
+
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=["*"],
+    allow_origins=allowed_origins,
     allow_credentials=True,
-    allow_methods=["*"],
+    allow_methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
 
 
 # ---------------------------------------------------------------------------
+MAX_UPLOAD_SIZE = 25 * 1024 * 1024  # 25MB maximum payload gate
+
+
+async def read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_SIZE) -> bytes:
+    """Reads incoming file in 1MB chunks to prevent memory exhaustion DoS."""
+    buffer = bytearray()
+    chunk_size = 1024 * 1024
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        buffer.extend(chunk)
+        if len(buffer) > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Uploaded file exceeds maximum allowed limit of {max_bytes // (1024 * 1024)}MB."
+            )
+    return bytes(buffer)
+
+
 # 2. PYDANTIC DATA CONTRACTS
 # ---------------------------------------------------------------------------
 class CitationItem(BaseModel):
@@ -567,7 +598,7 @@ async def upload_project_references(
         if not filename.lower().endswith(".pdf"):
             continue
 
-        contents = await f.read()
+        contents = await read_bounded_upload(f)
         if len(contents) < 50 or not contents.startswith(b"%PDF-"):
             continue
 
@@ -650,12 +681,26 @@ def get_project_reference_file(pid: str, rid: str):
 
 
 @app.get("/api/projects/{pid}/references/{rid}/assets/{name}")
-def get_project_reference_asset(pid: str, rid: str, name: str):
-    assets_dir = get_ref_assets_dir(pid, rid)
-    asset_path = os.path.join(assets_dir, name)
+def get_project_reference_asset(
+    pid: str,
+    rid: str,
+    name: str,
+    user: Dict[str, Any] = Depends(get_current_user)
+):
+    safe_name = os.path.basename(name)
+    if safe_name != name or ".." in name or "/" in name or "\\" in name:
+        raise HTTPException(status_code=400, detail="Invalid asset name.")
+
+    assets_dir = os.path.abspath(get_ref_assets_dir(pid, rid))
+    asset_path = os.path.abspath(os.path.join(assets_dir, safe_name))
+
+    # Strict containment check against path traversal
+    if os.path.commonpath([assets_dir, asset_path]) != assets_dir:
+        raise HTTPException(status_code=403, detail="Access denied.")
     if not os.path.exists(asset_path):
         raise HTTPException(status_code=404, detail="Asset not found.")
-    ext = name.split(".")[-1].lower()
+
+    ext = safe_name.split(".")[-1].lower()
     media_type = "image/png" if ext == "png" else ("image/jpeg" if ext in ["jpg", "jpeg"] else "application/octet-stream")
     return FileResponse(asset_path, media_type=media_type)
 
@@ -684,7 +729,7 @@ def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
 
 
 @app.post("/api/projects/{pid}/compile")
-def compile_project_latex(pid: str, payload: Optional[CompileRequest] = None):
+def compile_project_latex(pid: str, payload: Optional[CompileRequest] = None, user: Dict[str, Any] = Depends(get_current_user)):
     source = payload.source if payload and payload.source else None
     bib = payload.bib if payload and payload.bib else None
     if source is None:
@@ -706,7 +751,7 @@ def get_runtime_health():
 
 
 @app.get("/api/projects/{pid}/compile/output.pdf")
-def get_compiled_pdf(pid: str):
+def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(get_current_user)):
     project_root = get_project_dir(pid)
     pdf_path = os.path.join(project_root, "build", "output.pdf")
     if not os.path.exists(pdf_path):
@@ -722,7 +767,7 @@ def get_compiled_pdf(pid: str):
 
 
 @app.post("/api/projects/{pid}/ai/edit")
-def edit_project_manuscript(pid: str, payload: AiEditRequest):
+def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, Any] = Depends(get_current_user)):
     res = process_ai_edit(
         project_id=pid,
         instruction=payload.instruction,
@@ -771,7 +816,7 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
             instructions=inst,
             llm=generator_service,
             retriever=retriever_service,
-            on_step=on_step
+            progress=on_step
         )
         update_job(job_id, status="done", progress=1.0, stage="Literature synthesis ready", result=res)
 
@@ -974,7 +1019,7 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Only PDF files are supported.")
 
     try:
-        contents = await file.read()
+        contents = await read_bounded_upload(file)
         if len(contents) < 50:
             raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted.")
 

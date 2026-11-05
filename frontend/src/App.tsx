@@ -43,81 +43,61 @@ const AnimatedRoutes: React.FC = () => {
             {/* Active Workspace by Project ID */}
             <Route
               path="/workspace/:projectId"
-              element={
-                <ResearchProvider>
-                  <AppShell />
-                </ResearchProvider>
-              }
+              element={<AppShell />}
             />
             {/* Direct /workspace fallback */}
             <Route
               path="/workspace"
-              element={
-                <ResearchProvider>
-                  <AppShell />
-                </ResearchProvider>
-              }
+              element={<AppShell />}
             />
 
             {/* Dedicated Academic Workspace Pages */}
             <Route
               path="/split-academic-workspace"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
             <Route
               path="/active-document-assistant"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
             <Route
               path="/cross-lingual-model-evaluation"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
             <Route
               path="/extracted-prisma-tasks"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
             <Route
               path="/session-history"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
             <Route
               path="/corpus-search"
               element={
-                <ResearchProvider>
-                  <PageTransitionWrapper>
-                    <AppShell />
-                  </PageTransitionWrapper>
-                </ResearchProvider>
+                <PageTransitionWrapper>
+                  <AppShell />
+                </PageTransitionWrapper>
               }
             />
           </Route>
@@ -134,7 +114,9 @@ export const App: React.FC = () => {
   return (
     <AuthProvider>
       <BrowserRouter>
-        <AnimatedRoutes />
+        <ResearchProvider>
+          <AnimatedRoutes />
+        </ResearchProvider>
       </BrowserRouter>
     </AuthProvider>
   );

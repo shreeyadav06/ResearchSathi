@@ -1,557 +1,281 @@
 import React, { useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { motion, AnimatePresence } from "framer-motion";
-import {
-  BookOpen,
-  ShieldCheck,
-  FileText,
-  Layers,
-  Globe,
-  Languages,
-  ArrowRight,
-  Menu,
-  X,
-  LogOut,
+import { 
+  ArrowRight, 
+  Search, 
+  Share2, 
+  Network
 } from "lucide-react";
 import { useAuth } from "../context/AuthContext";
-import { UserAvatar } from "../components/common/UserAvatar";
-import { UserProfileMenu } from "../components/common/UserProfileMenu";
-import { SignOutConfirmModal } from "../components/common/SignOutConfirmModal";
+import { useResearch } from "../context/ResearchContext";
 import "./LandingPage.css";
 
 export const LandingPage: React.FC = () => {
-  const { user, logout } = useAuth();
+  const { user } = useAuth();
+  const { brandTheme, toggleBrandTheme } = useResearch();
   const navigate = useNavigate();
-  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
-  const [showMobileSignOutConfirm, setShowMobileSignOutConfirm] = useState(false);
+  const [searchVal, setSearchVal] = useState("");
 
-  const destinationRoute = user ? "/projects" : "/signup";
+  const isRR = brandTheme === "researchrabbit";
+  const brandName = isRR ? "ResearchRabbit" : "ResearchSathi";
 
-
+  const handleHeroSearch = (e: React.FormEvent) => {
+    e.preventDefault();
+    if (searchVal.trim()) {
+      navigate(`/login?query=${encodeURIComponent(searchVal.trim())}`);
+    } else {
+      navigate(user ? "/projects" : "/login");
+    }
+  };
 
   return (
-    <div className="rs-landing">
-      {/* --- Sticky Glass Navbar --- */}
-      <nav className="rs-nav">
-        <div className="rs-landing-container rs-nav-inner">
-          <Link to="/" className="rs-logo-group">
-            <motion.div
-              className="rs-logo-badge"
-              whileHover={{ rotate: 8, scale: 1.05 }}
-              transition={{ type: "spring", stiffness: 400, damping: 15 }}
-            >
-              RS
-            </motion.div>
-            <span className="rs-logo-text">ResearchSathi</span>
-          </Link>
-
-          {/* Desktop Nav Links */}
-          <div className="rs-nav-links">
-            <a href="#features" className="rs-nav-link">Capabilities</a>
-            <a href="#workflow" className="rs-nav-link">Workflow</a>
-            <a href="#architecture" className="rs-nav-link">Neural Core</a>
-          </div>
-
-          {/* Desktop & Mobile Actions */}
-          <div className="rs-nav-actions">
-            {user ? (
-              <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                <motion.button
-                  whileHover={{ scale: 1.03 }}
-                  whileTap={{ scale: 0.97 }}
-                  transition={{ type: "spring", stiffness: 400, damping: 20 }}
-                  onClick={() => navigate("/projects")}
-                  className="rs-btn rs-btn-primary"
-                  style={{ minHeight: "40px", padding: "8px 18px" }}
-                >
-                  Workspace <ArrowRight size={15} />
-                </motion.button>
-
-                {/* Profile Pill & Dropdown with Confirmation Popup */}
-                <UserProfileMenu />
-              </div>
-            ) : (
-              <>
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  <Link to="/login" className="rs-btn rs-btn-ghost">
-                    Sign In
-                  </Link>
-                </motion.div>
-                <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
-                  <Link to="/signup" className="rs-btn rs-btn-primary">
-                    Get Started <ArrowRight size={16} />
-                  </Link>
-                </motion.div>
-              </>
-            )}
-
-            {/* Mobile Hamburger Toggle */}
-            <motion.button
-              whileTap={{ scale: 0.92 }}
-              className="rs-hamburger"
-              onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
-              aria-label="Toggle navigation menu"
-            >
-              {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
-            </motion.button>
-          </div>
-        </div>
-
-        {/* Mobile Slide Drawer with Spring Animation */}
-        <AnimatePresence>
-          {mobileMenuOpen && (
-            <motion.div
-              className="rs-mobile-drawer"
-              initial={{ opacity: 0, y: -12 }}
-              animate={{ opacity: 1, y: 0 }}
-              exit={{ opacity: 0, y: -10 }}
-              transition={{ duration: 0.2, ease: [0.16, 1, 0.3, 1] }}
-            >
-              {user && (
-                <div
-                  style={{
-                    display: "flex",
-                    alignItems: "center",
-                    justifyContent: "space-between",
-                    padding: "8px 0 14px",
-                    borderBottom: "1px solid rgba(0, 0, 0, 0.08)",
-                  }}
-                >
-                  <div style={{ display: "flex", alignItems: "center", gap: "10px" }}>
-                    <UserAvatar photoURL={user.photoURL} displayName={user.displayName} size={34} />
-                    <div>
-                      <div style={{ fontWeight: 600, fontSize: 13 }}>{user.displayName || "Scholar"}</div>
-                      <div style={{ fontSize: 11, color: "var(--text-muted)" }}>{user.email}</div>
-                    </div>
-                  </div>
-
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      setShowMobileSignOutConfirm(true);
-                    }}
-                    className="rs-btn rs-btn-ghost"
-                    style={{ color: "#EF4444", padding: "6px 10px", minHeight: 32, fontSize: 12 }}
-                  >
-                    <LogOut size={14} style={{ marginRight: 4 }} /> Sign Out
-                  </button>
-                </div>
-              )}
-
-              <a
-                href="#features"
-                className="rs-mobile-nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Capabilities
-              </a>
-              <a
-                href="#workflow"
-                className="rs-mobile-nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Workflow
-              </a>
-              <a
-                href="#architecture"
-                className="rs-mobile-nav-link"
-                onClick={() => setMobileMenuOpen(false)}
-              >
-                Neural Core
-              </a>
-              <div style={{ display: "flex", gap: "10px", marginTop: "8px" }}>
-                {user ? (
-                  <button
-                    onClick={() => {
-                      setMobileMenuOpen(false);
-                      navigate("/projects");
-                    }}
-                    className="rs-btn rs-btn-primary"
-                    style={{ width: "100%" }}
-                  >
-                    Enter Workspace <ArrowRight size={15} />
-                  </button>
-                ) : (
-                  <>
-                    <Link
-                      to="/login"
-                      className="rs-btn rs-btn-secondary"
-                      style={{ flex: 1 }}
-                      onClick={() => setMobileMenuOpen(false)}
-                    >
-                      Sign In
-                    </Link>
-                    <Link
-                      to="/signup"
-                      className="rs-btn rs-btn-primary"
-                      style={{ flex: 1 }}
-                      onClick={() => setMobileMenuOpen(false)}
-                    >
-                      Sign Up
-                    </Link>
-                  </>
-                )}
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-      </nav>
-
-      {/* --- Hero Section with Framer Motion Stagger --- */}
-      <section className="rs-hero">
-        <div className="rs-landing-container">
-          <motion.h1
-            className="rs-hero-title"
-            initial={{ opacity: 0, y: 22 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
-          >
-            The Multilingual Academic{" "}
-            <span className="rs-hero-title-highlight">Research Assistant</span> &{" "}
-            <span className="rs-hero-title-highlight">Synthesis Engine</span>
-          </motion.h1>
-
-          <motion.p
-            className="rs-hero-subtitle"
-            initial={{ opacity: 0, y: 16 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.1, ease: [0.16, 1, 0.3, 1] }}
-          >
-            Ingest scholarly literature from arXiv & Semantic Scholar, synthesize
-            comparative matrix analyses across 50+ languages, and draft NLI-verified
-            publication-grade manuscripts with automatic LaTeX citations.
-          </motion.p>
-
-          <motion.div
-            className="rs-hero-cta-group"
-            initial={{ opacity: 0, y: 14 }}
-            animate={{ opacity: 1, y: 0 }}
-            transition={{ duration: 0.6, delay: 0.18, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <motion.div
-              whileHover={{ scale: 1.025, translateY: -1 }}
-              whileTap={{ scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 400, damping: 20 }}
-            >
-              <Link to={destinationRoute} className="rs-btn rs-btn-primary" style={{ padding: "14px 28px", fontSize: "16px" }}>
-                {user ? "Enter Your Workspace" : "Launch Free Workspace"} <ArrowRight size={18} />
-              </Link>
-            </motion.div>
-            <motion.div
-              whileHover={{ scale: 1.02, translateY: -1 }}
-              whileTap={{ scale: 0.97 }}
-              transition={{ type: "spring", stiffness: 400, damping: 20 }}
-            >
-              <a href="#features" className="rs-btn rs-btn-secondary" style={{ padding: "14px 24px", fontSize: "15px" }}>
-                Explore Architecture
-              </a>
-            </motion.div>
-          </motion.div>
-
-          {/* Interactive Hero Visualizer / Mockup with Floating Specular Entrance */}
-          <motion.div
-            className="rs-hero-mockup-wrapper"
-            initial={{ opacity: 0, y: 32, scale: 0.985 }}
-            animate={{ opacity: 1, y: 0, scale: 1 }}
-            transition={{ duration: 0.75, delay: 0.22, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <div className="rs-mockup-topbar">
-              <span className="rs-dot rs-dot-red"></span>
-              <span className="rs-dot rs-dot-yellow"></span>
-              <span className="rs-dot rs-dot-green"></span>
-              <span className="rs-mockup-title">
-                ResearchSathi Studio &mdash; Cross-Lingual Evidence Graph & Split Manuscript
-              </span>
-            </div>
-
-            <div className="rs-mockup-grid">
-              {/* Left Panel: Paper Layout & Grounding */}
-              <div className="rs-mockup-panel">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span className="rs-mockup-badge rs-badge-blue">
-                    <BookOpen size={12} style={{ marginRight: 4 }} /> arXiv:2403.11892 &middot; Ingested
-                  </span>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)", fontFamily: "var(--font-mono)" }}>
-                    CPU Extracted &lt;120ms
-                  </span>
-                </div>
-                <h3 style={{ fontSize: "15px", fontWeight: 600, margin: "6px 0 10px" }}>
-                  Attention Across Orthographies: Multilingual Dense Retrieval Invariance
-                </h3>
-                <div className="rs-mockup-code">
-                  {`Section: Empirical Methodology (p. 4)
-"We evaluate bi-encoder cosine similarity under zero-shot transfer across Hindi, German, and English. Dense embeddings maintain an 89.2% alignment score."`}
-                </div>
-                <div style={{ marginTop: "12px", display: "flex", gap: "8px", alignItems: "center" }}>
-                  <span className="rs-mockup-badge rs-badge-green" style={{ margin: 0 }}>
-                    <ShieldCheck size={12} style={{ marginRight: 4 }} /> DeBERTa NLI: ENTAILED (98.4%)
-                  </span>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>
-                    Crossref DOI Verified
-                  </span>
-                </div>
-              </div>
-
-              {/* Right Panel: TipTap Manuscript & Inline Citations */}
-              <div className="rs-mockup-panel">
-                <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
-                  <span className="rs-mockup-badge rs-badge-green">
-                    <FileText size={12} style={{ marginRight: 4 }} /> Manuscript Draft (LaTeX Export)
-                  </span>
-                  <span style={{ fontSize: "11px", color: "var(--text-muted)" }}>IEEE Format</span>
-                </div>
-                <h3 style={{ fontSize: "15px", fontWeight: 600, margin: "6px 0 10px" }}>
-                  Automated Literature Synthesis & Matrix
-                </h3>
-                <p style={{ fontSize: "13px", lineHeight: "1.6", color: "var(--text-secondary)", margin: 0 }}>
-                  Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
-                  <span
-                    style={{
-                      background: "rgba(232, 67, 42, 0.12)",
-                      color: "var(--brand-primary)",
-                      padding: "2px 6px",
-                      borderRadius: "4px",
-                      fontWeight: 600,
-                      fontSize: "12px",
-                      fontFamily: "var(--font-mono)",
-                    }}
-                  >
-                    [@vaswani2024]
-                  </span>
-                  . By decoupling surface morphology from latent semantics via multilingual MiniLM, the retrieval pipeline achieves invariant recall.
-                </p>
-                <div
-                  style={{
-                    marginTop: "14px",
-                    padding: "8px 12px",
-                    background: "rgba(0,0,0,0.02)",
-                    borderRadius: "6px",
-                    display: "flex",
-                    justifyContent: "space-between",
-                    fontSize: "12px",
-                  }}
-                >
-                  <span>{"Equation: $E_{norm} = \\frac{v_1 \\cdot v_2}{\\|v_1\\| \\|v_2\\|}$"}</span>
-                  <span style={{ color: "var(--brand-primary)", fontWeight: 600 }}>KaTeX Rendered</span>
-                </div>
-              </div>
-            </div>
-          </motion.div>
-        </div>
-      </section>
-
-      {/* --- Capabilities Showcase (Scroll-Triggered Reveals) --- */}
-      <section id="features" className="rs-section">
-        <div className="rs-landing-container">
-          <motion.div
-            className="rs-section-header"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <span className="rs-section-tag">Core Architecture</span>
-            <h2 className="rs-section-title">Engineered Specifically for Scholarly Discovery</h2>
-            <p className="rs-section-desc">
-              Standard LLMs hallucinate citations and lose mathematical fidelity.
-              ResearchSathi combines dual-vector memory, hybrid lexical-dense RAG, and NLI verification.
-            </p>
-          </motion.div>
-
-          <div className="rs-features-grid">
-            {[
-              {
-                icon: <BookOpen size={24} />,
-                title: "Multi-Paper Tabbed Reader",
-                text: "Read, annotate, and compare multiple PDF preprints side-by-side with CPU-safe layout extraction in <150ms.",
-              },
-              {
-                icon: <ShieldCheck size={24} />,
-                title: "NLI Citation Verification",
-                text: "Every synthesized statement is evaluated by cross-encoder/nli-deberta-v3-base against extracted premises with live Crossref DOI audits.",
-              },
-              {
-                icon: <Globe size={24} />,
-                title: "Cross-Lingual Literature Matrix",
-                text: "50+ language semantic alignment via MiniLM-L12-v2. Formulate queries in any language and synthesize papers published across global repositories.",
-              },
-              {
-                icon: <Layers size={24} />,
-                title: "Hybrid Dense + BM25 RAG",
-                text: "Fuses 384-dimensional dense semantic cosine similarity with BM25Okapi lexical retrieval (\u03b1 = 0.65) to capture both concept nuance and exact equation labels.",
-              },
-              {
-                icon: <Languages size={24} />,
-                title: "Math-Preserving Translation",
-                text: "Translates non-English academic literature without corrupting inline LaTeX notation, tensor indices, or scientific nomenclature.",
-              },
-              {
-                icon: <FileText size={24} />,
-                title: "Publication-Grade LaTeX Export",
-                text: "Compile-ready IEEE, ACM, and APA 7 exports bundled with .bib BibTeX references, KaTeX math blocks, and extracted figure artifacts.",
-              },
-            ].map((feature, idx) => (
-              <motion.div
-                key={idx}
-                className="rs-feature-card"
-                initial={{ opacity: 0, y: 24 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-50px" }}
-                transition={{ duration: 0.5, delay: idx * 0.07, ease: [0.16, 1, 0.3, 1] }}
-                whileHover={{ y: -5, transition: { duration: 0.2 } }}
-              >
-                <div className="rs-feature-icon">{feature.icon}</div>
-                <h3 className="rs-feature-title">{feature.title}</h3>
-                <p className="rs-feature-text">{feature.text}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {/* --- Workflow Timeline --- */}
-      <section id="workflow" className="rs-section" style={{ background: "rgba(255, 255, 255, 0.4)" }}>
-        <div className="rs-landing-container">
-          <motion.div
-            className="rs-section-header"
-            initial={{ opacity: 0, y: 20 }}
-            whileInView={{ opacity: 1, y: 0 }}
-            viewport={{ once: true, margin: "-60px" }}
-            transition={{ duration: 0.55, ease: [0.16, 1, 0.3, 1] }}
-          >
-            <span className="rs-section-tag">Step-by-Step Flow</span>
-            <h2 className="rs-section-title">From Raw Preprints to Defendable Manuscripts</h2>
-            <p className="rs-section-desc">
-              Three seamless phases turning hours of manual literature review into verified, structured scientific writing.
-            </p>
-          </motion.div>
-
-          <div className="rs-timeline">
-            {[
-              {
-                num: "STAGE 01",
-                title: "Ingest & Auto-Scrape",
-                desc: "Input research queries or drag-and-drop PDFs. Our academic bot automatically fetches open-access papers from arXiv and Semantic Scholar.",
-              },
-              {
-                num: "STAGE 02",
-                title: "Extract Synthesis Matrix",
-                desc: "ResearchSathi tabulates methodology, datasets, empirical baselines, and findings across all papers into an interactive 5-dimensional matrix.",
-              },
-              {
-                num: "STAGE 03",
-                title: "Author & Verify",
-                desc: "Write within the TipTap block editor with automatic @ citations, NLI claim verification badges, and one-click LaTeX / DOCX export.",
-              },
-            ].map((step, idx) => (
-              <motion.div
-                key={idx}
-                className="rs-step-card"
-                initial={{ opacity: 0, y: 22 }}
-                whileInView={{ opacity: 1, y: 0 }}
-                viewport={{ once: true, margin: "-40px" }}
-                transition={{ duration: 0.5, delay: idx * 0.1, ease: [0.16, 1, 0.3, 1] }}
-                whileHover={{ y: -4, transition: { duration: 0.2 } }}
-              >
-                <span className="rs-step-num">{step.num}</span>
-                <h3 className="rs-step-title">{step.title}</h3>
-                <p className="rs-step-desc">{step.desc}</p>
-              </motion.div>
-            ))}
-          </div>
-        </div>
-      </section>
-
-
-      {/* --- Final CTA Box --- */}
-      <div className="rs-landing-container">
-        <motion.div
-          className="rs-cta-box"
-          initial={{ opacity: 0, y: 28 }}
-          whileInView={{ opacity: 1, y: 0 }}
-          viewport={{ once: true, margin: "-60px" }}
-          transition={{ duration: 0.6, ease: [0.16, 1, 0.3, 1] }}
+    <div className="rr-landing-root">
+      {/* Top Announcement Promo Banner */}
+      <div className="rr-promo-banner">
+        <span><strong>New talk:</strong> Strategies for managing literature reviews with verified citation networks.</span>
+        <span 
+          className="rr-promo-link" 
+          onClick={() => navigate(user ? "/projects" : "/signup")}
         >
-          <h2 className="rs-cta-title">Ready to Elevate Your Literature Review?</h2>
-          <p className="rs-cta-subtitle">
-            Join researchers, PhD candidates, and academics conducting rigorous, cross-lingual literature syntheses without hallucinations.
-          </p>
-          <motion.div
-            whileHover={{ scale: 1.03 }}
-            whileTap={{ scale: 0.97 }}
-            transition={{ type: "spring", stiffness: 400, damping: 20 }}
-          >
-            <Link
-              to={destinationRoute}
-              className="rs-btn rs-btn-primary"
-              style={{ padding: "16px 36px", fontSize: "16px", borderRadius: "14px" }}
-            >
-              {user ? "Open Your Workspace" : "Get Started — It's Free"} <ArrowRight size={18} />
-            </Link>
-          </motion.div>
-        </motion.div>
+          Register for free →
+        </span>
       </div>
 
-      {/* --- Footer --- */}
-      <footer className="rs-footer">
-        <div className="rs-landing-container">
-          <div className="rs-footer-grid">
-            <div className="rs-footer-col">
-              <div className="rs-logo-group" style={{ marginBottom: "12px" }}>
-                <div className="rs-logo-badge" style={{ width: 28, height: 28, fontSize: 14 }}>RS</div>
-                <span className="rs-logo-text" style={{ fontSize: 18 }}>ResearchSathi</span>
-              </div>
-              <p style={{ lineHeight: 1.6, maxWidth: 280 }}>
-                Multilingual academic research assistant, PDF reader, and split-screen manuscript synthesis engine.
-              </p>
-            </div>
+      {/* Clean Minimalist Header Nav */}
+      <header className="rr-landing-nav">
+        <Link to="/" className="rr-landing-logo">
+          {isRR ? (
+            <svg width="24" height="24" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+              <path d="M13 3c0 2.5-1 4.5-2 6" />
+              <path d="M17 3c0 3-1.5 5.5-3 7" />
+              <circle cx="12" cy="14" r="5" />
+              <circle cx="10" cy="13" r="0.8" fill="currentColor" />
+              <circle cx="14" cy="13" r="0.8" fill="currentColor" />
+              <path d="M11 16c.6.4 1.4.4 2 0" />
+            </svg>
+          ) : (
+            <svg width="24" height="24" viewBox="0 0 32 32" fill="none" stroke="currentColor">
+              <path d="M16 3C16 3 10 11 10 17C10 20.3137 12.6863 23 16 23C19.3137 23 22 20.3137 22 17C22 11 16 3 16 3Z" fill="#E8432A" />
+              <path d="M16 11C16 11 13 15 13 18C13 19.6569 14.3431 21 16 21C17.6569 21 19 19.6569 19 18C19 15 16 11 16 11Z" fill="#FFFFFF" />
+            </svg>
+          )}
+          <span>{brandName}</span>
+        </Link>
 
-            <div className="rs-footer-col">
-              <h4>Platform</h4>
-              <ul className="rs-footer-links">
-                <li><a href="#features">Hybrid RAG</a></li>
-                <li><a href="#features">NLI Verification</a></li>
-                <li><a href="#features">Matrix Synthesis</a></li>
-                <li><a href="#workflow">LaTeX Bundler</a></li>
-              </ul>
-            </div>
+        {/* Menu Links */}
+        <nav className="rr-landing-menu">
+          <a href="#features" className="rr-landing-link">Features</a>
+          <a href="#capabilities" className="rr-landing-link">Network Maps</a>
+          <button 
+            onClick={toggleBrandTheme}
+            style={{
+              padding: "4px 10px",
+              borderRadius: "9999px",
+              border: "1px solid #E5E7EB",
+              background: "transparent",
+              fontSize: "12.5px",
+              fontWeight: 600,
+              cursor: "pointer",
+              color: "inherit"
+            }}
+            title="Toggle between ResearchRabbit clone and ResearchSathi coral edition"
+          >
+            {isRR ? "🐇 RR Clone" : "🏮 RS Coral"}
+          </button>
+        </nav>
 
-            <div className="rs-footer-col">
-              <h4>Integrations</h4>
-              <ul className="rs-footer-links">
-                <li><a href="https://arxiv.org" target="_blank" rel="noreferrer">arXiv API</a></li>
-                <li><a href="https://www.semanticscholar.org" target="_blank" rel="noreferrer">Semantic Scholar</a></li>
-                <li><a href="https://www.crossref.org" target="_blank" rel="noreferrer">CrossRef REST</a></li>
-                <li><a href="https://firebase.google.com" target="_blank" rel="noreferrer">Firebase Auth & Firestore</a></li>
-              </ul>
-            </div>
+        {/* Action Buttons */}
+        <div className="rr-nav-actions-group">
+          {user ? (
+            <Link to="/projects" className="rr-btn-signup">
+              Open Workspace
+            </Link>
+          ) : (
+            <>
+              <Link to="/login" className="rr-btn-login">
+                Login
+              </Link>
+              <Link to="/signup" className="rr-btn-signup">
+                Sign Up
+              </Link>
+            </>
+          )}
+        </div>
+      </header>
 
-            <div className="rs-footer-col">
-              <h4>Academic Ethics</h4>
-              <ul className="rs-footer-links">
-                <li><a href="#features">Zero Hallucination Policy</a></li>
-                <li><a href="#features">DOI Grounding Standard</a></li>
-                <li><a href="#features">Open Source MIT</a></li>
-              </ul>
-            </div>
+      {/* Hero Section */}
+      <section className="rr-hero-section">
+        {/* Global Hero Search Bar */}
+        <form onSubmit={handleHeroSearch} className="rr-hero-search-box">
+          <Search size={18} style={{ color: "#9CA3AF", marginRight: "10px", flexShrink: 0 }} />
+          <input
+            type="search"
+            className="rr-hero-search-input"
+            placeholder="Search papers, authors, topics, or DOI..."
+            value={searchVal}
+            onChange={(e) => setSearchVal(e.target.value)}
+          />
+          <button type="submit" className="rr-hero-search-btn">
+            Search
+          </button>
+        </form>
+
+        {/* Headline */}
+        <h1 className="rr-hero-heading">
+          Follow your <span className="rr-hero-heading-highlight">curiosity</span>
+        </h1>
+
+        <p className="rr-hero-subtext">
+          {brandName} analyzes papers you love and finds the research you've been missing. Dive down the rabbit hole of discovery.
+        </p>
+
+        <Link to={user ? "/projects" : "/signup"} className="rr-hero-cta">
+          <span>Sign up - it's free</span>
+          <ArrowRight size={16} />
+        </Link>
+
+        {/* Hero Interactive Visualization Preview */}
+        <div className="rr-hero-preview-wrapper" id="capabilities">
+          {/* Mock Interactive Graph Canvas Preview */}
+          <div style={{ position: "absolute", top: "16px", left: "20px", display: "flex", gap: "10px", alignItems: "center", zIndex: 5 }}>
+            <span style={{ fontSize: "12px", background: "rgba(255,255,255,0.9)", color: "#1A1A1A", padding: "4px 10px", borderRadius: "9999px", fontWeight: 600 }}>
+              Live Citation Map
+            </span>
           </div>
 
-          <div className="rs-footer-bottom">
-            <span>&copy; {new Date().getFullYear()} ResearchSathi. Open source under MIT License.</span>
-            <span>Crafted for scholars worldwide.</span>
+          <div style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: "16px", zIndex: 2, padding: "40px" }}>
+            <div style={{ display: "flex", alignItems: "center", gap: "24px", flexWrap: "wrap", justifyContent: "center" }}>
+              {/* Seed Node */}
+              <div style={{
+                width: "48px",
+                height: "48px",
+                borderRadius: "50%",
+                background: isRR ? "#4A90D9" : "#E8432A",
+                color: "#FFFFFF",
+                display: "flex",
+                alignItems: "center",
+                justifyContent: "center",
+                boxShadow: isRR ? "0 0 24px rgba(74, 144, 217, 0.6)" : "0 0 24px rgba(232, 67, 42, 0.6)",
+                fontWeight: 700,
+                fontSize: "12px"
+              }}>
+                Seed
+              </div>
+
+              {/* Connecting Edges and Orbiting Nodes */}
+              {["Tuan, 2026", "Jin, 2025", "Al-alshaqi", "Dodmane"].map((label, idx) => (
+                <div key={idx} style={{
+                  padding: "8px 14px",
+                  borderRadius: "9999px",
+                  background: "rgba(255, 255, 255, 0.9)",
+                  color: "#1A1A1A",
+                  fontSize: "12px",
+                  fontWeight: 600,
+                  boxShadow: "0 4px 12px rgba(0,0,0,0.2)"
+                }}>
+                  {label}
+                </div>
+              ))}
+            </div>
+
+            <span style={{ color: "#E2E8F0", fontSize: "13px", fontWeight: 500, marginTop: "8px" }}>
+              Explore connected literature in interactive 2D node graphs.
+            </span>
+          </div>
+        </div>
+      </section>
+
+      {/* University Trust Section */}
+      <section className="rr-trust-section">
+        <div className="rr-trust-title">
+          Trusted by researchers across the globe
+        </div>
+        <div className="rr-trust-grid">
+          <span className="rr-trust-item">Stanford University</span>
+          <span className="rr-trust-item">Harvard University</span>
+          <span className="rr-trust-item">Cornell University</span>
+          <span className="rr-trust-item">Berkeley University</span>
+          <span className="rr-trust-item">Seoul National University</span>
+          <span className="rr-trust-item">Technical University of Munich</span>
+          <span className="rr-trust-item">Georgetown University</span>
+        </div>
+      </section>
+
+      {/* Feature Deep Dive Section */}
+      <section className="rr-features-container" id="features">
+        {/* Feature 1 */}
+        <div className="rr-feature-row">
+          <div>
+            <h2 className="rr-feature-heading">
+              Turn one paper into a <span className="rr-hero-heading-highlight">map of ideas</span>
+            </h2>
+            <p className="rr-feature-body">
+              Your research will take many different paths and that's a good thing. But when you find a paper that feels like the path you've been looking for, you'll want to dive straight into the rabbit hole.
+              <br /><br />
+              Use this as a seed to see how papers connect, identify what matters, and start developing your best ideas yet.
+            </p>
+            <Link to={user ? "/projects" : "/signup"} className="rr-btn-signup" style={{ display: "inline-block" }}>
+              Find papers →
+            </Link>
+          </div>
+
+          <div className="rr-feature-mockup">
+            <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+              <Network size={54} style={{ color: isRR ? "#4A90D9" : "#E8432A" }} />
+              <div style={{ fontWeight: 700, fontSize: "16px" }}>Dynamic Citation Mapping</div>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", maxWidth: "280px" }}>
+                Interactive visual graphs that reveal foundational citations and recent breakthroughs.
+              </p>
+            </div>
+          </div>
+        </div>
+
+        {/* Feature 2 */}
+        <div className="rr-feature-row" style={{ direction: "rtl" }}>
+          <div style={{ direction: "ltr" }}>
+            <h2 className="rr-feature-heading">
+              Jump into the <span className="rr-hero-heading-highlight">research trail</span>
+            </h2>
+            <p className="rr-feature-body">
+              Research is non-linear. With our horizontal Miller Columns, every exploration step appends an intuitive card to your trail.
+              <br /><br />
+              Scroll back and forth without losing your train of thought, and dive deeper with one-click Similar Works, References, and Citation traces.
+            </p>
+            <Link to={user ? "/projects" : "/signup"} className="rr-btn-signup" style={{ display: "inline-block" }}>
+              Start exploring →
+            </Link>
+          </div>
+
+          <div className="rr-feature-mockup" style={{ direction: "ltr" }}>
+            <div style={{ textAlign: "center", display: "flex", flexDirection: "column", alignItems: "center", gap: "12px" }}>
+              <Share2 size={54} style={{ color: isRR ? "#4A90D9" : "#E8432A" }} />
+              <div style={{ fontWeight: 700, fontSize: "16px" }}>Iterative Discovery Engine</div>
+              <p style={{ fontSize: "13px", color: "var(--text-secondary)", maxWidth: "280px" }}>
+                AI recommendations that adapt continuously as you save papers to your collections.
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      {/* Footer */}
+      <footer className="rr-landing-footer">
+        <div className="rr-footer-inner">
+          <div style={{ display: "flex", alignItems: "center", gap: "8px", fontWeight: 700, fontSize: "16px" }}>
+            <span>{brandName}</span>
+          </div>
+
+          <div style={{ display: "flex", gap: "24px", fontSize: "13px", color: "#666666" }}>
+            <a href="#features" style={{ color: "inherit", textDecoration: "none" }}>Features</a>
+            <Link to="/login" style={{ color: "inherit", textDecoration: "none" }}>Login</Link>
+            <Link to="/signup" style={{ color: "inherit", textDecoration: "none" }}>Sign Up</Link>
+          </div>
+
+          <div style={{ fontSize: "12px", color: "#999999" }}>
+            © {new Date().getFullYear()} {brandName}. Built for scholarly discovery.
           </div>
         </div>
       </footer>
-      {/* Mobile Drawer Sign Out Confirmation */}
-      <SignOutConfirmModal
-        isOpen={showMobileSignOutConfirm}
-        onClose={() => setShowMobileSignOutConfirm(false)}
-        onConfirm={async () => {
-          await logout();
-          navigate("/");
-        }}
-        userName={user?.displayName}
-      />
     </div>
   );
 };

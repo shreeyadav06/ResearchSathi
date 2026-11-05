@@ -1,0 +1,451 @@
+"use client";
+
+import React, { useState, useCallback, useEffect, useRef } from "react";
+import Link from "next/link";
+import { useRouter } from "next/navigation";
+import { PandaMascot } from "@/components/common/PandaMascot";
+import "./overleaf.css";
+
+import { OverleafFileTree } from "./OverleafFileTree";
+import { OverleafEditor } from "./OverleafEditor";
+import { OverleafPreview } from "./OverleafPreview";
+import { OverleafCopilot } from "./OverleafCopilot";
+import { IconRail } from "@/components/layout/IconRail";
+import { SettingsModal } from "@/components/panels/SettingsModal";
+import { useManuscriptStore } from "@/store/manuscriptStore";
+import { projectApi } from "@/services/projectApi";
+import {
+  Play,
+  Layers,
+  BotMessageSquare,
+  Download,
+  FolderOpen,
+  Columns,
+  Maximize2,
+  FileText,
+  Loader2,
+  ArrowLeft,
+  Check,
+  AlertTriangle
+} from "lucide-react";
+
+export const OverleafWorkspace: React.FC = () => {
+  const {
+    projectId,
+    setProjectId,
+    saveStatus,
+    saveError,
+    compileStatus,
+    isDirty,
+    pdfUrl,
+    selectedReferenceId,
+    saveManuscript,
+    loadManuscript,
+    compileManuscript,
+    setPendingPatch,
+    setActiveJob
+  } = useManuscriptStore();
+
+  interface ToastMessage {
+    id: string;
+    type: "info" | "success" | "error" | "warning";
+    text: string;
+  }
+  const [toasts, setToasts] = useState<ToastMessage[]>([]);
+
+  const addToast = useCallback((type: "info" | "success" | "error" | "warning", text: string) => {
+    const id = `t-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
+    setToasts((prev) => [...prev, { id, type, text }]);
+    setTimeout(() => {
+      setToasts((prev) => prev.filter((t) => t.id !== id));
+    }, 4000);
+  }, []);
+
+  // Extract project ID from URL if available & load
+  useEffect(() => {
+    const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
+    const pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "default";
+    setProjectId(pid);
+    loadManuscript(pid);
+  }, [setProjectId, loadManuscript]);
+
+  // Auto-reset to 50/50 equal halves whenever a reference is selected or parsed
+  useEffect(() => {
+    if (selectedReferenceId) {
+      setSplitRatio(50);
+      setViewMode("split");
+    }
+  }, [selectedReferenceId]);
+
+  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveManuscript().then(() => compileManuscript());
+        addToast("info", "Saving & compiling manuscript...");
+      } else if (isCmdOrCtrl && e.key === "Enter") {
+        e.preventDefault();
+        compileManuscript();
+        addToast("info", "Compiling manuscript preview...");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [saveManuscript, compileManuscript, addToast]);
+
+  const router = useRouter();
+  const [readingListCount, setReadingListCount] = useState<number>(0);
+
+  useEffect(() => {
+    try {
+      const stored = localStorage.getItem("rr_reading_list");
+      if (stored) {
+        const ids = JSON.parse(stored);
+        if (Array.isArray(ids)) setReadingListCount(ids.length);
+      }
+    } catch (e) {}
+  }, []);
+
+  const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
+  const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
+  const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(true);
+  const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
+  const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
+  const splitContainerRef = useRef<HTMLDivElement>(null);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
+  const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
+  const [reportStage, setReportStage] = useState<string>("");
+  const [currentSelection, setCurrentSelection] = useState<{ from: number; to: number; text: string }>({
+    from: 0,
+    to: 0,
+    text: ""
+  });
+
+  const handleMouseDown = (e: React.MouseEvent) => {
+    e.preventDefault();
+    setIsDragging(true);
+  };
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const handleMouseMove = (e: MouseEvent) => {
+      e.preventDefault();
+      if (!splitContainerRef.current) return;
+      const rect = splitContainerRef.current.getBoundingClientRect();
+      const relativeX = e.clientX - rect.left;
+      const totalWidth = rect.width;
+      if (totalWidth <= 0) return;
+
+      const newRatio = (relativeX / totalWidth) * 100;
+      const clamped = Math.max(Math.min(newRatio, 80), 20);
+      setSplitRatio(clamped);
+    };
+
+    const handleMouseUp = () => {
+      setIsDragging(false);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+
+    document.body.style.userSelect = "none";
+    document.body.style.cursor = "col-resize";
+
+    window.addEventListener("mousemove", handleMouseMove);
+    window.addEventListener("mouseup", handleMouseUp);
+
+    return () => {
+      window.removeEventListener("mousemove", handleMouseMove);
+      window.removeEventListener("mouseup", handleMouseUp);
+      document.body.style.userSelect = "";
+      document.body.style.cursor = "";
+    };
+  }, [isDragging]);
+
+  // Generate Report
+  const handleGenerateReport = async () => {
+    setIsGeneratingReport(true);
+    setReportStage("Synthesizing grounded chapters...");
+    try {
+      const job = await projectApi.generateReport(projectId);
+      setActiveJob(job);
+      const finished = await projectApi.pollJob(job.id, (j) => {
+        setReportStage(j.stage || "Synthesizing literature...");
+        setActiveJob(j);
+      });
+
+      if (finished.result && finished.result.source) {
+        setPendingPatch({
+          ops: [{ op: "replace_document", text: finished.result.source }],
+          explanation: "Full 8-part grounded academic research manuscript synthesized from project reference literature.",
+          citations: finished.result.citations || [],
+          warnings: finished.result.warnings || [],
+          sourceHash: ""
+        });
+        addToast("success", "Full 8-part grounded academic research manuscript generated!");
+      }
+    } catch (err: any) {
+      addToast("error", `Report synthesis failed: ${err.message}`);
+    } finally {
+      setIsGeneratingReport(false);
+      setReportStage("");
+    }
+  };
+
+  return (
+    <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]">
+      {/* 0. Sleek Vertical Quick Access Rail (56px) */}
+      <IconRail
+        onOpenSettings={() => setShowSettingsModal(true)}
+        isChatbotOpen={isCopilotOpen}
+        onToggleChatbot={() => setIsCopilotOpen((v) => !v)}
+        readingListCount={readingListCount}
+        onSelectReadingList={() => router.push("/app?view=reading-list")}
+      />
+
+      {/* Main Overleaf Root Container */}
+      <div className="flex-1 flex flex-col h-full min-w-0 overflow-hidden relative">
+      {/* Top Overleaf Master Toolbar */}
+      <header className="ol-toolbar">
+        {/* Left: Navigation & Project Meta */}
+        <div className="ol-toolbar-left">
+          <Link href="/app" className="ol-back-btn" title="Back to Discovery Workspace">
+            <ArrowLeft size={13} />
+            <span>Projects</span>
+          </Link>
+
+          <button
+            onClick={() => setIsFileTreeCollapsed((v) => !v)}
+            className={`ol-icon-btn ${!isFileTreeCollapsed ? "active" : ""}`}
+            title="Toggle File Explorer"
+          >
+            <FolderOpen size={15} />
+          </button>
+
+          <div className="ol-project-title-wrapper">
+          <PandaMascot size={30} withHole={false} className="mr-1" />
+            <span className="ol-project-title">{projectId}</span>
+            <span className={`ol-save-badge ${saveStatus}`}>
+              {saveStatus === "saving" && <Loader2 size={11} className="spin" />}
+              {saveStatus === "saved" && !isDirty && <Check size={11} />}
+              {saveStatus === "conflict" && <AlertTriangle size={11} />}
+              {saveStatus === "saved" && !isDirty
+                ? "Saved"
+                : saveStatus === "saving"
+                ? "Saving..."
+                : saveStatus === "conflict"
+                ? saveError || "Conflict"
+                : "Unsaved"}
+            </span>
+          </div>
+        </div>
+
+        {/* Center: Recompile & Grounded Report Synthesis */}
+        <div className="ol-toolbar-center">
+          <button
+            onClick={() => compileManuscript()}
+            disabled={compileStatus === "compiling"}
+            className="ol-recompile-btn"
+            title="Recompile LaTeX (Ctrl+S)"
+          >
+            {compileStatus === "compiling" ? (
+              <Loader2 size={14} className="spin" />
+            ) : (
+              <Play size={13} fill="currentColor" />
+            )}
+            <span>Recompile</span>
+          </button>
+
+          <button
+            onClick={handleGenerateReport}
+            disabled={isGeneratingReport}
+            className="ol-report-btn"
+            title="Synthesize 8-part grounded research paper from project references"
+          >
+            {isGeneratingReport ? (
+              <>
+                <Loader2 size={14} className="spin" />
+                <span>{reportStage || "Synthesizing..."}</span>
+              </>
+            ) : (
+              <>
+                <Layers size={14} strokeWidth={1.8} />
+                <span>Synthesize Literature Review</span>
+              </>
+            )}
+          </button>
+        </div>
+
+        {/* Right: Layout Modes & Copilot Toggle */}
+        <div className="ol-toolbar-right">
+          <button
+            onClick={() => setViewMode(viewMode === "editor-only" ? "split" : "editor-only")}
+            className={`ol-icon-btn ${viewMode === "editor-only" ? "active" : ""}`}
+            title="Editor Only"
+          >
+            <FileText size={15} />
+          </button>
+
+          <button
+            onClick={() => setViewMode("split")}
+            className={`ol-icon-btn ${viewMode === "split" ? "active" : ""}`}
+            title="Split Editor & Preview"
+          >
+            <Columns size={15} />
+          </button>
+
+          <button
+            onClick={() => setViewMode(viewMode === "preview-only" ? "split" : "preview-only")}
+            className={`ol-icon-btn ${viewMode === "preview-only" ? "active" : ""}`}
+            title="Preview Only"
+          >
+            <Maximize2 size={15} />
+          </button>
+
+          <div style={{ width: "1px", height: "18px", background: "var(--ol-border)", margin: "0 2px" }} />
+
+          {pdfUrl && (
+            <a
+              href={pdfUrl}
+              download="manuscript.pdf"
+              className="ol-icon-btn"
+              title="Download Compiled PDF"
+            >
+              <Download size={15} />
+            </a>
+          )}
+
+          <button
+            onClick={() => setIsCopilotOpen((v) => !v)}
+            className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
+            title="Toggle Scholar Assistant"
+          >
+            <BotMessageSquare size={15} strokeWidth={1.8} />
+          </button>
+        </div>
+      </header>
+
+      {/* Main Overleaf Workspace Body */}
+      <div className="ol-body" data-lenis-prevent>
+        {/* 1. Left Project File Explorer */}
+        <OverleafFileTree
+          isCollapsed={isFileTreeCollapsed}
+          onToggleCollapse={() => setIsFileTreeCollapsed((v) => !v)}
+          activeFile={activeFile}
+          onSelectFile={setActiveFile}
+        />
+
+        {/* Dedicated Center Split Workspace */}
+        <div className="ol-split-workspace" ref={splitContainerRef} data-lenis-prevent>
+        {/* 2. Center Code Editor */}
+        {viewMode !== "preview-only" && (
+          <div
+            className="ol-editor-container"
+            style={{
+              flex: viewMode === "editor-only" ? "1 1 100%" : `${splitRatio} 1 0%`,
+              width: viewMode === "editor-only" ? "100%" : undefined,
+              minWidth: 0,
+              height: "100%",
+              overflow: "hidden",
+              display: "flex",
+              flexDirection: "column",
+              position: "relative"
+            }}
+          >
+            {/* Version Conflict Banner (409) */}
+            {saveStatus === "conflict" && (
+              <div className="ol-conflict-banner">
+                <AlertTriangle size={15} color="#f87171" />
+                <span>
+                  <strong>Version Conflict (409):</strong> Manuscript modified by another session.
+                </span>
+                <div style={{ marginLeft: "auto", display: "flex", gap: "6px" }}>
+                  <button
+                    onClick={() => loadManuscript(projectId)}
+                    className="ol-conflict-btn reload"
+                  >
+                    Reload Latest
+                  </button>
+                  <button
+                    onClick={() => saveManuscript()}
+                    className="ol-conflict-btn overwrite"
+                  >
+                    Overwrite
+                  </button>
+                </div>
+              </div>
+            )}
+
+            <OverleafEditor
+              activeFile={activeFile}
+              onSelectionChange={setCurrentSelection}
+            />
+          </div>
+        )}
+
+        {/* 3. Drag Resizer Gutter */}
+        {viewMode === "split" && (
+          <div
+            onMouseDown={handleMouseDown}
+            className={`ol-resizer ${isDragging ? "dragging" : ""}`}
+            title="Drag to resize editor and preview"
+          />
+        )}
+
+        {/* 4. Right Live PDF Preview / Reference Reader */}
+        {viewMode !== "editor-only" && (
+          <div
+            style={{
+              flex: viewMode === "preview-only" ? "1 1 100%" : `${100 - splitRatio} 1 0%`,
+              width: viewMode === "preview-only" ? "100%" : undefined,
+              minWidth: 0,
+              height: "100%",
+              overflow: "hidden"
+            }}
+          >
+            <OverleafPreview />
+          </div>
+        )}
+        </div>
+
+        {/* 5. Docked Scholar Assistant */}
+        <OverleafCopilot
+          isOpen={isCopilotOpen}
+          onToggle={() => setIsCopilotOpen((v) => !v)}
+          currentSelection={currentSelection}
+        />
+      </div>
+
+      {/* Floating Status Toast Notifications */}
+      {toasts.length > 0 && (
+        <div className="ol-toast-container">
+          {toasts.map((t) => (
+            <div key={t.id} className={`ol-toast ${t.type}`}>
+              {t.type === "success" && <Check size={14} color="#34d399" />}
+              {t.type === "error" && <AlertTriangle size={14} color="#f87171" />}
+              {t.type === "info" && <Check size={14} color="#38bdf8" />}
+              {t.type === "warning" && <AlertTriangle size={14} color="#fbbf24" />}
+              <span>{t.text}</span>
+            </div>
+          ))}
+        </div>
+      )}
+      </div>
+
+      {/* System Settings & Filters Modal */}
+      {showSettingsModal && (
+        <SettingsModal
+          user={null}
+          minCitations={0}
+          openAccessOnly={false}
+          onUpdateFilters={() => {}}
+          onClose={() => setShowSettingsModal(false)}
+        />
+      )}
+    </div>
+  );
+};
+

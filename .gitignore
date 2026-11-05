@@ -2,6 +2,10 @@
 node_modules/
 dist/
 dist-ssr/
+.next/
+apps/web/.next/
+out/
+build/
 *.local
 .env
 .env.*
@@ -9,7 +13,8 @@ dist-ssr/
 
 # System & Agent
 .agent
-.agents
+.agents/
+.agents/teamwork/
 .DS_Store
 Thumbs.db
 
@@ -43,11 +48,6 @@ backend/saved_classifier/
 *.pth
 *.onnx
 
-# Build & Binary outputs
-backend/bin/
-data/
-backend/data/projects/
-
 # Databases
 *.db
 *.sqlite
@@ -60,22 +60,24 @@ backend/data/projects/
 frontend/.env
 env
 
-# Local Test PDFs
+# Local Test PDFs & Data
 Histogram Assignment.pdf
 *.pdf
 backend/data/papers/
-
-skills-lock.json
-
-# Temporary and agent artifacts
-.agents/
+rabbit.html
+frontend/rabbit.html
 ResearchSathi_Agent_Package/
+
+# Teamwork and test documentation
 PROJECT.md
 TEST_INFRA.md
 TEST_READY.md
-NEW_FRONTEND_GUIDE.md
-rabbit.html
-frontend/rabbit.html
-apps/
-.next/
+skills-lock.json
+
+# Local Test Data & Binaries
+backend/data/projects/
+data/
+backend/bin/
+*.exe
 scratch/
+*.tsbuildinfo

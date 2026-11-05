@@ -100,22 +100,22 @@ def _compile_manuscript_inner(
     start_time = time.time()
     source_hash = get_source_hash(source)
 
-    project_root = get_project_dir(project_id)
-    build_dir = os.path.join(project_root, "build")
+    project_root = os.path.abspath(get_project_dir(project_id))
+    build_dir = os.path.abspath(os.path.join(project_root, "build"))
     os.makedirs(build_dir, exist_ok=True)
 
-    tex_path = os.path.join(build_dir, "main.tex")
+    tex_path = os.path.abspath(os.path.join(build_dir, "main.tex"))
     with open(tex_path, "w", encoding="utf-8") as f:
         f.write(source)
 
     # Every project reference key must exist in refs.bib, otherwise \cite renders as [?]
     bib = ensure_reference_entries(project_id, bib)
-    bib_path = os.path.join(build_dir, "refs.bib")
+    bib_path = os.path.abspath(os.path.join(build_dir, "refs.bib"))
     with open(bib_path, "w", encoding="utf-8") as f:
         f.write(bib)
 
-    pdf_out_path = os.path.join(build_dir, "main.pdf")
-    final_pdf_path = os.path.join(build_dir, "output.pdf")
+    pdf_out_path = os.path.abspath(os.path.join(build_dir, "main.pdf"))
+    final_pdf_path = os.path.abspath(os.path.join(build_dir, "output.pdf"))
 
     # If tectonic binary is missing, automatically use pure-Python fallback
     if not os.path.exists(TECTONIC_BIN):
