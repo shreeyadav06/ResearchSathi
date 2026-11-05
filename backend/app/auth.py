@@ -118,34 +118,42 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                 detail=f"Invalid or expired Firebase ID token: {fb_exc}"
             )
 
-    # Fast & robust local verification: decode JWT claims without hanging on GCP metadata server
-    try:
-        import jwt
-        decoded = jwt.decode(token, options={"verify_signature": False})
-        uid = decoded.get("user_id") or decoded.get("sub") or decoded.get("uid")
-        if not uid:
+    # Cryptographic validation check: reject unverified JWTs unless explicit local test flag set
+    allow_dev_unverified = os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"
+    if allow_dev_unverified:
+        logger.warning("[SECURITY] DEV_ALLOW_UNVERIFIED_JWT enabled: decoding token without signature verification.")
+        try:
+            import jwt
+            decoded = jwt.decode(token, options={"verify_signature": False})
+            uid = decoded.get("user_id") or decoded.get("sub") or decoded.get("uid")
+            if not uid:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Token payload missing user identifier."
+                )
+            email = decoded.get("email")
+            name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
+            return {
+                "uid": uid,
+                "email": email,
+                "name": name,
+                "picture": decoded.get("picture"),
+                "is_guest": False,
+                "claims": decoded
+            }
+        except HTTPException:
+            raise
+        except Exception as exc:
+            logger.warning(f"Invalid token rejected: {exc}")
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
-                detail="Token payload missing user identifier."
+                detail=f"Invalid or expired Firebase ID token: {exc}"
             )
-        email = decoded.get("email")
-        name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
-        return {
-            "uid": uid,
-            "email": email,
-            "name": name,
-            "picture": decoded.get("picture"),
-            "is_guest": False,
-            "claims": decoded
-        }
-    except HTTPException:
-        raise
-    except Exception as exc:
-        logger.warning(f"Invalid token rejected: {exc}")
-        raise HTTPException(
-            status_code=status.HTTP_401_UNAUTHORIZED,
-            detail=f"Invalid or expired Firebase ID token: {exc}"
-        )
+
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Token signature verification failed: server requires valid Firebase credentials."
+    )
 
 
 async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict[str, Any]:

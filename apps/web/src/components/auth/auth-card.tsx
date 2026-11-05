@@ -22,8 +22,24 @@ export function AuthCard({ mode }: AuthCardProps) {
 
   const [guestStatus, setGuestStatus] = useState(() => getGuestUsageStatus());
 
+  const sanitizeRedirect = (url: string | null): string => {
+    if (!url) return "";
+    const trimmed = url.trim();
+    if (
+      trimmed.startsWith("/") &&
+      !trimmed.startsWith("//") &&
+      !trimmed.includes(":") &&
+      !trimmed.includes("\\")
+    ) {
+      return trimmed;
+    }
+    return "";
+  };
+
+  const safeRedirect = sanitizeRedirect(redirectParam);
+
   const getDestination = () => {
-    if (redirectParam) return redirectParam;
+    if (safeRedirect) return safeRedirect;
     if (initialQuery) return `/app?q=${encodeURIComponent(initialQuery)}`;
     return "/app";
   };
@@ -124,7 +140,7 @@ export function AuthCard({ mode }: AuthCardProps) {
       {!isForgot && (
         <div className="grid grid-cols-2 p-1 bg-ui-bg rounded-xl mb-6 text-xs font-semibold">
           <Link
-            href={`/login${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ""}`}
+            href={`/login${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ""}`}
             className={`py-2 text-center rounded-lg transition-all ${
               !isSignup
                 ? "bg-white text-black shadow-sm font-bold"
@@ -134,7 +150,7 @@ export function AuthCard({ mode }: AuthCardProps) {
             Log In
           </Link>
           <Link
-            href={`/signup${redirectParam ? `?redirect=${encodeURIComponent(redirectParam)}` : ""}`}
+            href={`/signup${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ""}`}
             className={`py-2 text-center rounded-lg transition-all ${
               isSignup
                 ? "bg-white text-black shadow-sm font-bold"

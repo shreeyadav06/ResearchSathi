@@ -109,6 +109,32 @@ class AcademicPaperExporter:
             "style": style.upper()
         }
 
+    def _is_safe_remote_url(self, url: str) -> bool:
+        """Validates that a URL is http/https and does not resolve to private, loopback, or cloud metadata IPs."""
+        try:
+            import urllib.parse
+            import socket
+            import ipaddress
+
+            parsed = urllib.parse.urlparse(url)
+            if parsed.scheme not in ("http", "https"):
+                return False
+            hostname = parsed.hostname
+            if not hostname:
+                return False
+            if hostname.lower() in ("169.254.169.254", "metadata.google.internal", "localhost", "127.0.0.1"):
+                return False
+
+            addr_info = socket.getaddrinfo(hostname, None)
+            for item in addr_info:
+                ip_str = item[4][0]
+                ip_obj = ipaddress.ip_address(ip_str)
+                if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
+                    return False
+            return True
+        except Exception:
+            return False
+
     def _resolve_image_bytes(self, img_src: str) -> Optional[Tuple[bytes, str]]:
         """Safely decodes any image source (data URI, URL, or local path) and normalizes to standard PNG bytes."""
         if not img_src:
@@ -121,12 +147,20 @@ class AcademicPaperExporter:
                     b64_data = parts[1]
                     raw_stream = io.BytesIO(base64.b64decode(b64_data))
             elif img_src.startswith("http://") or img_src.startswith("https://"):
+                if not self._is_safe_remote_url(img_src):
+                    print(f"[AcademicPaperExporter] Blocked SSRF attempt: {img_src}")
+                    return None
                 import urllib.request
                 req = urllib.request.Request(img_src, headers={'User-Agent': 'Mozilla/5.0'})
                 with urllib.request.urlopen(req, timeout=5) as response:
                     raw_stream = io.BytesIO(response.read())
             elif os.path.exists(img_src):
-                with open(img_src, "rb") as f:
+                data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
+                abs_img = os.path.abspath(img_src)
+                if not abs_img.startswith(data_root):
+                    print(f"[AcademicPaperExporter] Blocked path traversal file read: {img_src}")
+                    return None
+                with open(abs_img, "rb") as f:
                     raw_stream = io.BytesIO(f.read())
 
             if raw_stream:
