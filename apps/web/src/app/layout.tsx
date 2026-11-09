@@ -1,6 +1,13 @@
 import type { Metadata, Viewport } from "next";
+import { Plus_Jakarta_Sans } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
+
+const plusJakartaSans = Plus_Jakarta_Sans({
+  subsets: ["latin"],
+  variable: "--font-plus-jakarta-sans",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: "ResearchSathi | Multilingual Academic Research Assistant & Synthesis Engine",
@@ -34,7 +41,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className="min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900">
+      <body className={`min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900 ${plusJakartaSans.variable}`}>
         <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>

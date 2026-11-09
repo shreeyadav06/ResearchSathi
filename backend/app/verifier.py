@@ -289,7 +289,8 @@ class ClaimVerifier:
         if strip_contradicted and contradicted_keys:
             for k in contradicted_keys:
                 verified_text = re.sub(rf"\\cite\{{[^}}]*\b{re.escape(k)}\b[^}}]*\}}", "", verified_text)
-                verified_text = re.sub(rf"\[{re.escape(k)}\]", "[UNVERIFIED]", verified_text)
+                # Only replace inline citation callouts, never bibliography item definitions at line starts
+                verified_text = re.sub(rf"(?<![\n\r])\[{re.escape(k)}\]", "[UNVERIFIED]", verified_text)
 
         return verified_text, annotated_citations, status_counts
 

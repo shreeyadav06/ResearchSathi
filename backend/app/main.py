@@ -1525,7 +1525,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                 response_text=reply_text,
                 citations=reply_citations,
                 retrieved_chunks=retrieved_chunks,
-                strip_contradicted=(active_mode == "authoring")
+                strip_contradicted=False
             )
             reply_text = v_text
             reply_citations = v_cits
