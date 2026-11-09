@@ -30,9 +30,12 @@ load_dotenv()
 import re
 import time
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Response, Depends, Query
+import threading
+from collections import defaultdict
+from fastapi import FastAPI, HTTPException, UploadFile, File, Form, Response, Depends, Query, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 import shutil
 
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
@@ -144,9 +147,71 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
-
 # ---------------------------------------------------------------------------
-MAX_UPLOAD_SIZE = 25 * 1024 * 1024  # 25MB maximum payload gate
+# APPLICATION SECURITY, PAYLOAD GUARDS & RATE LIMITING MIDDLEWARE
+# ---------------------------------------------------------------------------
+MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25")) * 1024 * 1024  # 25MB default
+_RATE_LIMIT_LOCK = threading.Lock()
+_CLIENT_REQUEST_LOGS: Dict[str, List[float]] = defaultdict(list)
+_RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_PER_MINUTE", "180"))
+_RATE_LIMIT_WINDOW = 60.0  # seconds
+
+
+@app.middleware("http")
+async def security_and_rate_limiting_middleware(request: Request, call_next):
+    # 1. Reject oversized requests based on Content-Length header early
+    content_length = request.headers.get("content-length")
+    if content_length:
+        try:
+            if int(content_length) > MAX_UPLOAD_SIZE:
+                return JSONResponse(
+                    status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    content={"detail": f"Request entity exceeds maximum payload size of {MAX_UPLOAD_SIZE // (1024 * 1024)}MB."}
+                )
+        except ValueError:
+            pass
+
+    # 2. In-Memory Sliding-Window Rate Limiting (exempting health, docs, and test routes)
+    client_ip = request.client.host if request.client else "127.0.0.1"
+    path = request.url.path
+    is_exempt = (
+        path in ("/api/health", "/health", "/docs", "/openapi.json", "/redoc")
+        or path.startswith("/assets")
+        or os.getenv("TESTING") == "1"
+    )
+
+    if not is_exempt and _RATE_LIMIT_MAX > 0:
+        now = time.time()
+        with _RATE_LIMIT_LOCK:
+            timestamps = [ts for ts in _CLIENT_REQUEST_LOGS[client_ip] if now - ts < _RATE_LIMIT_WINDOW]
+            if len(timestamps) >= _RATE_LIMIT_MAX:
+                _CLIENT_REQUEST_LOGS[client_ip] = timestamps
+                retry_after = int(_RATE_LIMIT_WINDOW - (now - timestamps[0])) + 1
+                return JSONResponse(
+                    status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                    headers={"Retry-After": str(max(1, retry_after))},
+                    content={"detail": "Rate limit exceeded. Please slow down and retry shortly."}
+                )
+            timestamps.append(now)
+            _CLIENT_REQUEST_LOGS[client_ip] = timestamps
+
+    # 3. Process Request
+    response = await call_next(request)
+
+    # 4. Enforce Strict HTTP Security Headers
+    response.headers["X-Content-Type-Options"] = "nosniff"
+    response.headers["X-Frame-Options"] = "SAMEORIGIN"
+    response.headers["X-XSS-Protection"] = "1; mode=block"
+    response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
+    response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
+    response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
+    if "Content-Security-Policy" not in response.headers:
+        response.headers["Content-Security-Policy"] = (
+            "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: http: https: ws: wss:; "
+            "frame-ancestors 'self';"
+        )
+
+    return response
 
 
 async def read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_SIZE) -> bytes:
@@ -176,128 +241,128 @@ class CitationItem(BaseModel):
 
 
 class ChatQueryRequest(BaseModel):
-    query: str
-    documentId: Optional[str] = "doc-draft"
-    sessionId: Optional[str] = "default-session"
-    model: str = "arc-1a"
-    language: Optional[str] = "auto"
-    mode: Optional[str] = "qa"  # "qa" or "authoring"
+    query: str = Field(..., min_length=1, max_length=20000)
+    documentId: Optional[str] = Field("doc-draft", max_length=256)
+    sessionId: Optional[str] = Field("default-session", max_length=256)
+    model: str = Field("arc-1a", max_length=128)
+    language: Optional[str] = Field("auto", max_length=32)
+    mode: Optional[str] = Field("qa", max_length=64)  # "qa" or "authoring"
     documentContext: Optional[Dict[str, Any]] = None
 
 
 class CreateSessionRequest(BaseModel):
-    title: Optional[str] = "New Research Discussion"
-    activeDocumentId: Optional[str] = "doc-draft"
-    mode: Optional[str] = "qa"
-    projectId: Optional[str] = None
+    title: Optional[str] = Field("New Research Discussion", max_length=512)
+    activeDocumentId: Optional[str] = Field("doc-draft", max_length=256)
+    mode: Optional[str] = Field("qa", max_length=64)
+    projectId: Optional[str] = Field(None, max_length=256)
 
 
 class UpdateSessionRequest(BaseModel):
-    title: Optional[str] = None
-    activeDocumentId: Optional[str] = None
-    mode: Optional[str] = None
+    title: Optional[str] = Field(None, max_length=512)
+    activeDocumentId: Optional[str] = Field(None, max_length=256)
+    mode: Optional[str] = Field(None, max_length=64)
 
 
 class ClassifyRequest(BaseModel):
-    text: str
+    text: str = Field(..., min_length=1, max_length=50000)
 
 
 class GenerateReportRequest(BaseModel):
-    documentId: str
+    documentId: str = Field(..., min_length=1, max_length=256)
 
 
 class ClaimVerificationRequest(BaseModel):
-    hypothesis: str
-    documentId: Optional[str] = "doc-draft"
+    hypothesis: str = Field(..., min_length=1, max_length=10000)
+    documentId: Optional[str] = Field("doc-draft", max_length=256)
 
 
 class IntentClassificationRequest(BaseModel):
-    sentence: str
+    sentence: str = Field(..., min_length=1, max_length=5000)
 
 
 class WebVerifyRequest(BaseModel):
-    claim: str
-    doi: Optional[str] = None
+    claim: str = Field(..., min_length=1, max_length=10000)
+    doi: Optional[str] = Field(None, max_length=256)
 
 
 class FormatCitationRequest(BaseModel):
     items: List[Dict[str, Any]]
-    style: str = "ieee"
+    style: str = Field("ieee", max_length=64)
 
 
 class ExportPaperRequest(BaseModel):
-    title: str = "Academic Research Manuscript"
-    abstract: str = "Research synthesis abstract."
+    title: str = Field("Academic Research Manuscript", max_length=1000)
+    abstract: str = Field("Research synthesis abstract.", max_length=20000)
     sections: Optional[List[Dict[str, Any]]] = None
     keywords: Optional[List[str]] = None
-    authors: Optional[str] = None
+    authors: Optional[str] = Field(None, max_length=1000)
     citations: Optional[List[Dict[str, Any]]] = None
-    style: str = "ieee"
-    format: str = "docx"  # "docx" | "latex" | "markdown"
+    style: str = Field("ieee", max_length=64)
+    format: str = Field("docx", max_length=32)  # "docx" | "latex" | "markdown"
 
 
 class GenerateSectionRequest(BaseModel):
-    sectionTitle: Optional[str] = None
-    sectionType: Optional[str] = None
-    topic: Optional[str] = None
-    documentId: Optional[str] = "doc-draft"
-    instructions: Optional[str] = None
-    sessionId: Optional[str] = "default-session"
+    sectionTitle: Optional[str] = Field(None, max_length=512)
+    sectionType: Optional[str] = Field(None, max_length=128)
+    topic: Optional[str] = Field(None, max_length=2000)
+    documentId: Optional[str] = Field("doc-draft", max_length=256)
+    instructions: Optional[str] = Field(None, max_length=10000)
+    sessionId: Optional[str] = Field("default-session", max_length=256)
 
 
 class GeneratePaperRequest(BaseModel):
-    topic: str = "Multilingual Scholarly Research Synthesis"
-    instructions: Optional[str] = None
-    style: str = "ieee"
-    sessionId: Optional[str] = "default-session"
+    topic: str = Field("Multilingual Scholarly Research Synthesis", max_length=2000)
+    instructions: Optional[str] = Field(None, max_length=10000)
+    style: str = Field("ieee", max_length=64)
+    sessionId: Optional[str] = Field("default-session", max_length=256)
     referenceIds: Optional[List[str]] = None
 
 
 class DraftSyncRequest(BaseModel):
-    title: Optional[str] = "Manuscript Draft"
-    abstract: Optional[str] = ""
+    title: Optional[str] = Field("Manuscript Draft", max_length=1000)
+    abstract: Optional[str] = Field("", max_length=30000)
     sections: List[Dict[str, Any]] = []
-    fullText: Optional[str] = ""
+    fullText: Optional[str] = Field("", max_length=200000)
 
 
 class ScraperSearchRequest(BaseModel):
-    query: str
-    source: str = "arxiv"  # "arxiv" | "semantic_scholar" | "google_scholar" | "all"
-    limit: int = 5
-    startYear: Optional[int] = None
-    endYear: Optional[int] = None
+    query: str = Field(..., min_length=1, max_length=1000)
+    source: str = Field("arxiv", max_length=64)
+    limit: int = Field(5, ge=1, le=50)
+    startYear: Optional[int] = Field(None, ge=1800, le=2100)
+    endYear: Optional[int] = Field(None, ge=1800, le=2100)
 
 
 class ManuscriptUpdateRequest(BaseModel):
-    source: str
-    bib: Optional[str] = None
+    source: str = Field(..., max_length=500000)
+    bib: Optional[str] = Field(None, max_length=200000)
     baseVersion: Optional[int] = None
 
 
 class CompileRequest(BaseModel):
-    source: Optional[str] = None
-    bib: Optional[str] = None
+    source: Optional[str] = Field(None, max_length=500000)
+    bib: Optional[str] = Field(None, max_length=200000)
 
 
 class AiEditRequest(BaseModel):
-    instruction: str
-    source: str
+    instruction: str = Field(..., min_length=1, max_length=5000)
+    source: str = Field(..., max_length=500000)
     selection: Optional[Dict[str, Any]] = None
-    compileLog: Optional[str] = None
-    sessionId: Optional[str] = None
+    compileLog: Optional[str] = Field(None, max_length=100000)
+    sessionId: Optional[str] = Field(None, max_length=256)
 
 
 class GenerateReportJobRequest(BaseModel):
-    topic: Optional[str] = None
-    instructions: Optional[str] = None
+    topic: Optional[str] = Field(None, max_length=2000)
+    instructions: Optional[str] = Field(None, max_length=10000)
     referenceIds: Optional[List[str]] = None
 
 
 class AiChatRequest(BaseModel):
-    message: str
-    source: Optional[str] = None
+    message: str = Field(..., min_length=1, max_length=20000)
+    source: Optional[str] = Field(None, max_length=500000)
     selection: Optional[Dict[str, Any]] = None
-    sessionId: Optional[str] = None
+    sessionId: Optional[str] = Field(None, max_length=256)
 
 
 class ScraperIngestRequest(BaseModel):

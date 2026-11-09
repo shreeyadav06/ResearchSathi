@@ -10,6 +10,7 @@ build/
 .env
 .env.*
 !.env.example
+!**/.env.example
 
 # System & Agent
 .agent
@@ -61,6 +62,7 @@ backend/saved_classifier/
 .env
 .env.*
 *.env
+!**/.env.example
 frontend/.env
 env
 
