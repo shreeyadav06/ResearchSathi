@@ -61,7 +61,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
 
     const renderInline = (line: string, keyPrefix: string): React.ReactNode => {
       const parts: React.ReactNode[] = [];
-      const regex = /(\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
+      const regex = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
       let lastIndex = 0;
       let m;
 
@@ -70,7 +70,25 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           parts.push(line.substring(lastIndex, m.index));
         }
         const token = m[0];
-        if (token.startsWith("**") && token.endsWith("**")) {
+        if (token.startsWith("[") && token.includes("](") && token.endsWith(")")) {
+          const mLink = token.match(/^\[(.*?)\]\((.*?)\)$/);
+          if (mLink) {
+            parts.push(
+              <a
+                key={`${keyPrefix}-a-${m.index}`}
+                href={mLink[2]}
+                target="_blank"
+                rel="noopener noreferrer"
+                style={{ color: "#38bdf8", textDecoration: "underline", wordBreak: "break-all" }}
+                onClick={(e) => e.stopPropagation()}
+              >
+                {mLink[1]}
+              </a>
+            );
+          } else {
+            parts.push(token);
+          }
+        } else if (token.startsWith("**") && token.endsWith("**")) {
           parts.push(
             <strong key={`${keyPrefix}-b-${m.index}`} style={{ fontWeight: 600, color: "var(--ol-text-primary)" }}>
               {token.slice(2, -2)}

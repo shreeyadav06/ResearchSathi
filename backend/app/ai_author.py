@@ -21,6 +21,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.ingestion.storage import get_reference_detail, list_project_references
 from app.manuscript_manager import bib_keys, get_or_create_manuscript
+from app.scraper_service import AcademicScraperService
 from app.synthesis import (
     ensure_indexed,
     gather_evidence,
@@ -133,6 +134,7 @@ EDIT_COMMANDS = {"rewrite", "expand", "cite", "fix", "edit", "shorten", "improve
 REPORT_COMMANDS = {"generate-report", "report"}
 SYNTH_COMMANDS = {"synthesize", "synthesise", "synthesis", "literature-review", "lit-review", "review"}
 APPLY_COMMANDS = {"apply-synthesis", "insert-synthesis"}
+RECOMMEND_COMMANDS = {"search", "recommend", "find-papers", "papers", "paper-search", "scholar"}
 
 _QUESTION_STARTERS = re.compile(
     r"^\s*(what|why|how|when|where|who|which|explain|tell me|describe|can you explain|summarize|clarify|elaborate|is there|are there|does|do|can you tell)\b",
@@ -146,15 +148,87 @@ _EDIT_VERB = r"(update|edit|modify|rewrite|rephrase|paraphrase|expand|shorten|co
 _EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
 _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review)\b", re.I)
 _APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
-_PAPER_QUESTION_RE = re.compile(
-    r"\b(papers?|pdfs?|references?|uploaded|indexed|my (documents?|files?|sources?)|the (study|studies|authors?|article|articles)|"
-    r"according to|summari[sz]e (the|this|my)|findings|methodology of|cite|citations?)\b", re.I)
+
+_RECOMMEND_RE = re.compile(
+    r"\b(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me)\b.{0,30}\b(papers?|articles?|literature|publications?|references?)\b|"
+    r"\b(papers?|articles?|literature|publications?)\s+(recommendations?|on|about|for|regarding)\b",
+    re.I
+)
+_MY_PAPERS_QUESTION_RE = re.compile(
+    r"\b((my|our|these|the\s+uploaded|the\s+indexed|in\s+my\s+library)\s+(papers?|pdfs?|references?|documents?|sources?)|"
+    r"according\s+to\s+(my|the\s+uploaded)\s+papers?|"
+    r"summarize\s+(my|the\s+uploaded)\s+(references?|papers?|documents?))\b",
+    re.I
+)
+
+
+def extract_recommendation_topic(message: str) -> str:
+    """Extracts clean subject matter query from a search/recommendation prompt."""
+    m = SLASH_RE.match(message or "")
+    if m and m.group(1).lower() in RECOMMEND_COMMANDS:
+        arg = m.group(2).strip()
+        if arg:
+            return arg
+    clean = re.sub(
+        r"^\s*(can\s+you\s+)?(please\s+)?(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me)(\s+me)?\s+(some\s+|recent\s+|good\s+|academic\s+|research\s+)?(papers?|articles?|literature|publications?)(\s+(on|about|for|regarding|in))?\s*",
+        "",
+        message or "",
+        flags=re.I
+    ).strip()
+    clean = re.sub(r"^\s*(research\s+)?papers?\s+(on|about|for|regarding|in)\s*", "", clean, flags=re.I).strip()
+    clean = clean.rstrip("?.!").strip()
+    return clean or (message.strip() if message else "machine learning")
+
+
+def format_paper_recommendations(topic: str, papers: List[Dict[str, Any]]) -> str:
+    """Formats papers scraped from arXiv/Semantic Scholar/Google Scholar into rich Markdown."""
+    if not papers:
+        return f"I searched arXiv, Semantic Scholar, and Google Scholar for **\"{topic}\"**, but didn't find matching papers. Try broader keywords or a different topic."
+
+    lines = [
+        f"### 📚 Recommended Research Papers for *\"{topic}\"*",
+        "",
+        f"Found **{len(papers)}** peer-reviewed and preprint publications via ResearchSathi Academic Scraper:",
+        ""
+    ]
+    for i, p in enumerate(papers, 1):
+        title = p.get("title", "Untitled Paper")
+        authors = p.get("authors") or []
+        if isinstance(authors, list):
+            auth_str = ", ".join(authors[:3]) + (" et al." if len(authors) > 3 else "")
+        else:
+            auth_str = str(authors)
+        year = p.get("year", 2026)
+        venue = p.get("venue") or p.get("source") or "arXiv"
+        abstract = p.get("abstract", "").strip()
+        if len(abstract) > 240:
+            abstract = abstract[:237] + "..."
+        url = p.get("paper_url") or p.get("pdf_url") or ""
+        pdf_url = p.get("pdf_url") or ""
+
+        # Safe bibtex key
+        first_author = re.sub(r'[^a-zA-Z0-9]', '', (authors[0].split()[-1] if authors and isinstance(authors, list) else "ref")).lower()
+        title_words = [w for w in re.split(r'\s+', title) if len(w) > 3 and w.lower() not in ["with", "from", "that", "this", "using", "towards"]]
+        title_word = re.sub(r'[^a-zA-Z0-9]', '', title_words[0] if title_words else "paper").lower()
+        cite_key = f"{first_author}{year}{title_word}"
+
+        title_display = f"[{title}]({url})" if url else f"**{title}**"
+        lines.append(f"{i}. **{title_display}**")
+        lines.append(f"   - **Authors:** {auth_str} ({year}) • *{venue}*")
+        if abstract:
+            lines.append(f"   - **Summary:** {abstract}")
+        pdf_md = f" • [📄 Open-Access PDF]({pdf_url})" if pdf_url else ""
+        lines.append(f"   - **BibTeX Key:** `\\cite{{{cite_key}}}`{pdf_md}")
+        lines.append("")
+
+    lines.append("💡 *To index any paper into your manuscript's reference corpus, download its PDF and upload it in the **References** panel. You can then run `/synthesize` to generate a literature review or cite them with `\\cite{...}`.*")
+    return "\n".join(lines)
 
 
 def route_intent(message: str) -> Tuple[str, str, str]:
     """
     Returns (intent, command, argument) where intent is one of
-    'edit' | 'report' | 'synthesize' | 'apply_synthesis' | 'chat'.
+    'edit' | 'report' | 'synthesize' | 'apply_synthesis' | 'recommend' | 'chat'.
     """
     m = SLASH_RE.match(message or "")
     if m:
@@ -167,12 +241,16 @@ def route_intent(message: str) -> Tuple[str, str, str]:
             return "synthesize", cmd, arg
         if cmd in EDIT_COMMANDS:
             return "edit", cmd, arg or message
+        if cmd in RECOMMEND_COMMANDS:
+            return "recommend", cmd, arg
         # unknown slash command -> treat as normal conversation text
     text = message or ""
     if _APPLY_RE.search(text):
         return "apply_synthesis", "", text
     if _SYNTH_RE.search(text):
         return "synthesize", "", text
+    if _RECOMMEND_RE.search(text):
+        return "recommend", "", text
     low = text.lower()
     # Explicit question phrasing or question mark -> conversational Q&A
     if text.strip().endswith("?") or _QUESTION_STARTERS.search(text):
@@ -415,6 +493,7 @@ def process_ai_chat(
     history: Optional[List[Dict[str, str]]] = None,
     llm: Any = None,
     retriever: Any = None,
+    scraper: Any = None,
 ) -> Dict[str, Any]:
     """
     Intent-routed copilot reply. Returns
@@ -456,6 +535,47 @@ def process_ai_chat(
                                  "When it's ready you'll get a diff to review before anything is written to the editor.",
                 "action": {"type": "generate_report", "topic": "", "instructions": argument}}
 
+    # ---- paper recommendation / scraper intent -----------------------------------------
+    if intent == "recommend":
+        topic = argument if command else extract_recommendation_topic(message)
+        if not topic:
+            topic = "machine learning and deep neural networks"
+
+        scraped_papers = []
+        if scraper is not None:
+            try:
+                scraped_papers = scraper.search_papers(query=topic, source="all", limit=5)
+            except Exception as e:
+                print(f"[Copilot] Scraper search note: {e}")
+        if not scraped_papers:
+            try:
+                fallback_scraper = AcademicScraperService()
+                scraped_papers = fallback_scraper.search_papers(query=topic, source="all", limit=5)
+            except Exception as e:
+                print(f"[Copilot] Fallback scraper error: {e}")
+
+        reply_md = format_paper_recommendations(topic, scraped_papers)
+        citations = []
+        for i, p in enumerate(scraped_papers, 1):
+            authors = p.get("authors") or []
+            auth_str = ", ".join(authors[:2]) if isinstance(authors, list) else str(authors)
+            first_author = re.sub(r'[^a-zA-Z0-9]', '', (authors[0].split()[-1] if authors and isinstance(authors, list) else "ref")).lower()
+            title_word = re.sub(r'[^a-zA-Z0-9]', '', p.get("title", "paper").split()[0]).lower()
+            cite_key = f"{first_author}{p.get('year', 2026)}{title_word}"
+            citations.append({
+                "citeKey": cite_key,
+                "refId": p.get("doi") or f"scraped-{i}",
+                "page": 1,
+                "snippet": f"{p.get('title', '')} ({auth_str}, {p.get('year', 2026)})"
+            })
+        return {
+            **base,
+            "reply": reply_md,
+            "citations": citations,
+            "recommendations": scraped_papers,
+            "grounded": True
+        }
+
     if intent == "edit":
         if not source:
             return {**base, "reply": "I need the current manuscript to edit it - open the .tex editor and try again."}
@@ -482,7 +602,7 @@ def process_ai_chat(
         return {**base, "reply": edit.explanation}
 
     # ---- conversation / grounded Q&A ----------------------------------------------------
-    if n_refs == 0 and _PAPER_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
+    if n_refs == 0 and _MY_PAPERS_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
         return {**base, "reply": NO_PAPERS_GUIDANCE}
 
     if llm is None:
@@ -506,9 +626,12 @@ def process_ai_chat(
             "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx
         )
     elif n_refs > 0:
-        grounding = "No evidence was retrieved for this message. Do not make claims about the content of the user's papers."
+        grounding = "No specific evidence was retrieved for this message. Answer clearly, accurately, and informatively using broad scientific knowledge. Do not invent fake citations."
     else:
-        grounding = "No papers are indexed. Answer general research questions from general knowledge and say so when relevant."
+        grounding = (
+            "No reference papers are indexed in this workspace yet. Answer the user's question directly, accurately, "
+            "and informatively using your broad scientific knowledge."
+        )
 
     messages = [{"role": "system", "content": f"{PERSONA}\n{status}\n{grounding}"}]
     messages += _history_messages(history)

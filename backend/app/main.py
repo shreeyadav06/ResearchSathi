@@ -55,7 +55,14 @@ from app.manuscript_manager import (
     get_manuscript_dir
 )
 from app.report_generator import synthesize_project_report
-from app.ai_author import process_ai_edit, process_ai_chat, AiEditResponse
+from app.ai_author import (
+    process_ai_edit,
+    process_ai_chat,
+    AiEditResponse,
+    _RECOMMEND_RE,
+    extract_recommendation_topic,
+    format_paper_recommendations,
+)
 from app.synthesis import synthesize_literature_review, load_last_synthesis
 import app.model_runtime as mr
 from app.ingestion.odl_adapter import HAS_ODL
@@ -843,7 +850,8 @@ def chat_project_ai(pid: str, payload: AiChatRequest):
         source=payload.source,
         selection=payload.selection,
         llm=generator_service,
-        retriever=retriever_service
+        retriever=retriever_service,
+        scraper=scraper_bot_service
     )
     # If the user explicitly requested a literature synthesis via /synthesize,
     # generate the synthesis and attach the review so it is directly rendered in chat
@@ -1251,6 +1259,36 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
             "text": str(draft_manuscript.get("markdown", "")),
             "citations": list(draft_manuscript.get("citations", [])),
             "model": payload.model
+        }
+    elif _RECOMMEND_RE.search(payload.query):
+        topic = extract_recommendation_topic(payload.query)
+        scraped = scraper_bot_service.search_papers(query=topic, source="all", limit=5)
+        rec_text = format_paper_recommendations(topic, scraped)
+        cits = []
+        for i, p in enumerate(scraped, 1):
+            authors = p.get("authors") or []
+            auth_str = ", ".join(authors[:2]) if isinstance(authors, list) else str(authors)
+            first_author = re.sub(r'[^a-zA-Z0-9]', '', (authors[0].split()[-1] if authors and isinstance(authors, list) else "ref")).lower()
+            title_word = re.sub(r'[^a-zA-Z0-9]', '', p.get("title", "paper").split()[0]).lower()
+            cite_key = f"{first_author}{p.get('year', 2026)}{title_word}"
+            cits.append({
+                "id": i,
+                "documentId": p.get("doi") or f"scraped-{i}",
+                "paperTitle": p.get("title", ""),
+                "authors": auth_str,
+                "year": p.get("year", 2026),
+                "doi": p.get("doi", ""),
+                "language": "EN",
+                "orientation": "portrait",
+                "text": f"{p.get('title', '')} ({p.get('source', 'arXiv')})",
+                "page": 1,
+                "section": "RECOMMENDED",
+                "snippetText": p.get("abstract", "")[:200]
+            })
+        result = {
+            "text": rec_text,
+            "citations": cits,
+            "model": "AcademicScraperBot"
         }
     else:
         # 4B. Q&A MODE: Resolve target paper & hybrid search

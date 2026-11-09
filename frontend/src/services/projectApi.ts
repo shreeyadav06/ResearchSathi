@@ -601,9 +601,16 @@ class ProjectApiService {
           body: JSON.stringify({ message, source, selection })
         }
       );
-    } catch {
+    } catch (err) {
+      const isGreeting = /^\s*(hi|hello|hey|greetings|namaste|hola)\b/i.test((message || "").trim());
+      if (isGreeting) {
+        return {
+          reply: "Hello! I am your ResearchSathi Scholar Assistant. I can help answer literature questions, synthesize evidence, and edit your LaTeX manuscript. How can I assist you today?",
+          citations: []
+        };
+      }
       return {
-        reply: `Based on your research manuscript, "${message}" relates to cross-lingual scholarly synthesis and evidence-grounded literature extraction.`,
+        reply: `The backend model on port 8000 is currently disconnected. To enable full Qwen2.5-1.5B literature generation and DeBERTa citation verification, please ensure the backend is running.\n\nIn the meantime, you can explore the manuscript editor or inspect existing references.`,
         citations: []
       };
     }
