@@ -25,6 +25,7 @@ PURPOSE:
 """
 
 import os
+import logging
 from dotenv import load_dotenv
 load_dotenv()
 import re
@@ -212,6 +213,32 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
         )
 
     return response
+
+
+# ---------------------------------------------------------------------------
+# CENTRALIZED EXCEPTION HANDLERS (No raw stack traces leaked to clients)
+# ---------------------------------------------------------------------------
+@app.exception_handler(HTTPException)
+async def http_exception_handler(request: Request, exc: HTTPException):
+    """Formats HTTPException into unified, structured API envelope."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, "detail": exc.detail},
+        headers=getattr(exc, "headers", None)
+    )
+
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: Request, exc: Exception):
+    """Intercepts unhandled server exceptions to prevent raw stack traces leaking to clients."""
+    logging.getLogger("researchsathi.server").error(
+        f"Unhandled error on {request.method} {request.url.path}: {exc}",
+        exc_info=True
+    )
+    return JSONResponse(
+        status_code=status.HTTP_500_INTERNAL_SERVER_ERROR,
+        content={"success": False, "detail": "An internal server error occurred while processing your academic request."}
+    )
 
 
 async def read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_SIZE) -> bytes:
