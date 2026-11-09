@@ -125,7 +125,7 @@ from app.auth import get_current_user, require_authenticated_user
 app = FastAPI(
     title="ResearchSathi Academic Engine",
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
-    version="2.1.0"
+    version="1.0.0"
 )
 
 # Hardened CORS policy: strictly explicit trusted origins, no wildcard with credentials
