@@ -168,7 +168,7 @@ python -m venv venv
 # Linux / macOS:
 # source venv/bin/activate
 
-pip install -r requirments.txt
+pip install -r requirements.txt
 ```
 
 Verify the Tectonic compilation binary:
