@@ -62,6 +62,13 @@ class PDFDownloader:
         if not paper.has_pdf:
             return False, "No valid PDF URL available", paper.title
 
+        try:
+            from app.security_utils import is_ssrf_safe_url
+            if not is_ssrf_safe_url(paper.pdf_url):
+                return False, "Blocked by SSRF policy: disallowed or private network target", paper.title
+        except Exception:
+            pass
+
         filename = generate_pdf_filename(paper)
         filepath = os.path.join(self.download_dir, filename)
 

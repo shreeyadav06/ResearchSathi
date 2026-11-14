@@ -33,6 +33,20 @@ import app.state as state
 router = APIRouter(tags=["chat"])
 
 
+def check_session_access(sess: Optional[Dict[str, Any]], user: Dict[str, Any]) -> None:
+    """Verifies that the caller owns the requested session to prevent IDOR/BOLA attacks."""
+    if not sess:
+        return
+    owner_id = sess.get("user_id")
+    if owner_id:
+        req_uid = user.get("uid") if (user and not user.get("is_guest")) else None
+        if req_uid != owner_id:
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: You do not have access to this conversation session."
+            )
+
+
 @router.get("/api/chat/sessions")
 def get_sessions(
     projectId: Optional[str] = Query(None),
@@ -61,12 +75,15 @@ def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Dep
 
 
 @router.get("/api/chat/sessions/{session_id}")
-def get_session_history(session_id: str):
+def get_session_history(session_id: str, user: Dict[str, Any] = Depends(get_current_user)):
     """Retrieves session metadata and full chronological conversation history."""
     clean_sid = sanitize_identifier(session_id)
     sess = get_session(clean_sid)
-    if not sess:
-        sess = create_session(clean_sid, "Active Research Discussion", "doc-draft", "qa")
+    if sess:
+        check_session_access(sess, user)
+    else:
+        user_id = user.get("uid") if (user and not user.get("is_guest")) else ""
+        sess = create_session(clean_sid, "Active Research Discussion", "doc-draft", "qa", user_id=user_id)
 
     messages = get_messages(clean_sid, limit=150)
     return {
@@ -79,9 +96,14 @@ def get_session_history(session_id: str):
 
 
 @router.patch("/api/chat/sessions/{session_id}")
-def patch_session(session_id: str, payload: UpdateSessionRequest):
+def patch_session(session_id: str, payload: UpdateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
     """Updates title, active document, or mode of a session."""
     clean_sid = sanitize_identifier(session_id)
+    sess = get_session(clean_sid)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    check_session_access(sess, user)
+
     updated = update_session(
         session_id=clean_sid,
         title=payload.title,
@@ -94,9 +116,12 @@ def patch_session(session_id: str, payload: UpdateSessionRequest):
 
 
 @router.delete("/api/chat/sessions/{session_id}")
-def remove_session(session_id: str):
+def remove_session(session_id: str, user: Dict[str, Any] = Depends(get_current_user)):
     """Deletes session and all associated turn messages and vectors."""
     clean_sid = sanitize_identifier(session_id)
+    sess = get_session(clean_sid)
+    if sess:
+        check_session_access(sess, user)
     ok = delete_session(clean_sid)
     return {"success": ok}
 
@@ -114,6 +139,9 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
     raw_query = payload.query
     clean_query = sanitize_genai_prompt(raw_query)
     session_id = sanitize_identifier(payload.sessionId, default="default-session")
+    sess = get_session(session_id)
+    if sess:
+        check_session_access(sess, user)
     current_time = time.strftime("%I:%M %p").lstrip("0")
     user_msg_id = f"msg-usr-{int(time.time() * 1000)}"
     active_mode = (payload.mode or "qa").lower()

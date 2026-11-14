@@ -77,7 +77,18 @@ class ScholarlyVerifier:
 
     def verify_doi(self, doi: str) -> Dict[str, Any]:
         """Validates DOI resolution via Crossref REST API with offline registry fallback."""
-        clean_doi = doi.strip()
+        clean_doi = re.sub(r'[^0-9a-zA-Z\.\_\-\;\(\)\/\:]', '', doi.strip())
+        if not clean_doi:
+            return {
+                "verified": False,
+                "source": "invalid_doi",
+                "doi": doi,
+                "title": "Invalid DOI Format",
+                "authors": [],
+                "venue": "",
+                "year": 2026,
+                "confidence": 0.0
+            }
         if clean_doi in OFFLINE_SCHOLARLY_REGISTRY:
             cached = OFFLINE_SCHOLARLY_REGISTRY[clean_doi]
             return {
@@ -134,8 +145,7 @@ class ScholarlyVerifier:
         """Searches Crossref and arXiv for scholarly works matching query."""
         results = []
         try:
-            url = f"https://api.crossref.org/works?query={query}&rows=3"
-            res = self.client.get(url)
+            res = self.client.get("https://api.crossref.org/works", params={"query": query.strip()[:200], "rows": 3})
             if res.status_code == 200:
                 items = res.json().get("message", {}).get("items", [])
                 for it in items:
