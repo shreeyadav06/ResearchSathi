@@ -12,6 +12,7 @@
     "build": "npm --prefix apps/web run build",
     "build:frontend": "npm --prefix frontend run build",
     "test": "npm run test:backend && npm run test:web && npm run test:frontend",
+    "test:all": "python scripts/run_all_tests.py",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe -m pytest tests\"",
     "test:web": "npm --prefix apps/web run test:m1",
     "test:frontend": "npm --prefix frontend run build"

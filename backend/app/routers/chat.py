@@ -37,7 +37,7 @@ def check_session_access(sess: Optional[Dict[str, Any]], user: Dict[str, Any]) -
     """Verifies that the caller owns the requested session to prevent IDOR/BOLA attacks."""
     if not sess:
         return
-    owner_id = sess.get("user_id")
+    owner_id = sess.get("user_id") or sess.get("userId")
     if owner_id:
         req_uid = user.get("uid") if (user and not user.get("is_guest")) else None
         if req_uid != owner_id:

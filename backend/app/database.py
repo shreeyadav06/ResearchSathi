@@ -213,13 +213,17 @@ def get_session(session_id: str) -> Optional[Dict[str, Any]]:
         row = cursor.fetchone()
         if not row:
             return None
+        row_dict = dict(row)
         return {
-            "id": row["id"],
-            "title": row["title"],
-            "activeDocumentId": row["active_document_id"],
-            "mode": row["mode"],
-            "createdAt": row["created_at"],
-            "updatedAt": row["updated_at"]
+            "id": row_dict["id"],
+            "title": row_dict["title"],
+            "activeDocumentId": row_dict["active_document_id"],
+            "mode": row_dict["mode"],
+            "projectId": row_dict.get("project_id", ""),
+            "userId": row_dict.get("user_id", ""),
+            "user_id": row_dict.get("user_id", ""),
+            "createdAt": row_dict["created_at"],
+            "updatedAt": row_dict["updated_at"]
         }
     finally:
         conn.close()
@@ -477,7 +481,11 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
         now = _utc_now_iso()
         doc_id = paper.get("id") or paper.get("document_id") or "doc"
         title = paper.get("title") or "Untitled Document"
-        author = paper.get("author") or paper.get("authors") or ""
+        raw_author = paper.get("author") or paper.get("authors") or ""
+        if isinstance(raw_author, list):
+            author = ", ".join(str(a) for a in raw_author)
+        else:
+            author = str(raw_author)
         year = int(paper.get("year") or 2026)
         doi = paper.get("doi") or ""
         abstract = paper.get("abstract") or ""
