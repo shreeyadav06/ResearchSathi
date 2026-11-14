@@ -13,6 +13,7 @@
     "build:frontend": "npm --prefix frontend run build",
     "test": "npm run test:backend && npm run test:web && npm run test:frontend",
     "test:all": "python scripts/run_all_tests.py",
+    "test:e2e": "playwright test",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe -m pytest tests\"",
     "test:web": "npm --prefix apps/web run test:m1",
     "test:frontend": "npm --prefix frontend run build"
@@ -27,6 +28,7 @@
   "author": "ResearchSathi Team",
   "license": "MIT",
   "devDependencies": {
+    "@playwright/test": "^1.65.1",
     "concurrently": "^10.0.6"
   },
   "dependencies": {

@@ -1,3 +1,4 @@
+import React, { Fragment } from "react";
 import { Check, Minus } from "lucide-react";
 
 interface MatrixRow {
@@ -177,7 +178,7 @@ export function PricingMatrix() {
             </thead>
             <tbody>
               {MATRIX_DATA.map((cat, catIdx) => (
-                <div key={catIdx} className="contents">
+                <Fragment key={catIdx}>
                   <tr className="bg-gray-100/50 border-t border-b border-gray-200">
                     <td
                       colSpan={3}
@@ -200,7 +201,7 @@ export function PricingMatrix() {
                       </td>
                     </tr>
                   ))}
-                </div>
+                </Fragment>
               ))}
             </tbody>
           </table>

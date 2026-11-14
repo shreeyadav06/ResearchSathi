@@ -87,3 +87,5 @@ backend/bin/
 *.exe
 scratch/
 *.tsbuildinfo
+test-results/
+playwright-report/
