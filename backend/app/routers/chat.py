@@ -62,7 +62,7 @@ def get_sessions(
 def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
     """Creates a new tracking session scoped to project and user."""
     sess_id = f"sess-{int(time.time() * 1000)}"
-    user_id = user.get("uid") if (user and not user.get("is_guest")) else ""
+    user_id = str(user.get("uid") or "") if (user and not user.get("is_guest")) else ""
     new_sess = create_session(
         session_id=sess_id,
         title=payload.title or "New Research Discussion",
@@ -82,7 +82,7 @@ def get_session_history(session_id: str, user: Dict[str, Any] = Depends(get_curr
     if sess:
         check_session_access(sess, user)
     else:
-        user_id = user.get("uid") if (user and not user.get("is_guest")) else ""
+        user_id = str(user.get("uid") or "") if (user and not user.get("is_guest")) else ""
         sess = create_session(clean_sid, "Active Research Discussion", "doc-draft", "qa", user_id=user_id)
 
     messages = get_messages(clean_sid, limit=150)

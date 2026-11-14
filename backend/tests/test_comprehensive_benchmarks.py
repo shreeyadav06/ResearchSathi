@@ -141,7 +141,7 @@ def test_multilingual_bm25_tokenizer():
 # ---------------------------------------------------------------------------
 def test_conversational_memory_recency():
     """Verifies that database.get_messages preserves the newest messages without truncation."""
-    sess_id = f"test-sess-recency-{int(np.random.randint(100000))}"
+    sess_id = f"test-sess-recency-{np.random.randint(100000)}"
     create_session(sess_id, "Test Recency Session", "doc_test")
 
     try:

@@ -104,6 +104,8 @@ async def upload_project_references(
 
         summary = ReferenceSummary(
             id=ref_id,
+            projectId=clean_pid,
+            filename=filename,
             title=os.path.splitext(filename)[0],
             authors=[],
             year=None,
@@ -295,14 +297,15 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
             topic=top,
             instructions=inst,
             reference_ids=r_ids,
-            step_callback=on_step
+            on_step=on_step
         )
         bib = generate_project_bib(proj_id)
+        source_content = res.get("latexSection") or res.get("source", "")
         update_job(job_id, status="done", progress=1.0, stage="Literature review synthesized", result={
-            "source": res["source"],
+            "source": source_content,
             "bib": bib,
-            "citationsCount": res["citationsCount"],
-            "tablesCount": res["tablesCount"]
+            "citationsCount": len(res.get("citations", [])) if isinstance(res.get("citations"), list) else res.get("citationsCount", 0),
+            "tablesCount": res.get("tablesCount", 0)
         })
 
     run_async_job(job.id, review_worker, clean_pid, topic, instructions, ref_ids)

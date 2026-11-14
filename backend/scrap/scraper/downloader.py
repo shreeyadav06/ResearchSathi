@@ -59,12 +59,13 @@ class PDFDownloader:
         Download a single paper's PDF.
         Returns: (success: bool, filepath_or_err: str, paper_title: str)
         """
-        if not paper.has_pdf:
+        pdf_url = paper.pdf_url
+        if not paper.has_pdf or not pdf_url:
             return False, "No valid PDF URL available", paper.title
 
         try:
             from app.security_utils import is_ssrf_safe_url
-            if not is_ssrf_safe_url(paper.pdf_url):
+            if not is_ssrf_safe_url(pdf_url):
                 return False, "Blocked by SSRF policy: disallowed or private network target", paper.title
         except Exception:
             pass
@@ -77,7 +78,7 @@ class PDFDownloader:
 
         try:
             with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(paper.pdf_url, headers=self.headers)
+                resp = client.get(pdf_url, headers=self.headers)
 
             if resp.status_code != 200:
                 return False, f"HTTP status {resp.status_code}", paper.title

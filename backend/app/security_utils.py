@@ -36,7 +36,7 @@ def sanitize_identifier(value: Optional[str], default: str = "default") -> str:
     """Sanitizes an ID (project_id, document_id, session_id) against path traversal."""
     if not value:
         return default
-    cleaned = re.sub(r'[^a-zA-Z0-9_\-]', '_', str(value).strip())
+    cleaned = re.sub(r'[^a-zA-Z0-9_\-]', '_', value.strip())
     return cleaned or default
 
 
