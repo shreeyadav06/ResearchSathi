@@ -280,13 +280,20 @@ Every user query and assistant synthesis turn in `POST /api/chat/query` executes
    - **Semantic Historical Recall (`search_conversation_vectors`)**: Computes exact cosine similarity over all older `conversation_vectors` in the same `session_id` (excluding message IDs already in the sliding window) and returns the top $k = 3$ chunks with $\text{cos\_sim} \ge 0.30$.
 5. **Prompt Assembly (`format_prompt_memory`)**: Injects both `--- RELEVANT PAST CONVERSATION EXCERPTS ---` and `--- RECENT DIALOGUE TURNS ---` alongside the hybrid document chunks into `LiteratureAssistant.answer_query()`.
 
-#### C. SQLite 3 Relational & Vector Schema (`backend/data/researchsathi.db`)
+#### C. SQLite 3 Relational, Vector & Persistent Paper Schema (`backend/data/researchsathi.db`)
+
+The persistence engine is hardened for production deployment and concurrent laptop usage:
+- **Write-Ahead Logging (WAL)**: `PRAGMA journal_mode = WAL;` enables non-blocking concurrent reads during active writes.
+- **Atomic Concurrency**: `PRAGMA synchronous = NORMAL;`, `PRAGMA foreign_keys = ON;`, and `PRAGMA busy_timeout = 5000;` prevent `database is locked` race conditions.
+- **Atomic File Operations**: All manuscript `.tex`, `.bib`, `.json`, and asset writes utilize atomic sibling writes (`atomic_write_bytes` / `atomic_write_text`) with `os.replace` to prevent file corruption during crashes or abrupt system halts.
+- **Laptop Resource Optimization**: PyTorch intra-op threads are bounded (`torch.set_num_threads(min(4, os.cpu_count() or 1))`) to prevent thread starvation, high latency spikes, and thermal throttling on standard laptop CPUs.
 
 | Table | Primary Key | Foreign Keys & Indexes | Columns & Types |
 | :--- | :--- | :--- | :--- |
-| **`sessions`** | `id TEXT PRIMARY KEY` | — | `title TEXT`, `active_document_id TEXT`, `mode TEXT DEFAULT 'qa'`, `created_at TEXT`, `updated_at TEXT` |
+| **`sessions`** | `id TEXT PRIMARY KEY` | — | `title TEXT`, `active_document_id TEXT`, `mode TEXT DEFAULT 'qa'`, `project_id TEXT`, `user_id TEXT`, `created_at TEXT`, `updated_at TEXT` |
 | **`messages`** | `id TEXT PRIMARY KEY` | `session_id` → `sessions(id) ON DELETE CASCADE` (`idx_messages_session`) | `sender TEXT`, `text TEXT`, `citations_json TEXT`, `model TEXT`, `detected_language TEXT`, `timestamp TEXT`, `metadata_json TEXT`, `created_at TEXT` |
 | **`conversation_vectors`** | `id TEXT PRIMARY KEY` | `session_id` → `sessions(id) ON DELETE CASCADE`, `message_id` → `messages(id) ON DELETE CASCADE` (`idx_vectors_session`) | `sender TEXT`, `turn_index INTEGER`, `text_chunk TEXT`, `embedding BLOB` (`384 × 4 = 1536 bytes`), `timestamp TEXT`, `created_at TEXT` |
+| **`papers`** | `id TEXT PRIMARY KEY` | `idx_papers_draft` on `is_draft` | `title TEXT`, `author TEXT`, `year INTEGER`, `doi TEXT`, `abstract TEXT`, `translated_abstract TEXT`, `sections_json TEXT`, `languages_json TEXT`, `orientation TEXT`, `is_draft INTEGER`, `metadata_json TEXT`, `created_at TEXT`, `updated_at TEXT` |
 
 ---
 

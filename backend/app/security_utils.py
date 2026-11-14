@@ -124,6 +124,30 @@ def is_ssrf_safe_url(url: str, allow_custom_external: bool = True) -> bool:
         return False
 
 
+def atomic_write_bytes(path: str, data: bytes) -> None:
+    """Atomically writes binary data to path via a sibling temporary file."""
+    p = Path(path).resolve()
+    p.parent.mkdir(parents=True, exist_ok=True)
+    temp_path = p.with_name(f".tmp_{os.getpid()}_{p.name}")
+    try:
+        with open(temp_path, "wb") as f:
+            f.write(data)
+            f.flush()
+            os.fsync(f.fileno())
+        os.replace(temp_path, p)
+    finally:
+        if temp_path.exists():
+            try:
+                temp_path.unlink()
+            except OSError:
+                pass
+
+
+def atomic_write_text(path: str, text: str, encoding: str = "utf-8") -> None:
+    """Atomically writes string content to path via a sibling temporary file."""
+    atomic_write_bytes(path, text.encode(encoding))
+
+
 def sanitize_genai_prompt(prompt: str) -> str:
     """
     Wraps and cleans user input before feeding it into LLM prompt templates

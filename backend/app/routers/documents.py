@@ -9,6 +9,7 @@ from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
 from pydantic import BaseModel
 
+from app.database import save_paper_record
 from app.auth import get_current_user
 from app.pdf_parser import extract_metadata_and_text
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper, ensure_local_papers_dir
@@ -131,6 +132,10 @@ async def upload_document(
         }
 
         state.PAPER_DATABASE[doc_id] = paper_data
+        try:
+            save_paper_record(paper_data)
+        except Exception:
+            pass
 
         if state.retriever_service is not None:
             try:
@@ -196,6 +201,10 @@ def sync_draft_document(payload: DraftSyncRequest):
         "isDraft": True
     }
     state.PAPER_DATABASE[doc_id] = paper_data
+    try:
+        save_paper_record(paper_data)
+    except Exception:
+        pass
 
     if state.retriever_service is not None and payload.sections:
         try:

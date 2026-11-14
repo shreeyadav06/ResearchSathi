@@ -36,6 +36,7 @@ try:
     torch.backends.cuda.matmul.allow_tf32 = True
     torch.backends.cudnn.allow_tf32 = True
     torch.set_float32_matmul_precision("high")
+    torch.set_num_threads(min(4, os.cpu_count() or 1))
 except Exception:
     pass
 

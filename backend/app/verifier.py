@@ -38,8 +38,17 @@ class ClaimVerifier:
 
     def __init__(self, model_name: str = NLI_MODEL_ID, device: Optional[str] = None, quant: Optional[str] = None):
         """Initializes the NLI cross-encoder (FP16 on CUDA/MPS, dynamic INT8 on CPU)."""
-        print(f"[ClaimVerifier] Loading NLI model '{model_name}'...")
         self.label_index = {"CONTRADICTION": 0, "NEUTRAL": 1, "ENTAILED": 2}
+        self.device = device or "cpu"
+        self.quant = "heuristic"
+        self.is_ready = False
+
+        enable_heavy = bool(torch and torch.cuda.is_available()) or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+        if not enable_heavy:
+            # Laptop CPU lightweight mode: fast instant startup, heuristic engine
+            return
+
+        print(f"[ClaimVerifier] Loading NLI model '{model_name}'...")
         try:
             self.tokenizer, self.model, self.device, self.quant = mr.load_sequence_classifier(
                 model_name, name="nli_verifier", device=device, quant=quant
@@ -48,10 +57,7 @@ class ClaimVerifier:
             self.is_ready = True
             print(f"[ClaimVerifier] Cross-encoder ready on {self.device} ({self.quant}).")
         except Exception as e:
-            self.device = device or "cpu"
-            self.quant = "heuristic"
             print(f"[ClaimVerifier] Remote load failed or offline ({e}). Activating heuristic NLI engine.")
-            self.is_ready = False
 
     @staticmethod
     def _label_index_from_config(config: Any) -> Dict[str, int]:

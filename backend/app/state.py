@@ -45,6 +45,15 @@ except Exception:
 # Shared in-memory corpus database
 PAPER_DATABASE: Dict[str, Dict[str, Any]] = {}
 
+# Hydrate corpus from persistent SQLite storage
+try:
+    from app.database import list_paper_records
+    for p in list_paper_records():
+        if p.get("id"):
+            PAPER_DATABASE[p["id"]] = p
+except Exception as _e:
+    pass
+
 
 def get_paper_or_default(document_id: Optional[str] = None) -> Dict[str, Any]:
     """Retrieves target paper or falls back safely when database is empty."""

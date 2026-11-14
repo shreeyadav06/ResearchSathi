@@ -11,6 +11,7 @@ import time
 from typing import Dict, Any, List, Optional, Tuple
 from pydantic import BaseModel, Field
 from app.ingestion.storage import get_project_dir, list_project_references
+from app.security_utils import atomic_write_text
 
 
 class Manuscript(BaseModel):
@@ -233,16 +234,13 @@ def get_or_create_manuscript(project_id: str) -> Manuscript:
     if not os.path.exists(tex_path):
         # Create initial skeleton
         source = DEFAULT_SKELETON_TEMPLATE
-        with open(tex_path, "w", encoding="utf-8") as f:
-            f.write(source)
+        atomic_write_text(tex_path, source)
 
         bib = generate_project_bib(project_id)
-        with open(bib_path, "w", encoding="utf-8") as f:
-            f.write(bib)
+        atomic_write_text(bib_path, bib)
 
         meta = {"version": 1, "updatedAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())}
-        with open(meta_path, "w", encoding="utf-8") as f:
-            json.dump(meta, f)
+        atomic_write_text(meta_path, json.dumps(meta))
 
         return Manuscript(projectId=project_id, source=source, bib=bib, version=1)
 
@@ -257,8 +255,7 @@ def get_or_create_manuscript(project_id: str) -> Manuscript:
     synced_bib = ensure_reference_entries(project_id, bib)
     if synced_bib.strip() != bib.strip():
         bib = synced_bib
-        with open(bib_path, "w", encoding="utf-8") as f:
-            f.write(bib)
+        atomic_write_text(bib_path, bib)
 
     version = 1
     updated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
@@ -294,17 +291,14 @@ def update_manuscript(
     updated_at = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
 
     tex_path = get_manuscript_tex_path(project_id)
-    with open(tex_path, "w", encoding="utf-8") as f:
-        f.write(source)
+    atomic_write_text(tex_path, source)
 
     final_bib = bib if bib is not None else current.bib
     bib_path = get_manuscript_bib_path(project_id)
-    with open(bib_path, "w", encoding="utf-8") as f:
-        f.write(final_bib)
+    atomic_write_text(bib_path, final_bib)
 
     meta_path = get_manuscript_meta_path(project_id)
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump({"version": new_version, "updatedAt": updated_at}, f)
+    atomic_write_text(meta_path, json.dumps({"version": new_version, "updatedAt": updated_at}))
 
     updated_manuscript = Manuscript(
         projectId=project_id,

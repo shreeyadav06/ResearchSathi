@@ -9,6 +9,7 @@ import shutil
 import time
 from typing import List, Optional, Dict, Any
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, ReferenceCounts
+from app.security_utils import atomic_write_bytes, atomic_write_text
 
 DATA_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects"))
 
@@ -50,12 +51,10 @@ def get_ref_meta_path(project_id: str, ref_id: str) -> str:
 def save_reference(project_id: str, detail: ReferenceDetail, pdf_bytes: Optional[bytes] = None) -> None:
     ref_dir = get_ref_dir(project_id, detail.id)
     if pdf_bytes is not None:
-        with open(get_ref_pdf_path(project_id, detail.id), "wb") as f:
-            f.write(pdf_bytes)
+        atomic_write_bytes(get_ref_pdf_path(project_id, detail.id), pdf_bytes)
 
     meta_path = get_ref_meta_path(project_id, detail.id)
-    with open(meta_path, "w", encoding="utf-8") as f:
-        json.dump(detail.model_dump(), f, indent=2, ensure_ascii=False)
+    atomic_write_text(meta_path, json.dumps(detail.model_dump(), indent=2, ensure_ascii=False))
 
 
 def get_reference_detail(project_id: str, ref_id: str) -> Optional[ReferenceDetail]:

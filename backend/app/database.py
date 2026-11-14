@@ -23,10 +23,14 @@ def _utc_now_iso() -> str:
 
 
 def get_db_connection() -> sqlite3.Connection:
-    """Provides a thread-safe connection with dictionary row factory."""
+    """Provides a thread-safe connection with dictionary row factory and WAL mode."""
     os.makedirs(os.path.dirname(DB_PATH), exist_ok=True)
-    conn = sqlite3.connect(DB_PATH, check_same_thread=False)
+    conn = sqlite3.connect(DB_PATH, check_same_thread=False, timeout=10.0)
     conn.row_factory = sqlite3.Row
+    conn.execute("PRAGMA journal_mode = WAL;")
+    conn.execute("PRAGMA synchronous = NORMAL;")
+    conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA busy_timeout = 5000;")
     return conn
 
 
@@ -88,6 +92,26 @@ def init_db():
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_vectors_session ON conversation_vectors(session_id)")
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS papers (
+        id TEXT PRIMARY KEY,
+        title TEXT NOT NULL,
+        author TEXT DEFAULT '',
+        year INTEGER DEFAULT 2026,
+        doi TEXT DEFAULT '',
+        abstract TEXT DEFAULT '',
+        translated_abstract TEXT DEFAULT '',
+        sections_json TEXT DEFAULT '[]',
+        languages_json TEXT DEFAULT '["EN"]',
+        orientation TEXT DEFAULT 'portrait',
+        is_draft INTEGER DEFAULT 0,
+        metadata_json TEXT DEFAULT '{}',
+        created_at TEXT NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_papers_draft ON papers(is_draft)")
 
     conn.commit()
     conn.close()
@@ -438,5 +462,119 @@ def search_conversation_vectors(
 
         scored_results.sort(key=lambda x: x["score"], reverse=True)
         return scored_results[:top_k]
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# PAPER PERSISTENCE OPERATIONS
+# ---------------------------------------------------------------------------
+
+def save_paper_record(paper: Dict[str, Any]) -> None:
+    """Persists a parsed or synced research paper into SQLite."""
+    conn = get_db_connection()
+    try:
+        now = _utc_now_iso()
+        doc_id = paper.get("id") or paper.get("document_id") or "doc"
+        title = paper.get("title") or "Untitled Document"
+        author = paper.get("author") or paper.get("authors") or ""
+        year = int(paper.get("year") or 2026)
+        doi = paper.get("doi") or ""
+        abstract = paper.get("abstract") or ""
+        translated_abstract = paper.get("translated_abstract") or abstract
+        sections = paper.get("sections") or []
+        languages = paper.get("languages") or ["EN"]
+        orientation = paper.get("orientation") or "portrait"
+        is_draft = 1 if paper.get("isDraft") or doc_id == "doc-draft" else 0
+
+        conn.execute(
+            """
+            INSERT OR REPLACE INTO papers (
+                id, title, author, year, doi, abstract, translated_abstract,
+                sections_json, languages_json, orientation, is_draft, metadata_json,
+                created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            """,
+            (
+                doc_id, title, author, year, doi, abstract, translated_abstract,
+                json.dumps(sections, ensure_ascii=False),
+                json.dumps(languages, ensure_ascii=False),
+                orientation, is_draft,
+                json.dumps({k: v for k, v in paper.items() if k not in (
+                    "id", "title", "author", "year", "doi", "abstract",
+                    "translated_abstract", "sections", "languages", "orientation", "isDraft"
+                )}, ensure_ascii=False),
+                now, now
+            )
+        )
+        conn.commit()
+    finally:
+        conn.close()
+
+
+def get_paper_record(doc_id: str) -> Optional[Dict[str, Any]]:
+    """Retrieves a single paper record by id from SQLite."""
+    conn = get_db_connection()
+    try:
+        cur = conn.execute("SELECT * FROM papers WHERE id = ?", (doc_id,))
+        row = cur.fetchone()
+        if not row:
+            return None
+        meta = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
+        paper = {
+            "id": row["id"],
+            "title": row["title"],
+            "author": row["author"],
+            "year": row["year"],
+            "doi": row["doi"],
+            "abstract": row["abstract"],
+            "translated_abstract": row["translated_abstract"],
+            "sections": json.loads(row["sections_json"]),
+            "languages": json.loads(row["languages_json"]),
+            "orientation": row["orientation"],
+            "isDraft": bool(row["is_draft"]),
+            **meta
+        }
+        return paper
+    finally:
+        conn.close()
+
+
+def list_paper_records() -> List[Dict[str, Any]]:
+    """Returns all persisted papers from SQLite."""
+    conn = get_db_connection()
+    try:
+        cur = conn.execute("SELECT * FROM papers ORDER BY updated_at DESC")
+        rows = cur.fetchall()
+        papers = []
+        for row in rows:
+            meta = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
+            paper = {
+                "id": row["id"],
+                "title": row["title"],
+                "author": row["author"],
+                "year": row["year"],
+                "doi": row["doi"],
+                "abstract": row["abstract"],
+                "translated_abstract": row["translated_abstract"],
+                "sections": json.loads(row["sections_json"]),
+                "languages": json.loads(row["languages_json"]),
+                "orientation": row["orientation"],
+                "isDraft": bool(row["is_draft"]),
+                **meta
+            }
+            papers.append(paper)
+        return papers
+    finally:
+        conn.close()
+
+
+def delete_paper_record(doc_id: str) -> bool:
+    """Deletes paper record from SQLite."""
+    conn = get_db_connection()
+    try:
+        cur = conn.execute("DELETE FROM papers WHERE id = ?", (doc_id,))
+        conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()
