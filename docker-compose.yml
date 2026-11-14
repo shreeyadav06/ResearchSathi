@@ -1,0 +1,73 @@
+services:
+  backend:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: researchsathi/backend:1.1.0
+    container_name: researchsathi-backend
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+    environment:
+      - PORT=8000
+      - PYTHONUNBUFFERED=1
+      - RESEARCHSATHI_DB_PATH=/app/data/researchsathi.db
+      - DEV_ALLOW_UNVERIFIED_JWT=0
+      - MAX_UPLOAD_SIZE=104857600
+      - RATE_LIMIT_MAX=120
+      - RATE_LIMIT_WINDOW=60
+    volumes:
+      - backend-data:/app/data
+      - backend-projects:/app/backend/data/projects
+    deploy:
+      resources:
+        limits:
+          cpus: "4.0"
+          memory: 4096M
+        reservations:
+          cpus: "1.0"
+          memory: 1024M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/api/health"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 40s
+
+  web:
+    build:
+      context: .
+      dockerfile: Dockerfile
+    image: researchsathi/web:1.1.0
+    container_name: researchsathi-web
+    restart: unless-stopped
+    command: ["npm", "--prefix", "apps/web", "run", "start"]
+    ports:
+      - "3000:3000"
+    environment:
+      - PORT=3000
+      - NODE_ENV=production
+      - NEXT_PUBLIC_BACKEND_URL=http://backend:8000
+    depends_on:
+      backend:
+        condition: service_healthy
+    deploy:
+      resources:
+        limits:
+          cpus: "2.0"
+          memory: 2048M
+        reservations:
+          cpus: "0.5"
+          memory: 512M
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:3000/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 20s
+
+volumes:
+  backend-data:
+    driver: local
+  backend-projects:
+    driver: local
