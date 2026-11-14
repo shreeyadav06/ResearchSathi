@@ -1,0 +1,324 @@
+"""
+ResearchSathi - Single Manuscript LaTeX Workspace & Ingestion Router.
+"""
+
+import os
+import time
+from typing import List, Dict, Any, Optional
+from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
+from fastapi.responses import FileResponse, JSONResponse
+
+from app.auth import get_current_user
+from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
+from app.ingestion.router import ingest_reference_pdf
+from app.ingestion.storage import (
+    list_project_references,
+    get_reference_detail,
+    delete_reference,
+    get_ref_pdf_path,
+    get_ref_assets_dir,
+    get_project_dir
+)
+from app.ingestion.jobs import create_job, get_job, update_job, run_async_job
+from app.latex_compiler import compile_manuscript
+from app.manuscript_manager import (
+    get_or_create_manuscript,
+    update_manuscript,
+    generate_project_bib
+)
+from app.report_generator import synthesize_project_report
+from app.synthesis import synthesize_literature_review
+from app.ai_author import process_ai_edit, process_ai_chat
+from app.security_utils import read_bounded_upload, sanitize_identifier
+from app.schemas import (
+    ManuscriptUpdateRequest,
+    CompileRequest,
+    AiEditRequest,
+    AiChatRequest,
+    GenerateReportJobRequest
+)
+import app.state as state
+
+router = APIRouter(tags=["workspace"])
+
+
+@router.post("/api/projects/{pid}/references", status_code=202)
+async def upload_project_references(
+    pid: str,
+    files: List[UploadFile] = File(...),
+    technique: str = Form("auto"),
+    user: Dict[str, Any] = Depends(get_current_user)
+):
+    clean_pid = sanitize_identifier(pid)
+    if not files:
+        raise HTTPException(status_code=400, detail="No files uploaded.")
+
+    summaries = []
+    jobs = []
+
+    existing_refs = list_project_references(clean_pid)
+    existing_keys = [r.citeKey for r in existing_refs if r.citeKey]
+
+    for idx, f in enumerate(files):
+        filename = f.filename or f"reference_{idx+1}.pdf"
+        if not filename.lower().endswith(".pdf"):
+            continue
+
+        contents = await read_bounded_upload(f)
+        if len(contents) < 50 or not contents.startswith(b"%PDF-"):
+            continue
+
+        ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
+        job = create_job("parse", stage=f"Queued parsing for {filename}")
+
+        def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str], tech: str):
+            update_job(job_id, status="running", progress=0.2, stage=f"Parsing with {tech} engine")
+            detail = ingest_reference_pdf(p_bytes, fname, proj_id, r_id, existing_keys=keys, technique=tech)
+
+            paper_dict = {
+                "id": r_id,
+                "title": detail.title,
+                "author": ", ".join(detail.authors),
+                "year": detail.year,
+                "doi": detail.doi or "",
+                "abstract": detail.abstract,
+                "sections": detail.sections,
+                "totalPages": detail.totalPages,
+                "languages": detail.languages
+            }
+            state.PAPER_DATABASE[r_id] = paper_dict
+            if state.retriever_service is not None and detail.sections:
+                try:
+                    state.retriever_service.index_paper(r_id, detail.sections, paper_metadata=paper_dict)
+                except Exception as ie:
+                    print(f"[Upload] Index error: {ie}")
+
+            try:
+                generate_project_bib(proj_id)
+            except Exception:
+                pass
+
+            update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.model_dump())
+
+        run_async_job(job.id, parse_worker, contents, filename, clean_pid, ref_id, existing_keys, technique)
+
+        summary = ReferenceSummary(
+            id=ref_id,
+            title=os.path.splitext(filename)[0],
+            authors=[],
+            year=None,
+            citeKey=f"ref{len(existing_keys)+idx+1}",
+            status="parsing",
+            fileUrl=f"/api/projects/{clean_pid}/references/{ref_id}/file"
+        )
+        summaries.append(summary)
+        jobs.append(job)
+
+    return {"references": summaries, "jobs": jobs}
+
+
+@router.get("/api/jobs/{job_id}")
+def get_job_status(job_id: str):
+    job = get_job(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail="Job not found.")
+    return job
+
+
+@router.get("/api/projects/{pid}/references")
+def get_project_references(pid: str):
+    clean_pid = sanitize_identifier(pid)
+    refs = list_project_references(clean_pid)
+    return {"references": refs}
+
+
+@router.get("/api/projects/{pid}/references/{rid}")
+def get_project_reference_detail(pid: str, rid: str):
+    clean_pid = sanitize_identifier(pid)
+    clean_rid = sanitize_identifier(rid)
+    detail = get_reference_detail(clean_pid, clean_rid)
+    if not detail:
+        raise HTTPException(status_code=404, detail="Reference not found.")
+    return detail
+
+
+@router.get("/api/projects/{pid}/references/{rid}/file")
+def get_project_reference_file(pid: str, rid: str):
+    clean_pid = sanitize_identifier(pid)
+    clean_rid = sanitize_identifier(rid)
+    pdf_path = get_ref_pdf_path(clean_pid, clean_rid)
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Reference PDF file not found.")
+    return FileResponse(pdf_path, media_type="application/pdf", filename=f"{clean_rid}.pdf")
+
+
+@router.get("/api/projects/{pid}/references/{rid}/assets/{name}")
+def get_project_reference_asset(
+    pid: str,
+    rid: str,
+    name: str,
+    user: Dict[str, Any] = Depends(get_current_user)
+):
+    clean_pid = sanitize_identifier(pid)
+    clean_rid = sanitize_identifier(rid)
+    safe_name = os.path.basename(name)
+    if safe_name != name or ".." in name or "/" in name or "\\" in name:
+        raise HTTPException(status_code=400, detail="Invalid asset name.")
+
+    assets_dir = os.path.abspath(get_ref_assets_dir(clean_pid, clean_rid))
+    asset_path = os.path.abspath(os.path.join(assets_dir, safe_name))
+
+    if os.path.commonpath([assets_dir, asset_path]) != assets_dir:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    if not os.path.exists(asset_path):
+        raise HTTPException(status_code=404, detail="Asset not found.")
+
+    ext = safe_name.split(".")[-1].lower()
+    media_type = "image/png" if ext == "png" else ("image/jpeg" if ext in ["jpg", "jpeg"] else "application/octet-stream")
+    return FileResponse(asset_path, media_type=media_type)
+
+
+@router.delete("/api/projects/{pid}/references/{rid}")
+def remove_project_reference(pid: str, rid: str):
+    clean_pid = sanitize_identifier(pid)
+    clean_rid = sanitize_identifier(rid)
+    ok = delete_reference(clean_pid, clean_rid)
+    if not ok:
+        raise HTTPException(status_code=404, detail="Reference could not be deleted or not found.")
+    if clean_rid in state.PAPER_DATABASE:
+        del state.PAPER_DATABASE[clean_rid]
+    return {"ok": True}
+
+
+@router.get("/api/projects/{pid}/manuscript")
+def get_project_manuscript(pid: str):
+    clean_pid = sanitize_identifier(pid)
+    return get_or_create_manuscript(clean_pid)
+
+
+@router.put("/api/projects/{pid}/manuscript")
+def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
+    clean_pid = sanitize_identifier(pid)
+    ok, manuscript, err = update_manuscript(clean_pid, payload.source, payload.bib, payload.baseVersion)
+    if not ok:
+        return JSONResponse(status_code=409, content={"detail": err, "current": manuscript.model_dump()})
+    return manuscript
+
+
+@router.post("/api/projects/{pid}/compile")
+def compile_project_manuscript(pid: str, payload: Optional[CompileRequest] = None):
+    clean_pid = sanitize_identifier(pid)
+    source = payload.source if payload and payload.source else None
+    bib = payload.bib if payload and payload.bib else None
+    if source is None:
+        m = get_or_create_manuscript(clean_pid)
+        source = m.source
+        bib = m.bib if bib is None else bib
+
+    res = compile_manuscript(clean_pid, source=source, bib=bib)
+    return res
+
+
+@router.get("/api/projects/{pid}/compile/output.pdf")
+def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(get_current_user)):
+    clean_pid = sanitize_identifier(pid)
+    project_root = get_project_dir(clean_pid)
+    pdf_path = os.path.join(project_root, "build", "output.pdf")
+    if not os.path.exists(pdf_path):
+        pdf_path = os.path.join(project_root, "build", "main.pdf")
+    if not os.path.exists(pdf_path):
+        alt_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", clean_pid))
+        alt_pdf = os.path.join(alt_root, "build", "output.pdf")
+        if os.path.exists(alt_pdf):
+            pdf_path = alt_pdf
+
+    if not os.path.exists(pdf_path):
+        raise HTTPException(status_code=404, detail="Compiled PDF not found. Click 'Recompile' first.")
+
+    return FileResponse(
+        pdf_path,
+        media_type="application/pdf",
+        filename="manuscript.pdf",
+        headers={"Content-Disposition": "inline; filename=manuscript.pdf"}
+    )
+
+
+@router.post("/api/projects/{pid}/ai/edit")
+def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, Any] = Depends(get_current_user)):
+    clean_pid = sanitize_identifier(pid)
+    res = process_ai_edit(
+        project_id=clean_pid,
+        instruction=payload.instruction,
+        source=payload.source,
+        selection=payload.selection,
+        compile_log=payload.compileLog,
+        llm=state.generator_service,
+        retriever=state.retriever_service
+    )
+    return res
+
+
+@router.post("/api/projects/{pid}/ai/generate-report", status_code=202)
+def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
+    clean_pid = sanitize_identifier(pid)
+    job = create_job("report", stage="Synthesizing grounded LaTeX report")
+
+    def report_worker(job_id: str, proj_id: str, topic: Optional[str], inst: Optional[str], ref_ids: Optional[List[str]]):
+        update_job(job_id, status="running", progress=0.3, stage="Extracting empirical evidence and tables")
+        res = synthesize_project_report(proj_id, topic=topic, instructions=inst, reference_ids=ref_ids)
+        bib = generate_project_bib(proj_id)
+        update_job(job_id, status="done", progress=1.0, stage="Synthesis complete", result={
+            "source": res["source"],
+            "bib": bib,
+            "citationsCount": res["citationsCount"],
+            "tablesCount": res["tablesCount"]
+        })
+
+    run_async_job(job.id, report_worker, clean_pid, payload.topic, payload.instructions, payload.referenceIds)
+    return {"jobId": job.id, "status": job.status}
+
+
+@router.post("/api/projects/{pid}/ai/synthesize-review", status_code=202)
+def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
+    clean_pid = sanitize_identifier(pid)
+    topic = (payload or {}).get("topic")
+    instructions = (payload or {}).get("instructions")
+    ref_ids = (payload or {}).get("referenceIds")
+    job = create_job("synthesize_review", stage="Gathering project literature evidence")
+
+    def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]]):
+        def on_step(progress: float, stage: str):
+            update_job(job_id, status="running", progress=progress, stage=stage)
+
+        res = synthesize_literature_review(
+            project_id=proj_id,
+            topic=top,
+            instructions=inst,
+            reference_ids=r_ids,
+            step_callback=on_step
+        )
+        bib = generate_project_bib(proj_id)
+        update_job(job_id, status="done", progress=1.0, stage="Literature review synthesized", result={
+            "source": res["source"],
+            "bib": bib,
+            "citationsCount": res["citationsCount"],
+            "tablesCount": res["tablesCount"]
+        })
+
+    run_async_job(job.id, review_worker, clean_pid, topic, instructions, ref_ids)
+    return {"jobId": job.id, "status": job.status}
+
+
+@router.post("/api/projects/{pid}/ai/chat")
+def chat_project_ai(pid: str, payload: AiChatRequest):
+    clean_pid = sanitize_identifier(pid)
+    res = process_ai_chat(
+        project_id=clean_pid,
+        message=payload.message,
+        source=payload.source,
+        selection=payload.selection,
+        llm=state.generator_service,
+        retriever=state.retriever_service,
+        scraper=state.scraper_bot_service
+    )
+    return res

@@ -1,0 +1,138 @@
+"""
+ResearchSathi - Enterprise DevSecOps Security Utilities.
+Defenses for SSRF, Path Traversal, Bounded Payloads, and GenAI Prompt Protection.
+"""
+
+import os
+import re
+import socket
+import ipaddress
+from urllib.parse import urlparse
+from pathlib import Path
+from typing import Optional, Set
+from fastapi import HTTPException, UploadFile, status
+
+MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25")) * 1024 * 1024
+
+
+async def read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_SIZE) -> bytes:
+    """Reads incoming file in 1MB chunks to prevent memory exhaustion DoS."""
+    buffer = bytearray()
+    chunk_size = 1024 * 1024
+    while True:
+        chunk = await file.read(chunk_size)
+        if not chunk:
+            break
+        buffer.extend(chunk)
+        if len(buffer) > max_bytes:
+            raise HTTPException(
+                status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                detail=f"Uploaded file exceeds maximum allowed limit of {max_bytes // (1024 * 1024)}MB."
+            )
+    return bytes(buffer)
+
+
+def sanitize_identifier(value: Optional[str], default: str = "default") -> str:
+    """Sanitizes an ID (project_id, document_id, session_id) against path traversal."""
+    if not value:
+        return default
+    cleaned = re.sub(r'[^a-zA-Z0-9_\-]', '_', str(value).strip())
+    return cleaned or default
+
+
+def safe_resolve_path(base_dir: str, *path_segments: str) -> str:
+    """
+    Safely joins and resolves paths, ensuring target resides strictly inside base_dir.
+    Raises HTTPException 400 on attempted path traversal.
+    """
+    base = Path(base_dir).resolve()
+    target = base.joinpath(*path_segments).resolve()
+    try:
+        target.relative_to(base)
+    except ValueError:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Illegal path traversal attempt detected."
+        )
+    return str(target)
+
+
+# Approved scholarly domain suffixes for SSRF protection
+TRUSTED_SCHOLARLY_DOMAINS: Set[str] = {
+    "arxiv.org",
+    "semanticscholar.org",
+    "crossref.org",
+    "doi.org",
+    "nature.com",
+    "acm.org",
+    "ieee.org",
+    "springer.com",
+    "sciencedirect.com",
+    "nih.gov",
+    "ncbi.nlm.nih.gov",
+    "biorxiv.org",
+    "medrxiv.org"
+}
+
+
+def is_ssrf_safe_url(url: str, allow_custom_external: bool = True) -> bool:
+    """
+    Validates that a URL does not target loopback, private subnets (RFC 1918),
+    link-local addresses (AWS/GCP metadata 169.254.169.254), or reserved ranges.
+    """
+    try:
+        parsed = urlparse(url)
+        if parsed.scheme not in ("http", "https"):
+            return False
+
+        hostname = parsed.hostname
+        if not hostname:
+            return False
+
+        # Block localhost strings explicitly
+        if hostname.lower() in ("localhost", "127.0.0.1", "0.0.0.0", "::1", "metadata.google.internal"):
+            return False
+
+        # If domain matches trusted academic domains, allow
+        for domain in TRUSTED_SCHOLARLY_DOMAINS:
+            if hostname.lower() == domain or hostname.lower().endswith("." + domain):
+                return True
+
+        if not allow_custom_external:
+            return False
+
+        # Resolve DNS to check the actual IP address
+        try:
+            addr_info = socket.getaddrinfo(hostname, None)
+            for item in addr_info:
+                ip_str = item[4][0]
+                ip = ipaddress.ip_address(ip_str)
+                if (
+                    ip.is_private or
+                    ip.is_loopback or
+                    ip.is_link_local or
+                    ip.is_multicast or
+                    ip.is_reserved or
+                    ip.is_unspecified
+                ):
+                    return False
+        except socket.gaierror:
+            return False
+
+        return True
+    except Exception:
+        return False
+
+
+def sanitize_genai_prompt(prompt: str) -> str:
+    """
+    Wraps and cleans user input before feeding it into LLM prompt templates
+    to prevent prompt injection and system instruction overriding.
+    """
+    if not prompt:
+        return ""
+    # Strip potential control sequence exploit attempts
+    sanitized = prompt.replace("```system", "'''system")
+    sanitized = sanitized.replace("<|im_start|>", "").replace("<|im_end|>", "")
+    sanitized = sanitized.replace("<|endoftext|>", "")
+    return sanitized.strip()

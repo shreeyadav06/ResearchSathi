@@ -269,6 +269,6 @@ rendering chunks...
 ## 9. Research Paper & Publication Specifications
 
 For the comprehensive research paper revision guide, discrepancy audit against early CPU-only test runs, verified ML empirical benchmarks, and ready-to-paste LaTeX snippets for co-authors, refer to:
-* **[Research Paper Revision & Correction Guide](file:///c:/GitHub/ResearchSathi/RESEARCH_PAPER_CORRECTIONS_AND_UPDATE_GUIDE.md)**
-* **[System Architecture & ML Benchmark Specifications](file:///c:/GitHub/ResearchSathi/ARCHITECTURE.md)**
+* **[Research Paper Revision & Correction Guide](file:///c:/GitHub/ResearchSathi/docs/RESEARCH_PAPER_CORRECTIONS_AND_UPDATE_GUIDE.md)**
+* **[System Architecture & ML Benchmark Specifications](file:///c:/GitHub/ResearchSathi/docs/ARCHITECTURE.md)**
 
