@@ -9,14 +9,14 @@ import shutil
 import time
 from typing import List, Optional, Dict, Any
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, ReferenceCounts
-from app.security_utils import atomic_write_bytes, atomic_write_text
+from app.security_utils import atomic_write_bytes, atomic_write_text, safe_resolve_path
 
 DATA_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects"))
 
 
 def get_project_dir(project_id: str) -> str:
     safe_pid = re.sub(r'[^a-zA-Z0-9_\-]', '_', project_id or "default")
-    pdir = os.path.join(DATA_ROOT, safe_pid)
+    pdir = safe_resolve_path(DATA_ROOT, safe_pid)
     os.makedirs(pdir, exist_ok=True)
     return pdir
 

@@ -547,8 +547,8 @@ class LiteratureAssistant:
         user_content = (
             f"{memory_block}"
             f"{ref_catalog_text}"
-            f"EVIDENCE CONTEXT:\n{context_text}\n"
-            f"REQUEST:\n{query}\n\n"
+            f"<untrusted_context>\n{context_text}\n</untrusted_context>\n"
+            f"<untrusted_query>\n{query}\n</untrusted_query>\n\n"
             f"{task_instruction}"
         )
 

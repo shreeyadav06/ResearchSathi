@@ -15,6 +15,25 @@ from app.ingestion.storage import get_project_dir
 
 TECTONIC_BIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tectonic.exe"))
 
+# Dangerous TeX primitives blocked to prevent arbitrary code execution, file writes, and leaks
+DANGEROUS_TEX_COMMANDS = [
+    (re.compile(r"\\(?:immediate\s*)?\\write18\b", re.IGNORECASE), "Shell execution primitive \\write18 is prohibited."),
+    (re.compile(r"\\openout\b", re.IGNORECASE), "Direct file write primitive \\openout is prohibited."),
+    (re.compile(r"\\openin\b", re.IGNORECASE), "Direct file read primitive \\openin is prohibited."),
+    (re.compile(r"\\catcode\b", re.IGNORECASE), "Category code manipulation primitive \\catcode is prohibited in user documents."),
+    (re.compile(r"\\input\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\input is prohibited."),
+    (re.compile(r"\\include\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\include is prohibited."),
+    (re.compile(r"\\csname\s*write18\b", re.IGNORECASE), "Obfuscated shell invocation via \\csname is prohibited."),
+]
+
+
+def sanitize_and_validate_latex(source: str) -> Optional[str]:
+    """Scans LaTeX source for dangerous TeX primitives and returns error description if found."""
+    for pattern, desc in DANGEROUS_TEX_COMMANDS:
+        if pattern.search(source):
+            return desc
+    return None
+
 
 class CompileDiagnostic(BaseModel):
     line: Optional[int] = None
@@ -99,6 +118,20 @@ def _compile_manuscript_inner(
 ) -> CompileResult:
     start_time = time.time()
     source_hash = get_source_hash(source)
+
+    # Security sandbox gate: reject prohibited TeX primitives
+    violation = sanitize_and_validate_latex(source)
+    if violation:
+        duration = int((time.time() - start_time) * 1000)
+        return CompileResult(
+            ok=False,
+            pdfUrl=None,
+            sourceHash=source_hash,
+            log=f"Security sandbox violation detected: {violation}",
+            diagnostics=[CompileDiagnostic(line=1, severity="error", message=f"Prohibited LaTeX primitive: {violation}")],
+            engine="tectonic-sandbox",
+            durationMs=duration,
+        )
 
     project_root = os.path.abspath(get_project_dir(project_id))
     build_dir = os.path.abspath(os.path.join(project_root, "build"))

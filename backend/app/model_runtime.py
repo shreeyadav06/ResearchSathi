@@ -38,8 +38,8 @@ logger = logging.getLogger("researchsathi.model_runtime")
 
 RUNTIME_REGISTRY: Dict[str, Dict[str, Any]] = {}
 
-# Set CUDA allocator configuration for fragmented allocation mitigation
-if "PYTORCH_CUDA_ALLOC_CONF" not in os.environ:
+# Set CUDA allocator configuration for fragmented allocation mitigation on platforms supporting it
+if os.name != "nt" and "PYTORCH_CUDA_ALLOC_CONF" not in os.environ:
     os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
 
 # Hard VRAM guard for NVIDIA RTX 4050 Profile (<= 2,176 MB)
