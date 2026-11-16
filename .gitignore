@@ -19,6 +19,7 @@ build/
 .agents/
 .agents/**
 .pytest_cache/
+.cache/
 .coverage
 .DS_Store
 Thumbs.db

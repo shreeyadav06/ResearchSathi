@@ -25,6 +25,7 @@ from typing import List, Dict, Any, Optional
 from sentence_transformers import SentenceTransformer, util
 from rank_bm25 import BM25Okapi
 from app import model_runtime as mr
+from app.core.cache import embedding_cache, compute_sha256
 
 # ---------------------------------------------------------------------------
 # 1. CONFIGURATION & MODEL SELECTION
@@ -216,8 +217,13 @@ class SemanticRetriever:
         print("[SemanticRetriever] Index cleared.")
 
     def encode_text(self, text: str) -> np.ndarray:
-        """Computes dense vector representation for arbitrary text (used by Conversation Memory)."""
+        """Computes dense vector representation for arbitrary text with deterministic caching."""
+        key = compute_sha256(text)
+        cached = embedding_cache.get(key)
+        if cached is not None:
+            return np.array(cached, dtype=np.float32)
         emb = self.model.encode(text, convert_to_numpy=True, normalize_embeddings=True, show_progress_bar=False)
+        embedding_cache.set(key, emb.tolist())
         return emb
 
     def index_paper(

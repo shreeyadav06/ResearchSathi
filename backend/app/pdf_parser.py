@@ -28,6 +28,8 @@ from typing import Dict, List, Any, Optional, Tuple
 import httpx
 from pypdf import PdfReader
 
+from app.core.cache import ast_cache, compute_sha256
+
 try:
     from app.translator import detect_language
 except Exception:
@@ -1190,29 +1192,36 @@ def extract_metadata_and_text(
       3. auto: Automatically selects opendataloader-pdf for long/heavy PDFs and MinerU for visual PDFs,
          with seamless bidirectional fallback.
     """
+    # Deterministic SHA-256 AST Cache Lookup
+    content_hash = compute_sha256(pdf_bytes)
+    cached_ast = ast_cache.get(content_hash)
+    if cached_ast is not None:
+        logger.info(f"[PDFParser] Deterministic AST cache hit for hash {content_hash[:12]}")
+        return cached_ast
+
     technique_clean = (technique or "auto").lower().strip()
 
     if technique_clean in ["opendataloader", "opendataloader-pdf", "odl"]:
         try:
-            return extract_with_opendataloader(pdf_bytes, filename=filename)
+            res = extract_with_opendataloader(pdf_bytes, filename=filename)
         except Exception as e:
             logger.warning(f"[PDFParser] opendataloader-pdf failed: {e}. Falling back to mineru.")
             try:
-                return extract_with_mineru(pdf_bytes, filename=filename)
+                res = extract_with_mineru(pdf_bytes, filename=filename)
             except Exception as me:
                 logger.warning(f"[PDFParser] mineru fallback failed: {me}. Falling back to cpu safe parser.")
-                return extract_with_cpu_safe(pdf_bytes, filename=filename)
+                res = extract_with_cpu_safe(pdf_bytes, filename=filename)
 
     elif technique_clean in ["mineru", "miner_u", "vision"]:
         try:
-            return extract_with_mineru(pdf_bytes, filename=filename)
+            res = extract_with_mineru(pdf_bytes, filename=filename)
         except Exception as e:
             logger.warning(f"[PDFParser] MinerU failed: {e}. Falling back to opendataloader-pdf.")
             try:
-                return extract_with_opendataloader(pdf_bytes, filename=filename)
+                res = extract_with_opendataloader(pdf_bytes, filename=filename)
             except Exception as oe:
                 logger.warning(f"[PDFParser] opendataloader fallback failed: {oe}. Falling back to cpu safe parser.")
-                return extract_with_cpu_safe(pdf_bytes, filename=filename)
+                res = extract_with_cpu_safe(pdf_bytes, filename=filename)
 
     else:
         # Automatic Strategy:
@@ -1228,19 +1237,23 @@ def extract_metadata_and_text(
 
         if is_long_or_heavy:
             try:
-                return extract_with_opendataloader(pdf_bytes, filename=filename)
+                res = extract_with_opendataloader(pdf_bytes, filename=filename)
             except Exception as e:
                 logger.warning(f"[PDFParser] Auto opendataloader-pdf notice: {e}. Falling back to mineru.")
                 try:
-                    return extract_with_mineru(pdf_bytes, filename=filename)
+                    res = extract_with_mineru(pdf_bytes, filename=filename)
                 except Exception as me:
-                    return extract_with_cpu_safe(pdf_bytes, filename=filename)
+                    res = extract_with_cpu_safe(pdf_bytes, filename=filename)
         else:
             try:
-                return extract_with_mineru(pdf_bytes, filename=filename)
+                res = extract_with_mineru(pdf_bytes, filename=filename)
             except Exception as e:
                 logger.warning(f"[PDFParser] Auto MinerU notice: {e}. Falling back to opendataloader-pdf.")
                 try:
-                    return extract_with_opendataloader(pdf_bytes, filename=filename)
+                    res = extract_with_opendataloader(pdf_bytes, filename=filename)
                 except Exception as oe:
-                    return extract_with_cpu_safe(pdf_bytes, filename=filename)
+                    res = extract_with_cpu_safe(pdf_bytes, filename=filename)
+
+    if res:
+        ast_cache.set(content_hash, res)
+    return res

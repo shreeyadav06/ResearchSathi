@@ -23,13 +23,27 @@ real device, precision and memory footprint of each model.
 import importlib
 import importlib.util
 import os
+import gc
 import time
+import logging
 from typing import Any, Dict, List, Optional, Tuple
 
 import torch
 import torch.ao.quantization
 
+from app.core.config import get_settings
+from app.core.exceptions import VRAMExceededError
+
+logger = logging.getLogger("researchsathi.model_runtime")
+
 RUNTIME_REGISTRY: Dict[str, Dict[str, Any]] = {}
+
+# Set CUDA allocator configuration for fragmented allocation mitigation
+if "PYTORCH_CUDA_ALLOC_CONF" not in os.environ:
+    os.environ["PYTORCH_CUDA_ALLOC_CONF"] = "expandable_segments:True"
+
+# Hard VRAM guard for NVIDIA RTX 4050 Profile (<= 2,176 MB)
+HARD_VRAM_CEILING_MB = get_settings().VRAM_BUDGET_MB
 
 # TF32 matmuls on Ampere+ are free speed for the fp32 paths.
 try:
@@ -37,8 +51,47 @@ try:
     torch.backends.cudnn.allow_tf32 = True
     torch.set_float32_matmul_precision("high")
     torch.set_num_threads(min(4, os.cpu_count() or 1))
-except Exception:
-    pass
+    if torch.cuda.is_available():
+        total_gpu_mb = torch.cuda.get_device_properties(0).total_memory / (1024 ** 2)
+        fraction = min(1.0, HARD_VRAM_CEILING_MB / max(1.0, total_gpu_mb))
+        torch.cuda.set_per_process_memory_fraction(fraction, 0)
+        logger.info(f"[ModelRuntime] Enforced VRAM ceiling: {HARD_VRAM_CEILING_MB} MB ({fraction:.1%} of {total_gpu_mb:.0f} MB total)")
+except Exception as e:
+    logger.debug(f"[ModelRuntime] VRAM setup notice: {e}")
+
+
+def get_vram_usage_mb() -> float:
+    """Returns currently allocated CUDA VRAM in megabytes."""
+    if torch.cuda.is_available():
+        return round(torch.cuda.memory_allocated(0) / (1024 ** 2), 2)
+    return 0.0
+
+
+def check_vram_ceiling(extra_mb: float = 0.0) -> bool:
+    """Verifies that current allocation plus extra_mb remains below 2,176 MB ceiling."""
+    current = get_vram_usage_mb()
+    return (current + extra_mb) <= HARD_VRAM_CEILING_MB
+
+
+def assert_within_vram_budget(extra_mb: float = 0.0) -> None:
+    """Raises VRAMExceededError if allocation breaches the hard 2,176 MB budget."""
+    current = get_vram_usage_mb()
+    if (current + extra_mb) > HARD_VRAM_CEILING_MB:
+        raise VRAMExceededError(current_mb=current + extra_mb, ceiling_mb=HARD_VRAM_CEILING_MB)
+
+
+def unload_model_from_vram(model_or_name: Any) -> None:
+    """
+    Explicit lifecycle manager: unloads model, triggers garbage collection,
+    and flushes CUDA cache to guarantee clean VRAM handoff between pipeline stages.
+    """
+    if isinstance(model_or_name, str):
+        if model_or_name in RUNTIME_REGISTRY:
+            RUNTIME_REGISTRY.pop(model_or_name, None)
+    del model_or_name
+    gc.collect()
+    if torch.cuda.is_available():
+        torch.cuda.empty_cache()
 
 
 # ---------------------------------------------------------------------------
@@ -383,7 +436,11 @@ def generate_chat(
         gen_kwargs.update({"do_sample": False})
 
     with torch.inference_mode():
-        out = model.generate(**inputs, **gen_kwargs)
+        if device == "cuda":
+            with torch.amp.autocast(device_type="cuda", dtype=compute_dtype("cuda")):
+                out = model.generate(**inputs, **gen_kwargs)
+        else:
+            out = model.generate(**inputs, **gen_kwargs)
     new_tokens = out[0][inputs["input_ids"].shape[1]:]
     return tokenizer.decode(new_tokens, skip_special_tokens=True).strip()
 
