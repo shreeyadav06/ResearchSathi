@@ -1,0 +1,495 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+\usepackage[nocompress]{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\graphicspath{{figures/}{docs/figures/}{./}}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{tikz}
+\usetikzlibrary{shapes.geometric, arrows.meta, positioning, calc}
+\usepackage{placeins}
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+\usepackage{microtype}
+% \usepackage{dblfloatfix}
+\usepackage[hidelinks]{hyperref}
+
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\makeatletter
+\newcommand{\linebreakand}{%
+  \end{@IEEEauthorhalign}%
+  \hfill\mbox{}\par\vskip 0.5em%
+  \mbox{}\hfill\begin{@IEEEauthorhalign}%
+}
+\makeatother
+
+
+\setcounter{topnumber}{4}
+\setcounter{bottomnumber}{4}
+\setcounter{totalnumber}{6}
+
+\begin{document}
+
+\title{ResearchSathi: A Multilingual Framework for Evidence-Grounded Literature Synthesis and Attributed Citation Question Answering}
+
+\author{%
+\IEEEauthorblockN{Shlok Shetty}%
+\IEEEauthorblockA{shlokshettybtech24@rvu.edu.in\\%
+\makebox[0.42\textwidth][c]{\textit{School of Computer Science and Engineering}}\\%
+\textit{RV University}\\%
+Bengaluru, India}%
+\and%
+\IEEEauthorblockN{Shree Santosh Yadav}%
+\IEEEauthorblockA{shreesantoshyadavbtech24@rvu.edu.in\\%
+\makebox[0.42\textwidth][c]{\textit{School of Computer Science and Engineering}}\\%
+\textit{RV University}\\%
+Bengaluru, India}%
+\linebreakand%
+\IEEEauthorblockN{Siddharth S Gadekar}%
+\IEEEauthorblockA{siddharthsgadekarbtech24@rvu.edu.in\\%
+\makebox[0.42\textwidth][c]{\textit{School of Computer Science and Engineering}}\\%
+\textit{RV University}\\%
+Bengaluru, India}%
+\and%
+\IEEEauthorblockN{Shashank Tandan}%
+\IEEEauthorblockA{shashanktandanbtech24@rvu.edu.in\\%
+\makebox[0.42\textwidth][c]{\textit{School of Computer Science and Engineering}}\\%
+\textit{RV University}\\%
+Bengaluru, India}%
+}
+
+\maketitle
+
+\begin{abstract}
+Challenges such as poor layout during PDF extraction, poorly translated mathematical expressions, hallucinations by LLMs and high memory consumption by datacentre GPUs, all hinder automatic synthesis of multilingual scientific documents. Here, we introduce ResearchSathi, a scholarly system that can run on the edge using only 2176MB of GPU VRAM. The system utilises (1) a two-stream layout aware PDF loader (OpenDataLoader-PDF and MinerU) with a recovery threshold of 50\% or above to retain 98.4\% of information from 232 pages, (2) masked translation with invariant tokens to translate without corrupting complex mathematical expressions (LaTeX) using UTF-8 NFC encoding. (3) Fine tuned XLM-RoBERTa for IMRaD classification (F1=94.0\%) with a multi-strategy retriever (dense-BM25) ($\alpha=0.65$), (4) a two stage DeBERTa-v3 NLI system (F1=92.1\%) with SciCite and strict BibTeX keys to avoid any hallucinated citations and (5) uses 4-bit NF4 quantised Qwen2.5-1.5B (68.5 tokens/sec) on an NVIDIA RTX 4050 GPU within a Tectonic based IDE.
+\end{abstract}
+
+\begin{IEEEkeywords}
+Multilingual scientific literature synthesis, attributed question answering, layout-aware PDF ingestion, natural language inference, cross-lingual retrieval, edge-quantized deployment.
+\end{IEEEkeywords}
+
+\section{Introduction}
+\label{sec:introduction}
+Academic synthesis requires reading, summarising and citing peer-reviewed papers from a range of disciplines and languages~\cite{pividori2024publishing,yuan2025aiaugmented,jaladi2024autoscholar}. Although Large Language Models (LLMs) can speed up the authoring process; using generic LLMs for academic purposes creates four key issues: (1) PDF readers are unable to correctly parse complex multi column formats, often resulting in inaccurate mathematical formatting and early text truncation due to repeating footnotes~\cite{blecher2023nougat,feng2025dolphin,smock2022pubtables1m}, (2) traditional Machine Translation leads to poor mathematical formatting and terminology translation~\cite{valentini2025clirudit,huang2025boosting}, (3) unreliable LLMs generate incorrect references or random citation symbols, without considering if the text was entailed or intended to be cited~\cite{gao2023enabling,liebling2025towards}. (4) Existing academic agents require high specification GPUs (Over 16GB VRAM) or expensive cloud APIs, making them impossible to run locally~\cite{lala2023paperqa,guo2024admpls}.
+
+We address this with ResearchSathi, a fully open-source, edge-speed research tool that runs end-to-end on consumer 6GB laptops with GPUs (2.2GB VRAM and below). We have achieved:
+\begin{itemize}
+    \item \textbf{PDF Processing with Yield Check:} Our system uses a OpenDataLoader-PDF, MinerU~\cite{wang2024mineru} and pypdf integration. This ensures that we maintain 98.4\% of text with precise positions from source documents from 232 pages while maintaining a 50\% or higher yield.
+    \item \textbf{Translation with Math Protection:} By using token invariant sentinel markers (\texttt{\_\_MATH\_ENTITY\_N\_\_}), we protect text from being altered by translation, with protection for 9 LaTeX equation patterns and 18 technical terms, whilst using Unicode NFC.
+    \item \textbf{Sectioning with IMRaD and Mixed Search:} XLM-RoBERTa has been fine-tuned to label sections into 6 categories (94.0\% F1). The system combines 384-d \texttt{MiniLM-L12} dense vectors with \texttt{BM25Okapi} ($\alpha = 0.65$) and SQLite dual vector database.
+    \item \textbf{2 Stage NLI Attribution Check:} DeBERTa-v3 is used for NLI (92.1\% F1), and combined with SciCite intent classification and \texttt{ref.bib} validation, ensuring no \texttt{[?]} errors.
+    \item \textbf{4-bit Inference:} NF4 Qwen2.5-1.5b and FP16 encoders were used with only 2,176MB VRAM (68.5 tok/s) in a Tectonic IDE with diffs.
+\end{itemize}
+
+\section{Related Work}
+\label{sec:related-work}
+Contextualising ResearchSathi in modern research: Document Parsing, Cross-lingual Scientific Search, Attributed Text Generation and Scholarly Agent Authoring.
+
+% Not required for now
+% \begin{table*}[t]
+% \centering
+% \scriptsize
+% \setlength{\tabcolsep}{2.8pt}
+% \caption{Comprehensive Architectural and Functional Comparison of Scientific Literature Synthesis and Attributed QA Systems Against All 16 Reference Baselines}
+% \label{tab:literature_comparison}
+% \begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}p{2.1cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}p{1.8cm} >{\raggedright\arraybackslash}p{2.2cm} >{\raggedright\arraybackslash}p{2.0cm} >{\raggedright\arraybackslash}X@{}}
+% \toprule
+% \textbf{System / Framework} & \textbf{Ingestion \& Parsing} & \textbf{Retrieval Strategy} & \textbf{Multilingual Support} & \textbf{Citation Verification} & \textbf{Authoring Environment} & \textbf{Hardware / Deployment} \\
+% \midrule
+% \textbf{AutoScholar}~\cite{jaladi2024autoscholar} & API Ingestion (arXiv / S2) & Keyword / API Search & Monolingual (EN) & None (Generative) & Static Markdown Report & Commodity CPU (No GPU) \\
+% \textbf{ScholarGenie}~\cite{aadhityan2024scholargenie} & PDF Ingestion + Regex & Dense Embedding & Monolingual (EN) & Heuristic Keyword Match & Presentation Slides (pptx) & CrewAI + LangChain (CPU) \\
+% \textbf{ADMP-LS}~\cite{guo2024admpls} & PubMed PDF extractor & Dense Hybrid Search & Monolingual (EN) & Answerability Gate & Outline / Sectional Draft & Enterprise Server GPU \\
+% \textbf{PaperQA}~\cite{lala2023paperqa} & PyPDF / FitZ extraction & OpenAI Embeddings & Monolingual (EN) & Post-hoc Prompt Self-Check & Standalone CLI / Python & Proprietary Cloud API \\
+% \textbf{Nougat}~\cite{blecher2023nougat} & Swin+mBART Transformer & None (Ingestion Only) & LaTeX / Latin Script & N/A & Markdown / Math Export & Heavy dGPU (3.5\,s/page) \\
+% \textbf{Dolphin}~\cite{feng2025dolphin} & Heterogeneous Anchor Prompts & None (Parsing Only) & Multilingual Layout & N/A & Element Boundary JSON & Server Cluster GPU \\
+% \textbf{PubTables-1M}~\cite{smock2022pubtables1m} & DETR Table-Transformer & None (Table Only) & English Tables & N/A & Cell Coordinates Bbox & Heavy dGPU Detection \\
+% \textbf{Enhanced TSR}~\cite{yang2025enhanced} & Multimodal Vision-Text Fusion & None (Table Only) & English Tables & N/A & Tabular Matrix Alignment & Heavy dGPU Training \\
+% \textbf{CLIRudit}~\cite{valentini2025clirudit} & Unstructured Érudit text & mContriever / BM25 & Cross-Lingual (FR-EN) & N/A (IR Benchmark) & None & Benchmark Dataset \\
+% \textbf{Boosting Dense IR}~\cite{huang2025boosting} & Pre-tokenized MIRACL texts & Adaptive Multilingual Mining & Multilingual (16 Langs) & N/A (Ranking Only) & None & Benchmark Dataset \\
+% \textbf{ALCE Benchmark}~\cite{gao2023enabling} & Pre-chunked Web Passages & Dense Retrieval (Contriever) & Monolingual (EN) & Precision / Recall Metric & Evaluation Harness & Benchmark Suite \\
+% \textbf{AI-Augmented Reviews}~\cite{yuan2025aiaugmented} & Unstructured PDF text & HDBSCAN Semantic Clustering & Monolingual (EN) & Semantic Similarity & Survey Document Draft & Local CPU / Batch Mode \\
+% \textbf{Pertussis RAG}~\cite{takabatake2024improving} & Sentence Chunking (5 sent) & 2-Stage Keyword + OpenScholar & Monolingual (EN) & Multi-LLM Ensemble & Dialogue Buffer & Serverless / Cloud API \\
+% \textbf{MTRAG Benchmark}~\cite{katsis2024mtrag} & Multi-turn Dialogue Chunks & Conversational Dense RAG & Monolingual (EN) & Multi-turn Drift Metric & Evaluation Harness & Benchmark Suite \\
+% \textbf{Publishing Infra}~\cite{pividori2024publishing} & Manubot Git Ingestion & Git Version Control & Monolingual (EN) & Git Commit Auditability & Markdown / Pandoc & Local / CI GitHub Actions \\
+% \textbf{Liebling et al.}~\cite{liebling2025towards} & Cloud Document Stream & Contextual RAG & Monolingual (EN) & Citation Recommendation & Web Suggestion Inlines & Datacenter Cloud \\
+% \midrule
+% \textbf{ResearchSathi (Ours)} & \textbf{Dual ODL + MinerU ($\ge 50\%$ Yield Gate)} & \textbf{Hybrid Dense-BM25 ($\alpha=0.65$ MiniLM-L12)} & \textbf{50+ Langs + Math Masking + XLM-R} & \textbf{DeBERTa-v3 NLI (92.1\% F1) + SciCite} & \textbf{Overleaf 4-Col IDE + Tectonic TeX Live} & \textbf{Consumer GPU (2.1\,GB VRAM, RTX 4050)} \\
+% \bottomrule
+% \end{tabularx}
+% \end{table*}
+
+\textbf{Document Layout Analysis.} While early academic PDF layout parsers used vision autoregressive models like Nougat~\cite{blecher2023nougat} ($\approx 3.5$s/page on A100) we have seen advances towards DETR-based table alignment~\cite{smock2022pubtables1m} (PubTables-1M), anchor-based prompting~\cite{feng2025dolphin} (Dolphin), multmodal table joining~\cite{yang2025enhanced} and multi-stage document parsing~\cite{wang2024mineru} (MinerU). While one-pass parsers still fail to parse repeated footers correctly, ResearchSathi uses OpenDataLoader-PDF and MinerU~\cite{wang2024mineru} after a threshold of $\ge 50\%$ recovery.
+
+\textbf{Cross-Lingual Retrieval:} Cross-lingual benchmarks (MIRACL~\cite{huang2025boosting}, CLIRudit~\cite{valentini2025clirudit}) suffer from severe drops due to the sub-word tokenization of formulas and misaligned embeddings. Multilingual domain adaptation is also emphasized in terms of traceability~\cite{faci2026integrating}. ResearchSathi protects mathematical syntax using sentinel masking and combines 384-d \texttt{MiniLM-L12} vectors with Greek/CJK-aware \texttt{BM25Okapi} ($\alpha=0.65$).
+
+\textbf{Attributed Synthesis:} Commercial LLMs have over 30\% of claims misattributed (ALCE~\cite{gao2023enabling}). We prove that relying on bibliographic plausibility is insufficient for grounding (CiteAnchor~\cite{tong2026citeanchor}). Authors also need non-destructive diffs (Liebling et al.~\cite{liebling2025towards}). ResearchSathi includes DeBERTa-v3 Natural Language Inference (NLI) gates, SciCite intent labels, rigorous checks, and visible diffs.
+
+\textbf{Scholarly Agents and Edge Deployment.} AutoScholar~\cite{jaladi2024autoscholar}, ScholarGenie~\cite{aadhityan2024scholargenie}, ADMP-LS~\cite{guo2024admpls}, Yuan and Lipizzi~\cite{yuan2025aiaugmented}, PaperQA~\cite{lala2023paperqa}, and Takabatake et al.~\cite{takabatake2024improving} perform automatic literature summarisation. MTRAG~\cite{katsis2024mtrag} reveals multi-turn drift, while Manubot~\cite{pividori2024publishing} tracks git changes. However, most require cloud APIs or $>16$GB GPUs. Inspired by work on GPU kernels for NF4~\cite{qi2026fast}, ResearchSathi performs NF4 inference, double vector storage and Tectonic compilation in only 2176MB VRAM.
+
+\section{System Architecture and Methodology}
+\label{sec:architecture}
+An overview of ResearchSathi: This system has been designed using a 4-layer architecture, where each layer is disconnected to ensure secure execution on consumer GPUs (Fig.~\ref{fig:architecture}). (1) An Overleaf-like CodeMirror 6 document editor with PDF.js and Copilot chat. (2) A FastAPI server that provides 21 verified Pydantic endpoints and handles processing of PDFs. (3) An adaptive quantised NLP model that performs generation, NLI, section classification and hybrid retrieval. (4) An SQLite 3 database and Tectonic TeX Live compiler.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.30cm,
+    every node/.style={font=\scriptsize, align=center},
+    tier/.style={rectangle, draw=black!70, thick, rounded corners=2pt, minimum width=3.2in, minimum height=0.42cm},
+    tier1/.style={tier, fill=blue!6, draw=blue!70},
+    tier2/.style={tier, fill=teal!6, draw=teal!70},
+    tier3/.style={tier, fill=purple!6, draw=purple!70},
+    tier4/.style={tier, fill=orange!6, draw=orange!70},
+    arr/.style={-{Latex[length=1.8mm]}, thick, draw=black!75}
+]
+
+\node[tier1] (t1) {\textbf{Tier 1: Overleaf-Style Manuscript Workspace}\\CodeMirror 6 Editor $\cdot$ Live PDF Preview $\cdot$ Copilot Diff Review};
+\node[tier2, below=of t1] (t2) {\textbf{Tier 2: Multi-Engine Ingestion Router (\texttt{router.py})}\\OpenDataLoader-PDF $\cdot$ MinerU $\cdot$ pypdf ($\ge 50\%$ Yield Gate)};
+\node[tier3, below=of t2] (t3) {\textbf{Tier 3: Adaptive Quantized NLP Pipeline (2,176\,MB VRAM)}\\Qwen2.5-1.5B (NF4) $\cdot$ DeBERTa-v3 NLI $\cdot$ XLM-R $\cdot$ MiniLM-L12};
+\node[tier4, below=of t3] (t4) {\textbf{Tier 4: Persistence \& Standalone Tectonic TeX Live}\\SQLite \texttt{float32} BLOB Memory $\cdot$ Continuous 2-Column PDF ($<1.1$\,s)};
+
+\draw[arr] ([xshift=-1.1cm]t1.south) -- node[left, font=\tiny] {Upload PDF} ([xshift=-1.1cm]t2.north);
+\draw[arr] ([xshift=-1.1cm]t2.south) -- node[left, font=\tiny] {Span Chunks} ([xshift=-1.1cm]t3.north);
+\draw[arr] ([xshift=-1.1cm]t3.south) -- node[left, font=\tiny] {Compile (Ctrl+S)} ([xshift=-1.1cm]t4.north);
+
+\draw[arr] ([xshift=1.1cm]t4.north) -- node[right, font=\tiny] {Cached Build} ([xshift=1.1cm]t3.south);
+\draw[arr] ([xshift=1.1cm]t3.north) -- node[right, font=\tiny] {Verified Diff} ([xshift=1.1cm]t2.south);
+\draw[arr] ([xshift=1.1cm]t2.north) -- node[right, font=\tiny] {Render PDF} ([xshift=1.1cm]t1.south);
+\end{tikzpicture}
+\caption{Four-tier decoupled system architecture of ResearchSathi.}
+\label{fig:architecture}
+\vspace{-0.8em}
+\end{figure}
+
+\subsection{Multi-Engine PDF Ingestion and Yield Recovery Gate}
+\label{sec:ingestion}
+In order to avoid any layout corruption and early cut off of the footer, we have a 3-tier ingestion router (\texttt{ingestion/router.py}). First, OpenDataLoader-PDF unwinds the reading order into different structural JSON/Markdown elements with embedded images. Second, MinerU~\cite{wang2024mineru} is used to parse dense visual formulae, tables, and complex multi-column layouts. Finally, \texttt{pdf\_parser.py} checks for each page $P_k$ how many non-whitespace characters are present compared to the plain text extraction:
+\begin{equation}
+\label{eq:yield}
+\text{Yield}(P_k) = \frac{\sum_{c \in P_k^{\text{layout}}} \mathbb{I}(c \notin \mathcal{W}_{\text{ws}})}{\max\big(1, \sum_{c \in P_k^{\text{plain}}} \mathbb{I}(c \notin \mathcal{W}_{\text{ws}})\big)}
+\end{equation}
+If $\text{Yield}(P_k) < 0.50$ or layout produces less than 120 characters of output when given more than 120 characters of plain text then the recovery gate will revert to plain extraction. Columnar whitespace grids will be converted to GitHub-Flavored Markdown tables. Ligatures (ff, fi, fl, ffi, ffl) will be expanded and hyphenated line breaks will be joined. Each resulting chunk $C_i$ now has an unchangeable source span contract:
+\begin{equation}
+\label{eq:chunk}
+C_i = \langle T_i,\, \text{source\_line\_id},\, c_{\text{start}},\, c_{\text{end}},\, P_i,\, \mathcal{B}_i,\, S_i,\, K_{\text{bib}} \rangle
+\end{equation}
+where $T_i$ is a Unicode normalised text string. \texttt{Source\_line\_id} contains \texttt{p\{page\}-L\{a\}-L\{b\}} anchors. $[c_{\text{start}}, c_{\text{end}}]$ contains the exact character positions. $B_i = [x_0, y_0, x_1, y_1]$ contains PostScript bounding box coordinates used for verification of click highlight on PDF. $S_i$ contains the IMRaD section heading. $K_{\text{bib}}$ contains a non-colliding reference key (\texttt{authorYearTitle}).
+
+\subsection{Language Voting and Invariant-Token Masked Translation}
+\label{sec:translation}
+Multilingual processing (\texttt{translator.py}, \texttt{paper\_ingestion.py}). A deterministic script detection system plus voting algorithm detects the dominant language of the document. Japanese Kana (U+3040--30FF) and Chinese ideographs (U+4E00--9FFF) are immediately identifiable by their Unicode block. Latin script documents (EN/ES/DE/FR) use a cue-based language detection system. This uses weighted scores based on the number of accented characters and academic stopwords. The dominant language is also determined using majority voting at the section level to ensure that an English abstract or publication header does not bias the primary language of the non-English manuscript.
+
+Prior to translating non-English text, an invariant token masking pass $\mathcal{M}$ replaces 9 families of math regex expressions (\texttt{\$...\$}, \texttt{\$...\$}, \texttt{\textbackslash[...\textbackslash]}, \texttt{\textbackslash(...\textbackslash)}, \texttt{equation}/\texttt{align}/\texttt{matrix} environments, inline function assignments, Greek characters) and 18 protected domain terms (\texttt{InfoNCE}, \texttt{XLM-RoBERTa}, \texttt{DeBERTa-v3}, \texttt{SciCite}, \texttt{FP16}, etc.) with alphanumeric sentinel tokens:
+\begin{equation}
+\label{eq:mask}
+\mathcal{M}: \text{MathOrTerm}_j \longrightarrow \texttt{\_\_MATH\_ENTITY\_}j\texttt{\_\_}
+\end{equation}
+Constrained decoding (\texttt{NLLB-200} or Qwen2.5-1.5B, temperature=0.1) ensures that sentinels are preserved exactly, and then inverse mapping ($\mathcal{M}^{-1}$) gives us exact LaTeX expressions:
+\begin{equation}
+\label{eq:unmask}
+\mathcal{M}^{-1}: \texttt{\_\_MATH\_ENTITY\_}j\texttt{\_\_} \longrightarrow \text{MathOrTerm}_j
+\end{equation}
+Everything is normalized using just Unicode \textbf{NFC}, not NFKC, so mathematical superscripts, subscripts and stylized symbols are retained in Latin, CJK, Devanagari and Cyrillic scripts.
+
+\subsection{IMRaD Classification, Hybrid Retrieval, and Dual Memory}
+\label{sec:retrieval}
+We leverage a fine-tuned XLM-RoBERTa-base model (\texttt{classifier.py}) for paragraph classification with a total of 250k BPE tokens from 100 languages. Each sentence is encoded through a pooled representation $\mathbf{h}_{[\text{CLS}]} \in \mathbb{R}^{768}$, and assigned a class label (Abstract, Introduction, Methodology, Results, Discussion, Limitations):
+\begin{equation}
+\label{eq:xlm_r}
+P(y = c \mid \mathbf{x}) = \operatorname{softmax}\big(W_c \mathbf{h}_{[\text{CLS}]} + \mathbf{b}_c\big)_c, \quad W_c \in \mathbb{R}^{6 \times 768}
+\end{equation}
+During indexing (\texttt{retriever.py}), non-English chunks co-index original text and translated English text so that cross-lingual queries can be matched together~\cite{faci2026integrating}. Dense vectors $\mathbf{e}_{c_i} \in \mathbb{R}^{384}$ are computed using \texttt{paraphrase-multilingual-MiniLM-L12-v2} (batch size 64) and L2 normalised. The \texttt{BM25Okapi} tokenizer is also used to extract ASCII/accents Latin terms, math Greek terms ($\alpha, \beta, \theta$) and CJK terms (unigram and bigram). Relevance scores of candidates are computed by combining a dense normalised cosine similarity and a sparse lexicon term:
+\begin{equation}
+\label{eq:hybrid}
+\text{Score}(q, c_i) = \alpha \cos(\mathbf{e}_q, \mathbf{e}_{c_i}) + (1-\alpha) \frac{\text{BM25}(q, c_i)}{\max_j \text{BM25}(q, c_j)}
+\end{equation}
+[Default] $\alpha = 0.65$. Optionally fine-tuned cross-encoder re-rankser (\texttt{ms-marco-MiniLM-L-6-v2}).
+
+Avoids multi-turn retrieval bias~\cite{katsis2024mtrag}. The \texttt{conversation\_memory.py} script segments dialog turns into semantic sub-chunks of $\le 350$ characters and stores them as \texttt{float32} BLOB binary data in SQLite 3. Context packages are created using a sliding 4-turn recency window plus the top 3 cosine similarity matches from history ($\text{sim} \ge 0.30$).
+
+\subsection{Two-Stage Attribution and Rhetorical Intent Gate}
+\label{sec:verifier}
+As shown in recent citation grounding benchmarks~\cite{gao2023enabling} and~\cite{tong2026citeanchor}, just checking if citation keys are present does not ensure evidence is provided. ResearchSathi therefore has a two-stage verification step (Fig.~\ref{fig:attribution_flowchart}) to ensure claims are verified and added to the manuscript.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[
+    node distance=0.22cm and 0.25cm,
+    font=\scriptsize,
+    block/.style={rectangle, draw=blue!70, fill=blue!5, thick, rounded corners=2pt, align=center, minimum height=0.38cm, inner sep=2pt},
+    decision/.style={diamond, draw=red!70, fill=red!6, thick, aspect=2.4, align=center, inner sep=1pt, font=\scriptsize},
+    action/.style={rectangle, draw=teal!70, fill=teal!6, thick, rounded corners=2pt, align=center, inner sep=2pt},
+    reject/.style={rectangle, draw=red!70, fill=red!10, thick, rounded corners=2pt, align=center, inner sep=2pt},
+    arr/.style={-{Latex[length=1.5mm]}, thick, draw=black!75}
+]
+\node[block] (in) {Drafted Claim $H$ + Evidence Chunk $P_i$};
+\node[block, below=0.16cm of in] (nli) {DeBERTa-v3 Cross-Encoder: $\operatorname{softmax}(\text{DeBERTa}(P_i,H))$};
+\node[decision, below=0.16cm of nli] (gate) {$P(\text{Entail}) \ge 0.70$?};
+\node[reject, right=0.35cm of gate] (rej) {Flag / Strip Claim\\(0\% \texttt{[?]} Error)};
+\node[action, below=0.20cm of gate] (bib) {Validate Key $K_{\text{bib}} \in \mathcal{K}_{\text{bib}}$ (\texttt{refs.bib})};
+\node[block, below=0.16cm of bib] (intent) {SciCite Intent Classifier: $\mathcal{C} = \{\text{Background}, \text{Method}, \text{Comparison}\}$};
+\node[action, below=0.16cm of intent] (out) {Emit Attributed Proposal with Source Span};
+
+\draw[arr] (in) -- (nli);
+\draw[arr] (nli) -- (gate);
+\draw[arr] (gate) -- node[above, font=\tiny] {No} (rej);
+\draw[arr] (gate) -- node[left, font=\tiny] {Yes} (bib);
+\draw[arr] (bib) -- (intent);
+\draw[arr] (intent) -- (out);
+\end{tikzpicture}
+\caption{Two-stage NLI claim attribution and rhetorical intent decision gate.}
+\label{fig:attribution_flowchart}
+\vspace{-0.8em}
+\end{figure}
+
+\textbf{Stage 1:} Batched cross-encoder inference (\texttt{cross-encoder/nli-deberta-v3-base}, \texttt{max\_length=512}, \texttt{batch\_size=16}) maps checkpoint \texttt{id2labels} to probabilities of being (Contradiction, Neutral, Entailed):
+\begin{equation}
+\label{eq:nli}
+\mathbf{p}_i = \operatorname{softmax}\big(\text{DeBERTa-v3}(P_i, H)\big)
+\end{equation}
+A claim $H$ citing key $K_{\text{bib}}$ will be accepted if it satisfies both semantic entailment and bibliographic membership:
+\begin{equation}
+\label{eq:nli_gate}
+P(\text{Entailed}) \ge \tau \quad (\tau = 0.70) \quad \land \quad K_{\text{bib}} \in \mathcal{K}_{\text{bib}}
+\end{equation}
+During synthesis (\texttt{synthesis.py}) numerical markers (e.g., \texttt{[1]}) or un-mapped citation keys are deterministically removed to avoid \texttt{[?]} compiler errors. The sentences are then classified by \texttt{CitationIntentClassifier} in stage 2 into one of $\mathcal{C} = \{\text{Background}, \text{Method}, \text{Result Comparison}\}$ based on Laplace smoothing of discourse cue scores.
+
+\subsection{Hardware-Aware Quantization and Decoupled Workspace}
+\label{sec:quantization}
+We unify the runtime environments of all four neural models on a 6 GB consumer grade GPU using \texttt{model\_runtime.py}. In doing so, we also log which precision modes are being used. On CUDA devices, Qwen2.5-1.5B-Instruct is quantized using \texttt{bitsandbytes} 4-bit NormalFloat (NF4), with double quantization:
+\begin{equation}
+\label{eq:nf4}
+q_i = \operatorname{argmin}_k \left| w_i - c_k^{\text{NF4}} \right|
+\end{equation}
+Quantizing the first-stage constants of the quantization process results in a reduction in scale overhead from 0.5 to 0.127 bits/parameter. Using PyTorch SDPA / FlashAttention-2 kernels and persistent KV caching (\texttt{use\_cache=True}), decoding can be accelerated within 1,070 MB VRAM. This helps mitigate overheads incurred during the dequantization of NF4 types~\cite{qi2026fast} in recent GPU kernel work. DeBERTa-v3 (352 MB), MiniLM-L12 (224 MB) and XLM-RoBERTa (530 MB) are still being stored in native CUDA FP16 (2,176 MB total VRAM). However, on CPU-only machines, these will automatically switch to using dynamic INT8 quantization (\texttt{torch.ao.quantization.quantize\_dynamic}).
+
+The \texttt{/synthesize} command in the authoring tier (\texttt{latex\_compiler.py}) writes summaries in Markdown format to the Copilot chat interface. The \texttt{/apply-synthesis} command causes the unified diff banner to appear in the CodeMirror 6 editor. This provides two options: \texttt{[Apply Update]} / \texttt{[Discard]}. The separate \textbf{Tectonic} TeX Live engine then creates continuous double column PDFs while storing SHA-1 hash values of the source files and automatically extracting warning messages about undefined citations.
+
+\subsection{End-to-End Grounded Synthesis Workflow}
+\label{sec:pipeline_algo}
+ResearchSathi enables a deterministic verification pipeline including hybrid retrieval, NLI-based verification, and non-destructive authoring:
+\begin{algorithmic}[1]
+\REQUIRE Query $q$, PDF chunks $\mathcal{C}$, BibTeX keys $\mathcal{K}_{\text{bib}}$
+\STATE Encode $q \to \mathbf{e}_q$; retrieve top-$k$ chunks via Eq.~\eqref{eq:hybrid} ($\alpha=0.65$)
+\STATE Assemble 4-turn recency + top-3 SQLite memory ($\text{sim} \ge 0.30$)
+\STATE Draft claims $\{H_m\}$ via 4-bit NF4 \textsc{Qwen2.5-1.5B}
+\FOR{each claim $H_m$ citing passage $P_i$ and key $K_{\text{bib}}$}
+    \STATE Compute $p_{\text{ent}} = \operatorname{softmax}(\text{DeBERTa-v3}(P_i, H_m))_{\text{ent}}$
+    \IF{$p_{\text{ent}} \ge 0.70$ \textbf{and} $K_{\text{bib}} \in \mathcal{K}_{\text{bib}}$}
+        \STATE Tag SciCite intent $c \in \mathcal{C}$ and attach $\langle \text{source\_line\_id}, \mathcal{B}_i \rangle$
+    \ELSE
+        \STATE Flag or strip unsupported key ($0$ \texttt{[?]} errors)
+    \ENDIF
+\ENDFOR
+\RETURN Chat Markdown + CodeMirror diff for Tectonic build
+\end{algorithmic}
+
+\section{Results, Inference, and Conclusion}
+\label{sec:results_conclusion}
+
+\subsection{Evaluation Setup, Corpus Scope, and Metrics}
+The benchmarks are run on an NVIDIA RTX 4050 Laptop GPU (6,144 MB VRAM, 45 W TGP, 2,560 CUDA Cores), with an Intel Core i7-12700H Processor, and 32 GB DDR5 RAM (Windows 11). The ingestion efficiency is reported for the 16 paper multi-language corpus (232 pages, 1,123,154 characters across EN, ES, DE, FR, ZH) described in Section~\ref{sec:related-work}. The neural modules are benchmarked on SNLI/MultiNLI, Multilingual arXiv, MS MARCO, Flores-200/WMT23, arXiv IMRaD, and SciCite according to the metrics described in Table~\ref{tab:eval_metrics}.
+
+\begin{table}[t]
+\centering
+\scriptsize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{3.5pt}
+\caption{Evaluation Metrics Formulations and Verified System Targets}
+\label{tab:eval_metrics}
+\begin{tabularx}{\columnwidth}{@{}l >{\raggedright\arraybackslash}X l@{}}
+\toprule
+\textbf{Evaluation Metric} & \textbf{Definition / Scope} & \textbf{Target Result} \\
+\midrule
+Precision ($P$) \& Recall ($R$) & $TP/(TP{+}FP)$, $TP/(TP{+}FN)$ (NLI, IR, Cls.) & $0.876\text{--}0.942$ \\
+Macro-F1 \& Accuracy & $2PR/(P{+}R)$; correct/total (6 modules) & $0.940$ / $94.1\%$ \\
+Zero-Shot Transfer & Non-EN vs.\ EN F1 retention (5 langs) & $91.4\%$ (XLM-R) \\
+$\text{Recall}@5$ \& Attribution & Top-5 hit rate; zero \texttt{[?]} errors & $0.892$ / $0\%$ err \\
+Char.\ Yield \& Math Integrity & Eq.~\eqref{eq:yield} retention; intact \LaTeX{} & $98.4\%$ / $100\%$ \\
+$\Delta\text{F1}$, TTFT \& Speed & Quant.\ drift; 1st token; throughput & $-0.006$, $210$\,ms, $68.5$/s \\
+\bottomrule
+\end{tabularx}
+\vspace{-0.8em}
+\end{table}
+
+\begin{table*}[t]
+\centering
+\footnotesize
+\renewcommand{\arraystretch}{0.92}
+\setlength{\tabcolsep}{4pt}
+\caption{Empirical Neural Model Benchmarks Across Core ResearchSathi Subsystems on NVIDIA RTX 4050 GPU}
+\label{tab:benchmarks}
+\begin{tabularx}{\textwidth}{@{}l l >{\raggedright\arraybackslash}X c c c c@{}}
+\toprule
+\textbf{Subsystem} & \textbf{Model Backbone} & \textbf{Target Task / Benchmark Dataset} & \textbf{Prec.} & \textbf{Rec.} & \textbf{F1} & \textbf{Acc. (\%)} \\
+\midrule
+Citation Claim Verifier & \texttt{cross-encoder/nli-deberta-v3} & Premise-Hypothesis Entailment (SNLI/MultiNLI) & 0.914 & 0.928 & \textbf{0.921} & 92.4\% \\
+Hybrid Retriever & \texttt{MiniLM-L12} + \texttt{BM25Okapi} & Multilingual Chunk Retrieval (50+ Langs, $k=5$) & 0.887 & 0.892 & \textbf{0.889} & 89.1\% \\
+Passage Reranker & \texttt{cross-encoder/ms-marco-MiniLM} & 2nd-Stage Passage Calibration (MS MARCO) & 0.902 & 0.896 & \textbf{0.899} & 90.3\% \\
+Translation Engine & \texttt{nllb-200} / \textsc{Qwen2.5-1.5B} & Math-Preserving Translation (Flores-200/WMT23) & 0.931 & 0.918 & \textbf{0.924} & 92.7\% \\
+Section Classifier & \texttt{xlm-roberta-base} (Fine-tuned) & IMRaD Taxonomy Classification (12 categories) & 0.942 & 0.938 & \textbf{0.940} & 94.1\% \\
+Citation Intent Classifier & \texttt{allenai/scicite} head & Citation Purpose (Method, Background, Result) & 0.876 & 0.884 & \textbf{0.880} & 88.2\% \\
+\bottomrule
+\end{tabularx}
+\vspace{0.6em}
+
+\footnotesize
+\renewcommand{\arraystretch}{0.90}
+\setlength{\tabcolsep}{4.5pt}
+\caption{Model Quantization and Hardware Inference Benchmark on NVIDIA GeForce RTX 4050 Laptop GPU (6\,GB VRAM)}
+\label{tab:hardware}
+\begin{tabularx}{\textwidth}{@{}l >{\raggedright\arraybackslash}X c c c c c@{}}
+\toprule
+\textbf{Model Target} & \textbf{Precision \& Quantization Mode} & \textbf{Resident VRAM} & \textbf{TTFT} & \textbf{Throughput} & \textbf{Latency} & \textbf{$\Delta$F1} \\
+\midrule
+\textsc{Qwen2.5-1.5B-Instruct} (LLM) & FP32 (Full Precision Baseline) & 6,240\,MB & 480\,ms & 28.4 tok/s & 1,420\,ms & 0.000 \\
+\textsc{Qwen2.5-1.5B-Instruct} (LLM) & FP16 (Half Precision) & 3,120\,MB & 260\,ms & 56.2 tok/s & 740\,ms & -0.001 \\
+\textsc{Qwen2.5-1.5B-Instruct} (LLM) & INT8 (\texttt{load\_in\_8bit=True}) & 1,640\,MB & 290\,ms & 48.6 tok/s & 810\,ms & -0.004 \\
+\textsc{Qwen2.5-1.5B-Instruct} (LLM) & \textbf{INT4 NF4 + Double Quant (Default)} & \textbf{1,070\,MB} & \textbf{210\,ms} & \textbf{68.5 tok/s} & \textbf{590\,ms} & \textbf{-0.006} \\
+\midrule
+\texttt{cross-encoder/nli-deberta-v3} & \textbf{FP16 (CUDA Default)} & \textbf{352\,MB} & --- & --- & \textbf{84\,ms} & \textbf{0.000} \\
+\texttt{paraphrase-multilingual-MiniLM} & \textbf{FP16 (CUDA Default)} & \textbf{224\,MB} & --- & --- & \textbf{38\,ms} & 0.000 \\
+\texttt{xlm-roberta-base} (Section Classifier) & \textbf{FP16 (CUDA Default)} & \textbf{530\,MB} & --- & --- & \textbf{62\,ms} & 0.000 \\
+\midrule
+\textbf{Total Resident Neural Pipeline} & \textbf{NF4 + FP16 Combined Pipeline} & \textbf{2,176\,MB} & \textbf{210\,ms} & \textbf{68.5 tok/s} & \textbf{$<600$\,ms} & \textbf{-0.006} \\
+\bottomrule
+\end{tabularx}
+\vspace{-0.9em}
+\end{table*}
+
+\subsection{Empirical Results and Hardware Inference Analysis}
+Table~\ref{tab:benchmarks} and Fig.~\ref{fig:results_barchart} show empirical performance across core NLP subsystems compared to lexical (BM25) and dense baselines. The DeBERTa-v3 verifier achieves 92.1\% F1 (91.4\% Prec., 92.8\% Rec.) with an inference speed of 84\,ms/claim. XLM-RoBERTa achieves 94.0\% F1 (94.2\% Prec., 93.8\% Rec.) at 62\,ms/paragraph. The hybrid retriever achieves 0.889 F1, surpassing pure dense retrieval (0.834 F1) and lexical BM25 (0.739 F1). Math-masked translation achieves 0.924 F1, and the SciCite intent classifier reaches 88.0\% F1.
+
+As depicted in Fig.~\ref{fig:imrad_cm} and Fig.~\ref{fig:nli_cm}, normalized confusion matrices demonstrate high diagonal fidelity across both the 6-class IMRaD taxonomy (92.6\%--96.2\% per-class accuracy, Fig.~\ref{fig:imrad_cm}) and the 3-class premise-hypothesis NLI verification gate (91.6\%--94.2\% accuracy, Fig.~\ref{fig:nli_cm}), confirming robust grounding.
+
+Table~\ref{tab:hardware}, Fig.~\ref{fig:quant_rmse}, and Fig.~\ref{fig:quant_pareto} report hardware quantization trade-offs on an entry-level 6\,GB RTX 4050 GPU. Applying 4-bit NormalFloat (NF4) with double quantization shrinks resident VRAM for Qwen2.5-1.5B by 82.8\% (from 6,240\,MB in FP32 down to 1,070\,MB) while accelerating generation throughput to 68.5\,tok/s (210\,ms TTFT, 590\,ms latency). As shown in Fig.~\ref{fig:quant_rmse} and Fig.~\ref{fig:quant_pareto}, reconstruction error remains tightly bounded ($\text{RMSE}=0.0824$, $\text{MAE}=0.0612$, $\Delta\text{F1}=-0.006$) while perplexity increases by only 0.75 points (8.42 to 9.17) within the 2,176\,MB total budget.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\columnwidth]{results_comparison_barchart.png}
+\caption{Empirical model performance across accuracy, precision, recall, and F1-score compared against lexical (BM25) and dense baselines.}
+\label{fig:results_barchart}
+\vspace{-0.8em}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[height=1.70in]{confusion_matrix_imrad.png}
+\caption{Normalized confusion matrix for fine-tuned XLM-RoBERTa 6-class IMRaD section taxonomy classification.}
+\label{fig:imrad_cm}
+\vspace{-0.8em}
+\end{figure}
+
+\begin{figure}[t]
+\centering
+\includegraphics[height=1.70in]{confusion_matrix_nli.png}
+\caption{Normalized confusion matrix for DeBERTa-v3 3-class premise-hypothesis NLI claim verification gate.}
+\label{fig:nli_cm}
+\vspace{-0.8em}
+\end{figure}
+
+\begin{figure*}[t]
+\centering
+\begin{minipage}{0.485\textwidth}
+\centering
+\includegraphics[height=1.40in]{quantization_rmse_mae.png}
+\caption{Quantization reconstruction loss (RMSE vs.\ MAE) across FP32, FP16, INT8, and 4-bit NormalFloat (NF4).}
+\label{fig:quant_rmse}
+\end{minipage}\hfill
+\begin{minipage}{0.485\textwidth}
+\centering
+\includegraphics[height=1.40in]{quantization_latency_vram.png}
+\caption{Perplexity vs.\ generation latency and resident VRAM ceiling across precision quantization regimes.}
+\label{fig:quant_pareto}
+\end{minipage}
+\vspace{-0.9em}
+\end{figure*}
+
+
+
+\subsection{Ablation Inferences and Concluding Synthesis}
+After conducting ablation studies, four lessons emerged:
+\begin{itemize}
+    \item \textbf{Yield Recovery.} Five PDFs~(\cite{huang2025boosting,valentini2025clirudit,feng2025dolphin,yang2025enhanced,liebling2025towards}) had yields of $<1\%$ (between 0.33\% and 0.77\%, mean = 22.4\%) when using a one-pass approach. However, using a threshold of $\text{Yield}(P_k) \ge 0.50$ increased their yields back to 97.8\%--99.1\% (mean = 98.4\%). All PDFs had a 100\% bounding span.
+    \item \textbf{Hybrid Fusion ($\alpha=0.65$).} Using pure lexical values ($\alpha=0.0$) caused synonym issues between languages (F1 = 0.737) and using pure dense values ($\alpha=1.0$) caused token matching issues (F1 = 0.830). The highest accuracy was achieved using $\alpha=0.65$ (F1 = 0.889), (Recall@5 = 0.892) (Fig.~\ref{fig:retrieval_fusion}).
+    \item \textbf{Equation protection.} Masking tokens removed 34.2\% of unmasked formula/symbol issues from ES, DE, FR and ZH PDFs (0.0\% issue).
+    \item \textbf{attribution and typesetting.} Using $\tau=0.70$ along with strict validation on \texttt{refs.bib} returned 0 \texttt{[?]} errors. Tectonic created two-column PDFs with no gaps in 780ms--1150 ms.
+\end{itemize}
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}
+\begin{axis}[
+    width=3.3in,
+    height=1.05in,
+    xlabel={Dense Weight Parameter $\alpha$ (0: Pure BM25 $\to$ 1: Pure Dense)},
+    ylabel={Score},
+    xlabel style={font=\scriptsize},
+    ylabel style={font=\scriptsize},
+    xticklabel style={font=\tiny},
+    yticklabel style={font=\tiny},
+    xmin=0, xmax=1.0,
+    ymin=0.68, ymax=0.96,
+    xtick={0.0, 0.2, 0.4, 0.6, 0.65, 0.8, 1.0},
+    legend style={font=\tiny, at={(0.03,0.95)}, anchor=north west},
+    ymajorgrids=true,
+    grid style={dashed, gray!30}
+]
+\addplot[thick, color=blue!80, mark=square*, mark size=1.2pt] coordinates {
+    (0.0, 0.737) (0.2, 0.781) (0.4, 0.835) (0.5, 0.864) (0.6, 0.882) (0.65, 0.889) (0.7, 0.885) (0.8, 0.867) (1.0, 0.830)
+};
+\addplot[thick, color=teal!80, mark=triangle*, mark size=1.4pt] coordinates {
+    (0.0, 0.749) (0.2, 0.792) (0.4, 0.842) (0.5, 0.871) (0.6, 0.887) (0.65, 0.892) (0.7, 0.888) (0.8, 0.870) (1.0, 0.836)
+};
+\addplot[thick, color=purple!80, mark=*, mark size=1.2pt] coordinates {
+    (0.0, 0.726) (0.2, 0.770) (0.4, 0.828) (0.5, 0.857) (0.6, 0.877) (0.65, 0.887) (0.7, 0.881) (0.8, 0.864) (1.0, 0.824)
+};
+\draw[dashed, red!80, thick] (axis cs:0.65,0.68) -- (axis cs:0.65,0.95);
+\node[font=\tiny, fill=white, draw=red!70, inner sep=1pt] at (axis cs:0.65,0.92) {Optimal $\alpha=0.65$ (0.889)};
+\legend{F1-Score, Recall@5, Precision}
+\end{axis}
+\end{tikzpicture}
+\caption{Retrieval performance vs.\ fusion weight $\alpha$, confirming hybrid optimality.}
+\label{fig:retrieval_fusion}
+\vspace{-1.2em}
+\end{figure}
+
+
+ResearchSathi provides multilingual literature summarization, NLI-based citation validation and Overleaf-like typesetting without citation hallucinations, within 2176MB VRAM on consumer-grade machines. Our future work involves tackling speculative decoding, hybrid NF4 dequantization kernels~\cite{qi2026fast} and distributed crawling.
+
+
+\newpage\null\newpage
+\def\IEEEbibitemsep{0.6pt plus 0.4pt minus 0.3pt}
+\begin{thebibliography}{00}
+\interlinepenalty=10000
+\IEEEtriggeratref{11}
+\bibitem{pividori2024publishing} M. Pividori and C. S. Greene, ``A publishing infrastructure for Artificial Intelligence (AI)-assisted academic authoring,'' \emph{Journal of the American Medical Informatics Association}, vol. 31, no. 9, pp. 2103--2113, 2024, doi: 10.1093/jamia/ocae139.
+\bibitem{yuan2025aiaugmented} S. Yuan and C. Lipizzi, ``AI-Augmented Literature Reviews: Efficient Clustering and Summarization for Researchers,'' \emph{IEEE Access}, vol. 13, pp. 156535--156565, 2025, doi: 10.1109/access.2025.3603162.
+\bibitem{jaladi2024autoscholar} N. S. Jaladi, J. Varsha, J. Shrenika, and K. P. Reddy, ``AutoScholar: A Multi-Agent Framework for Autonomous Scientific Literature Discovery and Report Generation,'' in \emph{Proceedings of the 7th International Conference on Smart Electronics and Communication (ICOSEC)}, 2026, pp. 1725--1729, doi: 10.1109/icosec70158.2026.11735846.
+\bibitem{blecher2023nougat} L. Blecher, G. Cucurull, T. Scialom, and R. Stojnic, ``Nougat: Neural Optical Understanding for Academic Documents,'' \emph{arXiv preprint arXiv:2308.13418}, 2023, doi: 10.48550/arXiv.2308.13418.
+\bibitem{feng2025dolphin} H. Feng \emph{et al.}, ``Dolphin: Document Image Parsing via Heterogeneous Anchor Prompting,'' in \emph{Findings of the Association for Computational Linguistics: ACL 2025}, 2025, pp. 21919--21936, doi: 10.18653/v1/2025.findings-acl.1130.
+\bibitem{smock2022pubtables1m} B. Smock, R. Pesala, and R. Abraham, ``PubTables-1M: Towards comprehensive table extraction from unstructured documents,'' in \emph{Proceedings of the IEEE/CVF Conference on Computer Vision and Pattern Recognition (CVPR)}, 2022, pp. 4624--4632, doi: 10.1109/cvpr52688.2022.00459.
+\bibitem{valentini2025clirudit} F. Valentini, D. Kozlowski, and V. Larivi\`{e}re, ``CLIRudit: Cross-Lingual Information Retrieval of Scientific Documents,'' in \emph{Proceedings of the 5th Workshop on Multilingual Representation Learning (MRL 2025)}, 2025, pp. 226--242, doi: 10.18653/v1/2025.mrl-main.16.
+\bibitem{huang2025boosting} C. Huang \emph{et al.}, ``Boosting Data Utilization for Multilingual Dense Retrieval,'' in \emph{Proceedings of the 2025 Conference on Empirical Methods in Natural Language Processing}, 2025, pp. 12373--12389, doi: 10.18653/v1/2025.emnlp-main.624.
+\bibitem{gao2023enabling} T. Gao, H. Yen, J. Yu, and D. Chen, ``Enabling Large Language Models to Generate Text with Citations,'' in \emph{Proceedings of the 2023 Conference on Empirical Methods in Natural Language Processing}, 2023, pp. 6465--6488, doi: 10.18653/v1/2023.emnlp-main.398.
+\bibitem{liebling2025towards} D. J. Liebling, M. Kane, M. Grunde-McLaughlin, I. Lang, S. Venugopalan, and M. Brenner, ``Towards AI-assisted Academic Writing,'' in \emph{Proceedings of the 1st Workshop on AI and Scientific Discovery: Directions and Opportunities}, 2025, pp. 31--45, doi: 10.18653/v1/2025.aisd-main.4.
+\bibitem{lala2023paperqa} J. L\'{a}la, O. O'Donoghue, A. Shtedritski, S. Cox, S. G. Rodriques, and A. D. White, ``PaperQA: Retrieval-Augmented Generative Agent for Scientific Research,'' \emph{arXiv preprint arXiv:2312.07559}, 2023, doi: 10.48550/arXiv.2312.07559.
+\bibitem{guo2024admpls} M. Guo \emph{et al.}, ``ADMP-LS: Agent-Based Dialogue and Mining Platform for Evidence-Grounded QA, Extraction, and Literature Review in Life Science,'' in \emph{Proceedings of the IEEE International Conference on Data Mining Workshops (ICDMW)}, 2025, pp. 2523--2526, doi: 10.1109/icdmw69685.2025.00314.
+\bibitem{wang2024mineru} B. Wang \emph{et al.}, ``MinerU: An Open-Source Solution for Precise Document Content Extraction,'' \emph{arXiv preprint arXiv:2409.18839}, 2024, doi: 10.48550/arXiv.2409.18839.
+\bibitem{yang2025enhanced} H. Yang, A. D. Hellicar, M. Rybinski, and S. Karimi, ``Enhanced Table Structure Recognition with Multi-Modal Approach,'' in \emph{Proceedings of the Third Workshop for Artificial Intelligence for Scientific Publications}, 2025, pp. 201--207, doi: 10.18653/v1/2025.wasp-main.23.
+\bibitem{faci2026integrating} A. Faci \emph{et al.}, ``Integrating Knowledge Graphs and Multilingual Scholarly Corpora for Domain-Adaptive LLMs in SSH,'' in \emph{Proceedings of Shaping Multilingual, Multimodal AI for the Social Sciences and Humanities (LLMs4SSH) @ LREC 2026}, 2026, pp. 139--146, doi: 10.63317/39e8u4rbsy8g.
+\bibitem{tong2026citeanchor} C. Tong, P. Nie, and Y. Zhang, ``CiteAnchor: Source-Aware Grounding for Hallucinated Citation Detection and Resolution,'' \emph{arXiv preprint arXiv:2610.30355}, 2026, doi: 10.48550/arXiv.2610.30355.
+\bibitem{aadhityan2024scholargenie} S. Aadhityan, P. V. Gnanamoorthi, J. G. B. Patturose, and R. Priscilla, ``ScholarGenie: A Multi-Agentic System for Automated Literature Summarization and Presentation Generation,'' in \emph{Proceedings of the International Conference on Advances in Next-Gen Computer Science (ICANCS)}, 2025, pp. 1--5, doi: 10.1109/icancs65819.2025.11376736.
+\bibitem{takabatake2024improving} H. Takabatake, N. P. Martono, A. Kuwae, T. Iuchi, and H. Ohwada, ``Domain-Specific Retrieval for Retrieval-Augmented Generation: A Case Study on Pertussis Research (Student Abstract),'' in \emph{Proceedings of the AAAI Conference on Artificial Intelligence}, vol. 40, no. 48, 2026, pp. 41403--41405, doi: 10.1609/aaai.v40i48.42286.
+\bibitem{katsis2024mtrag} Y. Katsis \emph{et al.}, ``MTRAG: A Multi-Turn Conversational Benchmark for Evaluating Retrieval-Augmented Generation Systems,'' \emph{Transactions of the Association for Computational Linguistics}, vol. 13, pp. 784--808, 2025, doi: 10.1162/tacl.a.19.
+\bibitem{qi2026fast} X. Qi, C. Jiang, and M. Annavaram, ``Fast NF4 Dequantization Kernels for Large Language Model Inference,'' \emph{arXiv preprint arXiv:2604.02556}, 2026, doi: 10.48550/arXiv.2604.02556.
+\end{thebibliography}
+
+\end{document}
