@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.2.0] - 2026-11-16
+
+### Added
+- Core Settings & Typed Configuration: Created `backend/app/core/config.py` using `pydantic-settings` (`BaseSettings`) with `@lru_cache()`, environment variable validation, and strict boundary constraints.
+- Typed Domain Exceptions: Added `backend/app/core/exceptions.py` with structured exceptions (`ResearchSathiBaseException`, `InputValidationError`, `LaTeXCompilationError`, `VRAMExceededError`, `StorageError`) mapped to RFC 7807 JSON envelopes.
+- Deterministic Content-Addressed Caching: Implemented `backend/app/core/cache.py` providing SHA-256 keyed disk and in-memory LRU caching for extracted document ASTs and sentence embedding vectors.
+- Pre-Compilation LaTeX Security Sandbox: Added `sanitize_and_validate_latex` in `backend/app/latex_compiler.py` blocking prohibited TeX primitives (`\write18`, `\openout`, `\openin`, `\catcode`, `\input` traversal) before invoking Tectonic.
+- OWASP GenAI 2026 Prompt Guardrails: Enforced explicit XML-style `<untrusted_context>` and `<untrusted_query>` tag isolation in `backend/app/generator.py` coupled with system prompt non-execution directives.
+- Multi-Tier Automated Test Suite:
+  - `backend/tests/unit/`: Hypothesis property-based fuzz tests in `test_fuzz.py` auditing text sanitization, math-formula masking, and SHA-256 determinism; configuration schema tests in `test_core_config.py`.
+  - `backend/tests/security/`: Red-team security suite in `test_security_redteam.py` testing LaTeX primitive blocking, SSRF defenses, path traversal boundaries, and IDOR protection.
+  - `backend/tests/performance/`: Hardware benchmark tests in `test_vram_budget.py` validating peak allocation <= 2,176 MB and sub-millisecond cache latency.
+- Publication-Quality Empirical Figures: Generated high-resolution 300 DPI figures in `docs/figures/`:
+  - `docs/figures/results_comparison_barchart.png`: Pipeline precision, recall, F1, and accuracy comparisons vs baselines.
+  - `docs/figures/evaluation_metrics_rmse.png`: RMSE, MAE, perplexity, and latency across FP32, FP16, INT8, and NF4 regimes.
+  - `docs/figures/confusion_matrix.png`: Dual normalized confusion matrices for 6-class IMRaD section taxonomy and 3-class NLI claim verification.
+- Testing Strategy Documentation: Authored `docs/TESTING.md` detailing tier definitions, execution commands, and reproduction runbooks.
+
+### Changed
+- VRAM Lifecycle Enforcement: Configured `torch.cuda.set_per_process_memory_fraction` pinning GPU memory to 2,176 MB (NVIDIA RTX 4050 Laptop Profile) with explicit model lifecycle unloader `unload_model_from_vram()`.
+- Mixed-Precision Inference: Wrapped model inference in `torch.inference_mode()` and `torch.amp.autocast` for CUDA speedups.
+- Path Canonicalization: Enforced `safe_resolve_path` and `Path.is_relative_to` checks across `backend/app/ingestion/storage.py`.
+- Exception Handling: Replaced bare except blocks across routing, database, and export modules with typed domain exception logging and handling.
+- Living Architecture & Security Documentation: Updated `docs/ARCHITECTURE.md`, `docs/SECURITY.md`, and root `README.md` with visual figure links, updated directory trees, and threat model mappings.
+
+---
+
 ## [1.1.0] - 2026-11-14
 
 ### Added

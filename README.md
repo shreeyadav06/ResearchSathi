@@ -138,6 +138,19 @@ flowchart TD
 | **`xlm-roberta-base`** | IMRaD Scholarly Section Classifier | FP16 (CUDA Optimized) | 530 MB VRAM | 62 ms | 0.940 F1 (94.1% Acc) |
 | **Total Resident Pipeline** | **Full Local Academic Stack** | **4-bit NF4 + FP16** | **2,176 MB VRAM** | **< 600 ms** | **Runs on 6 GB RTX 4050 (>3.9 GB Headroom)** |
 
+### 3.8 Empirical Benchmark Performance & Visual Evaluation
+
+ResearchSathi incorporates multi-tier empirical evaluations across retrieval baselines, quantization error regimes, and multi-class classification taxonomies:
+
+#### Empirical Performance vs Baselines
+![Model Performance Comparison vs Baselines](docs/figures/results_comparison_barchart.png)
+
+#### Quantization Tradeoffs (RMSE, MAE, Perplexity, and VRAM Ceiling)
+![Quantization Error and VRAM Budget](docs/figures/evaluation_metrics_rmse.png)
+
+#### Taxonomy Confusion Matrices (IMRaD Section Classification & NLI Verification)
+![Dual Confusion Matrices](docs/figures/confusion_matrix.png)
+
 ---
 
 ## 4. Prerequisites

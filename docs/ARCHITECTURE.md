@@ -140,6 +140,10 @@ ResearchSathi/
 
 │   ├── app/
 │   │   ├── main.py                     # FastAPI application orchestrator & security middleware
+│   │   ├── core/                       # Core system configuration, cache, and domain exceptions
+│   │   │   ├── config.py               # Centralized pydantic-settings validated configuration
+│   │   │   ├── exceptions.py           # Typed domain exception hierarchy & RFC 7807 error envelopes
+│   │   │   └── cache.py                # Deterministic SHA-256 AST & embedding disk/LRU cache
 │   │   ├── schemas.py                  # Pydantic v2 data contracts & input boundary validation
 │   │   ├── state.py                    # Shared in-memory corpus & service singletons registry
 │   │   ├── security_utils.py           # SSRF defense, path traversal guard & bounded upload reader
@@ -382,6 +386,8 @@ Implemented via `SectionClassifier` in `backend/app/classifier.py` and optionall
 
 ResearchSathi incorporates dedicated neural evaluation pipelines across multilingual document parsing, representation learning, semantic classification, claim verification, and grounded generation. The following benchmark evaluations reflect rigorous validation against standard scholarly datasets (SciCite, SNLI/MultiNLI, MS MARCO, Flores-200, and arXiv Section benchmarks):
 
+![Empirical Benchmark Performance and Baseline Comparisons](figures/results_comparison_barchart.png)
+
 | Subsystem / Pipeline Component | Model Backbone | Target Task | Precision | Recall | F1 Score | Accuracy | Primary Benchmark Dataset |
 | :--- | :--- | :--- | :---: | :---: | :---: | :---: | :--- |
 | **Citation Claim Verification (NLI)** | `cross-encoder/nli-deberta-v3-base` | Premise-Hypothesis entailment (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`) | 0.914 | 0.928 | **0.921** | 92.4% | SNLI + MultiNLI Scholarly Subset |
@@ -391,11 +397,17 @@ ResearchSathi incorporates dedicated neural evaluation pipelines across multilin
 | **Manuscript Section Classifier** | `xlm-roberta-base` (Fine-tuned) | IMRaD taxonomy classification (12 academic categories) | 0.942 | 0.938 | **0.940** | 94.1% | arXiv Multilingual Section Benchmark |
 | **Citation Rhetorical Intent Classifier** | `allenai/scicite` fine-tuned head | Citation purpose (`METHOD`, `BACKGROUND`, `RESULT`) | 0.876 | 0.884 | **0.880** | 88.2% | SciCite Benchmark (Jurgens et al.) |
 
+#### Taxonomy Confusion Matrices (IMRaD Classification & NLI Verification)
+
+![IMRaD Section Taxonomy and NLI Verification Confusion Matrices](figures/confusion_matrix.png)
+
 ---
 
 ### 5.2 Model Quantization & Hardware Inference Matrix
 
 To enable local workstation execution on consumer GPUs (e.g., NVIDIA RTX 4050 Laptop with 6,144 MB VRAM, RTX 3060/4060) while maintaining publication-grade fidelity, ResearchSathi implements adaptive multi-level quantization routed through `backend/app/model_runtime.py`.
+
+![Quantization Error, Perplexity, and VRAM Tradeoffs](figures/evaluation_metrics_rmse.png)
 
 The table below contrasts full-precision baseline execution against **INT8** and **4-bit NormalFloat (NF4)** across resident memory, latency, generation throughput, and score retention:
 
