@@ -100,3 +100,8 @@ Latex_Humanized.tex
 ResearchSathi_Paragraphs_For_Humanizer.docx
 ResearchSathi_Team10_Report.docx
 
+# IDE & Archives
+.vscode/
+*.zip
+
+
