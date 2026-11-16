@@ -17,13 +17,13 @@ TECTONIC_BIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bi
 
 # Dangerous TeX primitives blocked to prevent arbitrary code execution, file writes, and leaks
 DANGEROUS_TEX_COMMANDS = [
-    (re.compile(r"\\(?:immediate\s*)?\\write18\b", re.IGNORECASE), "Shell execution primitive \\write18 is prohibited."),
+    (re.compile(r"(?:\\immediate\s*)?\\write18", re.IGNORECASE), "Shell execution primitive \\write18 is prohibited."),
     (re.compile(r"\\openout\b", re.IGNORECASE), "Direct file write primitive \\openout is prohibited."),
     (re.compile(r"\\openin\b", re.IGNORECASE), "Direct file read primitive \\openin is prohibited."),
     (re.compile(r"\\catcode\b", re.IGNORECASE), "Category code manipulation primitive \\catcode is prohibited in user documents."),
     (re.compile(r"\\input\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\input is prohibited."),
     (re.compile(r"\\include\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\include is prohibited."),
-    (re.compile(r"\\csname\s*write18\b", re.IGNORECASE), "Obfuscated shell invocation via \\csname is prohibited."),
+    (re.compile(r"\\csname\s*write18", re.IGNORECASE), "Obfuscated shell invocation via \\csname is prohibited."),
 ]
 
 
