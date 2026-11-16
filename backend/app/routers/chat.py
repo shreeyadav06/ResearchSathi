@@ -4,7 +4,10 @@ ResearchSathi - Chat Sessions, Conversational Memory and Query Router.
 
 import time
 import re
+import logging
 from typing import Dict, Any, Optional, List
+
+logger = logging.getLogger("researchsathi.chat")
 from fastapi import APIRouter, HTTPException, Depends, Query
 
 from app.auth import get_current_user
@@ -268,8 +271,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                 if state.retriever_service is not None and ctx_doc.get("sections"):
                     try:
                         state.retriever_service.index_paper(ctx_id, ctx_doc["sections"], paper_metadata=state.PAPER_DATABASE[ctx_id])
-                    except Exception as e:
-                        print(f"[ChatQuery] Index warning: {e}")
+                    except (RuntimeError, ValueError, KeyError) as e:
+                        logger.warning(f"[ChatQuery] Index warning: {e}")
 
         target_doc_id = payload.documentId if payload.documentId not in ("all", "doc-draft") else None
         if payload.documentId == "doc-draft" and not state.PAPER_DATABASE.get("doc-draft", {}).get("sections"):
@@ -339,8 +342,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                     mode=active_mode,
                     reference_papers=ref_papers
                 )
-            except Exception as e:
-                print(f"[ChatQuery] Generation error: {e}")
+            except (RuntimeError, ValueError, KeyError) as e:
+                logger.warning(f"[ChatQuery] Generation error: {e}")
                 result = None
 
         if not result:
@@ -407,8 +410,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
             reply_text = v_text
             reply_citations = v_cits
             verification_summary = v_sum
-        except Exception as ve:
-            print(f"[ChatQuery] Verification gate notice: {ve}")
+        except (RuntimeError, ValueError, KeyError) as ve:
+            logger.warning(f"[ChatQuery] Verification gate notice: {ve}")
 
     asst_msg_id = f"msg-asst-{int(time.time() * 1000)}"
     add_message(

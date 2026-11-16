@@ -157,7 +157,7 @@ def _compile_manuscript_inner(
             try:
                 import shutil
                 shutil.copy2(pdf_out_path, final_pdf_path)
-            except Exception:
+            except OSError:
                 pass
 
             return CompileResult(

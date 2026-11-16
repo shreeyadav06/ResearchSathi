@@ -132,7 +132,7 @@ class AcademicPaperExporter:
                 if ip_obj.is_private or ip_obj.is_loopback or ip_obj.is_link_local or ip_obj.is_reserved:
                     return False
             return True
-        except Exception:
+        except (socket.gaierror, ValueError, OSError):
             return False
 
     def _resolve_image_bytes(self, img_src: str) -> Optional[Tuple[bytes, str]]:

@@ -5,6 +5,8 @@ ResearchSathi - Document and Corpus Management Router.
 import os
 import re
 import time
+import logging
+import sqlite3
 from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
 from pydantic import BaseModel
@@ -134,14 +136,14 @@ async def upload_document(
         state.PAPER_DATABASE[doc_id] = paper_data
         try:
             save_paper_record(paper_data)
-        except Exception:
+        except (sqlite3.Error, OSError):
             pass
 
         if state.retriever_service is not None:
             try:
                 state.retriever_service.index_paper(doc_id, parsed["sections"], paper_metadata=paper_data)
-            except Exception as e:
-                print(f"[Upload] Vector indexing skipped: {e}")
+            except (RuntimeError, ValueError, KeyError) as e:
+                logging.getLogger("researchsathi.documents").warning(f"[Upload] Vector indexing skipped: {e}")
 
         return {"success": True, "data": paper_data}
     except HTTPException:
@@ -203,14 +205,14 @@ def sync_draft_document(payload: DraftSyncRequest):
     state.PAPER_DATABASE[doc_id] = paper_data
     try:
         save_paper_record(paper_data)
-    except Exception:
+    except (sqlite3.Error, OSError):
         pass
 
     if state.retriever_service is not None and payload.sections:
         try:
             state.retriever_service.index_paper(doc_id, payload.sections, paper_metadata=paper_data)
-        except Exception as e:
-            print(f"[DraftSync] Index warning: {e}")
+        except (RuntimeError, ValueError, KeyError) as e:
+            logging.getLogger("researchsathi.documents").warning(f"[DraftSync] Index warning: {e}")
 
     return {"success": True, "documentId": doc_id, "sectionsCount": len(payload.sections)}
 

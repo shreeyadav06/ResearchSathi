@@ -122,7 +122,7 @@ def _valid_keys(project_id: str) -> List[str]:
     """Citation keys that really exist: the manuscript's refs.bib (auto-synced with project references)."""
     try:
         return sorted(bib_keys(get_or_create_manuscript(project_id).bib))
-    except Exception:
+    except (OSError, ValueError, KeyError, AttributeError):
         return [r.citeKey for r in list_project_references(project_id) if r.citeKey]
 
 

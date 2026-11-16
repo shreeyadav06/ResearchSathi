@@ -90,12 +90,12 @@ async def upload_project_references(
             if state.retriever_service is not None and detail.sections:
                 try:
                     state.retriever_service.index_paper(r_id, detail.sections, paper_metadata=paper_dict)
-                except Exception as ie:
-                    print(f"[Upload] Index error: {ie}")
+                except (RuntimeError, ValueError, KeyError) as ie:
+                    logging.getLogger("researchsathi.workspace").warning(f"[Upload] Index error: {ie}")
 
             try:
                 generate_project_bib(proj_id)
-            except Exception:
+            except (OSError, ValueError):
                 pass
 
             update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.model_dump())

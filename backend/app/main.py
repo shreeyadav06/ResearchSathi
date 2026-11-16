@@ -16,6 +16,8 @@ from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
 
+from app.core.config import get_settings
+from app.core.exceptions import ResearchSathiBaseException
 from app.security_utils import MAX_UPLOAD_SIZE
 import app.state as state
 from app.routers import (
@@ -27,6 +29,9 @@ from app.routers import (
     workspace,
     scraper
 )
+
+settings = get_settings()
+MAX_UPLOAD_SIZE = settings.MAX_UPLOAD_SIZE
 
 # Backward-compatibility exports for test suites and legacy imports
 PAPER_DATABASE = state.PAPER_DATABASE
@@ -44,21 +49,16 @@ retrieve_corpus_evidence = state.retrieve_corpus_evidence
 # FASTAPI APPLICATION SETUP & CORS CONFIGURATION
 # ---------------------------------------------------------------------------
 app = FastAPI(
-    title="ResearchSathi Academic Engine",
+    title=settings.PROJECT_NAME,
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
-    version="1.1.0"
+    version=settings.VERSION,
 )
 
 cors_origins_env = os.getenv("CORS_ORIGINS", "")
 if cors_origins_env:
     allowed_origins = [o.strip() for o in cors_origins_env.split(",") if o.strip()]
 else:
-    allowed_origins = [
-        "http://localhost:3000",
-        "http://localhost:5173",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:5173",
-    ]
+    allowed_origins = settings.CORS_ORIGINS
 
 app.add_middleware(
     CORSMiddleware,
@@ -73,7 +73,7 @@ app.add_middleware(
 # ---------------------------------------------------------------------------
 _RATE_LIMIT_LOCK = threading.Lock()
 _CLIENT_REQUEST_LOGS: Dict[str, List[float]] = defaultdict(list)
-_RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_PER_MINUTE", "180"))
+_RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_PER_MINUTE", str(settings.RATE_LIMIT_PER_MINUTE)))
 _RATE_LIMIT_WINDOW = 60.0  # seconds
 
 
@@ -136,6 +136,15 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
 # ---------------------------------------------------------------------------
 # CENTRALIZED EXCEPTION HANDLERS
 # ---------------------------------------------------------------------------
+@app.exception_handler(ResearchSathiBaseException)
+async def domain_exception_handler(request: Request, exc: ResearchSathiBaseException):
+    """Intercepts strongly-typed domain exceptions and produces standardized error responses."""
+    return JSONResponse(
+        status_code=exc.status_code,
+        content={"success": False, **exc.to_dict()},
+    )
+
+
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException):
     """Formats HTTPException into unified, structured API envelope."""

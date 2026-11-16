@@ -12,9 +12,11 @@ import sqlite3
 import numpy as np
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
+from app.core.config import get_settings
 
+settings = get_settings()
 DB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
-DB_PATH = os.environ.get("RESEARCHSATHI_DB_PATH", os.path.join(DB_DIR, "researchsathi.db"))
+DB_PATH = os.environ.get("RESEARCHSATHI_DB_PATH", os.path.join(DB_DIR, settings.RESEARCHSATHI_DB_PATH))
 
 
 def _utc_now_iso() -> str:
@@ -359,11 +361,11 @@ def get_messages(session_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         for r in rows:
             try:
                 cits = json.loads(r["citations_json"] or "[]")
-            except Exception:
+            except (json.JSONDecodeError, TypeError):
                 cits = []
             try:
                 meta = json.loads(r["metadata_json"] or "{}")
-            except Exception:
+            except (json.JSONDecodeError, TypeError):
                 meta = {}
 
             result.append({

@@ -265,7 +265,7 @@ def get_or_create_manuscript(project_id: str) -> Manuscript:
                 meta = json.load(f)
                 version = meta.get("version", 1)
                 updated_at = meta.get("updatedAt", updated_at)
-        except Exception:
+        except (json.JSONDecodeError, OSError):
             pass
 
     return Manuscript(projectId=project_id, source=source, bib=bib, version=version, updatedAt=updated_at)
