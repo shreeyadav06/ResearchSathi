@@ -10,7 +10,7 @@ from typing import Dict, Any, Optional, List
 logger = logging.getLogger("researchsathi.chat")
 from fastapi import APIRouter, HTTPException, Depends, Query
 
-from app.auth import get_current_user
+from app.auth import require_workspace_user
 from app.database import (
     create_session,
     list_sessions,
@@ -40,32 +40,31 @@ def check_session_access(sess: Optional[Dict[str, Any]], user: Dict[str, Any]) -
     """Verifies that the caller owns the requested session to prevent IDOR/BOLA attacks."""
     if not sess:
         return
-    owner_id = sess.get("user_id") or sess.get("userId")
-    if owner_id:
-        req_uid = user.get("uid") if (user and not user.get("is_guest")) else None
-        if req_uid != owner_id:
-            raise HTTPException(
-                status_code=403,
-                detail="Forbidden: You do not have access to this conversation session."
-            )
+    owner_id = str(sess.get("user_id") or sess.get("userId") or "")
+    req_uid = str(user.get("uid") or "")
+    if not owner_id or not req_uid or req_uid != owner_id:
+        raise HTTPException(
+            status_code=403,
+            detail="Forbidden: You do not have access to this conversation session."
+        )
 
 
 @router.get("/api/chat/sessions")
 def get_sessions(
     projectId: Optional[str] = Query(None),
-    user: Dict[str, Any] = Depends(get_current_user)
+    user: Dict[str, Any] = Depends(require_workspace_user)
 ):
-    """Lists conversation sessions filtered by workspace project and user."""
-    user_id = user.get("uid") if (user and not user.get("is_guest")) else None
+    """Lists conversation sessions filtered by workspace project and caller identity."""
+    user_id = str(user.get("uid") or "")
     sessions = list_sessions(project_id=projectId, user_id=user_id)
     return {"success": True, "data": sessions}
 
 
 @router.post("/api/chat/sessions")
-def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
+def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Creates a new tracking session scoped to project and user."""
     sess_id = f"sess-{int(time.time() * 1000)}"
-    user_id = str(user.get("uid") or "") if (user and not user.get("is_guest")) else ""
+    user_id = str(user.get("uid") or "")
     new_sess = create_session(
         session_id=sess_id,
         title=payload.title or "New Research Discussion",
@@ -78,15 +77,13 @@ def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Dep
 
 
 @router.get("/api/chat/sessions/{session_id}")
-def get_session_history(session_id: str, user: Dict[str, Any] = Depends(get_current_user)):
+def get_session_history(session_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Retrieves session metadata and full chronological conversation history."""
     clean_sid = sanitize_identifier(session_id)
     sess = get_session(clean_sid)
-    if sess:
-        check_session_access(sess, user)
-    else:
-        user_id = str(user.get("uid") or "") if (user and not user.get("is_guest")) else ""
-        sess = create_session(clean_sid, "Active Research Discussion", "doc-draft", "qa", user_id=user_id)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    check_session_access(sess, user)
 
     messages = get_messages(clean_sid, limit=150)
     return {
@@ -99,7 +96,7 @@ def get_session_history(session_id: str, user: Dict[str, Any] = Depends(get_curr
 
 
 @router.patch("/api/chat/sessions/{session_id}")
-def patch_session(session_id: str, payload: UpdateSessionRequest, user: Dict[str, Any] = Depends(get_current_user)):
+def patch_session(session_id: str, payload: UpdateSessionRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Updates title, active document, or mode of a session."""
     clean_sid = sanitize_identifier(session_id)
     sess = get_session(clean_sid)
@@ -119,18 +116,19 @@ def patch_session(session_id: str, payload: UpdateSessionRequest, user: Dict[str
 
 
 @router.delete("/api/chat/sessions/{session_id}")
-def remove_session(session_id: str, user: Dict[str, Any] = Depends(get_current_user)):
+def remove_session(session_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Deletes session and all associated turn messages and vectors."""
     clean_sid = sanitize_identifier(session_id)
     sess = get_session(clean_sid)
-    if sess:
-        check_session_access(sess, user)
+    if not sess:
+        raise HTTPException(status_code=404, detail="Session not found.")
+    check_session_access(sess, user)
     ok = delete_session(clean_sid)
     return {"success": ok}
 
 
 @router.post("/api/chat/query")
-def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_current_user)):
+def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Core conversational and authoring endpoint:
     1. Persists user query into SQLite database.
@@ -141,15 +139,19 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
     """
     raw_query = payload.query
     clean_query = sanitize_genai_prompt(raw_query)
+    user_uid = str(user.get("uid") or "")
     session_id = sanitize_identifier(payload.sessionId, default="default-session")
     sess = get_session(session_id)
     if sess:
         check_session_access(sess, user)
+    else:
+        create_session(session_id, clean_query[:40] or "Research Discussion", payload.documentId or "doc-draft", payload.mode or "qa", user_id=user_uid)
     current_time = time.strftime("%I:%M %p").lstrip("0")
     user_msg_id = f"msg-usr-{int(time.time() * 1000)}"
     active_mode = (payload.mode or "qa").lower()
 
     q_lower = clean_query.lower()
+    is_greeting = bool(re.match(r"^(hi|hello|hey|greetings|namaste|hola|good\s+(morning|afternoon|evening))[\s!?.]*$", q_lower))
     is_paper_writing_request = (
         active_mode == "authoring" or
         bool(re.search(r'\b(write|draft|synthesize|create|generate)\s+(a\s+|an\s+|the\s+|full\s+|complete\s+|proper\s+)?(research\s+paper|manuscript|paper|article|literature\s+review)\b', q_lower))
@@ -163,7 +165,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
         citations=[],
         model=payload.model,
         detected_language=payload.language or "auto",
-        timestamp=current_time
+        timestamp=current_time,
+        user_id=user_uid,
     )
 
     state.memory_manager.index_turn(
@@ -187,7 +190,13 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
     result: Optional[Dict[str, Any]] = None
     retrieved_chunks: List[Dict[str, Any]] = []
 
-    if is_paper_writing_request and state.synthesize_multilingual_research_paper is not None:
+    if is_greeting:
+        result = {
+            "text": "Hello! I am your **ResearchSathi Copilot**. Ask a scholarly question, request literature synthesis, or select an indexed paper to explore citations.",
+            "citations": [],
+            "model": payload.model,
+        }
+    elif is_paper_writing_request and state.synthesize_multilingual_research_paper is not None:
         ref_papers = state.get_reference_papers()
         retrieved_chunks = state.retrieve_corpus_evidence(
             query=clean_query,
@@ -368,8 +377,16 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(get_cur
                         "score": ch.get("score", 0.85)
                     })
                 primary_chunk = retrieved_chunks[0].get("raw_text", "")
+                orient_val = retrieved_chunks[0].get("orientation") or paper.get("orientation", "portrait")
+                wants_layout = any(w in q_lower for w in ("portrait", "landscape", "orientation", "layout", "format"))
+                layout_note = f" Detected layout: {orient_val} orientation." if wants_layout else ""
                 resp_text = (
-                    f"Based on the scientific evidence in {paper['title']}, {primary_chunk[:280]}... [1]"
+                    f"Based on the scientific evidence in {paper['title']},{layout_note} {primary_chunk[:280]}... [1]"
+                )
+            elif paper.get("id") == "doc-workspace":
+                resp_text = (
+                    "No scholarly papers are indexed yet for this query. "
+                    "Upload a PDF or select a paper on the canvas to generate grounded answers with citations."
                 )
             else:
                 abstract_text = paper.get("translated_abstract") or paper.get("abstract", "")

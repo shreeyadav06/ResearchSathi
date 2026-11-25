@@ -15,6 +15,8 @@ from typing import Dict, Any, List, Optional, Tuple
 from docx import Document
 from docx.shared import Pt, Inches, RGBColor
 from docx.enum.text import WD_ALIGN_PARAGRAPH
+from app.core.exceptions import SecurityViolationError
+from app.latex_compiler import sanitize_and_validate_latex
 from app.web_verifier import ScholarlyVerifier
 
 
@@ -157,7 +159,7 @@ class AcademicPaperExporter:
             elif os.path.exists(img_src):
                 data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
                 abs_img = os.path.abspath(img_src)
-                if not abs_img.startswith(data_root):
+                if os.path.commonpath([data_root, abs_img]) != data_root:
                     print(f"[AcademicPaperExporter] Blocked path traversal file read: {img_src}")
                     return None
                 with open(abs_img, "rb") as f:
@@ -331,6 +333,16 @@ class AcademicPaperExporter:
 
     def export_latex(self, paper_data: Dict[str, Any]) -> str:
         r"""Constructs an IEEEtran or ACM LaTeX template with compile-ready \includegraphics figures."""
+        for candidate in (
+            paper_data.get("title", ""),
+            paper_data.get("authors", ""),
+            paper_data.get("abstract", ""),
+            " ".join(str(k) for k in paper_data.get("keywords", [])),
+        ):
+            violation = sanitize_and_validate_latex(str(candidate))
+            if violation:
+                raise SecurityViolationError(violation)
+
         style = paper_data.get("style", "IEEE").upper()
         doc_class = "\\documentclass[conference]{IEEEtran}" if style == "IEEE" else "\\documentclass[sigconf]{acmart}"
 
@@ -417,6 +429,9 @@ Autonomous Multilingual Literature Synthesis}}}}
 {bib_latex}
 \\end{{document}}
 """
+        violation = sanitize_and_validate_latex(latex_template)
+        if violation:
+            raise SecurityViolationError(violation)
         return latex_template
 
     def export_latex_bundle(self, paper_data: Dict[str, Any]) -> io.BytesIO:

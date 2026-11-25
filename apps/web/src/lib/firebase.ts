@@ -90,6 +90,19 @@ export async function logoutFirebase(): Promise<void> {
   }
 }
 
+export async function getCurrentFirebaseToken(): Promise<string | null> {
+  if (typeof window === "undefined") return null;
+  try {
+    const current = auth?.currentUser;
+    if (current) {
+      return await current.getIdToken();
+    }
+  } catch {
+    return null;
+  }
+  return null;
+}
+
 export function subscribeToFirebaseAuthState(
   callback: (user: FirebaseUser | null) => void
 ): () => void {

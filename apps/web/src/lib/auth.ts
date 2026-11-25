@@ -5,6 +5,7 @@ import {
   sendPasswordReset as fbSendPasswordReset,
   logoutFirebase,
   subscribeToFirebaseAuthState,
+  getCurrentFirebaseToken,
   isFirebaseConfigured,
   type FirebaseUser,
 } from "./firebase";
@@ -18,11 +19,13 @@ export interface User {
   createdAt: string;
   isGuest?: boolean;
   guestExpiresAt?: number;
+  apiToken?: string;
   authProvider?: "google" | "email" | "guest";
 }
 
 const STORAGE_KEY = "rr_user_session";
 const GUEST_WINDOW_KEY = "rs_guest_window";
+const GUEST_DEVICE_KEY = "rs_device_id";
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
@@ -31,6 +34,29 @@ export interface GuestUsageStatus {
   remainingMinutes: number;
   resetHours: number;
   message?: string;
+}
+
+export function getOrCreateDeviceId(): string {
+  if (typeof window === "undefined") return "ssr-device";
+  try {
+    let existing = localStorage.getItem(GUEST_DEVICE_KEY) || "";
+    if (!existing) {
+      const m = document.cookie.match(/(?:^|;\s*)rs_device_id=([^;]+)/);
+      if (m?.[1]) existing = decodeURIComponent(m[1]);
+    }
+    if (!existing) {
+      const rnd =
+        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+          ? crypto.randomUUID()
+          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      existing = `dev_${rnd}`;
+    }
+    localStorage.setItem(GUEST_DEVICE_KEY, existing);
+    document.cookie = `rs_device_id=${encodeURIComponent(existing)}; path=/; max-age=31536000; SameSite=Lax`;
+    return existing;
+  } catch {
+    return "dev_fallback";
+  }
 }
 
 export function getGuestUsageStatus(): GuestUsageStatus {
@@ -71,6 +97,107 @@ export function getGuestUsageStatus(): GuestUsageStatus {
   } catch (e) {
     return { allowed: true, remainingMinutes: 60, resetHours: 24 };
   }
+}
+
+export async function syncGuestStatusFromServer(): Promise<GuestUsageStatus> {
+  const local = getGuestUsageStatus();
+  if (typeof window === "undefined") return local;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 1800);
+    const res = await fetch("/api/auth/guest/status", {
+      headers: { "X-Device-Id": getOrCreateDeviceId() },
+      credentials: "include",
+      cache: "no-store",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+    if (res.ok) {
+      const data = await res.json();
+      if (typeof data.allowed === "boolean") {
+        const now = Date.now();
+        if (data.expiresAt) {
+          const expMs = data.expiresAt < 1e12 ? Math.round(data.expiresAt * 1000) : data.expiresAt;
+          const winStartMs = expMs - ONE_HOUR_MS;
+          localStorage.setItem(GUEST_WINDOW_KEY, JSON.stringify({ windowStart: winStartMs, expiresAt: expMs }));
+        } else if (!data.allowed) {
+          localStorage.setItem(GUEST_WINDOW_KEY, JSON.stringify({ windowStart: now, expiresAt: now - 1000 }));
+        }
+        return {
+          allowed: data.allowed,
+          remainingMinutes: Number(data.remainingMinutes ?? (data.allowed ? 60 : 0)),
+          resetHours: Number(data.resetHours ?? 24),
+          message: data.allowed
+            ? undefined
+            : `Guest access limit reached (1 hr per 24 hrs). Resets in ${data.resetHours ?? 24} hr(s). Please sign up or log in for unlimited access.`,
+        };
+      }
+    }
+  } catch {
+    // Offline fallback stays active
+  }
+  return local;
+}
+
+export function getAuthHeaders(): Record<string, string> {
+  if (typeof window === "undefined") return {};
+  const headers: Record<string, string> = {
+    "X-Device-Id": getOrCreateDeviceId(),
+  };
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (raw) {
+      const user = JSON.parse(raw) as User;
+      if (user?.apiToken) {
+        headers["Authorization"] = `Bearer ${user.apiToken}`;
+      }
+    }
+  } catch {}
+  return headers;
+}
+
+export async function syncAuthHeadersAsync(): Promise<Record<string, string>> {
+  const headers: Record<string, string> = typeof window !== "undefined"
+    ? { "X-Device-Id": getOrCreateDeviceId() }
+    : {};
+  const fbToken = await getCurrentFirebaseToken();
+  if (fbToken) {
+    headers["Authorization"] = `Bearer ${fbToken}`;
+    return headers;
+  }
+  const user = getStoredUser();
+  if (!user) return headers;
+  if (user.apiToken) {
+    headers["Authorization"] = `Bearer ${user.apiToken}`;
+    return headers;
+  }
+  if (user.isGuest) {
+    try {
+      const res = await fetch("/api/auth/guest", {
+        method: "POST",
+        headers: { "X-Device-Id": getOrCreateDeviceId() },
+        credentials: "include",
+      });
+      if (res.ok) {
+        const data = await res.json();
+        if (data.token) {
+          const updated: User = {
+            ...user,
+            id: data.uid || user.id,
+            apiToken: data.token,
+            guestExpiresAt: data.expiresAt || user.guestExpiresAt,
+          };
+          setStoredUser(updated);
+          headers["Authorization"] = `Bearer ${data.token}`;
+        }
+      } else if (res.status === 403) {
+        logoutUser();
+      }
+    } catch {
+      // Backend offline
+    }
+  }
+  return headers;
 }
 
 export function getStoredUser(): User | null {
@@ -217,6 +344,57 @@ export async function loginAsGuest(): Promise<User> {
   }
 
   const now = Date.now();
+  const deviceId = getOrCreateDeviceId();
+
+  // Attempt server-side 1hr/day enforcement (keyed by device UUID + IP/User-Agent)
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 2500);
+    const res = await fetch("/api/auth/guest", {
+      method: "POST",
+      headers: { "X-Device-Id": deviceId },
+      credentials: "include",
+      signal: controller.signal,
+    });
+    clearTimeout(timer);
+
+    if (res.status === 403) {
+      const errJson = await res.json().catch(() => ({}));
+      const msg = errJson.detail || "Guest access limit reached (1 hr per 24 hrs). Please sign up or log in.";
+      localStorage.setItem(GUEST_WINDOW_KEY, JSON.stringify({ windowStart: now, expiresAt: now - 1000 }));
+      setStoredUser(null);
+      throw new Error(msg);
+    }
+
+    if (res.ok) {
+      const data = await res.json();
+      const expiresAtMs = data.expiresAt || now + ONE_HOUR_MS;
+      const windowData = {
+        windowStart: expiresAtMs - ONE_HOUR_MS,
+        expiresAt: expiresAtMs,
+      };
+      localStorage.setItem(GUEST_WINDOW_KEY, JSON.stringify(windowData));
+      const guestUser: User = {
+        id: data.uid || `guest_${now}`,
+        email: "guest@researchsathi.org",
+        fullName: "Guest",
+        institution: "Open Science Initiative",
+        createdAt: new Date().toISOString(),
+        isGuest: true,
+        guestExpiresAt: expiresAtMs,
+        apiToken: data.token,
+        authProvider: "guest",
+      };
+      setStoredUser(guestUser);
+      return guestUser;
+    }
+  } catch (err: any) {
+    if (err?.message?.includes("limit reached")) {
+      throw err;
+    }
+    // Backend offline: proceed with strict local 1hr/24hr guest window
+  }
+
   let windowData: { windowStart: number; expiresAt: number } | null = null;
   try {
     const raw = localStorage.getItem(GUEST_WINDOW_KEY);

@@ -7,16 +7,16 @@
     "dev": "npm --prefix apps/web run dev",
     "dev:all": "concurrently -k -p \"[{name}]\" -n \"BACKEND,WEB\" -c \"cyan.bold,green.bold\" \"npm run dev:backend\" \"npm run dev\"",
     "dev:runner": "node dev.js",
-    "dev:frontend": "npm --prefix frontend run dev",
+    "dev:frontend": "npm --prefix \"old frontend\" run dev",
     "dev:backend": "powershell -ExecutionPolicy Bypass -File ./backend/run_backend.ps1",
     "build": "npm --prefix apps/web run build",
-    "build:frontend": "npm --prefix frontend run build",
+    "build:frontend": "npm --prefix \"old frontend\" run build",
     "test": "npm run test:backend && npm run test:web && npm run test:frontend",
     "test:all": "python scripts/run_all_tests.py",
     "test:e2e": "playwright test",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe -m pytest tests\"",
     "test:web": "npm --prefix apps/web run test:m1",
-    "test:frontend": "npm --prefix frontend run build"
+    "test:frontend": "npm --prefix \"old frontend\" run build"
   },
   "keywords": [
     "academic",

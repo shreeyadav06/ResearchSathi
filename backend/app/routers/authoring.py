@@ -3,7 +3,9 @@ ResearchSathi - Academic Manuscript Authoring & Export Router.
 """
 
 from typing import Dict, Any, Optional
-from fastapi import APIRouter, HTTPException, Response
+from fastapi import APIRouter, HTTPException, Response, Depends
+
+from app.auth import require_workspace_user
 
 from app.schemas import (
     ExportPaperRequest,
@@ -17,12 +19,14 @@ router = APIRouter(tags=["authoring"])
 
 
 @router.get("/api/reports/{document_id}")
-def get_report(document_id: str):
+def get_report(document_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Generates structured PRISMA synthesis report for target paper."""
     clean_id = sanitize_identifier(document_id)
     paper = state.PAPER_DATABASE.get(clean_id) or state.PAPER_DATABASE.get(document_id)
     if not paper:
         raise HTTPException(status_code=404, detail=f"Document '{document_id}' not found.")
+    if paper.get("owner_id") and paper.get("owner_id") != user.get("uid"):
+        raise HTTPException(status_code=403, detail="Forbidden: Document belongs to another workspace.")
     if state.generator_service:
         report = state.generator_service.generate_prisma_report(paper)
     else:
@@ -37,7 +41,7 @@ def get_report(document_id: str):
 
 
 @router.post("/api/export/paper")
-def export_paper_document(payload: ExportPaperRequest):
+def export_paper_document(payload: ExportPaperRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Exports structured academic manuscript into .docx, .tex, or .md.
     """
@@ -93,7 +97,7 @@ def export_paper_document(payload: ExportPaperRequest):
 
 
 @router.post("/api/generate/section")
-def generate_section_content(payload: GenerateSectionRequest):
+def generate_section_content(payload: GenerateSectionRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Generates a complete academic manuscript section grounded across reference papers.
     """
@@ -153,7 +157,7 @@ def generate_section_content(payload: GenerateSectionRequest):
 
 
 @router.post("/api/generate/paper")
-def generate_full_research_paper(payload: GeneratePaperRequest):
+def generate_full_research_paper(payload: GeneratePaperRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Synthesizes a complete, publication-ready academic research paper that refers to,
     compares, and cites all uploaded multilingual reference papers.

@@ -13,6 +13,7 @@ import {
   resetUserPassword,
   loginAsGuest,
   getGuestUsageStatus,
+  syncGuestStatusFromServer,
 } from "@/lib/auth";
 
 interface AuthCardProps {
@@ -70,6 +71,18 @@ export function AuthCard({ mode }: AuthCardProps) {
     } else if (errorParam) {
       setErrorMsg(decodeURIComponent(errorParam));
     }
+
+    let cancelled = false;
+    syncGuestStatusFromServer().then((serverStatus) => {
+      if (cancelled) return;
+      setGuestStatus(serverStatus);
+      if (!serverStatus.allowed) {
+        setErrorMsg(serverStatus.message || "Guest access limit reached (1 hr per 24 hrs). Please sign up or log in.");
+      }
+    });
+    return () => {
+      cancelled = true;
+    };
   }, [reasonParam, errorParam]);
 
   const handleSubmit = async (e: React.FormEvent) => {

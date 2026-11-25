@@ -9,20 +9,28 @@ from typing import Dict, Optional, Any, Callable
 from app.ingestion.schema import Job
 
 JOB_STORE: Dict[str, Job] = {}
+JOB_OWNERS: Dict[str, str] = {}
 _lock = threading.Lock()
 
 
-def create_job(kind: str = "parse", stage: str = "Queued") -> Job:
+def create_job(kind: str = "parse", stage: str = "Queued", owner_id: str = "") -> Job:
     job_id = f"job-{uuid.uuid4().hex[:12]}"
     job = Job(id=job_id, kind=kind, status="queued", progress=0.0, stage=stage)
     with _lock:
         JOB_STORE[job_id] = job
+        if owner_id:
+            JOB_OWNERS[job_id] = owner_id
     return job
 
 
 def get_job(job_id: str) -> Optional[Job]:
     with _lock:
         return JOB_STORE.get(job_id)
+
+
+def get_job_owner(job_id: str) -> Optional[str]:
+    with _lock:
+        return JOB_OWNERS.get(job_id)
 
 
 def update_job(

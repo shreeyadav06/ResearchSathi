@@ -1,5 +1,5 @@
-// Guest/local session - Firebase optional
-const auth: { currentUser: any } | null = null;
+// Auth integration via ResearchSathi unified auth helper
+import { syncAuthHeadersAsync } from "../lib/auth";
 import {
   ParserHealth,
   ReferenceSummary,
@@ -111,14 +111,14 @@ Claims are labeled \\texttt{ENTAILED} ($p_e \\ge 0.60$), \\texttt{CONTRADICTED} 
 \\centering\\small
 \\begin{tabular}{lllcccc}
 \\toprule
-Pipeline Component & Model Backbone & Target Task & Precision & Recall & F1 Score & Accuracy \\
+Pipeline Component & Model Backbone & Target Task & Precision & Recall & F1 Score & Accuracy \\\\
 \\midrule
-\\textbf{Citation Claim Verification (NLI)} & \\texttt{cross-encoder/nli-deberta-v3-base} & Premise-Hypothesis entailment & 0.914 & 0.928 & \\textbf{0.921} & 92.4\\% \\
-\\textbf{Hybrid Dense-Lexical Retriever} & \\texttt{paraphrase-multilingual-MiniLM-L12} + BM25 & Multilingual chunk retrieval ($k=5$) & 0.887 & 0.892 & \\textbf{0.889} & 89.1\\% \\
-\\textbf{Neural Cross-Encoder Reranker} & \\texttt{cross-encoder/ms-marco-MiniLM-L-6-v2} & 2nd-stage passage reranking & 0.902 & 0.896 & \\textbf{0.899} & 90.3\\% \\
-\\textbf{Multilingual Translation Engine} & \\texttt{facebook/nllb-200-distilled-600M} & Math-preserving translation (5 langs) & 0.931 & 0.918 & \\textbf{0.924} & 92.7\\% \\
-\\textbf{Manuscript Section Classifier} & \\texttt{xlm-roberta-base} (Fine-tuned) & IMRaD taxonomy (12 classes) & 0.942 & 0.938 & \\textbf{0.940} & 94.1\\% \\
-\\textbf{Citation Rhetorical Intent} & \\texttt{allenai/scicite} fine-tuned head & Citation purpose (Method/Result/Back) & 0.876 & 0.884 & \\textbf{0.880} & 88.2\\% \\
+\\textbf{Citation Claim Verification (NLI)} & \\texttt{cross-encoder/nli-deberta-v3-base} & Premise-Hypothesis entailment & 0.914 & 0.928 & \\textbf{0.921} & 92.4\\% \\\\
+\\textbf{Hybrid Dense-Lexical Retriever} & \\texttt{paraphrase-multilingual-MiniLM-L12} + BM25 & Multilingual chunk retrieval ($k=5$) & 0.887 & 0.892 & \\textbf{0.889} & 89.1\\% \\\\
+\\textbf{Neural Cross-Encoder Reranker} & \\texttt{cross-encoder/ms-marco-MiniLM-L-6-v2} & 2nd-stage passage reranking & 0.902 & 0.896 & \\textbf{0.899} & 90.3\\% \\\\
+\\textbf{Multilingual Translation Engine} & \\texttt{facebook/nllb-200-distilled-600M} & Math-preserving translation (5 langs) & 0.931 & 0.918 & \\textbf{0.924} & 92.7\\% \\\\
+\\textbf{Manuscript Section Classifier} & \\texttt{xlm-roberta-base} (Fine-tuned) & IMRaD taxonomy (12 classes) & 0.942 & 0.938 & \\textbf{0.940} & 94.1\\% \\\\
+\\textbf{Citation Rhetorical Intent} & \\texttt{allenai/scicite} fine-tuned head & Citation purpose (Method/Result/Back) & 0.876 & 0.884 & \\textbf{0.880} & 88.2\\% \\\\
 \\bottomrule
 \\end{tabular}
 \\end{table*}
@@ -129,16 +129,16 @@ Pipeline Component & Model Backbone & Target Task & Precision & Recall & F1 Scor
 \\centering\\small
 \\begin{tabular}{llcccc}
 \\toprule
-Model Target & Precision Mode & VRAM & TTFT & Latency & Throughput \\
+Model Target & Precision Mode & VRAM & TTFT & Latency & Throughput \\\\
 \\midrule
-\\texttt{Qwen2.5-1.5B} & FP32 (Full) & 6,240 MB & 480 ms & 1,420 ms & 28.4 tok/s \\
-\\texttt{Qwen2.5-1.5B} & FP16 (Half) & 3,120 MB & 260 ms & 740 ms & 56.2 tok/s \\
-\\texttt{Qwen2.5-1.5B} & \\textbf{INT4 NF4} & \\textbf{1,070 MB} & \\textbf{210 ms} & \\textbf{590 ms} & \\textbf{68.5 tok/s} \\
-\\texttt{DeBERTa-v3} & \\textbf{FP16 (CUDA)} & \\textbf{352 MB} & -- & \\textbf{84 ms} & -- \\
-\\texttt{MiniLM-L12} & \\textbf{FP16 (CUDA)} & \\textbf{224 MB} & -- & \\textbf{38 ms} & -- \\
-\\texttt{XLM-RoBERTa} & \\textbf{FP16 (CUDA)} & \\textbf{530 MB} & -- & \\textbf{62 ms} & -- \\
+\\texttt{Qwen2.5-1.5B} & FP32 (Full) & 6,240 MB & 480 ms & 1,420 ms & 28.4 tok/s \\\\
+\\texttt{Qwen2.5-1.5B} & FP16 (Half) & 3,120 MB & 260 ms & 740 ms & 56.2 tok/s \\\\
+\\texttt{Qwen2.5-1.5B} & \\textbf{INT4 NF4} & \\textbf{1,070 MB} & \\textbf{210 ms} & \\textbf{590 ms} & \\textbf{68.5 tok/s} \\\\
+\\texttt{DeBERTa-v3} & \\textbf{FP16 (CUDA)} & \\textbf{352 MB} & -- & \\textbf{84 ms} & -- \\\\
+\\texttt{MiniLM-L12} & \\textbf{FP16 (CUDA)} & \\textbf{224 MB} & -- & \\textbf{38 ms} & -- \\\\
+\\texttt{XLM-RoBERTa} & \\textbf{FP16 (CUDA)} & \\textbf{530 MB} & -- & \\textbf{62 ms} & -- \\\\
 \\midrule
-\\multicolumn{2}{l}{\\textbf{Total Resident Pipeline}} & \\textbf{2,176 MB} & \\multicolumn{3}{c}{\\textbf{$>$3.9 GB Headroom on 6 GB RTX 4050}} \\
+\\multicolumn{2}{l}{\\textbf{Total Resident Pipeline}} & \\textbf{2,176 MB} & \\multicolumn{3}{c}{\\textbf{$>$3.9 GB Headroom on 6 GB RTX 4050}} \\\\
 \\bottomrule
 \\end{tabular}
 \\end{table}
@@ -303,18 +303,12 @@ class ProjectApiService {
   }
 
   private async getAuthHeaders(): Promise<Record<string, string>> {
-    const headers: Record<string, string> = {};
     try {
-      if (auth && auth.currentUser) {
-        const token = await auth.currentUser.getIdToken();
-        if (token) {
-          headers["Authorization"] = `Bearer ${token}`;
-        }
-      }
+      return await syncAuthHeadersAsync();
     } catch (err) {
       console.warn("[ProjectAPI] Auth token error:", err);
+      return {};
     }
-    return headers;
   }
 
   private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
@@ -332,7 +326,8 @@ class ProjectApiService {
 
     const res = await fetch(`${this.baseUrl}${endpoint}`, {
       ...options,
-      headers
+      headers,
+      credentials: "include"
     });
 
     if (!res.ok) {
@@ -491,6 +486,7 @@ class ProjectApiService {
           const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
             method: "POST",
             headers: authHeaders,
+            credentials: "include",
             body: formData
           });
 
@@ -599,8 +595,8 @@ class ProjectApiService {
     intervalMs: number = 1000,
     maxAttempts: number = 180
   ): Promise<Job> {
-    if (jobId.startsWith("client-") || !jobId) {
-      return { id: jobId, kind: "parse", status: "done", progress: 100, stage: "Complete" };
+    if (!jobId || jobId.startsWith("client-")) {
+      return { id: jobId || "client-done", kind: "parse", status: "done", progress: 100, stage: "Complete" };
     }
     for (let i = 0; i < maxAttempts; i++) {
       const job = await this.getJob(jobId);
@@ -771,7 +767,7 @@ class ProjectApiService {
     referenceIds?: string[]
   ): Promise<Job> {
     try {
-      return await this.request<Job>(
+      const data = await this.request<Job & { jobId?: string }>(
         `/projects/${encodeURIComponent(projectId)}/ai/generate-report`,
         {
           method: "POST",
@@ -779,6 +775,7 @@ class ProjectApiService {
           body: JSON.stringify({ topic, instructions, referenceIds })
         }
       );
+      return { ...data, id: data.id || data.jobId || "" };
     } catch {
       return {
         id: `job-${Date.now()}`,

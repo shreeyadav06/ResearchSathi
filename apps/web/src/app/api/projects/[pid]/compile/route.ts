@@ -124,17 +124,33 @@ const FALLBACK_BIB = `@article{lala2023paperqa,
 }
 `;
 
+const SAFE_PID_RE = /^[a-zA-Z0-9_-]+$/;
+
+function resolveContainedPath(baseDir: string, ...segments: string[]): string | null {
+  const base = path.resolve(baseDir);
+  const target = path.resolve(base, ...segments);
+  if (target !== base && !target.startsWith(base + path.sep)) {
+    return null;
+  }
+  return target;
+}
+
 function parseDiagnostics(logText: string) {
   const diagnostics: Array<{ line: number | null; severity: "error" | "warning"; message: string }> = [];
 
-  // Match file-based errors (main.tex:42, main.bbl:24, etc.)
+  // Match file-based errors (main.tex:42, main.bbl:24, etc.) skipping Tectonic warning:/note: lines
   const pattern1 = /(?:[a-zA-Z0-9_\-\.]+\.(?:tex|bbl|aux|cls|sty)):(\d+):\s*(.+)/g;
   let match;
   while ((match = pattern1.exec(logText)) !== null) {
+    const lineStart = logText.lastIndexOf("\n", match.index) + 1;
+    const lineEndIdx = logText.indexOf("\n", match.index);
+    const fullLine = logText.slice(lineStart, lineEndIdx === -1 ? logText.length : lineEndIdx).trim();
+    const msg = match[2].trim();
+    const isWarning = /^(?:warning|note):/i.test(fullLine) || /\b(?:underfull|overfull)\s+\\[hv]box/i.test(msg);
     diagnostics.push({
       line: parseInt(match[1], 10),
-      severity: "error",
-      message: match[2].trim(),
+      severity: isWarning ? "warning" : "error",
+      message: msg,
     });
   }
 
@@ -200,6 +216,9 @@ export async function POST(
   const startTime = Date.now();
   const { pid } = await context.params;
   const projectId = pid || "default";
+  if (!SAFE_PID_RE.test(projectId)) {
+    return NextResponse.json({ ok: false, message: "Invalid project identifier." }, { status: 400 });
+  }
 
   try {
     const body = await request.json().catch(() => ({}));
@@ -227,7 +246,11 @@ export async function POST(
     const sourceHash = getSourceHash(source);
 
     // Build directory inside data/projects/{pid}/build
-    const projectBuildDir = path.resolve(process.cwd(), "data", "projects", projectId, "build");
+    const projectsRoot = path.resolve(process.cwd(), "data", "projects");
+    const projectBuildDir = resolveContainedPath(projectsRoot, projectId, "build");
+    if (!projectBuildDir) {
+      return NextResponse.json({ ok: false, message: "Invalid project build path." }, { status: 400 });
+    }
     await fs.promises.mkdir(projectBuildDir, { recursive: true });
 
     const texPath = path.join(projectBuildDir, "main.tex");
@@ -237,8 +260,12 @@ export async function POST(
 
     // Write all possible bib filenames so \bibliography{references} or \bibliography{refs} always resolve
     const bibMatch = source.match(/\\bibliography\{([^}]+)\}/);
-    const bibName = bibMatch ? bibMatch[1].trim() : "refs";
-    await fs.promises.writeFile(path.join(projectBuildDir, `${bibName}.bib`), combinedBib, "utf-8");
+    const rawBibName = bibMatch ? bibMatch[1].trim().replace(/[^a-zA-Z0-9_-]/g, "") : "refs";
+    const bibName = rawBibName || "refs";
+    const resolvedBibPath = resolveContainedPath(projectBuildDir, `${bibName}.bib`);
+    if (resolvedBibPath) {
+      await fs.promises.writeFile(resolvedBibPath, combinedBib, "utf-8");
+    }
     await fs.promises.writeFile(path.join(projectBuildDir, "refs.bib"), combinedBib, "utf-8");
     await fs.promises.writeFile(path.join(projectBuildDir, "references.bib"), combinedBib, "utf-8");
 
@@ -264,7 +291,13 @@ export async function POST(
       if (!rawPath.endsWith(".pdf") && !rawPath.endsWith(".png") && !rawPath.endsWith(".jpg")) {
         rawPath += ".pdf";
       }
-      const fullImgPath = path.join(projectBuildDir, rawPath);
+      const fullImgPath = resolveContainedPath(projectBuildDir, rawPath);
+      if (!fullImgPath) {
+        return NextResponse.json(
+          { ok: false, message: "Illegal figure path outside project build directory." },
+          { status: 400 }
+        );
+      }
       if (!fs.existsSync(fullImgPath)) {
         const imgDir = path.dirname(fullImgPath);
         await fs.promises.mkdir(imgDir, { recursive: true });

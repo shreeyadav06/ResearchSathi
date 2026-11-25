@@ -20,6 +20,15 @@ from app.database import list_sessions, get_session, add_message, get_messages
 client = TestClient(app)
 
 
+def _guest_headers(tag: str = "sec-edge"):
+    res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"sec-{tag}", "User-Agent": f"ua-sec-{tag}"},
+    )
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}", "X-Device-Id": f"sec-{tag}", "User-Agent": f"ua-sec-{tag}"}
+
+
 # ---------------------------------------------------------------------------
 # 1. HTTP Security Headers & CORS Tests
 # ---------------------------------------------------------------------------
@@ -58,32 +67,34 @@ def test_cors_preflight_configuration():
 # ---------------------------------------------------------------------------
 def test_chat_query_empty_body_rejection():
     """Empty payload must fail schema validation with HTTP 422 Unprocessable Entity."""
-    res = client.post("/api/chat/query", json={})
+    res = client.post("/api/chat/query", json={}, headers=_guest_headers("empty-body"))
     assert res.status_code == 422
 
 
 def test_chat_query_excessive_length_rejection():
     """Payloads exceeding maximum character boundaries must fail validation."""
     oversized_query = "A" * 25000  # Exceeds max_length=20000
-    res = client.post("/api/chat/query", json={"query": oversized_query})
+    res = client.post("/api/chat/query", json={"query": oversized_query}, headers=_guest_headers("oversize"))
     assert res.status_code == 422
 
 
 def test_classify_request_validation():
     """Classify endpoint must enforce valid text constraints."""
-    res = client.post("/api/classify", json={})
+    hdrs = _guest_headers("classify-val")
+    res = client.post("/api/classify", json={}, headers=hdrs)
     assert res.status_code == 422
 
-    res_empty = client.post("/api/classify", json={"text": ""})
+    res_empty = client.post("/api/classify", json={"text": ""}, headers=hdrs)
     assert res_empty.status_code == 422
 
 
 def test_scraper_search_boundary_limits():
     """Scraper search must reject out-of-range limits and years."""
-    res = client.post("/api/scraper/search", json={"query": "quantum", "limit": 100})
+    hdrs = _guest_headers("scraper-val")
+    res = client.post("/api/scraper/search", json={"query": "quantum", "limit": 100}, headers=hdrs)
     assert res.status_code == 422
 
-    res_neg = client.post("/api/scraper/search", json={"query": "quantum", "limit": -5})
+    res_neg = client.post("/api/scraper/search", json={"query": "quantum", "limit": -5}, headers=hdrs)
     assert res_neg.status_code == 422
 
 

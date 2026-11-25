@@ -16,6 +16,15 @@ from app.ingestion.storage import save_reference, list_project_references, delet
 client = TestClient(app)
 
 
+def _guest_headers(tag: str):
+    res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"latex-{tag}", "User-Agent": f"ua-latex-{tag}"},
+    )
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}", "X-Device-Id": f"latex-{tag}", "User-Agent": f"ua-latex-{tag}"}
+
+
 def test_parser_health_endpoint():
     resp = client.get("/api/health/parsers")
     assert resp.status_code == 200
@@ -31,8 +40,9 @@ def test_parser_health_endpoint():
 def test_manuscript_single_instance_and_version_locking():
     import uuid
     pid = f"test-proj-v1-{uuid.uuid4().hex[:8]}"
+    hdrs = _guest_headers(pid)
     # First GET: auto-creates single manuscript from skeleton
-    resp = client.get(f"/api/projects/{pid}/manuscript")
+    resp = client.get(f"/api/projects/{pid}/manuscript", headers=hdrs)
     assert resp.status_code == 200
     data = resp.json()
     assert data["projectId"] == pid
@@ -44,7 +54,7 @@ def test_manuscript_single_instance_and_version_locking():
     resp2 = client.put(f"/api/projects/{pid}/manuscript", json={
         "source": new_src,
         "baseVersion": 1
-    })
+    }, headers=hdrs)
     assert resp2.status_code == 200
     data2 = resp2.json()
     assert data2["version"] == 2
@@ -53,7 +63,7 @@ def test_manuscript_single_instance_and_version_locking():
     resp3 = client.put(f"/api/projects/{pid}/manuscript", json={
         "source": new_src + "\n% Conflict",
         "baseVersion": 1
-    })
+    }, headers=hdrs)
     assert resp3.status_code == 409
     err_data = resp3.json()
     assert "conflict" in err_data["detail"].lower()

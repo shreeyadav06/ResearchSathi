@@ -17,13 +17,89 @@ FEATURES:
 """
 
 import os
+import json
+import hmac
+import time
+import base64
+import hashlib
+import secrets
 import logging
 from pathlib import Path
 from typing import Optional, Dict, Any
-from fastapi import Header, HTTPException, Depends, status
+from fastapi import Header, Cookie, HTTPException, Depends, status
 from dotenv import load_dotenv
 
 logger = logging.getLogger("researchsathi.auth")
+
+_GUEST_SECRET_FILE = Path(__file__).resolve().parents[1] / "data" / ".guest_secret"
+_CACHED_GUEST_SECRET: Optional[bytes] = None
+
+
+def _get_guest_secret() -> bytes:
+    global _CACHED_GUEST_SECRET
+    env_secret = os.getenv("GUEST_TOKEN_SECRET", "").strip()
+    if env_secret:
+        return env_secret.encode("utf-8")
+    if _CACHED_GUEST_SECRET is not None:
+        return _CACHED_GUEST_SECRET
+    try:
+        _GUEST_SECRET_FILE.parent.mkdir(parents=True, exist_ok=True)
+        if _GUEST_SECRET_FILE.exists():
+            raw = _GUEST_SECRET_FILE.read_text(encoding="utf-8").strip()
+            if len(raw) >= 32:
+                _CACHED_GUEST_SECRET = raw.encode("utf-8")
+                return _CACHED_GUEST_SECRET
+        generated = secrets.token_hex(32)
+        _GUEST_SECRET_FILE.write_text(generated, encoding="utf-8")
+        _CACHED_GUEST_SECRET = generated.encode("utf-8")
+        return _CACHED_GUEST_SECRET
+    except OSError:
+        _CACHED_GUEST_SECRET = secrets.token_bytes(32)
+        return _CACHED_GUEST_SECRET
+
+
+def issue_guest_token(guest_uid: str, window_start: float, expires_at: float) -> str:
+    payload = {
+        "uid": guest_uid,
+        "is_guest": True,
+        "ws": round(window_start, 3),
+        "exp": round(expires_at, 3),
+    }
+    raw_b64 = base64.urlsafe_b64encode(json.dumps(payload, separators=(",", ":")).encode("utf-8")).decode("ascii").rstrip("=")
+    sig = hmac.new(_get_guest_secret(), raw_b64.encode("ascii"), hashlib.sha256).hexdigest()
+    return f"rsg.{raw_b64}.{sig}"
+
+
+def verify_guest_token(token: str) -> Dict[str, Any]:
+    parts = token.split(".")
+    if len(parts) != 3 or parts[0] != "rsg":
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Malformed guest token.")
+    raw_b64, provided_sig = parts[1], parts[2]
+    expected_sig = hmac.new(_get_guest_secret(), raw_b64.encode("ascii"), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(expected_sig, provided_sig):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid guest token signature.")
+    try:
+        padded = raw_b64 + "=" * (-len(raw_b64) % 4)
+        payload = json.loads(base64.urlsafe_b64decode(padded).decode("utf-8"))
+    except Exception:
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Corrupt guest token payload.")
+    if float(payload.get("exp", 0)) <= time.time():
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Your 1-hour daily guest session has expired. Please sign in to continue.",
+        )
+    uid = str(payload.get("uid") or "")
+    if not uid.startswith("guest_"):
+        raise HTTPException(status_code=status.HTTP_401_UNAUTHORIZED, detail="Invalid guest identity.")
+    return {
+        "uid": uid,
+        "email": None,
+        "name": "Guest Scholar",
+        "picture": None,
+        "is_guest": True,
+        "guest_expires_at": float(payload["exp"]),
+        "claims": payload,
+    }
 
 # 1. Resolve and load .env files (root first, backend second)
 try:
@@ -85,8 +161,21 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
     if token.startswith("Bearer "):
         token = token[7:].strip()
 
-    # Special handling for local demo / testing tokens
+    # Signed daily-quota guest tokens (1 hr / 24 hrs)
+    if token.startswith("rsg."):
+        return verify_guest_token(token)
+
+    # Static testing tokens strictly disabled outside explicit dev+test runs
     if token in ("demo-token", "guest-token"):
+        is_dev_test = (
+            os.getenv("ENVIRONMENT", "development").lower() == "development"
+            and os.getenv("TESTING") == "1"
+        )
+        if not is_dev_test:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Static demo tokens are disabled. Use /api/auth/guest or Firebase sign-in.",
+            )
         return {
             "uid": "demo-scholar",
             "email": "demo@researchsathi.edu",
@@ -189,3 +278,23 @@ async def require_authenticated_user(
             detail="Authentication required. Please sign in with Firebase."
         )
     return current_user
+
+
+async def require_workspace_user(
+    authorization: Optional[str] = Header(None),
+    rs_guest_token: Optional[str] = Cookie(None),
+) -> Dict[str, Any]:
+    """
+    Requires either a verified user JWT or a valid unexpired signed 1h/day guest token (`rsg.*`).
+    Rejects anonymous unauthenticated requests with 401 Unauthorized.
+    """
+    raw = (authorization or "").strip()
+    if raw and raw not in ("Bearer", "Bearer null", "Bearer undefined"):
+        token = raw[7:].strip() if raw.startswith("Bearer ") else raw
+        return verify_firebase_token(token)
+    if rs_guest_token and rs_guest_token.startswith("rsg."):
+        return verify_guest_token(rs_guest_token)
+    raise HTTPException(
+        status_code=status.HTTP_401_UNAUTHORIZED,
+        detail="Authentication or an active 1-hour guest session is required.",
+    )

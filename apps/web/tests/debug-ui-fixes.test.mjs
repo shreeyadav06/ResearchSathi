@@ -1,0 +1,76 @@
+import fs from "fs";
+import path from "path";
+import assert from "assert";
+import { fileURLToPath } from "url";
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const WEB_ROOT = path.resolve(__dirname, "..");
+
+let passed = 0;
+let failed = 0;
+
+function check(cond, msg) {
+  if (cond) {
+    console.log(`  PASS: ${msg}`);
+    passed++;
+  } else {
+    console.error(`  FAIL: ${msg}`);
+    failed++;
+  }
+}
+
+console.log("Running TDD checks for debug-UI fixes...");
+
+// 1. ChatbotDrawer uses shared FormattedMarkdown instead of raw {m.text}
+const formattedPath = path.join(WEB_ROOT, "src/components/common/FormattedMarkdown.tsx");
+check(fs.existsSync(formattedPath), "Shared FormattedMarkdown.tsx component exists");
+
+const chatbotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/assistant/ChatbotDrawer.tsx"), "utf-8");
+check(chatbotSrc.includes("FormattedMarkdown"), "ChatbotDrawer renders messages with FormattedMarkdown");
+check(!chatbotSrc.includes('<div className="whitespace-pre-wrap">{m.text}</div>'), "ChatbotDrawer no longer renders raw unformatted {m.text}");
+check(/^\s*\(hi|hello|hey/m.test(chatbotSrc) || chatbotSrc.includes("isGreeting") || chatbotSrc.includes("hi|hello|hey"), "ChatbotDrawer handles greetings without **Analysis for \"hi\"**");
+
+const overleafCopilotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/OverleafCopilot.tsx"), "utf-8");
+check(overleafCopilotSrc.includes("FormattedMarkdown"), "OverleafCopilot reuses shared FormattedMarkdown component");
+
+// 2. projectApi pollJob & DEFAULT_MANUSCRIPT_SOURCE & auth headers
+const projectApiSrc = fs.readFileSync(path.join(WEB_ROOT, "src/services/projectApi.ts"), "utf-8");
+check(projectApiSrc.includes("!jobId || jobId.startsWith"), "projectApi.pollJob guards !jobId before calling .startsWith()");
+check(projectApiSrc.includes("data.id || (data as any).jobId") || projectApiSrc.includes("data.jobId"), "projectApi.generateReport normalizes backend jobId to id");
+check(projectApiSrc.includes("Precision & Recall & F1 Score & Accuracy \\\\\\\\"), "DEFAULT_MANUSCRIPT_SOURCE table rows end with TeX newline (\\\\\\\\ in JS template literal)");
+
+// 3. compile & output.pdf path traversal + warning misclassification fixes
+const compileRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/projects/[pid]/compile/route.ts"), "utf-8");
+check(!compileRouteSrc.includes('diagnostics.push({\n      line: parseInt(match[1], 10),\n      severity: "error"'), "compile/route.ts skips Tectonic warning: lines in error regex");
+check(compileRouteSrc.includes("^[a-zA-Z0-9_-]+$") || compileRouteSrc.includes("sanitizeProjectId") || compileRouteSrc.includes("startsWith"), "compile/route.ts validates projectId and path containment");
+
+const pdfRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/projects/[pid]/compile/output.pdf/route.ts"), "utf-8");
+check(pdfRouteSrc.includes("^[a-zA-Z0-9_-]+$") || pdfRouteSrc.includes("sanitizeProjectId"), "output.pdf route validates projectId safely");
+
+// 4. session-history camelCase messageCount & persistence & resume
+const sessHistSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/session-history/page.tsx"), "utf-8");
+const apiAdapterSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/apiAdapter.ts"), "utf-8");
+const authTsSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/auth.ts"), "utf-8");
+const corpusSearchSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/corpus-search/page.tsx"), "utf-8");
+check(sessHistSrc.includes("messageCount"), "session-history reads camelCase messageCount from backend");
+check(sessHistSrc.includes("deleteChatSessionAPI") && apiAdapterSrc.includes('"DELETE"'), "session-history calls DELETE API on session removal");
+check(sessHistSrc.includes("?session="), "session-history resume links with session id query param");
+check(corpusSearchSrc.includes("fetchDocumentMatrix") && corpusSearchSrc.includes("selectedLang"), "corpus-search fetches live matrix and filters by language");
+check(authTsSrc.includes("/api/auth/guest") && authTsSrc.includes("syncAuthHeadersAsync"), "auth.ts wires 1hr/day server guest token and auth headers");
+
+// 5. /app mounts SeedSelectionDrawer & /api/recommendations + /api/papers/[id]
+const appPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/app/page.tsx"), "utf-8");
+check(appPageSrc.includes("<SeedSelectionDrawer"), "/app mounts SeedSelectionDrawer");
+
+const recRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/recommendations/route.ts"), "utf-8");
+check(recRouteSrc.includes(".length > 0"), "/api/recommendations checks .length > 0 instead of empty array truthiness");
+
+const paperIdSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/papers/[id]/route.ts"), "utf-8");
+check(paperIdSrc.includes("404"), "/api/papers/[id] returns 404 when paper is missing instead of MOCK_PAPERS[0]");
+
+// 6. next.config.mjs security headers
+const nextCfgSrc = fs.readFileSync(path.join(WEB_ROOT, "next.config.mjs"), "utf-8");
+check(nextCfgSrc.includes("X-Frame-Options") && nextCfgSrc.includes("X-Content-Type-Options"), "next.config.mjs sets HTTP security headers");
+
+console.log(`\nSummary: ${passed} passed, ${failed} failed`);
+if (failed > 0) process.exit(1);

@@ -10,7 +10,7 @@ export const APP_CONFIG = {
     url: process.env.NEXT_PUBLIC_SUPABASE_URL || "https://mock.supabase.local",
     anonKey: process.env.NEXT_PUBLIC_SUPABASE_ANON_KEY || "mock-anon-key",
   },
-  apiBaseUrl: process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
+  apiBaseUrl: process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000",
   navLinks: [
     { label: "Features", href: "/#features" },
     { label: "Overleaf IDE", href: "/split-academic-workspace" },

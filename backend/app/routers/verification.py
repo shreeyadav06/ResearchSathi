@@ -3,8 +3,9 @@ ResearchSathi - NLI Claim Verification, Intent Classification & Scholarly DOI Ro
 """
 
 from typing import Dict, Any, List
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
+from app.auth import require_workspace_user
 from app.schemas import (
     ClaimVerificationRequest,
     BatchClaimVerificationRequest,
@@ -20,9 +21,20 @@ router = APIRouter(tags=["verification"])
 
 
 @router.post("/api/verify/claim")
-def verify_claim(payload: ClaimVerificationRequest):
+def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
     paper = state.get_paper_or_default(payload.documentId)
+    if paper.get("id") == "doc-workspace":
+        return {
+            "success": True,
+            "data": {
+                "status": "NEUTRAL",
+                "confidence": 0.0,
+                "best_premise": "No indexed document available to verify this claim.",
+                "source_page": 1,
+                "source_section": "NONE",
+            },
+        }
 
     if state.verifier_service and state.retriever_service:
         target_doc = payload.documentId if payload.documentId not in ("all", "", None) else None
@@ -62,18 +74,18 @@ def verify_claim(payload: ClaimVerificationRequest):
 
 
 @router.post("/api/verify/claims/batch")
-def verify_claims_batch(payload: BatchClaimVerificationRequest):
+def verify_claims_batch(payload: BatchClaimVerificationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Batch verifies multiple hypotheses against literature evidence."""
     results = []
     for hyp in payload.hypotheses:
         single_req = ClaimVerificationRequest(hypothesis=hyp, documentId=payload.documentId)
-        res = verify_claim(single_req)
+        res = verify_claim(single_req, user=user)
         results.append(res["data"])
     return {"success": True, "data": results, "count": len(results)}
 
 
 @router.post("/api/verify/web")
-def verify_web_claim(payload: WebVerifyRequest):
+def verify_web_claim(payload: WebVerifyRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Cross-examines claim against Crossref, arXiv, and academic APIs."""
     doi = payload.doi or state.web_verifier_engine.extract_doi(payload.claim)
     if doi:
@@ -104,7 +116,7 @@ def verify_web_claim(payload: WebVerifyRequest):
 
 
 @router.post("/api/citations/format")
-def format_citations(payload: FormatCitationRequest):
+def format_citations(payload: FormatCitationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Formats list of citation metadata into standard IEEE, APA 7, or ACM bibliography."""
     formatted = state.web_verifier_engine.format_bibliography(payload.items, style=payload.style)
     return {
@@ -114,8 +126,9 @@ def format_citations(payload: FormatCitationRequest):
     }
 
 
+@router.post("/api/verify/intent")
 @router.post("/api/classify/intent")
-def classify_intent(payload: IntentClassificationRequest):
+def classify_intent(payload: IntentClassificationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Classifies citation sentence into SciCite categories."""
     if state.intent_service:
         intent_result = state.intent_service.classify_intent(payload.sentence)
@@ -125,7 +138,7 @@ def classify_intent(payload: IntentClassificationRequest):
 
 
 @router.post("/api/classify")
-def classify_text(payload: ClassifyRequest):
+def classify_text(payload: ClassifyRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Classifies raw academic text into a standardized scholarly section."""
     if state.classifier_service:
         result = state.classifier_service.predict(payload.text)
@@ -135,7 +148,7 @@ def classify_text(payload: ClassifyRequest):
 
 
 @router.post("/api/reports/generate")
-def generate_report(payload: GenerateReportRequest):
+def generate_report(payload: GenerateReportRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Triggers automated literature synthesis for a document."""
     paper = state.get_paper_or_default(payload.documentId)
     if state.generator_service:

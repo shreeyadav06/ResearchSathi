@@ -12,7 +12,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, s
 from pydantic import BaseModel
 
 from app.database import save_paper_record
-from app.auth import get_current_user
+from app.auth import require_workspace_user
 from app.pdf_parser import extract_metadata_and_text
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper, ensure_local_papers_dir
 from app.security_utils import read_bounded_upload, sanitize_identifier
@@ -28,25 +28,28 @@ class DocumentSyncRequest(BaseModel):
 
 
 @router.post("/api/documents/sync")
-def sync_client_documents(payload: DocumentSyncRequest):
+def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Syncs documents from the client workspace into PAPER_DATABASE and indexes them.
     """
+    uid = str(user.get("uid") or "")
     if payload.clearExisting:
-        state.PAPER_DATABASE.clear()
-        if state.retriever_service is not None:
-            state.retriever_service.clear()
+        to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
+        for k in to_remove:
+            state.PAPER_DATABASE.pop(k, None)
 
     synced_count = 0
     for doc in payload.documents:
         doc_id = doc.get("id")
         if not doc_id:
             continue
-        state.PAPER_DATABASE[doc_id] = doc
+        doc_copy = dict(doc)
+        doc_copy["owner_id"] = uid
+        state.PAPER_DATABASE[doc_id] = doc_copy
         synced_count += 1
         if state.retriever_service is not None and doc.get("sections"):
             try:
-                state.retriever_service.index_paper(doc_id, doc["sections"], paper_metadata=doc)
+                state.retriever_service.index_paper(doc_id, doc["sections"], paper_metadata=doc_copy)
             except Exception as e:
                 print(f"[DocumentSync] Indexing warning for {doc_id}: {e}")
 
@@ -58,16 +61,19 @@ def sync_client_documents(payload: DocumentSyncRequest):
 
 
 @router.delete("/api/documents")
-def clear_documents():
-    """Flushes in-memory papers database and index for a clean workspace."""
-    state.PAPER_DATABASE.clear()
-    if state.retriever_service is not None:
+def clear_documents(user: Dict[str, Any] = Depends(require_workspace_user)):
+    """Flushes documents owned by the caller from PAPER_DATABASE and index."""
+    uid = str(user.get("uid") or "")
+    to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
+    for k in to_remove:
+        state.PAPER_DATABASE.pop(k, None)
+    if state.retriever_service is not None and not state.PAPER_DATABASE:
         state.retriever_service.clear()
     return {"success": True, "message": "Corpus database cleared."}
 
 
 @router.post("/api/papers/sync")
-def sync_papers():
+def sync_papers(user: Dict[str, Any] = Depends(require_workspace_user)):
     """Scans ./data/papers/ and ./papers/, parses PDFs, and embeds them."""
     ingested = scan_and_ingest_local_papers(
         paper_database=state.PAPER_DATABASE,
@@ -86,7 +92,7 @@ def sync_papers():
 async def upload_document(
     file: UploadFile = File(...),
     technique: str = Form("auto"),
-    user: Dict[str, Any] = Depends(get_current_user)
+    user: Dict[str, Any] = Depends(require_workspace_user)
 ):
     """
     Parses and indexes an uploaded academic PDF reference paper.
@@ -116,6 +122,7 @@ async def upload_document(
 
         paper_data = {
             "id": doc_id,
+            "owner_id": str(user.get("uid") or ""),
             "title": parsed["title"],
             "author": parsed["authors"],
             "affiliation": "",
@@ -153,10 +160,13 @@ async def upload_document(
 
 
 @router.get("/api/documents/matrix")
-def get_document_matrix():
-    """Serves structured matrix data for all indexed project papers."""
+def get_document_matrix(user: Dict[str, Any] = Depends(require_workspace_user)):
+    """Serves structured matrix data for caller-accessible indexed project papers."""
+    uid = str(user.get("uid") or "")
     matrix_list = []
     for doc_id, paper in state.PAPER_DATABASE.items():
+        if paper.get("owner_id") and paper.get("owner_id") != uid:
+            continue
         secs = paper.get("sections", [])
         findings = secs[-1]["content"][:160] + "..." if secs else paper.get("abstract", "")[:160] + "..."
         method = secs[1]["content"][:140] + "..." if len(secs) > 1 else (secs[0]["content"][:140] + "..." if secs else "Empirical study")
@@ -175,23 +185,27 @@ def get_document_matrix():
 
 
 @router.get("/api/documents/{document_id}")
-def get_document(document_id: str):
+def get_document(document_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Fetches manuscript text, metadata, and sections by document ID."""
     clean_id = sanitize_identifier(document_id)
     paper = state.PAPER_DATABASE.get(clean_id) or state.PAPER_DATABASE.get(document_id)
     if not paper:
         raise HTTPException(status_code=404, detail=f"Document '{document_id}' not found.")
+    if paper.get("owner_id") and paper.get("owner_id") != user.get("uid"):
+        raise HTTPException(status_code=403, detail="Forbidden: Document belongs to another workspace.")
     return {"success": True, "data": paper}
 
 
 @router.post("/api/draft/sync")
-def sync_draft_document(payload: DraftSyncRequest):
+def sync_draft_document(payload: DraftSyncRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Syncs the active editable draft from authoring editor to the backend corpus & retriever.
     """
-    doc_id = "doc-draft"
+    uid = str(user.get("uid") or "")
+    doc_id = f"doc-draft-{sanitize_identifier(uid)}" if uid else "doc-draft"
     paper_data = {
         "id": doc_id,
+        "owner_id": uid,
         "title": payload.title or "Editable Draft Manuscript",
         "author": "Manuscript Draft (Author)",
         "affiliation": "Active Research Workspace",
@@ -218,6 +232,8 @@ def sync_draft_document(payload: DraftSyncRequest):
 
 
 @router.get("/api/draft/current")
-def get_current_draft():
+def get_current_draft(user: Dict[str, Any] = Depends(require_workspace_user)):
     """Returns the current draft document state or default workspace template."""
-    return {"success": True, "data": state.get_paper_or_default("doc-draft")}
+    uid = str(user.get("uid") or "")
+    draft_id = f"doc-draft-{sanitize_identifier(uid)}" if uid else "doc-draft"
+    return {"success": True, "data": state.get_paper_or_default(draft_id)}

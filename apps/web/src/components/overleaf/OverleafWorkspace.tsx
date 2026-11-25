@@ -14,6 +14,7 @@ import { IconRail } from "@/components/layout/IconRail";
 import { SettingsModal } from "@/components/panels/SettingsModal";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
+import { getStoredUser, getGuestUsageStatus, logoutUser, User } from "@/lib/auth";
 import {
   Play,
   Layers,
@@ -63,8 +64,38 @@ export const OverleafWorkspace: React.FC = () => {
     }, 4000);
   }, []);
 
+  const router = useRouter();
+  const [user, setUser] = useState<User | null>(null);
+  const [minCitations, setMinCitations] = useState<number>(0);
+  const [openAccessOnly, setOpenAccessOnly] = useState<boolean>(false);
+
+  // Enforce authenticated/guest 1h daily quota on Overleaf workspace
+  useEffect(() => {
+    const u = getStoredUser();
+    if (u) {
+      setUser(u);
+    } else {
+      const status = getGuestUsageStatus();
+      router.push(
+        status.allowed
+          ? "/signup?redirect=/split-academic-workspace"
+          : "/signup?reason=guest_expired"
+      );
+      return;
+    }
+
+    const timer = setInterval(() => {
+      const active = getStoredUser();
+      if (!active) {
+        router.push("/signup?reason=guest_expired");
+      }
+    }, 5000);
+    return () => clearInterval(timer);
+  }, [router]);
+
   // Extract project ID from URL if available & load
   useEffect(() => {
+    if (!getStoredUser()) return;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
     const pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "default";
     setProjectId(pid);
@@ -97,7 +128,6 @@ export const OverleafWorkspace: React.FC = () => {
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [saveManuscript, compileManuscript, addToast]);
 
-  const router = useRouter();
   const [readingListCount, setReadingListCount] = useState<number>(0);
 
   useEffect(() => {
@@ -173,8 +203,9 @@ export const OverleafWorkspace: React.FC = () => {
     setReportStage("Synthesizing grounded chapters...");
     try {
       const job = await projectApi.generateReport(projectId);
-      setActiveJob(job);
-      const finished = await projectApi.pollJob(job.id, (j) => {
+      const jobId = job.id || (job as any).jobId;
+      setActiveJob({ ...job, id: jobId });
+      const finished = await projectApi.pollJob(jobId, (j) => {
         setReportStage(j.stage || "Synthesizing literature...");
         setActiveJob(j);
       });
@@ -468,11 +499,18 @@ export const OverleafWorkspace: React.FC = () => {
       {/* System Settings & Filters Modal */}
       {showSettingsModal && (
         <SettingsModal
-          user={null}
-          minCitations={0}
-          openAccessOnly={false}
-          onUpdateFilters={() => {}}
+          user={user}
+          minCitations={minCitations}
+          openAccessOnly={openAccessOnly}
+          onUpdateFilters={(minCite, oaOnly) => {
+            setMinCitations(minCite);
+            setOpenAccessOnly(oaOnly);
+          }}
           onClose={() => setShowSettingsModal(false)}
+          onLogout={() => {
+            logoutUser();
+            router.push("/login");
+          }}
         />
       )}
     </div>

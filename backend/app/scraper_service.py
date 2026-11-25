@@ -281,6 +281,9 @@ class AcademicScraperService:
 
     def export_scraped_results(self, papers_dicts: List[Dict[str, Any]], fmt: str = "json") -> str:
         """Exports scraped papers via Exporter to CSV or JSON in ./data/papers/."""
+        fmt_clean = (fmt or "json").lower().strip()
+        if fmt_clean not in ("csv", "json"):
+            raise ValueError("Unsupported export format; expected 'csv' or 'json'.")
         objs = [
             ResearchPaper(
                 title=p.get("title", "Untitled"),
@@ -295,7 +298,7 @@ class AcademicScraperService:
             )
             for p in papers_dicts
         ]
-        target_path = os.path.join(self.download_dir, f"scraped_papers.{fmt.lower()}")
-        if fmt.lower() == "csv":
+        target_path = os.path.join(self.download_dir, f"scraped_papers.{fmt_clean}")
+        if fmt_clean == "csv":
             return Exporter.to_csv(objs, target_path)
         return Exporter.to_json(objs, target_path)

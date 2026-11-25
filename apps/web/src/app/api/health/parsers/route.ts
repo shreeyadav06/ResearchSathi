@@ -12,7 +12,7 @@ export async function GET() {
     clearTimeout(timeout);
     if (backendRes.ok) {
       const data = await backendRes.json();
-      return NextResponse.json(data);
+      return NextResponse.json({ online: true, ...data });
     }
   } catch {
     // Backend offline: return 503 without unhandled proxy ECONNREFUSED logging
@@ -20,12 +20,13 @@ export async function GET() {
 
   return NextResponse.json(
     {
+      online: false,
       opendataloader: { ok: false, detail: "FastAPI Backend offline (http://127.0.0.1:8000)" },
       mineru: { ok: false, detail: "FastAPI Backend offline" },
       latex: { ok: true, engine: "tectonic", detail: "Next.js internal Tectonic compiler online" },
       llm: { ok: false, backend: "offline", detail: "Client-side fallback active" },
     },
-    { status: 503 }
+    { status: 200 }
   );
 }
 

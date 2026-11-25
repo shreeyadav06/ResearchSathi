@@ -19,6 +19,7 @@ import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
 import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
+import { SeedSelectionDrawer } from "@/components/candidates/SeedSelectionDrawer";
 
 import { CytoscapeGraph } from "@/components/graph/CytoscapeGraph";
 
@@ -149,12 +150,13 @@ function DashboardContent() {
 
   const initialQ = searchParams.get("q") || "";
   const initialView = searchParams.get("view");
+  const initialSessionId = searchParams.get("session") || undefined;
 
   // Auth User
 
   const [user, setUser] = useState<User | null>(null);
 
-  const [isChatbotOpen, setIsChatbotOpen] = useState(false);
+  const [isChatbotOpen, setIsChatbotOpen] = useState(Boolean(initialSessionId));
 
   useEffect(() => {
     const u = getStoredUser();
@@ -571,6 +573,12 @@ function DashboardContent() {
 
               />
 
+              {selectedSeedIds.length > 0 && (
+
+                <SeedSelectionDrawer className="shrink-0" />
+
+              )}
+
               {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
 
               <div className="flex-1 min-w-[420px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
@@ -672,6 +680,8 @@ function DashboardContent() {
           onClose={() => setIsChatbotOpen(false)}
 
           activePaper={activePaper}
+
+          sessionId={initialSessionId}
 
         />
 

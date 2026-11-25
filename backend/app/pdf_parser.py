@@ -1197,6 +1197,13 @@ def extract_metadata_and_text(
     cached_ast = ast_cache.get(content_hash)
     if cached_ast is not None:
         logger.info(f"[PDFParser] Deterministic AST cache hit for hash {content_hash[:12]}")
+        for int_key_map in ("pageOrientations", "pageImages", "pageTables"):
+            val = cached_ast.get(int_key_map)
+            if isinstance(val, dict):
+                cached_ast[int_key_map] = {
+                    (int(k) if isinstance(k, str) and k.isdigit() else k): v
+                    for k, v in val.items()
+                }
         return cached_ast
 
     technique_clean = (technique or "auto").lower().strip()

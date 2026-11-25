@@ -16,6 +16,16 @@ from app.database import create_session
 client = TestClient(app)
 
 
+def _guest_headers(tag: str):
+    res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"modular-{tag}", "User-Agent": f"ua-{tag}"},
+    )
+    client.cookies.clear()
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}", "X-Device-Id": f"modular-{tag}", "User-Agent": f"ua-{tag}"}
+
+
 def test_health_endpoints():
     res = client.get("/api/health")
     assert res.status_code == 200
@@ -39,17 +49,18 @@ def test_health_endpoints():
 
 
 def test_documents_endpoints():
-    res = client.get("/api/documents/matrix")
+    hdrs = _guest_headers("docs")
+    res = client.get("/api/documents/matrix", headers=hdrs)
     assert res.status_code == 200
     data = res.json()
     assert data.get("success") is True
     assert "data" in data
 
-    res_draft = client.get("/api/draft/current")
+    res_draft = client.get("/api/draft/current", headers=hdrs)
     assert res_draft.status_code == 200
     assert res_draft.json().get("success") is True
 
-    sync_res = client.post("/api/documents/sync", json={"documents": []})
+    sync_res = client.post("/api/documents/sync", json={"documents": []}, headers=hdrs)
     assert sync_res.status_code == 200
     assert sync_res.json().get("success") is True
 
@@ -83,10 +94,12 @@ def test_chat_sessions_lifecycle_and_idor_protection():
     assert get_res_beta.status_code == 403
     assert "Forbidden" in get_res_beta.json().get("detail", "")
 
-    # 4. IDOR Negative Test: Guest user attempts to patch Alpha's session -> must return 403 Forbidden
+    # 4. IDOR Negative Test: Unauthenticated request returns 401; Guest user attempts to patch Alpha's session -> returns 403 Forbidden
+    assert client.patch(f"/api/chat/sessions/{session_id}", json={"title": "Anon Tampering"}).status_code == 401
     patch_res_guest = client.patch(
         f"/api/chat/sessions/{session_id}",
-        json={"title": "Malicious Tampering Attempt"}
+        json={"title": "Malicious Tampering Attempt"},
+        headers=_guest_headers("gamma")
     )
     assert patch_res_guest.status_code == 403
 
@@ -107,6 +120,7 @@ def test_chat_sessions_lifecycle_and_idor_protection():
 
 
 def test_authoring_export_endpoints():
+    hdrs = _guest_headers("export")
     test_sections = [
         {"title": "Introduction", "content": "Modern NISQ processors suffer from decoherence."},
         {"title": "Methodology", "content": "We implement probabilistic error cancellation."}
@@ -120,7 +134,8 @@ def test_authoring_export_endpoints():
             "abstract": "We explore dual-frame zero-noise extrapolation techniques.",
             "sections": test_sections,
             "format": "markdown"
-        }
+        },
+        headers=hdrs
     )
     assert md_res.status_code == 200
     assert "Quantum Error Mitigation" in md_res.text
@@ -133,7 +148,8 @@ def test_authoring_export_endpoints():
             "abstract": "We explore dual-frame zero-noise extrapolation techniques.",
             "sections": test_sections,
             "format": "latex"
-        }
+        },
+        headers=hdrs
     )
     assert tex_res.status_code == 200
     assert "\\begin{document}" in tex_res.text
@@ -146,13 +162,15 @@ def test_authoring_export_endpoints():
             "abstract": "We explore dual-frame zero-noise extrapolation techniques.",
             "sections": test_sections,
             "format": "docx"
-        }
+        },
+        headers=hdrs
     )
     assert docx_res.status_code == 200
     assert "application/vnd.openxmlformats-officedocument.wordprocessingml.document" in docx_res.headers.get("content-type", "")
 
 
 def test_verification_endpoints():
+    hdrs = _guest_headers("verify")
     # Citation format
     cite_payload = {
         "items": [
@@ -165,21 +183,22 @@ def test_verification_endpoints():
         ],
         "style": "apa"
     }
-    format_res = client.post("/api/citations/format", json=cite_payload)
+    format_res = client.post("/api/citations/format", json=cite_payload, headers=hdrs)
     assert format_res.status_code == 200
     assert format_res.json().get("success") is True
     assert "data" in format_res.json()
 
     # Web verification endpoint
-    web_res = client.post("/api/verify/web", json={"claim": "Attention Is All You Need", "doi": "10.1000/182"})
+    web_res = client.post("/api/verify/web", json={"claim": "Attention Is All You Need", "doi": "10.1000/182"}, headers=hdrs)
     assert web_res.status_code == 200
     assert web_res.json().get("success") is True
     assert "verified" in web_res.json().get("data", {})
 
 
 def test_workspace_manuscript_endpoints():
+    hdrs = _guest_headers("ws")
     proj_id = "test-proj-modular-001"
-    res = client.get(f"/api/projects/{proj_id}/manuscript")
+    res = client.get(f"/api/projects/{proj_id}/manuscript", headers=hdrs)
     assert res.status_code == 200
     data = res.json()
     assert "source" in data

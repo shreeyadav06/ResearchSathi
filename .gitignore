@@ -65,7 +65,7 @@ backend/saved_classifier/
 *.env
 !**/.env.example
 !**/.env.*.example
-frontend/.env
+old frontend/.env
 env
 
 # Local Test PDFs & Data
@@ -73,7 +73,7 @@ Histogram Assignment.pdf
 *.pdf
 backend/data/papers/
 rabbit.html
-frontend/rabbit.html
+old frontend/rabbit.html
 ResearchSathi_Agent_Package/
 
 # Teamwork and test documentation

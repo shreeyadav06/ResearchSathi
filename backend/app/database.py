@@ -7,7 +7,9 @@ for full conversation history persistence and semantic turn retrieval.
 """
 
 import os
+import time
 import json
+import hashlib
 import sqlite3
 import numpy as np
 from datetime import datetime, timezone
@@ -114,6 +116,16 @@ def init_db():
     )
     """)
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_papers_draft ON papers(is_draft)")
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS guest_quotas (
+        quota_key TEXT PRIMARY KEY,
+        guest_uid TEXT NOT NULL,
+        window_start REAL NOT NULL,
+        expires_at REAL NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
 
     conn.commit()
     conn.close()
@@ -293,23 +305,24 @@ def add_message(
     model: str = "arc-1a",
     detected_language: str = "auto",
     timestamp: Optional[str] = None,
-    metadata: Optional[Dict[str, Any]] = None
+    metadata: Optional[Dict[str, Any]] = None,
+    user_id: str = ""
 ) -> Dict[str, Any]:
     now = _utc_now_iso()
     ts = timestamp or datetime.now().strftime("%I:%M %p").lstrip("0")
     conn = get_db_connection()
     try:
-        # Auto-create session if not present
+        # Auto-create session if not present (binding owner user_id)
         cursor = conn.cursor()
         cursor.execute("SELECT id FROM sessions WHERE id = ?", (session_id,))
         if not cursor.fetchone():
             first_title = text[:40] + ("..." if len(text) > 40 else "")
             conn.execute(
                 """
-                INSERT INTO sessions (id, title, active_document_id, mode, created_at, updated_at)
-                VALUES (?, ?, ?, 'qa', ?, ?)
+                INSERT INTO sessions (id, title, active_document_id, mode, user_id, created_at, updated_at)
+                VALUES (?, ?, ?, 'qa', ?, ?, ?)
                 """,
-                (session_id, first_title or "Research Discussion", "doc-101", now, now)
+                (session_id, first_title or "Research Discussion", "doc-101", user_id or "", now, now)
             )
 
         citations_str = json.dumps(citations or [])
@@ -586,5 +599,130 @@ def delete_paper_record(doc_id: str) -> bool:
         cur = conn.execute("DELETE FROM papers WHERE id = ?", (doc_id,))
         conn.commit()
         return cur.rowcount > 0
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# EPHEMERAL GUEST DAILY QUOTA (1 HR / 24 HRS PER DEVICE OR IP+UA)
+# ---------------------------------------------------------------------------
+GUEST_ALLOWANCE_SECONDS = 3600.0
+GUEST_RESET_WINDOW_SECONDS = 86400.0
+
+
+def _active_guest_rows(cursor: sqlite3.Cursor, keys: List[str], current_ts: float) -> List[sqlite3.Row]:
+    if not keys:
+        return []
+    placeholders = ",".join("?" for _ in keys)
+    cursor.execute(
+        f"SELECT quota_key, guest_uid, window_start, expires_at FROM guest_quotas WHERE quota_key IN ({placeholders})",
+        keys,
+    )
+    rows = cursor.fetchall()
+    return [r for r in rows if (current_ts - float(r["window_start"])) < GUEST_RESET_WINDOW_SECONDS]
+
+
+def get_guest_quota_status(keys: List[str], now: Optional[float] = None) -> Dict[str, Any]:
+    """Read-only check of remaining daily guest allowance across device/network keys."""
+    current_ts = float(now if now is not None else time.time())
+    clean_keys = [k for k in dict.fromkeys(keys) if k]
+    if not clean_keys:
+        return {"allowed": True, "remainingMinutes": 60, "resetHours": 24, "expiresAt": None}
+
+    conn = get_db_connection()
+    try:
+        active = _active_guest_rows(conn.cursor(), clean_keys, current_ts)
+        if not active:
+            return {"allowed": True, "remainingMinutes": 60, "resetHours": 24, "expiresAt": None}
+
+        # Enforce earliest expiration across matched keys so cookie-clearing cannot reset quota
+        expired = [r for r in active if current_ts >= float(r["expires_at"])]
+        if expired:
+            earliest_start = min(float(r["window_start"]) for r in expired)
+            reset_hrs = max(1, int(-(-(earliest_start + GUEST_RESET_WINDOW_SECONDS - current_ts) // 3600)))
+            return {
+                "allowed": False,
+                "remainingMinutes": 0,
+                "resetHours": reset_hrs,
+                "expiresAt": float(expired[0]["expires_at"]),
+            }
+
+        best = min(active, key=lambda r: float(r["expires_at"]))
+        rem_mins = max(1, int(-(-(float(best["expires_at"]) - current_ts) // 60)))
+        reset_hrs = max(1, int(-(-(float(best["window_start"]) + GUEST_RESET_WINDOW_SECONDS - current_ts) // 3600)))
+        return {
+            "allowed": True,
+            "guestUid": best["guest_uid"],
+            "windowStart": float(best["window_start"]),
+            "expiresAt": float(best["expires_at"]),
+            "remainingMinutes": rem_mins,
+            "resetHours": reset_hrs,
+        }
+    finally:
+        conn.close()
+
+
+def get_or_start_guest_quota(keys: List[str], now: Optional[float] = None) -> Dict[str, Any]:
+    """Starts or resumes a 1-hour-per-24-hour guest session window bound to all keys."""
+    current_ts = float(now if now is not None else time.time())
+    clean_keys = [k for k in dict.fromkeys(keys) if k]
+    if not clean_keys:
+        raise ValueError("At least one device or client key is required.")
+
+    now_iso = _utc_now_iso()
+    conn = get_db_connection()
+    try:
+        active = _active_guest_rows(conn.cursor(), clean_keys, current_ts)
+        expired = [r for r in active if current_ts >= float(r["expires_at"])]
+        if expired:
+            ref = min(expired, key=lambda r: float(r["window_start"]))
+            for k in clean_keys:
+                conn.execute(
+                    """
+                    INSERT OR REPLACE INTO guest_quotas (quota_key, guest_uid, window_start, expires_at, updated_at)
+                    VALUES (?, ?, ?, ?, ?)
+                    """,
+                    (k, ref["guest_uid"], float(ref["window_start"]), float(ref["expires_at"]), now_iso),
+                )
+            conn.commit()
+            reset_hrs = max(1, int(-(-(float(ref["window_start"]) + GUEST_RESET_WINDOW_SECONDS - current_ts) // 3600)))
+            return {
+                "allowed": False,
+                "remainingMinutes": 0,
+                "resetHours": reset_hrs,
+                "expiresAt": float(ref["expires_at"]),
+            }
+
+        if active:
+            ref = min(active, key=lambda r: float(r["expires_at"]))
+            guest_uid = ref["guest_uid"]
+            window_start = float(ref["window_start"])
+            expires_at = float(ref["expires_at"])
+        else:
+            digest = hashlib.sha256(f"{clean_keys[0]}:{current_ts}".encode("utf-8")).hexdigest()[:12]
+            guest_uid = f"guest_{digest}"
+            window_start = current_ts
+            expires_at = current_ts + GUEST_ALLOWANCE_SECONDS
+
+        for k in clean_keys:
+            conn.execute(
+                """
+                INSERT OR REPLACE INTO guest_quotas (quota_key, guest_uid, window_start, expires_at, updated_at)
+                VALUES (?, ?, ?, ?, ?)
+                """,
+                (k, guest_uid, window_start, expires_at, now_iso),
+            )
+        conn.commit()
+
+        rem_mins = max(1, int(-(-(expires_at - current_ts) // 60)))
+        reset_hrs = max(1, int(-(-(window_start + GUEST_RESET_WINDOW_SECONDS - current_ts) // 3600)))
+        return {
+            "allowed": True,
+            "guestUid": guest_uid,
+            "windowStart": window_start,
+            "expiresAt": expires_at,
+            "remainingMinutes": rem_mins,
+            "resetHours": reset_hrs,
+        }
     finally:
         conn.close()

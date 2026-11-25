@@ -24,7 +24,14 @@ import { Paper } from "@/types";
 
 import { MOCK_PAPERS } from "./mock-data";
 
-const BACKEND_BASE = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+import { syncAuthHeadersAsync } from "./auth";
+
+const BACKEND_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+
+async function backendAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
+  const authHdrs = await syncAuthHeadersAsync();
+  return { ...authHdrs, ...extra };
+}
 
 /* -------------------------------------------------------------------------- */
 
@@ -196,7 +203,8 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
 
     const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify({
         query: payload.query,
         source: payload.source || "all",
@@ -241,7 +249,9 @@ export async function ingestPapersToWorkspace(payload: IngestPaperPayload): Prom
 
       method: "POST",
 
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+
+      credentials: "include",
 
       body: JSON.stringify(payload),
 
@@ -269,7 +279,9 @@ export async function formatCitationsAPI(payload: FormatCitationPayload): Promis
 
       method: "POST",
 
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+
+      credentials: "include",
 
       body: JSON.stringify(payload),
 
@@ -327,7 +339,10 @@ export async function fetchDocumentMatrix(): Promise<any> {
 
   try {
 
-    const res = await fetch(`${BACKEND_BASE}/api/documents/matrix`);
+    const res = await fetch(`${BACKEND_BASE}/api/documents/matrix`, {
+      headers: await backendAuthHeaders(),
+      credentials: "include",
+    });
 
     if (res.ok) return await res.json();
 
@@ -391,6 +406,8 @@ export async function uploadDocumentPDF(file: File): Promise<{ success: boolean;
     formData.append("file", file);
     const res = await fetch(`${BACKEND_BASE}/api/documents/upload`, {
       method: "POST",
+      headers: await backendAuthHeaders(),
+      credentials: "include",
       body: formData,
     });
     if (res.ok) {
@@ -432,7 +449,8 @@ export async function queryLiteratureAssistant(payload: ChatQueryPayload): Promi
   try {
     const res = await fetch(`${BACKEND_BASE}/api/chat/query`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify(payload),
     });
     if (res.ok) {
@@ -472,7 +490,8 @@ export async function classifyTextSection(payload: ClassifySectionPayload): Prom
   try {
     const res = await fetch(`${BACKEND_BASE}/api/classify`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify(payload),
     });
     if (res.ok) {
@@ -503,7 +522,8 @@ export async function generateSectionDraft(payload: GenerateSectionPayload): Pro
     };
     const res = await fetch(`${BACKEND_BASE}/api/generate/section`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify(body),
     });
     if (res.ok) {
@@ -532,7 +552,8 @@ export async function exportPaperDocument(payload: ExportPaperPayload): Promise<
   try {
     const res = await fetch(`${BACKEND_BASE}/api/export/paper`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify(payload),
     });
     if (res.ok) {
@@ -565,22 +586,35 @@ export async function fetchChatSessionsAPI(): Promise<Array<{
   id: string;
   title: string;
   created_at: string;
-  message_count: number;
+  message_count?: number;
+  messageCount?: number;
 }>> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions`);
+    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions`, {
+      headers: await backendAuthHeaders(),
+      credentials: "include",
+    });
     if (res.ok) {
       const data = await res.json();
       const list = Array.isArray(data) ? data : (data.data || []);
-      if (Array.isArray(list) && list.length > 0) return list;
+      if (Array.isArray(list)) return list;
     }
   } catch {}
 
-  return [
-    { id: "sess-1", title: "Cross-Lingual Benchmark Discussion", created_at: "2026-11-03T08:00:00Z", message_count: 8 },
-    { id: "sess-2", title: "XLM-RoBERTa Section Classification", created_at: "2026-11-02T14:30:00Z", message_count: 14 },
-    { id: "sess-3", title: "PRISMA Methodology Synthesis", created_at: "2026-11-01T11:15:00Z", message_count: 5 },
-  ];
+  return [];
+}
+
+export async function deleteChatSessionAPI(sessionId: string): Promise<boolean> {
+  try {
+    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
+      method: "DELETE",
+      headers: await backendAuthHeaders(),
+      credentials: "include",
+    });
+    return res.ok;
+  } catch {
+    return false;
+  }
 }
 
 export async function verifyClaimAPI(hypothesis: string, documentId?: string): Promise<{
@@ -595,7 +629,8 @@ export async function verifyClaimAPI(hypothesis: string, documentId?: string): P
   try {
     const res = await fetch(`${BACKEND_BASE}/api/verify/claim`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify({ hypothesis, documentId: documentId || "all" }),
     });
     if (res.ok) {
@@ -618,7 +653,8 @@ export async function classifyCitationIntentAPI(sentence: string): Promise<{
   try {
     const res = await fetch(`${BACKEND_BASE}/api/classify/intent`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
       body: JSON.stringify({ sentence }),
     });
     if (res.ok) {

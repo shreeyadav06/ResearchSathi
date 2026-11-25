@@ -173,9 +173,13 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={async () => {
-                    const guest = await loginAsGuest();
-                    setCurrentUser(guest);
-                    router.push("/app");
+                    try {
+                      const guest = await loginAsGuest();
+                      setCurrentUser(guest);
+                      router.push("/app");
+                    } catch {
+                      router.push("/login?reason=guest_expired");
+                    }
                   }}
                   className="text-xs font-semibold px-3 py-1.5 rounded-full border border-gray-300 hover:border-black text-gray-700 hover:text-black transition-colors cursor-pointer bg-white"
                   title="Explore instantly without creating an account"
@@ -234,10 +238,14 @@ export default function HomePage() {
                   <button
                     type="button"
                     onClick={async () => {
-                      const guest = await loginAsGuest();
-                      setCurrentUser(guest);
                       setMobileMenuOpen(false);
-                      router.push("/app");
+                      try {
+                        const guest = await loginAsGuest();
+                        setCurrentUser(guest);
+                        router.push("/app");
+                      } catch {
+                        router.push("/login?reason=guest_expired");
+                      }
                     }}
                     className="w-full text-center py-2 text-xs font-semibold text-teal-800 bg-teal-50 rounded-lg border border-teal-200 cursor-pointer"
                   >

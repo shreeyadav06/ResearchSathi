@@ -1,6 +1,19 @@
 import { NextRequest, NextResponse } from "next/server";
 import { getPaperById, MOCK_PAPERS } from "@/lib/mock-data";
 
+function rebuildInvertedAbstract(index: Record<string, number[]> | undefined): string {
+  if (!index || typeof index !== "object") return "No abstract provided.";
+  const words: string[] = [];
+  for (const [word, positions] of Object.entries(index)) {
+    if (Array.isArray(positions)) {
+      for (const pos of positions) {
+        words[pos] = word;
+      }
+    }
+  }
+  return words.filter(Boolean).join(" ").trim() || "No abstract provided.";
+}
+
 export async function GET(
   request: NextRequest,
   { params }: { params: Promise<{ id: string }> }
@@ -16,8 +29,8 @@ export async function GET(
     const controller = new AbortController();
     const timeoutId = setTimeout(() => controller.abort(), 3000);
 
-    const openAlexRes = await fetch(`https://api.openalex.org/works/${id}`, {
-      headers: { "User-Agent": "ResearchRabbit-Clone/1.0" },
+    const openAlexRes = await fetch(`https://api.openalex.org/works/${encodeURIComponent(id)}`, {
+      headers: { "User-Agent": "ResearchSathi/1.0" },
       signal: controller.signal,
     });
     clearTimeout(timeoutId);
@@ -39,16 +52,13 @@ export async function GET(
           referenceCount: (item.referenced_works || []).length || 30,
           similarCount: 50,
           isOpenAccess: Boolean(item.open_access?.is_oa),
-          abstract: item.abstract_inverted_index ? "Extracted abstract..." : "No abstract provided.",
+          abstract: rebuildInvertedAbstract(item.abstract_inverted_index),
           keywords: (item.concepts || []).map((c: any) => c.display_name),
         },
       });
     }
   } catch (e) {}
 
-  // Fallback if not found
-  return NextResponse.json({
-    paper: MOCK_PAPERS[0],
-  });
+  return NextResponse.json({ error: "Paper not found" }, { status: 404 });
 }
 

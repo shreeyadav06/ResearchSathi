@@ -3,8 +3,9 @@ ResearchSathi - Academic Paper Scraping Bot & Ingestion Router.
 """
 
 from typing import List, Dict, Any
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, HTTPException, Depends
 
+from app.auth import require_workspace_user
 from app.schemas import ScraperSearchRequest, ScraperIngestRequest
 import app.state as state
 
@@ -12,7 +13,7 @@ router = APIRouter(tags=["scraper"])
 
 
 @router.post("/api/scraper/search")
-def search_academic_scraper(payload: ScraperSearchRequest):
+def search_academic_scraper(payload: ScraperSearchRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Searches arXiv, Semantic Scholar, and Google Scholar via the integrated
     scraper bot and returns structured paper metadata and PDF links.
@@ -36,7 +37,7 @@ def search_academic_scraper(payload: ScraperSearchRequest):
 
 
 @router.post("/api/scraper/ingest")
-def ingest_scraped_papers(payload: ScraperIngestRequest):
+def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Downloads and ingests scraped research papers into the corpus,
     runs math-preserving translation, and indexes chunks.

@@ -16,6 +16,8 @@ import {
   HelpCircle,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
+import { syncAuthHeadersAsync, logoutUser } from "@/lib/auth";
 import { MockPaper } from "@/lib/mock-data";
 
 interface ChatMessage {
@@ -45,12 +47,14 @@ interface ChatbotDrawerProps {
   isOpen: boolean;
   onClose: () => void;
   activePaper?: any;
+  sessionId?: string;
 }
 
 export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   isOpen,
   onClose,
   activePaper,
+  sessionId = "default-session",
 }) => {
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -70,6 +74,37 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
     }
   }, [messages, isOpen]);
+
+  useEffect(() => {
+    if (!sessionId || sessionId === "default-session") return;
+    let active = true;
+    syncAuthHeadersAsync()
+      .then((headers) =>
+        fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
+          headers,
+          credentials: "include",
+        })
+      )
+      .then((res) => (res.ok ? res.json() : null))
+      .then((json) => {
+        if (!active || !json?.data?.messages || !Array.isArray(json.data.messages) || json.data.messages.length === 0) {
+          return;
+        }
+        setMessages(
+          json.data.messages.map((m: any) => ({
+            id: String(m.id),
+            sender: m.sender === "user" ? "user" : "ai",
+            text: String(m.text || ""),
+            timestamp: String(m.timestamp || ""),
+            citations: m.citations || [],
+          }))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [sessionId]);
 
   const handleCopy = (id: string, text: string) => {
     navigator.clipboard.writeText(text);
@@ -94,16 +129,32 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
     try {
       // Attempt backend call to FastAPI /api/chat/query
+      const authHeaders = await syncAuthHeadersAsync();
       const res = await fetch("/api/chat/query", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        credentials: "include",
         body: JSON.stringify({
           query: q,
           documentId: activePaper?.id || "all",
-          sessionId: "default-session",
+          sessionId,
           mode: "qa",
         }),
       });
+
+      if (res.status === 401 || res.status === 403) {
+        logoutUser();
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `auth-${Date.now()}`,
+            sender: "ai",
+            text: "Your session has expired or guest daily limit (1 hr/day) was reached. Please sign in on /login to continue.",
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
+        return;
+      }
 
       if (res.ok) {
         const resJson = await res.json();
@@ -131,11 +182,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       }
     } catch {
       // Graceful scholar assistant synthesis fallback
-      let fallbackText = `**Analysis for "${q}"**:`;
-      if (activePaper) {
-        fallbackText += `\n\nRegarding *"${activePaper.title}"* (${activePaper.year}):\n${activePaper.abstract}\n\n*Key Contribution*: This paper introduces critical architectural insights into ${activePaper.venue || "academic literature"}, cited ${activePaper.citationCount || 100}+ times.`;
+      const isGreeting = /^(hi|hello|hey|greetings|namaste|hola|good\s+(morning|afternoon|evening))[\s!?.]*$/i.test(q);
+      let fallbackText = "";
+      if (isGreeting) {
+        fallbackText = activePaper
+          ? `Hello! I am your **ResearchSathi Copilot**. Ready to analyze *"${activePaper.title}"* — ask me about its methodology, key findings, or limitations.`
+          : `Hello! I am your **ResearchSathi Copilot**. Ask me a scholarly question or select a paper on the canvas to examine citations and findings.`;
+      } else if (activePaper) {
+        fallbackText = `**Analysis for "${q}"**:\n\nRegarding *"${activePaper.title}"* (${activePaper.year}):\n${activePaper.abstract}\n\n*Key Contribution*: This paper introduces critical architectural insights into ${activePaper.venue || "academic literature"}, cited ${activePaper.citationCount || 100}+ times.`;
       } else {
-        fallbackText += `\n\nSynthesized across your current literature graph candidates. The models indicate strong convergence towards multi-head attention mechanisms, cross-lingual representations, and sparse retrieval fusion.`;
+        fallbackText = `**Analysis for "${q}"**:\n\nSelect a reference paper from the canvas or upload a PDF to synthesize evidence-grounded insights and verified citations.`;
       }
 
       const aiMsg: ChatMessage = {
@@ -143,7 +199,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         sender: "ai",
         text: fallbackText,
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        citations: activePaper ? [{ title: activePaper.title, year: activePaper.year, doi: activePaper.doi }] : undefined,
+        citations: !isGreeting && activePaper ? [{ title: activePaper.title, year: activePaper.year, doi: activePaper.doi }] : undefined,
       };
       setMessages((prev) => [...prev, aiMsg]);
     } finally {
@@ -205,7 +261,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   : "bg-gray-50 border border-gray-200 text-gray-800 rounded-tl-none"
               }`}
             >
-              <div className="whitespace-pre-wrap">{m.text}</div>
+              <FormattedMarkdown text={m.text} />
 
               {/* Inline Citations & NLI Entailment Badges */}
               {m.citations && m.citations.length > 0 && (

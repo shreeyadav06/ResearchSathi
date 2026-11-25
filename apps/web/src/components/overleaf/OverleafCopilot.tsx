@@ -13,6 +13,7 @@ import {
 } from "lucide-react";
 import { CitationReference } from "@/types/project";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 
 interface Message {
   id: string;
@@ -54,99 +55,6 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
-
-  const renderFormattedContent = (rawText: string) => {
-    const renderInline = (line: string, lineIdx: number): React.ReactNode => {
-      const parts: React.ReactNode[] = [];
-      const regex = /(\[[^\]]+\]\([^)]+\)|\*\*[^*]+\*\*|`[^`]+`|\*[^*]+\*)/g;
-      let lastIndex = 0;
-      let match;
-
-      while ((match = regex.exec(line)) !== null) {
-        if (match.index > lastIndex) {
-          parts.push(line.substring(lastIndex, match.index));
-        }
-        const token = match[0];
-        if (token.startsWith("[") && token.includes("](") && token.endsWith(")")) {
-          const mLink = token.match(/^\[(.*?)\]\((.*?)\)$/);
-          if (mLink) {
-            parts.push(
-              <a
-                key={`a-${lineIdx}-${match.index}`}
-                href={mLink[2]}
-                target="_blank"
-                rel="noopener noreferrer"
-                style={{ color: "#38bdf8", textDecoration: "underline", wordBreak: "break-all" }}
-                onClick={(e) => e.stopPropagation()}
-              >
-                {mLink[1]}
-              </a>
-            );
-          } else {
-            parts.push(token);
-          }
-        } else if (token.startsWith("**") && token.endsWith("**")) {
-          parts.push(
-            <strong key={`b-${lineIdx}-${match.index}`} style={{ fontWeight: 600, color: "var(--ol-text-primary)" }}>
-              {token.slice(2, -2)}
-            </strong>
-          );
-        } else if (token.startsWith("`") && token.endsWith("`")) {
-          parts.push(
-            <code
-              key={`c-${lineIdx}-${match.index}`}
-              className="ol-inline-code"
-            >
-              {token.slice(1, -1)}
-            </code>
-          );
-        } else if (token.startsWith("*") && token.endsWith("*")) {
-          parts.push(
-            <em key={`i-${lineIdx}-${match.index}`} style={{ fontStyle: "italic", opacity: 0.9 }}>
-              {token.slice(1, -1)}
-            </em>
-          );
-        }
-        lastIndex = regex.lastIndex;
-      }
-      if (lastIndex < line.length) {
-        parts.push(line.substring(lastIndex));
-      }
-      return parts.length > 0 ? parts : "\u00A0";
-    };
-
-    const lines = rawText.split("\n");
-    return lines.map((line, lineIdx) => {
-      const trimmed = line.trim();
-      if (trimmed.startsWith("### ")) {
-        return (
-          <div key={`h3-${lineIdx}`} style={{ fontWeight: 600, fontSize: "12px", color: "var(--ol-text-primary)", marginTop: "6px", marginBottom: "4px" }}>
-            {renderInline(trimmed.slice(4), lineIdx)}
-          </div>
-        );
-      }
-      if (trimmed.startsWith("## ")) {
-        return (
-          <div key={`h2-${lineIdx}`} style={{ fontWeight: 700, fontSize: "13px", color: "var(--ol-text-primary)", marginTop: "8px", marginBottom: "4px" }}>
-            {renderInline(trimmed.slice(3), lineIdx)}
-          </div>
-        );
-      }
-      if (trimmed.startsWith("- ") || trimmed.startsWith("* ")) {
-        return (
-          <div key={`li-${lineIdx}`} style={{ display: "flex", gap: "6px", marginLeft: "6px", margin: "2px 0" }}>
-            <span style={{ color: "var(--ol-accent, #e04f33)" }}>•</span>
-            <div>{renderInline(trimmed.slice(2), lineIdx)}</div>
-          </div>
-        );
-      }
-      return (
-        <div key={lineIdx} style={{ minHeight: trimmed ? undefined : "6px", margin: "1px 0" }}>
-          {renderInline(line, lineIdx)}
-        </div>
-      );
-    });
-  };
 
   const handleSend = async (customPrompt?: string) => {
     const textToSend = customPrompt || input;
@@ -220,7 +128,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             key={m.id}
             className={`ol-chat-bubble ${m.sender}`}
           >
-            <div className="ol-chat-text">{renderFormattedContent(m.text)}</div>
+            <FormattedMarkdown text={m.text} variant="overleaf" className="ol-chat-text" />
 
             {/* Citations */}
             {m.citations && m.citations.length > 0 && (

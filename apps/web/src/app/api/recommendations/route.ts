@@ -175,10 +175,11 @@ export async function POST(request: NextRequest) {
       }
     }
 
+    const nonEmpty = <T,>(arr: T[], fallback: T[]) => (arr && arr.length > 0 ? arr : fallback);
     const primarySeed = seeds[0];
-    const similar = primarySeed ? (getSimilarPapers(primarySeed.id) || clientPapers.slice(1, 5)) : [];
-    const references = primarySeed ? (getReferencesForPaper(primarySeed.id) || clientPapers.slice(5, 9)) : [];
-    const citations = primarySeed ? (getCitationsForPaper(primarySeed.id) || clientPapers.slice(9, 13)) : [];
+    const similar = primarySeed ? nonEmpty(getSimilarPapers(primarySeed.id), clientPapers.slice(1, 5)) : [];
+    const references = primarySeed ? nonEmpty(getReferencesForPaper(primarySeed.id), clientPapers.slice(5, 9)) : [];
+    const citations = primarySeed ? nonEmpty(getCitationsForPaper(primarySeed.id), clientPapers.slice(9, 13)) : [];
 
     return NextResponse.json({
       graph: { nodes, edges },

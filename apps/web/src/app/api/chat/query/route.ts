@@ -6,9 +6,17 @@ export async function POST(req: NextRequest) {
     const body = await req.json();
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 4000);
+    const fwdHeaders: Record<string, string> = { "Content-Type": "application/json" };
+    const authHdr = req.headers.get("authorization");
+    const cookieHdr = req.headers.get("cookie");
+    const devHdr = req.headers.get("x-device-id");
+    if (authHdr) fwdHeaders["Authorization"] = authHdr;
+    if (cookieHdr) fwdHeaders["Cookie"] = cookieHdr;
+    if (devHdr) fwdHeaders["X-Device-Id"] = devHdr;
+
     const backendRes = await fetch(`${backendUrl}/api/chat/query`, {
       method: "POST",
-      headers: { "Content-Type": "application/json" },
+      headers: fwdHeaders,
       body: JSON.stringify(body),
       signal: controller.signal,
     });
@@ -17,8 +25,12 @@ export async function POST(req: NextRequest) {
       const data = await backendRes.json();
       return NextResponse.json(data);
     }
+    if (backendRes.status === 401 || backendRes.status === 403) {
+      const errData = await backendRes.json().catch(() => ({ detail: "Authentication required" }));
+      return NextResponse.json(errData, { status: backendRes.status });
+    }
   } catch {
-    // Backend offline: return 503 so client-side synthesis triggers cleanly
+    // Backend offline: client-side synthesis triggers cleanly
   }
 
   return NextResponse.json(

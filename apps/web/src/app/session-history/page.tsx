@@ -16,42 +16,18 @@ import {
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { getStoredUser, User } from "@/lib/auth";
-import { fetchChatSessionsAPI } from "@/lib/apiAdapter";
+import { getStoredUser, getGuestUsageStatus, logoutUser, User } from "@/lib/auth";
+import { fetchChatSessionsAPI, deleteChatSessionAPI } from "@/lib/apiAdapter";
 
 export interface SessionItem {
   id: string;
   title: string;
   created_at: string;
-  message_count: number;
+  message_count?: number;
+  messageCount?: number;
 }
 
-const DEFAULT_SESSIONS: SessionItem[] = [
-  {
-    id: "sess-1",
-    title: "Cross-Lingual Benchmark Discussion & Zero-Shot Transfer",
-    created_at: "Today at 1:15 PM",
-    message_count: 8,
-  },
-  {
-    id: "sess-2",
-    title: "XLM-RoBERTa Section Classification Error Analysis",
-    created_at: "Yesterday at 4:20 PM",
-    message_count: 14,
-  },
-  {
-    id: "sess-3",
-    title: "PRISMA Methodology Synthesis & Evidence Grounding",
-    created_at: "3 days ago",
-    message_count: 6,
-  },
-  {
-    id: "sess-4",
-    title: "Deep Residual Learning for Image Recognition Citation Network",
-    created_at: "Oct 29, 2026",
-    message_count: 22,
-  },
-];
+const DEFAULT_SESSIONS: SessionItem[] = [];
 
 export default function SessionHistoryPage() {
   const router = useRouter();
@@ -61,15 +37,20 @@ export default function SessionHistoryPage() {
 
   useEffect(() => {
     const u = getStoredUser();
-    if (u) setUser(u);
+    if (u) {
+      setUser(u);
+    } else {
+      const status = getGuestUsageStatus();
+      router.push(status.allowed ? "/signup?redirect=/session-history" : "/signup?reason=guest_expired");
+      return;
+    }
 
-    // Fetch persistent sessions from API adapter or localStorage
     fetchChatSessionsAPI().then((data) => {
-      if (data && data.length > 0) {
+      if (Array.isArray(data)) {
         setSessions(data);
       }
     });
-  }, []);
+  }, [router]);
 
   const handleCreateNew = () => {
     const newSession: SessionItem = {
@@ -77,15 +58,17 @@ export default function SessionHistoryPage() {
       title: "New Scholarly Discussion & Literature Inquiry",
       created_at: "Just now",
       message_count: 0,
+      messageCount: 0,
     };
     setSessions([newSession, ...sessions]);
-    router.push("/app");
+    router.push(`/app?session=${encodeURIComponent(newSession.id)}`);
   };
 
-  const handleDeleteSession = (id: string, e: React.MouseEvent) => {
+  const handleDeleteSession = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
     if (confirm("Delete this research session?")) {
-      setSessions(sessions.filter((s) => s.id !== id));
+      setSessions((prev) => prev.filter((s) => s.id !== id));
+      await deleteChatSessionAPI(id);
     }
   };
 
@@ -96,7 +79,13 @@ export default function SessionHistoryPage() {
   return (
     <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
       {/* 1. Global Navigation */}
-      <Navbar user={user} onLogout={() => router.push("/login")} />
+      <Navbar
+        user={user}
+        onLogout={() => {
+          logoutUser();
+          router.push("/login");
+        }}
+      />
 
       {/* 2. Main Content Body */}
       <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
@@ -146,7 +135,7 @@ export default function SessionHistoryPage() {
           {filteredSessions.map((sess) => (
             <div
               key={sess.id}
-              onClick={() => router.push("/app")}
+              onClick={() => router.push(`/app?session=${encodeURIComponent(sess.id)}`)}
               className="bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 shadow-sm transition-all flex items-center justify-between gap-4 cursor-pointer group"
             >
               <div className="flex items-start gap-4 flex-1">
@@ -165,7 +154,7 @@ export default function SessionHistoryPage() {
                     </span>
                     <span>•</span>
                     <span className="font-semibold text-gray-700">
-                      {sess.message_count} messages exchanged
+                      {sess.messageCount ?? sess.message_count ?? 0} messages exchanged
                     </span>
                   </div>
                 </div>

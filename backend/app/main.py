@@ -126,7 +126,10 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
     if "Content-Security-Policy" not in response.headers:
         response.headers["Content-Security-Policy"] = (
-            "default-src 'self' 'unsafe-inline' 'unsafe-eval' data: blob: http: https: ws: wss:; "
+            "default-src 'self' data: blob:; "
+            "script-src 'self'; "
+            "style-src 'self' 'unsafe-inline'; "
+            "connect-src 'self' http://127.0.0.1:8000 http://localhost:3000; "
             "frame-ancestors 'self';"
         )
 
@@ -182,5 +185,5 @@ app.include_router(scraper.router)
 
 if __name__ == "__main__":
     import uvicorn
-    print("\nStarting ResearchSathi API server on http://localhost:8000 ...")
-    uvicorn.run("app.main:app", host="0.0.0.0", port=8000, reload=True)
+    print("\nStarting ResearchSathi API server on http://127.0.0.1:8000 ...")
+    uvicorn.run("app.main:app", host="127.0.0.1", port=8000, reload=True)

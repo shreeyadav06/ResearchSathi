@@ -108,6 +108,12 @@ def test_main_retrieve_and_chat_orientation_reasoning():
     }
 
     # Query asking if the document is portrait or landscape
+    guest_res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": "orient-test", "User-Agent": "ua-orient-test"},
+    )
+    assert guest_res.status_code == 200
+    hdrs = {"Authorization": f"Bearer {guest_res.json()['token']}"}
     response = client.post(
         "/api/chat/query",
         json={
@@ -116,7 +122,8 @@ def test_main_retrieve_and_chat_orientation_reasoning():
             "documentId": doc_id,
             "model": "arc-1a",
             "mode": "qa"
-        }
+        },
+        headers=hdrs
     )
     assert response.status_code == 200, f"Error: {response.text}"
     data = response.json()

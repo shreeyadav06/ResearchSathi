@@ -48,6 +48,15 @@ from app.paper_ingestion import enrich_multilingual_paper
 client = TestClient(app)
 
 
+def _guest_headers(tag: str = "e2e"):
+    res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"e2e-{tag}", "User-Agent": f"ua-e2e-{tag}"},
+    )
+    assert res.status_code == 200, res.text
+    return {"Authorization": f"Bearer {res.json()['token']}", "X-Device-Id": f"e2e-{tag}", "User-Agent": f"ua-e2e-{tag}"}
+
+
 def test_sqlite_persistence():
     print("\n--- 1. Testing SQLite Session & Message Persistence ---")
     init_db()
@@ -74,6 +83,7 @@ def test_conversation_vector_memory():
     emb_math = np.random.randn(384).astype(np.float32)
     emb_math = emb_math / np.linalg.norm(emb_math)
 
+    add_message(sess_id, "msg-prior-math", "assistant", "The dual-encoder loss is L = -log(exp(sim(q, k+)/tau)).", [], timestamp="09:30 PM")
     save_message_vector(
         vector_id=f"v1-{sess_id}",
         session_id=sess_id,
@@ -233,11 +243,12 @@ def test_multilingual_authoring_mode_research_paper():
     }
 
     # 1. Test POST /api/generate/paper
+    hdrs = _guest_headers("authoring")
     r_gen = client.post("/api/generate/paper", json={
         "topic": "Unified Multilingual Retrieval, Math-Invariant Translation, and NLI Verification",
         "instructions": "Compare the English, German, and French reference papers and cite them all.",
         "style": "ieee"
-    })
+    }, headers=hdrs)
     assert r_gen.status_code == 200
     paper = r_gen.json()["data"]
     assert paper["referenceCount"] >= 3
@@ -254,7 +265,7 @@ def test_multilingual_authoring_mode_research_paper():
         "documentId": "doc-draft",
         "sessionId": "sess-authoring-test",
         "mode": "authoring"
-    })
+    }, headers=hdrs)
     assert r_chat_auth.status_code == 200
     auth_data = r_chat_auth.json()["data"]
     assert "[1]" in auth_data["text"] and "[2]" in auth_data["text"] and "[3]" in auth_data["text"]
@@ -265,11 +276,12 @@ def test_multilingual_authoring_mode_research_paper():
 
 def test_fastapi_rest_endpoints():
     print("\n--- 7. Testing FastAPI Production REST Endpoints ---")
+    hdrs = _guest_headers("rest")
     r_root = client.get("/")
     assert r_root.status_code == 200
     assert r_root.json()["status"] == "online"
 
-    r_sess = client.post("/api/chat/sessions", json={"title": "Automated Session", "activeDocumentId": "doc-101", "mode": "qa"})
+    r_sess = client.post("/api/chat/sessions", json={"title": "Automated Session", "activeDocumentId": "doc-101", "mode": "qa"}, headers=hdrs)
     assert r_sess.status_code == 200
     s_id = r_sess.json()["data"]["id"]
 
@@ -278,24 +290,24 @@ def test_fastapi_rest_endpoints():
         "documentId": "doc-ref-en",
         "sessionId": s_id,
         "model": "arc-1a"
-    })
+    }, headers=hdrs)
     assert r_chat.status_code == 200
     chat_data = r_chat.json()["data"]
     assert "text" in chat_data
     assert isinstance(chat_data["citations"], list)
 
-    r_sync = client.post("/api/papers/sync")
+    r_sync = client.post("/api/papers/sync", headers=hdrs)
     assert r_sync.status_code == 200
     assert r_sync.json()["totalPapers"] >= 0
 
-    r_web = client.post("/api/verify/web", json={"claim": "10.1145/3618480.3624012"})
+    r_web = client.post("/api/verify/web", json={"claim": "10.1145/3618480.3624012"}, headers=hdrs)
     assert r_web.status_code == 200
     assert r_web.json()["data"]["verified"] is True
 
     r_cit = client.post("/api/citations/format", json={
         "items": [{"authors": ["E. Rostova"], "title": "Cross-Lingual Learning", "venue": "ACM", "year": 2026, "doi": "10.1145/3618480.3624012"}],
         "style": "ieee"
-    })
+    }, headers=hdrs)
     assert r_cit.status_code == 200
     assert len(r_cit.json()["data"]) == 1
 
@@ -305,7 +317,7 @@ def test_fastapi_rest_endpoints():
         "abstract": "Abstract evaluation.",
         "format": "markdown",
         "style": "ieee"
-    })
+    }, headers=hdrs)
     assert r_exp.status_code == 200
     assert "format: IEEE" in r_exp.text
 
@@ -314,7 +326,7 @@ def test_fastapi_rest_endpoints():
         "query": "multilingual transformer retrieval",
         "source": "arxiv",
         "limit": 3
-    })
+    }, headers=hdrs)
     assert r_scrap_search.status_code == 200
     scraped_items = r_scrap_search.json()["data"]
     assert len(scraped_items) >= 1
@@ -323,7 +335,7 @@ def test_fastapi_rest_endpoints():
     r_scrap_ingest = client.post("/api/scraper/ingest", json={
         "paper": scraped_items[0],
         "downloadPdf": False
-    })
+    }, headers=hdrs)
     assert r_scrap_ingest.status_code == 200
     ingested_doc = r_scrap_ingest.json()["data"]
     assert ingested_doc["id"].startswith("doc-scraped-")

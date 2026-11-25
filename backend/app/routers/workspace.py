@@ -3,12 +3,13 @@ ResearchSathi - Single Manuscript LaTeX Workspace & Ingestion Router.
 """
 
 import os
+import json
 import time
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.responses import FileResponse, JSONResponse
 
-from app.auth import get_current_user
+from app.auth import require_workspace_user
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
 from app.ingestion.router import ingest_reference_pdf
 from app.ingestion.storage import (
@@ -19,7 +20,7 @@ from app.ingestion.storage import (
     get_ref_assets_dir,
     get_project_dir
 )
-from app.ingestion.jobs import create_job, get_job, update_job, run_async_job
+from app.ingestion.jobs import create_job, get_job, get_job_owner, update_job, run_async_job
 from app.latex_compiler import compile_manuscript
 from app.manuscript_manager import (
     get_or_create_manuscript,
@@ -42,14 +43,41 @@ import app.state as state
 router = APIRouter(tags=["workspace"])
 
 
+def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool = True) -> str:
+    clean_pid = sanitize_identifier(pid)
+    uid = str(user.get("uid") or "")
+    if clean_pid == "default" and uid:
+        clean_pid = sanitize_identifier(f"ws_{uid}_default")
+    proj_dir = get_project_dir(clean_pid)
+    owner_file = os.path.join(proj_dir, "owner.json")
+    if os.path.exists(owner_file):
+        try:
+            with open(owner_file, "r", encoding="utf-8") as f:
+                data = json.load(f)
+            owner_id = data.get("owner")
+            if owner_id and owner_id != uid:
+                raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this project workspace.")
+        except HTTPException:
+            raise
+        except Exception:
+            pass
+    elif allow_claim and uid:
+        try:
+            with open(owner_file, "w", encoding="utf-8") as f:
+                json.dump({"owner": uid}, f)
+        except OSError:
+            pass
+    return clean_pid
+
+
 @router.post("/api/projects/{pid}/references", status_code=202)
 async def upload_project_references(
     pid: str,
     files: List[UploadFile] = File(...),
     technique: str = Form("auto"),
-    user: Dict[str, Any] = Depends(get_current_user)
+    user: Dict[str, Any] = Depends(require_workspace_user)
 ):
-    clean_pid = sanitize_identifier(pid)
+    clean_pid = _resolve_owned_project_id(pid, user)
     if not files:
         raise HTTPException(status_code=400, detail="No files uploaded.")
 
@@ -69,7 +97,7 @@ async def upload_project_references(
             continue
 
         ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
-        job = create_job("parse", stage=f"Queued parsing for {filename}")
+        job = create_job("parse", stage=f"Queued parsing for {filename}", owner_id=str(user.get("uid") or ""))
 
         def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str], tech: str):
             update_job(job_id, status="running", progress=0.2, stage=f"Parsing with {tech} engine")
@@ -120,23 +148,26 @@ async def upload_project_references(
 
 
 @router.get("/api/jobs/{job_id}")
-def get_job_status(job_id: str):
+def get_job_status(job_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     job = get_job(job_id)
     if not job:
         raise HTTPException(status_code=404, detail="Job not found.")
+    owner = get_job_owner(job_id)
+    if owner and owner != user.get("uid"):
+        raise HTTPException(status_code=403, detail="Forbidden: Job belongs to another user.")
     return job
 
 
 @router.get("/api/projects/{pid}/references")
-def get_project_references(pid: str):
-    clean_pid = sanitize_identifier(pid)
+def get_project_references(pid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     refs = list_project_references(clean_pid)
     return {"references": refs}
 
 
 @router.get("/api/projects/{pid}/references/{rid}")
-def get_project_reference_detail(pid: str, rid: str):
-    clean_pid = sanitize_identifier(pid)
+def get_project_reference_detail(pid: str, rid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
     detail = get_reference_detail(clean_pid, clean_rid)
     if not detail:
@@ -145,8 +176,8 @@ def get_project_reference_detail(pid: str, rid: str):
 
 
 @router.get("/api/projects/{pid}/references/{rid}/file")
-def get_project_reference_file(pid: str, rid: str):
-    clean_pid = sanitize_identifier(pid)
+def get_project_reference_file(pid: str, rid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
     pdf_path = get_ref_pdf_path(clean_pid, clean_rid)
     if not os.path.exists(pdf_path):
@@ -159,9 +190,9 @@ def get_project_reference_asset(
     pid: str,
     rid: str,
     name: str,
-    user: Dict[str, Any] = Depends(get_current_user)
+    user: Dict[str, Any] = Depends(require_workspace_user)
 ):
-    clean_pid = sanitize_identifier(pid)
+    clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
     safe_name = os.path.basename(name)
     if safe_name != name or ".." in name or "/" in name or "\\" in name:
@@ -181,8 +212,8 @@ def get_project_reference_asset(
 
 
 @router.delete("/api/projects/{pid}/references/{rid}")
-def remove_project_reference(pid: str, rid: str):
-    clean_pid = sanitize_identifier(pid)
+def remove_project_reference(pid: str, rid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
     ok = delete_reference(clean_pid, clean_rid)
     if not ok:
@@ -193,14 +224,14 @@ def remove_project_reference(pid: str, rid: str):
 
 
 @router.get("/api/projects/{pid}/manuscript")
-def get_project_manuscript(pid: str):
-    clean_pid = sanitize_identifier(pid)
+def get_project_manuscript(pid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     return get_or_create_manuscript(clean_pid)
 
 
 @router.put("/api/projects/{pid}/manuscript")
-def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
-    clean_pid = sanitize_identifier(pid)
+def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     ok, manuscript, err = update_manuscript(clean_pid, payload.source, payload.bib, payload.baseVersion)
     if not ok:
         return JSONResponse(status_code=409, content={"detail": err, "current": manuscript.model_dump()})
@@ -208,8 +239,8 @@ def save_project_manuscript(pid: str, payload: ManuscriptUpdateRequest):
 
 
 @router.post("/api/projects/{pid}/compile")
-def compile_project_manuscript(pid: str, payload: Optional[CompileRequest] = None):
-    clean_pid = sanitize_identifier(pid)
+def compile_project_manuscript(pid: str, payload: Optional[CompileRequest] = None, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     source = payload.source if payload and payload.source else None
     bib = payload.bib if payload and payload.bib else None
     if source is None:
@@ -222,8 +253,8 @@ def compile_project_manuscript(pid: str, payload: Optional[CompileRequest] = Non
 
 
 @router.get("/api/projects/{pid}/compile/output.pdf")
-def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(get_current_user)):
-    clean_pid = sanitize_identifier(pid)
+def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     project_root = get_project_dir(clean_pid)
     pdf_path = os.path.join(project_root, "build", "output.pdf")
     if not os.path.exists(pdf_path):
@@ -246,8 +277,8 @@ def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(get_current_user))
 
 
 @router.post("/api/projects/{pid}/ai/edit")
-def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, Any] = Depends(get_current_user)):
-    clean_pid = sanitize_identifier(pid)
+def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     res = process_ai_edit(
         project_id=clean_pid,
         instruction=payload.instruction,
@@ -261,9 +292,9 @@ def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, An
 
 
 @router.post("/api/projects/{pid}/ai/generate-report", status_code=202)
-def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
-    clean_pid = sanitize_identifier(pid)
-    job = create_job("report", stage="Synthesizing grounded LaTeX report")
+def generate_project_report_job(pid: str, payload: GenerateReportJobRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
+    job = create_job("report", stage="Synthesizing grounded LaTeX report", owner_id=str(user.get("uid") or ""))
 
     def report_worker(job_id: str, proj_id: str, topic: Optional[str], inst: Optional[str], ref_ids: Optional[List[str]]):
         update_job(job_id, status="running", progress=0.3, stage="Extracting empirical evidence and tables")
@@ -272,8 +303,8 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
         update_job(job_id, status="done", progress=1.0, stage="Synthesis complete", result={
             "source": res["source"],
             "bib": bib,
-            "citationsCount": res["citationsCount"],
-            "tablesCount": res["tablesCount"]
+            "citationsCount": len(res.get("citations", [])) if isinstance(res.get("citations"), list) else res.get("citationsCount", 0),
+            "tablesCount": res.get("tableCount", res.get("tablesCount", 0))
         })
 
     run_async_job(job.id, report_worker, clean_pid, payload.topic, payload.instructions, payload.referenceIds)
@@ -281,12 +312,12 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest):
 
 
 @router.post("/api/projects/{pid}/ai/synthesize-review", status_code=202)
-def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
-    clean_pid = sanitize_identifier(pid)
+def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     topic = (payload or {}).get("topic")
     instructions = (payload or {}).get("instructions")
     ref_ids = (payload or {}).get("referenceIds")
-    job = create_job("synthesize_review", stage="Gathering project literature evidence")
+    job = create_job("synthesize_review", stage="Gathering project literature evidence", owner_id=str(user.get("uid") or ""))
 
     def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]]):
         def on_step(progress: float, stage: str):
@@ -313,8 +344,8 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None):
 
 
 @router.post("/api/projects/{pid}/ai/chat")
-def chat_project_ai(pid: str, payload: AiChatRequest):
-    clean_pid = sanitize_identifier(pid)
+def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid = _resolve_owned_project_id(pid, user)
     res = process_ai_chat(
         project_id=clean_pid,
         message=payload.message,
