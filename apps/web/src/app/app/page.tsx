@@ -182,7 +182,8 @@ function DashboardContent() {
     const timer = setInterval(() => {
       const active = getStoredUser();
       if (!active) {
-        router.push("/signup?reason=guest_expired");
+        const st = getGuestUsageStatus();
+        router.push(!st.allowed ? "/signup?reason=guest_expired" : "/login");
       }
     }, 5000);
     return () => {

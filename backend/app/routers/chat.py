@@ -140,7 +140,11 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     raw_query = payload.query
     clean_query = sanitize_genai_prompt(raw_query)
     user_uid = str(user.get("uid") or "")
-    session_id = sanitize_identifier(payload.sessionId, default="default-session")
+    raw_sid = (payload.sessionId or "").strip()
+    if not raw_sid or raw_sid == "default-session":
+        session_id = sanitize_identifier(f"default-{user_uid}" if user_uid else "default-session", default="default-session")
+    else:
+        session_id = sanitize_identifier(raw_sid, default="default-session")
     sess = get_session(session_id)
     if sess:
         check_session_access(sess, user)

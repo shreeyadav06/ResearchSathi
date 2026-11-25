@@ -176,3 +176,18 @@ def test_guest_quota_1hr_expiry_and_24hr_reset():
     next_day = get_or_start_guest_quota(keys_laptop, now=t0 + 86401)
     assert next_day["allowed"] is True
     assert next_day["remainingMinutes"] == 60
+
+
+def test_multiple_guests_default_session_isolated_without_403():
+    from app.database import create_session
+    # Reproduce legacy unowned default-session row in SQLite
+    create_session("default-session", "Legacy", "all", "qa", user_id="")
+
+    h1 = _get_guest_headers("guest-chat-1", "UA-Chat-1")
+    h2 = _get_guest_headers("guest-chat-2", "UA-Chat-2")
+
+    r1 = client.post("/api/chat/query", json={"query": "hi", "sessionId": "default-session"}, headers=h1)
+    r2 = client.post("/api/chat/query", json={"query": "hi", "sessionId": "default-session"}, headers=h2)
+    assert r1.status_code == 200, r1.text
+    assert r2.status_code == 200, r2.text
+    assert r1.json()["data"]["sessionId"] != r2.json()["data"]["sessionId"]

@@ -17,7 +17,7 @@ import {
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
-import { syncAuthHeadersAsync, logoutUser } from "@/lib/auth";
+import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
 import { MockPaper } from "@/lib/mock-data";
 
 interface ChatMessage {
@@ -130,6 +130,11 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     try {
       // Attempt backend call to FastAPI /api/chat/query
       const authHeaders = await syncAuthHeadersAsync();
+      const activeUser = getStoredUser();
+      const effectiveSessionId =
+        sessionId === "default-session" && activeUser?.id
+          ? `default-${activeUser.id.replace(/[^a-zA-Z0-9_-]/g, "")}`
+          : sessionId;
       const res = await fetch("/api/chat/query", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -137,22 +142,42 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         body: JSON.stringify({
           query: q,
           documentId: activePaper?.id || "all",
-          sessionId,
+          sessionId: effectiveSessionId,
           mode: "qa",
         }),
       });
 
       if (res.status === 401 || res.status === 403) {
-        logoutUser();
-        setMessages((prev) => [
-          ...prev,
-          {
-            id: `auth-${Date.now()}`,
-            sender: "ai",
-            text: "Your session has expired or guest daily limit (1 hr/day) was reached. Please sign in on /login to continue.",
-            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-          },
-        ]);
+        const errPayload = await res.json().catch(() => ({} as Record<string, any>));
+        const errDetail = String(errPayload?.detail || "").toLowerCase();
+        const isQuotaOrAuthExpiry =
+          res.status === 401 ||
+          errDetail.includes("limit reached") ||
+          errDetail.includes("expired") ||
+          errDetail.includes("authentication");
+
+        if (isQuotaOrAuthExpiry) {
+          logoutUser();
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `auth-${Date.now()}`,
+              sender: "ai",
+              text: errPayload?.detail || "Your session has expired or guest daily limit (1 hr/day) was reached. Please sign in on /login to continue.",
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            },
+          ]);
+        } else {
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `perm-${Date.now()}`,
+              sender: "ai",
+              text: errPayload?.detail || "You do not have permission to access that chat session.",
+              timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+            },
+          ]);
+        }
         return;
       }
 

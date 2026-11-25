@@ -29,6 +29,7 @@ const chatbotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/assistant
 check(chatbotSrc.includes("FormattedMarkdown"), "ChatbotDrawer renders messages with FormattedMarkdown");
 check(!chatbotSrc.includes('<div className="whitespace-pre-wrap">{m.text}</div>'), "ChatbotDrawer no longer renders raw unformatted {m.text}");
 check(/^\s*\(hi|hello|hey/m.test(chatbotSrc) || chatbotSrc.includes("isGreeting") || chatbotSrc.includes("hi|hello|hey"), "ChatbotDrawer handles greetings without **Analysis for \"hi\"**");
+check(chatbotSrc.includes("isQuotaOrAuthExpiry") && chatbotSrc.includes("effectiveSessionId"), "ChatbotDrawer isolates default session per user and does not logout on generic 403");
 
 const overleafCopilotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/OverleafCopilot.tsx"), "utf-8");
 check(overleafCopilotSrc.includes("FormattedMarkdown"), "OverleafCopilot reuses shared FormattedMarkdown component");
