@@ -1120,6 +1120,7 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
                 })
         else:
             p_text = format_smart_paragraphs(lines).strip()
+            line_count = raw_text.count("\n") + 1
             if p_text or p_imgs or p_tbls:
                 sections.append({
                     "id": f"sec-{len(sections) + 1}",
@@ -1129,7 +1130,7 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
                     "images": p_imgs,
                     "tables": p_tbls,
                     "orientation": page_orientations.get(page_num, "portrait"),
-                    "source_line_id": f"p{page_num}-L1-L{raw_text.count('\n')+1}",
+                    "source_line_id": f"p{page_num}-L1-L{line_count}",
                     "char_start": 0,
                     "char_end": len(raw_text),
                     "bbox": [0.0, 0.0, p_w, p_h]

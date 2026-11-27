@@ -12,7 +12,7 @@ logger = logging.getLogger(__name__)
 
 
 class ArxivScraper:
-    BASE_URL = "http://export.arxiv.org/api/query"
+    BASE_URL = "https://export.arxiv.org/api/query"
 
     def __init__(self, timeout: int = 15):
         self.timeout = timeout
@@ -96,6 +96,13 @@ class ArxivScraper:
                 if not paper_url:
                     id_elem = entry.find("atom:id", ns)
                     paper_url = (id_elem.text or "").strip() if id_elem is not None and id_elem.text else ""
+
+                if pdf_url and pdf_url.startswith("http://"):
+                    pdf_url = "https://" + pdf_url[7:]
+                if not pdf_url and paper_url:
+                    arxiv_id = paper_url.split("/abs/")[-1].split("/api/")[-1].strip()
+                    if arxiv_id:
+                        pdf_url = f"https://arxiv.org/pdf/{arxiv_id}.pdf"
 
                 papers.append(
                     ResearchPaper(

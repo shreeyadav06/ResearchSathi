@@ -150,8 +150,9 @@ _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review
 _APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
 
 _RECOMMEND_RE = re.compile(
-    r"\b(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me)\b.{0,30}\b(papers?|articles?|literature|publications?|references?)\b|"
-    r"\b(papers?|articles?|literature|publications?)\s+(recommendations?|on|about|for|regarding)\b",
+    r"\b(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me|show\s+me|show|list)\b.{0,35}\b(papers?|articles?|literature|publications?|references?|studies)\b|"
+    r"\b(papers?|articles?|literature|publications?|studies)\s+(recommendations?|on|about|for|regarding|related\s+to|similar\s+to|like)\b|"
+    r"\b(related|similar)\s+(papers?|articles?|literature|publications?|studies)\b",
     re.I
 )
 _MY_PAPERS_QUESTION_RE = re.compile(
@@ -170,28 +171,36 @@ def extract_recommendation_topic(message: str) -> str:
         if arg:
             return arg
     clean = re.sub(
-        r"^\s*(can\s+you\s+)?(please\s+)?(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me)(\s+me)?\s+(some\s+|recent\s+|good\s+|academic\s+|research\s+)?(papers?|articles?|literature|publications?)(\s+(on|about|for|regarding|in))?\s*",
+        r"^\s*(can\s+you\s+)?(please\s+)?(recommend|suggest|find|search|look\s*up|discover|fetch|get|give|show|list)(\s+me)?\s+(some\s+|recent\s+|good\s+|more\s+|other\s+|academic\s+|research\s+|related\s+|similar\s+)?(papers?|articles?|literature|publications?|studies)(\s+(related\s+to|similar\s+to|like|on|about|for|regarding|in|to))?\s*",
         "",
         message or "",
         flags=re.I
     ).strip()
-    clean = re.sub(r"^\s*(research\s+)?papers?\s+(on|about|for|regarding|in)\s*", "", clean, flags=re.I).strip()
+    clean = re.sub(r"^\s*(related|similar)\s+(papers?|articles?|literature|publications?|studies)\s*(to|for|on|about|regarding)?\s*", "", clean, flags=re.I).strip()
+    clean = re.sub(r"^\s*(research\s+)?papers?\s+(related\s+to|similar\s+to|like|on|about|for|regarding|in)\s*", "", clean, flags=re.I).strip()
     clean = clean.rstrip("?.!").strip()
     return clean or (message.strip() if message else "machine learning")
 
 
-def format_paper_recommendations(topic: str, papers: List[Dict[str, Any]]) -> str:
-    """Formats papers scraped from arXiv/Semantic Scholar/Google Scholar into rich Markdown."""
+def format_paper_recommendations(
+    topic: str,
+    papers: List[Dict[str, Any]],
+    start_index: int = 1,
+    has_more: bool = False,
+) -> str:
+    """Formats papers scraped from arXiv/Semantic Scholar/Google Scholar into rich Markdown with links and next-step prompts."""
     if not papers:
         return f"I searched arXiv, Semantic Scholar, and Google Scholar for **\"{topic}\"**, but didn't find matching papers. Try broader keywords or a different topic."
 
     lines = [
-        f"### 📚 Recommended Research Papers for *\"{topic}\"*",
+        f"### 📚 Research Papers for *\"{topic}\"*",
         "",
-        f"Found **{len(papers)}** peer-reviewed and preprint publications via ResearchSathi Academic Scraper:",
+        f"Showing **{start_index}–{start_index + len(papers) - 1}** matching publications:",
         ""
     ]
-    for i, p in enumerate(papers, 1):
+    any_downloadable = False
+    for idx_offset, p in enumerate(papers):
+        i = start_index + idx_offset
         title = p.get("title", "Untitled Paper")
         authors = p.get("authors") or []
         if isinstance(authors, list):
@@ -201,10 +210,12 @@ def format_paper_recommendations(topic: str, papers: List[Dict[str, Any]]) -> st
         year = p.get("year", 2026)
         venue = p.get("venue") or p.get("source") or "arXiv"
         abstract = p.get("abstract", "").strip()
-        if len(abstract) > 240:
-            abstract = abstract[:237] + "..."
+        if len(abstract) > 220:
+            abstract = abstract[:217] + "..."
         url = p.get("paper_url") or p.get("pdf_url") or ""
         pdf_url = p.get("pdf_url") or ""
+        if pdf_url or p.get("has_pdf"):
+            any_downloadable = True
 
         # Safe bibtex key
         first_author = re.sub(r'[^a-zA-Z0-9]', '', (authors[0].split()[-1] if authors and isinstance(authors, list) else "ref")).lower()
@@ -217,11 +228,25 @@ def format_paper_recommendations(topic: str, papers: List[Dict[str, Any]]) -> st
         lines.append(f"   - **Authors:** {auth_str} ({year}) • *{venue}*")
         if abstract:
             lines.append(f"   - **Summary:** {abstract}")
-        pdf_md = f" • [📄 Open-Access PDF]({pdf_url})" if pdf_url else ""
-        lines.append(f"   - **BibTeX Key:** `\\cite{{{cite_key}}}`{pdf_md}")
+        link_parts = []
+        if url:
+            link_parts.append(f"[🔗 Paper Link]({url})")
+        if pdf_url:
+            link_parts.append(f"[📄 Open-Access PDF]({pdf_url})")
+        else:
+            link_parts.append("*PDF: Not open-access*")
+        lines.append(f"   - **Links:** {' • '.join(link_parts)} • `\\cite{{{cite_key}}}`")
         lines.append("")
 
-    lines.append("💡 *To index any paper into your manuscript's reference corpus, download its PDF and upload it in the **References** panel. You can then run `/synthesize` to generate a literature review or cite them with `\\cite{...}`.*")
+    if any_downloadable:
+        lines.append("📥 **Download:** Reply with `download 1` (or any paper number above) to download its open-access PDF into your Reading List.")
+    else:
+        lines.append("ℹ️ Direct PDF download is not available for these links, but you can open each paper via its **Paper Link** above.")
+
+    if has_more:
+        lines.append(f"➡️ **Next Set:** Reply `next` or `more papers` to get the next set of papers on *\"{topic}\"*.")
+    else:
+        lines.append("💡 *You can also enter another topic or paper name to search for more literature.*")
     return "\n".join(lines)
 
 

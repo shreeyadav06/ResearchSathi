@@ -150,12 +150,13 @@ def parse_with_pypdf(
                     ))
 
         if page_text:
+            line_count = page_text.count("\n") + 1
             sections.append({
                 "id": f"sec-{page_num}",
                 "label": f"Page {page_num}",
                 "page": page_num,
                 "content": page_text,
-                "source_line_id": f"p{page_num}-L1-L{page_text.count('\n')+1}",
+                "source_line_id": f"p{page_num}-L1-L{line_count}",
                 "char_start": 0,
                 "char_end": len(page_text),
                 "bbox": [0.0, 0.0, page_w, page_h]

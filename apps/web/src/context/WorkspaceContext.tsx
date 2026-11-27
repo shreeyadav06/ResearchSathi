@@ -45,6 +45,7 @@ export interface WorkspaceContextType extends WorkspaceState {
   activeCollectionId: string | null;
   setActiveCollectionId: (id: string | null) => void;
   toggleReadingList: (paperOrId: string | Paper) => void;
+  addToReadingList: (paper: Paper) => void;
   toggleCollection: (paperId: string, collectionId: string) => void;
   createCollection: (name: string) => void;
 
@@ -379,6 +380,38 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [readingListIds, saveReadingList, savedPapersMap, searchResults, activePaper]
   );
 
+  const addToReadingList = useCallback(
+    (paper: Paper) => {
+      if (!paper || !paper.id) return;
+      const paperId = paper.id;
+      setReadingListIds((prev) => {
+        if (prev.includes(paperId)) return prev;
+        const next = [...prev, paperId];
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("rr_reading_list", JSON.stringify(next));
+          } catch (e) {
+            console.warn("Failed to save reading list to localStorage", e);
+          }
+        }
+        return next;
+      });
+
+      setSavedPapersMap((prev) => {
+        const nextMap = { ...prev, [paperId]: paper };
+        if (typeof window !== "undefined") {
+          try {
+            localStorage.setItem("rr_saved_papers", JSON.stringify(nextMap));
+          } catch (e) {
+            console.warn("Failed to save papers map to localStorage", e);
+          }
+        }
+        return nextMap;
+      });
+    },
+    []
+  );
+
   // View switchers
   const openReadingList = useCallback(() => {
     setActiveView("reading-list");
@@ -462,6 +495,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       activeCollectionId,
       setActiveCollectionId,
       toggleReadingList,
+      addToReadingList,
       toggleCollection,
       createCollection,
       graphData,
@@ -512,6 +546,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       activeCollectionId,
       setActiveCollectionId,
       toggleReadingList,
+      addToReadingList,
       toggleCollection,
       createCollection,
       graphData,

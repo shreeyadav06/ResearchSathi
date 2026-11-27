@@ -2,11 +2,15 @@
 ResearchSathi - Academic Paper Scraping Bot & Ingestion Router.
 """
 
+import os
 from typing import List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import FileResponse
 
 from app.auth import require_workspace_user
 from app.schemas import ScraperSearchRequest, ScraperIngestRequest
+from app.paper_ingestion import ensure_local_papers_dir
+from app.security_utils import sanitize_identifier
 import app.state as state
 
 router = APIRouter(tags=["scraper"])
@@ -68,3 +72,34 @@ def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = 
         "data": ingested_docs[0] if len(ingested_docs) == 1 and payload.paper else ingested_docs,
         "papers": ingested_docs
     }
+
+
+@router.get("/api/scraper/pdf/{doc_id}")
+def get_scraped_pdf(doc_id: str):
+    """
+    Streams a downloaded/scraped PDF file directly to the client or PDF.js viewer.
+    """
+    clean_id = sanitize_identifier(doc_id)
+    doc = state.PAPER_DATABASE.get(clean_id)
+    local_path = doc.get("localFilePath") if doc else None
+
+    if not local_path or not os.path.exists(local_path):
+        papers_dir = ensure_local_papers_dir()
+        if os.path.exists(papers_dir):
+            prefix = clean_id.replace("doc-scraped-", "")[:18].lower()
+            for fname in os.listdir(papers_dir):
+                if fname.lower().endswith(".pdf") and (prefix in fname.lower() or fname.lower().startswith(prefix[:8])):
+                    candidate = os.path.join(papers_dir, fname)
+                    if os.path.exists(candidate) and os.path.getsize(candidate) > 1024:
+                        local_path = candidate
+                        break
+
+    if not local_path or not os.path.exists(local_path):
+        raise HTTPException(status_code=404, detail="PDF file not found for this document.")
+
+    return FileResponse(
+        local_path,
+        media_type="application/pdf",
+        filename=os.path.basename(local_path)
+    )
+

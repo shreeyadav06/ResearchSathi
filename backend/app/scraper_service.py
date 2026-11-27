@@ -52,7 +52,7 @@ class AcademicScraperService:
         """
         src = (source or "arxiv").lower().strip()
         papers: List[ResearchPaper] = []
-        capped_limit = max(1, min(limit, 15))
+        capped_limit = max(1, min(limit, 30))
 
         if src in ("arxiv", "all"):
             try:

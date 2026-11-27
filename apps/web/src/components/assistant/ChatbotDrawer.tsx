@@ -19,6 +19,7 @@ import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
 import { MockPaper } from "@/lib/mock-data";
+import { useWorkspace } from "@/context/WorkspaceContext";
 
 interface ChatMessage {
   id: string;
@@ -56,6 +57,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   activePaper,
   sessionId = "default-session",
 }) => {
+  const { addToReadingList, openReadingList } = useWorkspace();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -184,6 +186,49 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       if (res.ok) {
         const resJson = await res.json();
         const data = resJson.data || resJson;
+
+        // Handle batch download (multiple papers)
+        if (data.action === "add_to_reading_list_batch" && Array.isArray(data.downloadedPapers) && data.downloadedPapers.length > 0) {
+          data.downloadedPapers.forEach((dp: any) => {
+            if (!dp?.id) return;
+            addToReadingList({
+              id: String(dp.id),
+              title: String(dp.title || "Downloaded Paper"),
+              authors: Array.isArray(dp.authors) ? dp.authors : [{ name: String(dp.authors || "Scholarly Author") }],
+              year: Number(dp.year || 2026),
+              venue: String(dp.venue || "arXiv"),
+              doi: dp.doi ? String(dp.doi) : undefined,
+              citationCount: Number(dp.citationCount || 0),
+              referenceCount: Number(dp.referenceCount || 0),
+              similarCount: Number(dp.similarCount || 0),
+              abstract: String(dp.abstract || ""),
+              pdfUrl: dp.pdfUrl ? String(dp.pdfUrl) : undefined,
+              paperUrl: dp.paperUrl ? String(dp.paperUrl) : undefined,
+              isOpenAccess: dp.isOpenAccess ?? true,
+            });
+          });
+          openReadingList();
+        }
+        // Handle single download
+        else if (data.action === "add_to_reading_list" && data.downloadedPaper?.id) {
+          const dp = data.downloadedPaper;
+          addToReadingList({
+            id: String(dp.id),
+            title: String(dp.title || "Downloaded Paper"),
+            authors: Array.isArray(dp.authors) ? dp.authors : [{ name: String(dp.authors || "Scholarly Author") }],
+            year: Number(dp.year || 2026),
+            venue: String(dp.venue || "arXiv"),
+            doi: dp.doi ? String(dp.doi) : undefined,
+            citationCount: Number(dp.citationCount || 0),
+            referenceCount: Number(dp.referenceCount || 0),
+            similarCount: Number(dp.similarCount || 0),
+            abstract: String(dp.abstract || ""),
+            pdfUrl: dp.pdfUrl ? String(dp.pdfUrl) : undefined,
+            paperUrl: dp.paperUrl ? String(dp.paperUrl) : undefined,
+            isOpenAccess: dp.isOpenAccess ?? true,
+          });
+          openReadingList();
+        }
         const aiMsg: ChatMessage = {
           id: `ai-${Date.now()}`,
           sender: "ai",

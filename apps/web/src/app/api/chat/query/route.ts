@@ -5,7 +5,7 @@ export async function POST(req: NextRequest) {
   try {
     const body = await req.json();
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
+    const timeout = setTimeout(() => controller.abort(), 45000);
     const fwdHeaders: Record<string, string> = { "Content-Type": "application/json" };
     const authHdr = req.headers.get("authorization");
     const cookieHdr = req.headers.get("cookie");
