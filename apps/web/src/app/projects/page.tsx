@@ -15,7 +15,7 @@ import {
   HardDrive,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { getStoredUser, User } from "@/lib/auth";
+import { getStoredUser, getGuestUsageStatus, User } from "@/lib/auth";
 import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
 import {
   DEFAULT_WORKSPACE_ID,
@@ -42,16 +42,23 @@ export default function ProjectsPage() {
   useEffect(() => {
     const syncAuth = () => {
       const u = getStoredUser();
-      if (u) setUser(u);
-      setActiveUid(getCurrentFirebaseUid() || u?.id || null);
+      if (!u) {
+        const st = getGuestUsageStatus();
+        router.push(!st.allowed ? "/signup?reason=guest_expired" : "/signup?redirect=/projects");
+        return;
+      }
+      setUser(u);
+      setActiveUid(getCurrentFirebaseUid() || u.id || null);
     };
     syncAuth();
     const unsub = subscribeToFirebaseAuthState((fbUser) => {
       const u = getStoredUser();
-      setActiveUid(fbUser?.uid || u?.id || null);
+      if (fbUser || u) {
+        setActiveUid(fbUser?.uid || u?.id || null);
+      }
     });
     return () => unsub();
-  }, []);
+  }, [router]);
 
   useEffect(() => {
     const unsub = subscribeWorkspaces(activeUid, (list, synced) => {

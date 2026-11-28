@@ -49,7 +49,7 @@ export function AuthCard({ mode }: AuthCardProps) {
   const getDestination = () => {
     if (safeRedirect) return safeRedirect;
     if (initialQuery) return `/app?q=${encodeURIComponent(initialQuery)}`;
-    return "/app";
+    return "/projects";
   };
 
   const [email, setEmail] = useState("");

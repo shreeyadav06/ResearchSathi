@@ -188,6 +188,23 @@ check(
   projectsPageSrc.includes("?workspace=") && projectsPageSrc.includes("firestoreWorkspaces"),
   "projects/page.tsx syncs with firestoreWorkspaces and opens desired /app?workspace= target"
 );
+check(
+  projectsPageSrc.includes("getGuestUsageStatus") && projectsPageSrc.includes("/signup"),
+  "projects/page.tsx enforces active user or guest session before rendering workspaces"
+);
+
+const authCardSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/auth/auth-card.tsx"), "utf-8");
+check(
+  authCardSrc.includes('return "/projects";'),
+  "auth-card.tsx defaults post-login redirect to /projects Workspace Hub"
+);
+
+const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/page.tsx"), "utf-8");
+check(
+  homePageSrc.includes('currentUser ? "/projects" : "/signup?redirect=/projects"') &&
+    homePageSrc.includes('router.push("/projects")'),
+  "Landing page routes logged-in, guest, and signup actions to /projects first"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
