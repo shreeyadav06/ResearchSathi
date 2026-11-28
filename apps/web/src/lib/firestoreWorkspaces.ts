@@ -309,24 +309,30 @@ export async function deleteWorkspaceRecord(
   }
 }
 
+function sanitizeAuthor(author: { name?: unknown; institution?: unknown }) {
+  const name = typeof author?.name === "string" && author.name.trim() ? author.name.trim() : "Author";
+  const inst = typeof author?.institution === "string" && author.institution.trim() ? author.institution.trim() : "";
+  return inst ? { name, institution: inst } : { name };
+}
+
 function compactSavedPapers(map: Record<string, Paper>): Record<string, Paper> {
   const out: Record<string, Paper> = {};
   for (const [id, p] of Object.entries(map)) {
     if (!p || !p.id) continue;
     out[id] = {
-      id: p.id,
-      title: p.title,
-      authors: Array.isArray(p.authors) ? p.authors.slice(0, 12) : [],
-      year: p.year,
-      venue: p.venue || "",
-      doi: p.doi || "",
-      citationCount: p.citationCount || 0,
-      referenceCount: p.referenceCount || 0,
-      similarCount: p.similarCount || 0,
-      abstract: (p.abstract || "").slice(0, 3000),
-      keywords: Array.isArray(p.keywords) ? p.keywords.slice(0, 10) : [],
-      pdfUrl: p.pdfUrl || "",
-      paperUrl: p.paperUrl || "",
+      id: String(p.id),
+      title: String(p.title || "Untitled Paper"),
+      authors: Array.isArray(p.authors) ? p.authors.slice(0, 12).map(sanitizeAuthor) : [],
+      year: typeof p.year === "number" && !Number.isNaN(p.year) ? p.year : new Date().getFullYear(),
+      venue: String(p.venue || ""),
+      doi: String(p.doi || ""),
+      citationCount: Number(p.citationCount || 0),
+      referenceCount: Number(p.referenceCount || 0),
+      similarCount: Number(p.similarCount || 0),
+      abstract: String(p.abstract || "").slice(0, 3000),
+      keywords: Array.isArray(p.keywords) ? p.keywords.map((k) => String(k || "")).filter(Boolean).slice(0, 10) : [],
+      pdfUrl: String(p.pdfUrl || ""),
+      paperUrl: String(p.paperUrl || ""),
       isOpenAccess: Boolean(p.isOpenAccess),
     };
   }

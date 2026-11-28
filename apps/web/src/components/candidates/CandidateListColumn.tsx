@@ -330,6 +330,7 @@ export function CandidateListColumn({
 
   const [currentPage, setCurrentPage] = useState(1);
   const [localQuery, setLocalQuery] = useState(searchQuery || "");
+  const [libraryFilter, setLibraryFilter] = useState("");
   const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
   const [showAutoSaveMenu, setShowAutoSaveMenu] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
@@ -344,8 +345,12 @@ export function CandidateListColumn({
   }, [activeCollectionId]);
 
   React.useEffect(() => {
-    if (activeView === "reading-list" && !activeCollectionId) {
-      setLibraryTab("reading-list");
+    if (activeView === "reading-list") {
+      setLibraryFilter("");
+      setCurrentPage(1);
+      if (!activeCollectionId) {
+        setLibraryTab("reading-list");
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeView]);
@@ -389,20 +394,29 @@ export function CandidateListColumn({
   const handleSearchSubmit = useCallback(
     (e: React.FormEvent) => {
       e.preventDefault();
+      if (isReadingListMode) {
+        setCurrentPage(1);
+        return;
+      }
       if (localQuery.trim()) {
         performSearch(localQuery.trim());
       }
     },
-    [localQuery, performSearch]
+    [isReadingListMode, localQuery, performSearch]
   );
 
-  // Filtered source papers based on active view and local query
+  // Base saved list for current Library view (before local filter)
+  const libraryBaseList = useMemo(
+    () => (libraryTab === "collections" ? activeCollectionPapers : readingListPapers),
+    [libraryTab, activeCollectionPapers, readingListPapers]
+  );
+
+  // Filtered source papers based on active view and independent Library filter
   const sourcePapers = useMemo(() => {
     if (isReadingListMode) {
-      const baseList = libraryTab === "collections" ? activeCollectionPapers : readingListPapers;
-      if (!localQuery.trim()) return baseList;
-      const q = localQuery.toLowerCase();
-      return baseList.filter(
+      if (!libraryFilter.trim()) return libraryBaseList;
+      const q = libraryFilter.trim().toLowerCase();
+      return libraryBaseList.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.authors?.some((a) => a.name.toLowerCase().includes(q)) ||
@@ -411,7 +425,7 @@ export function CandidateListColumn({
       );
     }
     return searchResults;
-  }, [isReadingListMode, libraryTab, activeCollectionPapers, readingListPapers, searchResults, localQuery]);
+  }, [isReadingListMode, libraryBaseList, libraryFilter, searchResults]);
 
   // Sorting
   const sortedPapers = useMemo(() => {
@@ -449,11 +463,32 @@ export function CandidateListColumn({
             <Search className="w-3.5 h-3.5 text-gray-500 shrink-0" />
             <input
               type="text"
-              value={localQuery}
-              onChange={(e) => setLocalQuery(e.target.value)}
-              placeholder={isReadingListMode ? "Filter reading list..." : "Search candidates..."}
+              value={isReadingListMode ? libraryFilter : localQuery}
+              onChange={(e) => {
+                if (isReadingListMode) {
+                  setLibraryFilter(e.target.value);
+                  setCurrentPage(1);
+                } else {
+                  setLocalQuery(e.target.value);
+                }
+              }}
+              placeholder={isReadingListMode ? "Filter saved papers..." : "Search candidates..."}
+              aria-label={isReadingListMode ? "Filter saved papers" : "Search candidate articles"}
               className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400 truncate"
             />
+            {isReadingListMode && libraryFilter && (
+              <button
+                type="button"
+                onClick={() => {
+                  setLibraryFilter("");
+                  setCurrentPage(1);
+                }}
+                className="text-gray-400 hover:text-gray-700 shrink-0"
+                aria-label="Clear library filter"
+              >
+                <X className="w-3 h-3" />
+              </button>
+            )}
           </form>
         </div>
 
@@ -509,6 +544,7 @@ export function CandidateListColumn({
                 onClick={() => {
                   setLibraryTab("reading-list");
                   setActiveCollectionId(null);
+                  setLibraryFilter("");
                   setCurrentPage(1);
                 }}
                 className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
@@ -527,6 +563,7 @@ export function CandidateListColumn({
                   if (!activeCollectionId && collections.length > 0) {
                     setActiveCollectionId(collections[0].id);
                   }
+                  setLibraryFilter("");
                   setCurrentPage(1);
                 }}
                 className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
@@ -559,6 +596,7 @@ export function CandidateListColumn({
                       type="button"
                       onClick={() => {
                         setActiveCollectionId(col.id);
+                        setLibraryFilter("");
                         setCurrentPage(1);
                       }}
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
@@ -649,7 +687,31 @@ export function CandidateListColumn({
           </>
         ) : paginatedPapers.length === 0 ? (
           isReadingListMode ? (
-            libraryTab === "collections" ? (
+            libraryBaseList.length > 0 && libraryFilter.trim() ? (
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
+                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shadow-sm">
+                  <Search className="w-5 h-5 stroke-[1.8]" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-gray-800">
+                    No saved papers match &ldquo;{libraryFilter.trim()}&rdquo;
+                  </p>
+                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                    Clear your filter to view all {libraryBaseList.length} saved {libraryBaseList.length === 1 ? "paper" : "papers"}.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setLibraryFilter("");
+                    setCurrentPage(1);
+                  }}
+                  className="mt-1 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                >
+                  Clear filter
+                </button>
+              </div>
+            ) : libraryTab === "collections" ? (
               <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
                 <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
                   <Folder className="w-6 h-6 stroke-[1.8]" />

@@ -145,6 +145,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   workspacesRef.current = workspaces;
   const collectionsRef = useRef<Collection[]>([]);
   collectionsRef.current = collections;
+  const readingListIdsRef = useRef<string[]>([]);
+  readingListIdsRef.current = readingListIds;
+  const savedPapersMapRef = useRef<Record<string, Paper>>({});
+  savedPapersMapRef.current = savedPapersMap;
   const activeCollectionIdRef = useRef<string | null>(null);
   activeCollectionIdRef.current = activeCollectionId;
 
@@ -249,28 +253,39 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Save Collections
   const saveCollections = useCallback(
     (cols: Collection[], overrideMap?: Record<string, Paper>) => {
+      collectionsRef.current = cols;
       setCollections(cols);
-      persistSnapshot(cols, readingListIds, overrideMap ?? savedPapersMap);
+      const nextMap = overrideMap ?? savedPapersMapRef.current;
+      if (overrideMap) {
+        savedPapersMapRef.current = overrideMap;
+      }
+      persistSnapshot(cols, readingListIdsRef.current, nextMap);
     },
-    [persistSnapshot, readingListIds, savedPapersMap]
+    [persistSnapshot]
   );
 
   // Save Reading List
   const saveReadingList = useCallback(
     (ids: string[], overrideMap?: Record<string, Paper>) => {
+      readingListIdsRef.current = ids;
       setReadingListIds(ids);
-      persistSnapshot(collections, ids, overrideMap ?? savedPapersMap);
+      const nextMap = overrideMap ?? savedPapersMapRef.current;
+      if (overrideMap) {
+        savedPapersMapRef.current = overrideMap;
+      }
+      persistSnapshot(collectionsRef.current, ids, nextMap);
     },
-    [persistSnapshot, collections, savedPapersMap]
+    [persistSnapshot]
   );
 
   // Save Saved Papers Map
   const saveSavedPapersMap = useCallback(
     (nextMap: Record<string, Paper>) => {
+      savedPapersMapRef.current = nextMap;
       setSavedPapersMap(nextMap);
-      persistSnapshot(collections, readingListIds, nextMap);
+      persistSnapshot(collectionsRef.current, readingListIdsRef.current, nextMap);
     },
-    [persistSnapshot, collections, readingListIds]
+    [persistSnapshot]
   );
 
   const resolvePaperById = useCallback(
@@ -282,22 +297,55 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [savedPapersMap, searchResults, activePaper]
   );
 
+  const buildFallbackSavedPaper = useCallback((paperId: string): Paper => {
+    let paperUrl: string | undefined;
+    let pdfUrl: string | undefined;
+    let venue = "Saved Library";
+    let title = `Saved Article (${paperId})`;
+
+    if (paperId.startsWith("arxiv_")) {
+      const arxivId = paperId.slice("arxiv_".length).replace(/_/g, ".");
+      venue = "arXiv";
+      title = `arXiv:${arxivId}`;
+      paperUrl = `https://arxiv.org/abs/${arxivId}`;
+      pdfUrl = `https://arxiv.org/pdf/${arxivId}.pdf`;
+    } else if (paperId.startsWith("doi_")) {
+      const doiSlug = paperId.slice("doi_".length).replace(/_/g, "/");
+      venue = "DOI Record";
+      title = `DOI: ${doiSlug}`;
+      paperUrl = `https://doi.org/${doiSlug}`;
+    }
+
+    return {
+      id: paperId,
+      title,
+      authors: [{ name: "Saved Record" }],
+      year: new Date().getFullYear(),
+      venue,
+      doi: "",
+      citationCount: 0,
+      referenceCount: 0,
+      similarCount: 0,
+      abstract: "Saved metadata snapshot unavailable; open the source link to view the full record.",
+      paperUrl,
+      pdfUrl,
+      isOpenAccess: Boolean(pdfUrl),
+      isIncomplete: true,
+    };
+  }, []);
+
   // Computed Reading List Papers
   const readingListPapers = useMemo(() => {
-    return readingListIds
-      .map((id) => resolvePaperById(id))
-      .filter((p): p is Paper => Boolean(p));
-  }, [readingListIds, resolvePaperById]);
+    return readingListIds.map((id) => resolvePaperById(id) || buildFallbackSavedPaper(id));
+  }, [readingListIds, resolvePaperById, buildFallbackSavedPaper]);
 
   // Computed Papers for Currently Selected Collection
   const activeCollectionPapers = useMemo(() => {
     if (!activeCollectionId) return [];
     const target = collections.find((c) => c.id === activeCollectionId);
     if (!target) return [];
-    return target.paperIds
-      .map((id) => resolvePaperById(id))
-      .filter((p): p is Paper => Boolean(p));
-  }, [activeCollectionId, collections, resolvePaperById]);
+    return target.paperIds.map((id) => resolvePaperById(id) || buildFallbackSavedPaper(id));
+  }, [activeCollectionId, collections, resolvePaperById, buildFallbackSavedPaper]);
 
   // Cytoscape Resize Pulse Coordinator
   const triggerGraphResize = useCallback(() => {
@@ -492,31 +540,36 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const paperObj: Paper | undefined =
         typeof paperOrId === "object" ? paperOrId : resolvePaperById(paperId);
 
-      const isAlreadySaved = readingListIds.includes(paperId);
+      const currentIds = readingListIdsRef.current;
+      const currentMap = savedPapersMapRef.current;
+      const isAlreadySaved = currentIds.includes(paperId);
       const nextIds = isAlreadySaved
-        ? readingListIds.filter((id) => id !== paperId)
-        : [...readingListIds, paperId];
+        ? currentIds.filter((id) => id !== paperId)
+        : [...currentIds, paperId];
 
-      let nextMap = savedPapersMap;
+      let nextMap = currentMap;
       if (paperObj && !isAlreadySaved) {
-        nextMap = { ...savedPapersMap, [paperId]: paperObj };
+        nextMap = { ...currentMap, [paperId]: paperObj };
+        savedPapersMapRef.current = nextMap;
         setSavedPapersMap(nextMap);
       }
       saveReadingList(nextIds, nextMap);
     },
-    [readingListIds, saveReadingList, savedPapersMap, resolvePaperById]
+    [saveReadingList, resolvePaperById]
   );
 
   const addToReadingList = useCallback(
     (paper: Paper) => {
       if (!paper || !paper.id) return;
       const paperId = paper.id;
-      const nextIds = readingListIds.includes(paperId) ? readingListIds : [...readingListIds, paperId];
-      const nextMap = { ...savedPapersMap, [paperId]: paper };
+      const currentIds = readingListIdsRef.current;
+      const nextIds = currentIds.includes(paperId) ? currentIds : [...currentIds, paperId];
+      const nextMap = { ...savedPapersMapRef.current, [paperId]: paper };
+      savedPapersMapRef.current = nextMap;
       setSavedPapersMap(nextMap);
       saveReadingList(nextIds, nextMap);
     },
-    [readingListIds, savedPapersMap, saveReadingList]
+    [saveReadingList]
   );
 
   // View switchers
@@ -551,15 +604,18 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const paperObj: Paper | undefined =
         typeof paperOrId === "object" ? paperOrId : resolvePaperById(paperId);
 
-      let nextMap = savedPapersMap;
-      const targetCol = collections.find((c) => c.id === collectionId);
+      const currentCols = collectionsRef.current;
+      const currentMap = savedPapersMapRef.current;
+      let nextMap = currentMap;
+      const targetCol = currentCols.find((c) => c.id === collectionId);
       const isAdding = Boolean(targetCol && !targetCol.paperIds.includes(paperId));
       if (isAdding && paperObj) {
-        nextMap = { ...savedPapersMap, [paperId]: paperObj };
-        saveSavedPapersMap(nextMap);
+        nextMap = { ...currentMap, [paperId]: paperObj };
+        savedPapersMapRef.current = nextMap;
+        setSavedPapersMap(nextMap);
       }
 
-      const nextCols = collections.map((col) => {
+      const nextCols = currentCols.map((col) => {
         if (col.id === collectionId) {
           const exists = col.paperIds.includes(paperId);
           return {
@@ -572,7 +628,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       });
       saveCollections(nextCols, nextMap);
     },
-    [collections, saveCollections, savedPapersMap, resolvePaperById, saveSavedPapersMap]
+    [saveCollections, resolvePaperById]
   );
 
   const createCollection = useCallback(
@@ -580,9 +636,10 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const trimmed = name.trim();
       if (!trimmed) return undefined;
       const newId = `col_${Date.now()}`;
-      let nextMap = savedPapersMap;
+      let nextMap = savedPapersMapRef.current;
       if (activePaper) {
-        nextMap = { ...savedPapersMap, [activePaper.id]: activePaper };
+        nextMap = { ...nextMap, [activePaper.id]: activePaper };
+        savedPapersMapRef.current = nextMap;
         setSavedPapersMap(nextMap);
       }
       const newCol: Collection = {
@@ -592,21 +649,21 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         createdAt: new Date().toISOString(),
         updatedAt: new Date().toISOString(),
       };
-      saveCollections([...collections, newCol], nextMap);
+      saveCollections([...collectionsRef.current, newCol], nextMap);
       return newId;
     },
-    [activePaper, collections, saveCollections, savedPapersMap]
+    [activePaper, saveCollections]
   );
 
   const deleteCollection = useCallback(
     (collectionId: string) => {
-      const nextCols = collections.filter((c) => c.id !== collectionId);
+      const nextCols = collectionsRef.current.filter((c) => c.id !== collectionId);
       saveCollections(nextCols);
-      if (activeCollectionId === collectionId) {
+      if (activeCollectionIdRef.current === collectionId) {
         setActiveCollectionId(nextCols[0]?.id ?? null);
       }
     },
-    [collections, saveCollections, activeCollectionId]
+    [saveCollections]
   );
 
   const selectWorkspace = useCallback(

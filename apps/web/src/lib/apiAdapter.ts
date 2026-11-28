@@ -200,6 +200,34 @@ export async function openPaperPdf(pdfUrl?: string | null): Promise<void> {
   window.open(pdfUrl, "_blank", "noopener,noreferrer");
 }
 
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function buildStableScrapedPaperId(item: any, idx: number): string {
+  if (typeof item?.id === "string" && item.id.trim()) return item.id.trim();
+  if (typeof item?.doi === "string" && item.doi.trim()) {
+    return `doi_${item.doi.trim().replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  }
+  const url = String(item?.paper_url || item?.pdf_url || "").trim();
+  const arxivMatch = url.match(/arxiv\.org\/(?:abs|pdf)\/([^\s/?#]+?)(?:v\d+)?(?:\.pdf)?$/i);
+  if (arxivMatch?.[1]) {
+    return `arxiv_${arxivMatch[1].replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  }
+  const seed = url || `${item?.title || "paper"}_${item?.year || ""}_${idx}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `paper_${(hash >>> 0).toString(36)}`;
+}
+
 export async function searchAcademicLiterature(payload: ScraperSearchPayload): Promise<Paper[]> {
   // 1. Primary: Python FastAPI scraper bot (arXiv + Semantic Scholar + Google Scholar)
   try {
@@ -225,8 +253,8 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
       const data = await res.json();
       if (data.data && Array.isArray(data.data) && data.data.length > 0) {
         return data.data.map((item: any, idx: number) => ({
-          id: item.id || item.doi || `paper_${Date.now()}_${idx}`,
-          title: item.title,
+          id: buildStableScrapedPaperId(item, idx),
+          title: decodeXmlEntities(String(item.title || "Untitled Paper")),
           authors: (item.authors || []).map((name: string) => ({ name })),
           year: item.year || new Date().getFullYear(),
           venue: item.venue || "Academic Publication",
@@ -234,7 +262,7 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
           citationCount: Number(item.citations || 0),
           referenceCount: Number(item.referenceCount || 0),
           similarCount: Number(item.similarCount || 0),
-          abstract: item.abstract || "No abstract available.",
+          abstract: decodeXmlEntities(String(item.abstract || "No abstract available.")),
           pdfUrl: item.pdf_url,
           paperUrl: item.paper_url,
           isOpenAccess: Boolean(item.pdf_url || item.has_pdf),

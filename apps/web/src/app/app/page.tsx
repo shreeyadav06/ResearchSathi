@@ -6,13 +6,13 @@ import { useSearchParams, useRouter } from "next/navigation";
 
 import { Check, SlidersHorizontal } from "lucide-react";
 
+import dynamic from "next/dynamic";
+
 import { WorkspaceProvider, useWorkspace } from "@/context/WorkspaceContext";
 
 import { Navbar } from "@/components/layout/Navbar";
 
 import { IconRail } from "@/components/layout/IconRail";
-
-import { ChatbotDrawer } from "@/components/assistant/ChatbotDrawer";
 
 import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
 
@@ -22,19 +22,34 @@ import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
 
-import { CytoscapeGraph } from "@/components/graph/CytoscapeGraph";
-
 import { PaperDetailPanel } from "@/components/panels/PaperDetailPanel";
 
 import { CascadeListPanel } from "@/components/panels/CascadeListPanel";
 
-import { AuthorModal } from "@/components/panels/AuthorModal";
-
-import { ShareCollectionModal } from "@/components/panels/ShareCollectionModal";
-
-import { SettingsModal } from "@/components/panels/SettingsModal";
-
-import { WorkspaceModal } from "@/components/panels/WorkspaceModal";
+const ChatbotDrawer = dynamic(
+  () => import("@/components/assistant/ChatbotDrawer").then((m) => m.ChatbotDrawer),
+  { ssr: false }
+);
+const CytoscapeGraph = dynamic(
+  () => import("@/components/graph/CytoscapeGraph").then((m) => m.CytoscapeGraph),
+  { ssr: false }
+);
+const AuthorModal = dynamic(
+  () => import("@/components/panels/AuthorModal").then((m) => m.AuthorModal),
+  { ssr: false }
+);
+const ShareCollectionModal = dynamic(
+  () => import("@/components/panels/ShareCollectionModal").then((m) => m.ShareCollectionModal),
+  { ssr: false }
+);
+const SettingsModal = dynamic(
+  () => import("@/components/panels/SettingsModal").then((m) => m.SettingsModal),
+  { ssr: false }
+);
+const WorkspaceModal = dynamic(
+  () => import("@/components/panels/WorkspaceModal").then((m) => m.WorkspaceModal),
+  { ssr: false }
+);
 
 import {
 

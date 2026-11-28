@@ -212,5 +212,49 @@ check(
   "projects/page.tsx and WorkspaceModal omit Synced to Firestore status badge"
 );
 
+// 10. Unslop, Performance & Accessibility Hardening
+const globalsCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/globals.css"), "utf-8");
+check(
+  !globalsCssSrc.includes("fonts.googleapis.com"),
+  "globals.css avoids duplicate render-blocking external Google Fonts @import"
+);
+check(
+  appPageSrc.includes('from "next/dynamic"') && appPageSrc.includes("CytoscapeGraph = dynamic("),
+  "app/page.tsx code-splits CytoscapeGraph and modals via next/dynamic"
+);
+const emptyOnbSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/onboarding/EmptyOnboarding.tsx"), "utf-8");
+const authorModalSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/panels/AuthorModal.tsx"), "utf-8");
+check(
+  !emptyOnbSrc.includes("#ede9fe") && emptyOnbSrc.includes("onKeyDown"),
+  "EmptyOnboarding replaces purple slop/sketchy SVGs and supports keyboard activation"
+);
+check(
+  !authorModalSrc.includes("145,000+") && authorModalSrc.includes('"Escape"'),
+  "AuthorModal removes fake placeholder citations and supports Escape key close"
+);
+check(
+  wsModalSrc.includes('"Escape"') && projectsPageSrc.includes("onKeyDown"),
+  "WorkspaceModal and /projects workspace cards support keyboard navigation"
+);
+check(
+  fs.existsSync(path.join(WEB_ROOT, "..", "..", "DESIGN.md")),
+  "DESIGN.md Design Context document exists at repository root"
+);
+
+check(
+  candidateColSrc.includes("libraryFilter") && candidateColSrc.includes("Clear filter"),
+  "CandidateListColumn isolates libraryFilter from searchQuery and exposes Clear filter state"
+);
+check(
+  apiAdapterSrc.includes("buildStableScrapedPaperId") && !apiAdapterSrc.includes("paper_${Date.now()}"),
+  "apiAdapter generates deterministic canonical IDs for scraped papers instead of Date.now()"
+);
+const fwLibSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/firestoreWorkspaces.ts"), "utf-8");
+const wsLibSrc = fs.readFileSync(path.join(WEB_ROOT, "src/context/WorkspaceContext.tsx"), "utf-8");
+check(
+  fwLibSrc.includes("sanitizeAuthor") && wsLibSrc.includes("buildFallbackSavedPaper"),
+  "Firestore savedPapers strips undefined fields and WorkspaceContext recovers legacy saved IDs"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

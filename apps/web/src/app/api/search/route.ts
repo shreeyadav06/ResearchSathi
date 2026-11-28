@@ -20,6 +20,13 @@ export async function GET(request: NextRequest) {
   const seenTitles = new Set<string>();
 
   const normalizeTitle = (t: string) => t.toLowerCase().replace(/[^a-z0-9]/g, "");
+  const decodeXml = (s: string) =>
+    s
+      .replace(/&lt;/g, "<")
+      .replace(/&gt;/g, ">")
+      .replace(/&amp;/g, "&")
+      .replace(/&quot;/g, '"')
+      .replace(/&#39;|&apos;/g, "'");
 
   // 1. Fetch arXiv Open Access preprints (Fast, public XML Atom API, full PDF links)
   const arxivPromise = (async () => {
@@ -52,8 +59,8 @@ export async function GET(request: NextRequest) {
 
           const rawId = idMatch ? idMatch[1].trim() : "";
           const cleanId = rawId.replace(/https?:\/\/arxiv\.org\/abs\//i, "").replace(/https?:\/\/arxiv\.org\/api\//i, "").replace(/v\d+$/i, "");
-          const title = titleMatch ? titleMatch[1].trim().replace(/\s+/g, " ") : "Untitled Paper";
-          const abstract = summaryMatch ? summaryMatch[1].trim().replace(/\s+/g, " ") : "No abstract available.";
+          const title = titleMatch ? decodeXml(titleMatch[1].trim().replace(/\s+/g, " ")) : "Untitled Paper";
+          const abstract = summaryMatch ? decodeXml(summaryMatch[1].trim().replace(/\s+/g, " ")) : "No abstract available.";
           const year = publishedMatch ? parseInt(publishedMatch[1].trim().slice(0, 4)) : new Date().getFullYear();
           const category = categoryMatch ? categoryMatch[1].trim() : "cs.AI";
           const pdfUrl = pdfMatch ? pdfMatch[1].trim() : (cleanId ? `https://arxiv.org/pdf/${cleanId}.pdf` : undefined);

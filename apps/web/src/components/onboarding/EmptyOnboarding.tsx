@@ -3,7 +3,7 @@
 import { PandaMascot } from "@/components/common/PandaMascot";
 
 import React, { useState } from "react";
-import { Search, BookOpen, ExternalLink, Plus } from "lucide-react";
+import { Search, BookOpen, ExternalLink, Plus, Compass, ArrowLeftRight } from "lucide-react";
 
 export interface EmptyOnboardingProps {
   onSearch?: (query: string) => void;
@@ -32,7 +32,7 @@ export function EmptyOnboarding({
       {/* ========================================================= */}
       {/* HERO BANNER: "Follow your curiosity"                       */}
       {/* ========================================================= */}
-      <div className="relative overflow-hidden rounded-3xl bg-[#f8fafc] border border-gray-200 p-6 sm:p-8 md:p-10 shadow-xs">
+      <div className="relative overflow-hidden rounded-2xl bg-[#f8fafc] border border-gray-200 p-6 sm:p-8 md:p-10 shadow-xs">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
           {/* Left Illustration: Cute Interactive Panda Mascot */}
           <div className="shrink-0 w-36 sm:w-44 md:w-52 h-36 sm:h-44 md:h-48 flex items-center justify-center">
@@ -173,38 +173,32 @@ export function EmptyOnboarding({
           </div>
 
           <div className="flex flex-col space-y-3.5">
-            {/* Tutorial Card 1: 2 Minutes Video */}
+            {/* Tutorial Card 1: 2 Minutes Workflow */}
             <div
               onClick={() => onSelectTutorial?.("quickstart")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectTutorial?.("quickstart");
+                }
+              }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200/80 overflow-hidden shadow-sm hover:shadow-md hover:border-gray-300 transition-all cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-gray-400"
+              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
-              {/* Graphic Banner */}
-              <div className="relative h-28 bg-[#ede9fe] p-3 flex flex-col justify-between overflow-hidden">
-                <div className="flex items-center justify-between z-10">
-                  <span className="text-xs font-bold text-indigo-950 max-w-[150px] leading-snug">
-                    Search workflow under two minutes
-                  </span>
-                  <span className="text-[10px] font-bold text-gray-500">
+              <div className="h-24 bg-slate-50 border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex flex-col justify-between h-full">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
                     ResearchRabbit™
                   </span>
+                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                    Search workflow under two minutes
+                  </span>
                 </div>
-                {/* Visual preview of researcher and graph */}
-                <div className="absolute right-3 bottom-0 w-32 h-20 opacity-90 flex items-end justify-end">
-                  <svg viewBox="0 0 120 70" className="w-full h-full" fill="none">
-                    <circle cx="20" cy="35" r="4" fill="#a855f7" />
-                    <circle cx="45" cy="20" r="5" fill="#6366f1" />
-                    <circle cx="70" cy="40" r="4" fill="#ec4899" />
-                    <line x1="20" y1="35" x2="45" y2="20" stroke="#c7d2fe" strokeWidth="1.5" />
-                    <line x1="45" y1="20" x2="70" y2="40" stroke="#c7d2fe" strokeWidth="1.5" />
-                    {/* Speaker silhouette */}
-                    <circle cx="100" cy="24" r="8" fill="#1e1b4b" />
-                    <rect x="90" y="34" width="20" height="20" rx="6" fill="#1e293b" />
-                  </svg>
+                <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-teal-700 shrink-0">
+                  <Compass className="w-5 h-5" />
                 </div>
               </div>
-              {/* Text Body */}
               <div className="p-3.5">
                 <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
                   <span>Get started in 2 minutes</span>
@@ -219,40 +213,29 @@ export function EmptyOnboarding({
             {/* Tutorial Card 2: Zotero workflows */}
             <div
               onClick={() => onSelectTutorial?.("zotero")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectTutorial?.("zotero");
+                }
+              }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200/80 overflow-hidden shadow-sm hover:shadow-md hover:border-gray-300 transition-all cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-gray-400"
+              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
-              {/* Graphic Banner */}
-              <div className="relative h-28 bg-[#d1fae5] p-3 flex flex-col justify-between overflow-hidden">
-                <div className="flex items-center justify-between z-10">
-                  <span className="text-xs font-bold text-emerald-950 max-w-[150px] leading-snug">
-                    Import your library from Zotero
-                  </span>
-                  <span className="text-[10px] font-bold text-gray-500">
+              <div className="h-24 bg-teal-50/60 border-b border-teal-100 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex flex-col justify-between h-full">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-teal-800">
                     ResearchRabbit™
                   </span>
+                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                    Import your library from Zotero
+                  </span>
                 </div>
-                {/* Arrow to Rabbit graphic */}
-                <div className="absolute right-4 bottom-2 flex items-center gap-2">
-                  <svg viewBox="0 0 80 40" className="w-20 h-10" fill="none">
-                    <path
-                      d="M10 28 Q40 8 60 20"
-                      stroke="#0f172a"
-                      strokeWidth="3"
-                      strokeLinecap="round"
-                    />
-                    <path d="M54 14 L62 20 L54 26" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
-                  </svg>
-                  {/* Rabbit logo */}
-                  <div className="w-9 h-9 rounded-full bg-white flex items-center justify-center shadow-sm">
-                    <svg viewBox="0 0 24 24" className="w-6 h-6" fill="currentColor">
-                      <path d="M7 3C6.4 3 6 3.8 6 5.5C6 7.5 7.5 9 9 9C8 10.5 7 12.5 7 14.5C7 17.5 9.5 20 12 20C14.5 20 17 17.5 17 14.5C17 12.5 16 10.5 15 9C16.5 9 18 7.5 18 5.5C18 3.8 17.6 3 17 3C16.2 3 15.5 4.5 15 7C14 7 13 7 12 7C11 7 10 7 9 7C8.5 4.5 7.8 3 7 3Z" />
-                    </svg>
-                  </div>
+                <div className="w-10 h-10 rounded-xl bg-white border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+                  <ArrowLeftRight className="w-5 h-5" />
                 </div>
               </div>
-              {/* Text Body */}
               <div className="p-3.5">
                 <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
                   <span>Zotero workflows</span>
@@ -267,54 +250,29 @@ export function EmptyOnboarding({
             {/* Tutorial Card 3: Browse the Guides */}
             <div
               onClick={() => onSelectTutorial?.("guides")}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" || e.key === " ") {
+                  e.preventDefault();
+                  onSelectTutorial?.("guides");
+                }
+              }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200/80 overflow-hidden shadow-sm hover:shadow-md hover:border-gray-300 transition-all cursor-pointer text-left focus:outline-none focus:ring-2 focus:ring-gray-400"
+              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
             >
-              {/* Graphic Banner */}
-              <div className="relative h-28 bg-[#cffafe] p-3 flex flex-col justify-between overflow-hidden">
-                <div className="flex items-center justify-end z-10">
-                  <span className="text-[10px] font-bold text-gray-500">
+              <div className="h-24 bg-sky-50/60 border-b border-sky-100 px-4 py-3 flex items-center justify-between gap-3">
+                <div className="flex flex-col justify-between h-full">
+                  <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-900">
                     ResearchRabbit™
                   </span>
+                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                    Documentation &amp; reading guides
+                  </span>
                 </div>
-                {/* Student studying with laptop and steaming mug illustration */}
-                <div className="absolute right-3 bottom-0 w-36 h-24 flex items-end justify-end">
-                  <svg viewBox="0 0 140 90" className="w-full h-full" fill="none">
-                    {/* Steaming Mug */}
-                    <path
-                      d="M30 45 C30 35, 45 35, 45 25"
-                      stroke="#0284c7"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                    <path
-                      d="M38 48 C38 40, 52 40, 52 30"
-                      stroke="#38bdf8"
-                      strokeWidth="2.5"
-                      strokeLinecap="round"
-                    />
-                    <rect x="25" y="55" width="22" height="20" rx="4" fill="#0284c7" />
-                    <path d="M47 60 Q54 65 47 70" stroke="#0284c7" strokeWidth="3" strokeLinecap="round" />
-                    
-                    {/* Stack of books */}
-                    <rect x="75" y="65" width="35" height="6" rx="1.5" fill="#f59e0b" />
-                    <rect x="73" y="60" width="37" height="5" rx="1.5" fill="#3b82f6" />
-                    
-                    {/* Laptop */}
-                    <rect x="60" y="54" width="30" height="16" rx="2" fill="#334155" />
-                    <rect x="58" y="70" width="34" height="2" fill="#64748b" />
-                    
-                    {/* Student head with backward cap */}
-                    <circle cx="110" cy="40" r="10" fill="#fed7aa" />
-                    <path d="M102 36 Q112 30 118 36" fill="#0f172a" stroke="#0f172a" strokeWidth="2" />
-                    <path d="M118 36 L124 38" stroke="#0f172a" strokeWidth="3" strokeLinecap="round" />
-                    {/* Torso */}
-                    <path d="M98 52 C98 50, 122 50, 122 52 L124 72 L96 72 Z" fill="#0ea5e9" />
-                  </svg>
+                <div className="w-10 h-10 rounded-xl bg-white border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                  <BookOpen className="w-5 h-5" />
                 </div>
               </div>
-              {/* Text Body */}
               <div className="p-3.5">
                 <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
                   <span>Browse the Guides</span>

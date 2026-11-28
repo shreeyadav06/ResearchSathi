@@ -183,8 +183,16 @@ export default function ProjectsPage() {
             return (
               <div
                 key={proj.id}
+                role="button"
+                tabIndex={0}
                 onClick={() => handleOpenWorkspace(proj.id)}
-                className="bg-white border border-gray-200 hover:border-teal-500 hover:shadow-md rounded-2xl p-5 flex flex-col justify-between transition-all cursor-pointer group"
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" || e.key === " ") {
+                    e.preventDefault();
+                    handleOpenWorkspace(proj.id);
+                  }
+                }}
+                className="motion-card bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 flex flex-col justify-between cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
               >
                 <div>
                   {/* Card Top: Tags & Delete */}
@@ -224,11 +232,11 @@ export default function ProjectsPage() {
 
                 {/* Card Footer: Papers & Date */}
                 <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                  <div className="flex items-center gap-1.5 font-medium text-gray-700">
+                  <div className="flex items-center gap-1.5 font-medium text-gray-700 tabular-nums">
                     <BookOpen className="w-3.5 h-3.5 text-teal-600" />
                     <span>{proj.paperCount} saved items</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-gray-400">
+                  <div className="flex items-center gap-1 text-[11px] text-gray-500 tabular-nums">
                     <Calendar className="w-3 h-3" />
                     <span>{formattedDate}</span>
                   </div>

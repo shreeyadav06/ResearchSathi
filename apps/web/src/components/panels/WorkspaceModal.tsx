@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   X,
@@ -38,6 +38,14 @@ export function WorkspaceModal({
   const [newTags, setNewTags] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState("");
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const filtered = workspaces.filter((ws) => {
     if (!filterText.trim()) return true;
@@ -88,7 +96,7 @@ export function WorkspaceModal({
       aria-modal="true"
       aria-label="Research Workspaces"
     >
-      <div className="w-full max-w-xl bg-white rounded-3xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
         <div className="p-5 border-b border-gray-200 bg-gray-50/70 flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
@@ -266,7 +274,7 @@ export function WorkspaceModal({
                           {tag}
                         </span>
                       ))}
-                      <span className="text-[11px] text-gray-400 font-medium ml-auto">
+                      <span className="text-[11px] text-gray-500 font-medium ml-auto tabular-nums">
                         {ws.paperCount} saved items
                       </span>
                     </div>
