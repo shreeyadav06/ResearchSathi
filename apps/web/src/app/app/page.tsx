@@ -328,8 +328,6 @@ function DashboardContent() {
 
     workspaces,
 
-    firestoreSynced,
-
     currentWorkspaceId,
 
     currentWorkspace,
@@ -1066,8 +1064,6 @@ function DashboardContent() {
           workspaces={workspaces}
 
           currentWorkspaceId={currentWorkspaceId}
-
-          firestoreSynced={firestoreSynced}
 
           onSelectWorkspace={(wsId) => selectWorkspace(wsId)}
 

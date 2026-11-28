@@ -206,5 +206,11 @@ check(
   "Landing page routes logged-in, guest, and signup actions to /projects first"
 );
 
+const wsModalSrc = fs.readFileSync(wsModalPath, "utf-8");
+check(
+  !projectsPageSrc.includes("Synced to Firestore") && !wsModalSrc.includes("Synced to Firestore"),
+  "projects/page.tsx and WorkspaceModal omit Synced to Firestore status badge"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

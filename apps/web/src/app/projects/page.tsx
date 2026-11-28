@@ -11,8 +11,6 @@ import {
   X,
   Code2,
   Search,
-  Cloud,
-  HardDrive,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { getStoredUser, getGuestUsageStatus, User } from "@/lib/auth";
@@ -31,7 +29,6 @@ export default function ProjectsPage() {
   const [user, setUser] = useState<User | null>(null);
   const [activeUid, setActiveUid] = useState<string | null>(null);
   const [projects, setProjects] = useState<WorkspaceRecord[]>([]);
-  const [firestoreSynced, setFirestoreSynced] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
@@ -61,9 +58,8 @@ export default function ProjectsPage() {
   }, [router]);
 
   useEffect(() => {
-    const unsub = subscribeWorkspaces(activeUid, (list, synced) => {
+    const unsub = subscribeWorkspaces(activeUid, (list) => {
       setProjects(list);
-      setFirestoreSynced(synced);
     });
     return () => unsub();
   }, [activeUid]);
@@ -130,19 +126,6 @@ export default function ProjectsPage() {
             <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
                 Workspace Hub
-              </span>
-              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white border border-gray-200 text-gray-600">
-                {firestoreSynced ? (
-                  <>
-                    <Cloud className="w-3 h-3 text-teal-600" />
-                    Synced to Firestore
-                  </>
-                ) : (
-                  <>
-                    <HardDrive className="w-3 h-3 text-gray-400" />
-                    Local Session
-                  </>
-                )}
               </span>
             </div>
             <h1 className="text-2xl font-extrabold text-gray-950 tracking-tight">

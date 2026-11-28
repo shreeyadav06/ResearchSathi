@@ -11,15 +11,12 @@ import {
   ArrowRight,
   Check,
   Code2,
-  Cloud,
-  HardDrive,
 } from "lucide-react";
 import { DEFAULT_WORKSPACE_ID, WorkspaceRecord } from "@/lib/firestoreWorkspaces";
 
 interface WorkspaceModalProps {
   workspaces: WorkspaceRecord[];
   currentWorkspaceId: string;
-  firestoreSynced: boolean;
   onSelectWorkspace: (workspaceId: string) => void;
   onCreateWorkspace: (input: { name: string; description?: string; tags?: string[] }) => Promise<WorkspaceRecord>;
   onDeleteWorkspace: (workspaceId: string) => Promise<void>;
@@ -29,7 +26,6 @@ interface WorkspaceModalProps {
 export function WorkspaceModal({
   workspaces,
   currentWorkspaceId,
-  firestoreSynced,
   onSelectWorkspace,
   onCreateWorkspace,
   onDeleteWorkspace,
@@ -103,19 +99,9 @@ export function WorkspaceModal({
               <h3 className="text-base font-bold text-gray-950 leading-tight">
                 Research Workspaces
               </h3>
-              <div className="flex items-center gap-1.5 text-[11px] text-gray-500 mt-0.5">
-                {firestoreSynced ? (
-                  <>
-                    <Cloud className="w-3 h-3 text-teal-600 shrink-0" />
-                    <span>Synced to Firestore</span>
-                  </>
-                ) : (
-                  <>
-                    <HardDrive className="w-3 h-3 text-gray-400 shrink-0" />
-                    <span>Local session (sign in with Google/Email for Firestore sync)</span>
-                  </>
-                )}
-              </div>
+              <p className="text-[11px] text-gray-500 mt-0.5">
+                Create or switch isolated research workspaces
+              </p>
             </div>
           </div>
 
