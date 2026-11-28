@@ -69,13 +69,13 @@ jobs:
           npm ci
           npm --prefix apps/web ci
 
-      - name: Run Web Module Verification Suite
-        run: |
-          npm --prefix apps/web run test:m1
-
       - name: Build Next.js Production Bundle
         run: |
           npm run build
+
+      - name: Run Web Module Verification Suite
+        run: |
+          npm --prefix apps/web run test:m1
 
       - name: Install Playwright Browsers
         run: |

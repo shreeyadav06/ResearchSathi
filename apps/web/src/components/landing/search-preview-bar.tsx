@@ -2,7 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
-import { Search, ArrowRight, BookOpen, Quote, GitFork, Sparkles } from "lucide-react";
+import { Search, ArrowRight, BookOpen, Quote, GitFork } from "lucide-react";
 import {
   SEARCH_SUGGESTION_PILLS,
   searchMockPapers,
@@ -92,7 +92,6 @@ export function SearchPreviewBar() {
         <div className="w-full mt-4 bg-white border border-gray-200 rounded-2xl p-4 shadow-rr-m text-left flex flex-col gap-3 animate-in fade-in slide-in-from-top-2 duration-150">
           <div className="flex items-center justify-between text-xs text-gray-500 pb-1 border-b border-gray-100">
             <span className="font-semibold text-gray-900 flex items-center gap-1.5">
-              <Sparkles className="w-3.5 h-3.5 text-turq" />
               Previewing {results.length} Seed {results.length === 1 ? "Paper" : "Papers"}
             </span>
             <span className="text-[11px] text-gray-400">Click to explore citation graph</span>

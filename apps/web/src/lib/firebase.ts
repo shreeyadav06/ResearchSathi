@@ -13,6 +13,10 @@ import {
   type UserCredential,
   type User as FirebaseUser,
 } from "firebase/auth";
+import {
+  getFirestore,
+  type Firestore,
+} from "firebase/firestore";
 
 const firebaseConfig = {
   apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
@@ -32,6 +36,7 @@ export const isFirebaseConfigured = Boolean(
 
 let app: FirebaseApp | null = null;
 let auth: Auth | null = null;
+let db: Firestore | null = null;
 
 function getAuthInstance(): Auth {
   if (typeof window === "undefined") {
@@ -40,6 +45,7 @@ function getAuthInstance(): Auth {
   if (!auth) {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
+    db = getFirestore(app);
   }
   return auth;
 }
@@ -48,6 +54,7 @@ if (typeof window !== "undefined" && isFirebaseConfigured) {
   try {
     app = getApps().length > 0 ? getApp() : initializeApp(firebaseConfig);
     auth = getAuth(app);
+    db = getFirestore(app);
   } catch (err) {
     console.error("Firebase web client initialization failed:", err);
   }
@@ -116,5 +123,10 @@ export function subscribeToFirebaseAuthState(
   }
 }
 
-export { app, auth };
+export function getCurrentFirebaseUid(): string | null {
+  if (typeof window === "undefined") return null;
+  return auth?.currentUser?.uid || null;
+}
+
+export { app, auth, db };
 export type { FirebaseUser };

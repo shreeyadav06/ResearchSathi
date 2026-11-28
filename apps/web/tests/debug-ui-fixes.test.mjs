@@ -59,9 +59,27 @@ check(sessHistSrc.includes("?session="), "session-history resume links with sess
 check(corpusSearchSrc.includes("fetchDocumentMatrix") && corpusSearchSrc.includes("selectedLang"), "corpus-search fetches live matrix and filters by language");
 check(authTsSrc.includes("/api/auth/guest") && authTsSrc.includes("syncAuthHeadersAsync"), "auth.ts wires 1hr/day server guest token and auth headers");
 
-// 5. /app mounts SeedSelectionDrawer & /api/recommendations + /api/papers/[id]
+// 5. /app removes bulky SeedSelectionDrawer middle column, fits 3 columns without horizontal clip, zero emojis, & scraper-first search
 const appPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/app/page.tsx"), "utf-8");
-check(appPageSrc.includes("<SeedSelectionDrawer"), "/app mounts SeedSelectionDrawer");
+const candidateColSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/candidates/CandidateListColumn.tsx"), "utf-8");
+const canvasSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/layout/HorizontalCanvas.tsx"), "utf-8");
+const emojiRe = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]/u;
+
+check(!appPageSrc.includes("<SeedSelectionDrawer"), "/app does not mount bulky 4th column <SeedSelectionDrawer");
+check(!appPageSrc.includes("flex-1 min-w-[420px] h-full relative shrink-0"), "/app CytoscapeGraph wrapper allows flexible shrinking without shrink-0 overflow");
+check(canvasSrc.includes("lg:overflow-x-hidden"), "HorizontalCanvas disables desktop horizontal scroll overflow");
+check(candidateColSrc.includes("Find Related Articles") && candidateColSrc.includes("Active Seeds"), "CandidateListColumn hosts compact seed action bar (Option A)");
+
+check(!emojiRe.test(chatbotSrc), "ChatbotDrawer contains zero emojis");
+check(!emojiRe.test(overleafCopilotSrc), "OverleafCopilot contains zero emojis");
+check(!emojiRe.test(candidateColSrc), "CandidateListColumn contains zero emojis");
+
+const scraperSearchRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/scraper/search/route.ts"), "utf-8");
+check(scraperSearchRouteSrc.includes("/api/scraper/search"), "/api/scraper/search proxy forwards to backend scraper before /api/search fallback");
+check(apiAdapterSrc.indexOf("/api/scraper/search") < apiAdapterSrc.indexOf("/api/search?q="), "apiAdapter searchAcademicLiterature prefers Python /api/scraper/search over Next /api/search");
+
+const scraperPdfProxySrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/scraper/pdf/[docId]/route.ts"), "utf-8");
+check(scraperPdfProxySrc.includes("authorization") && scraperPdfProxySrc.includes("^[a-zA-Z0-9_-]+$"), "/api/scraper/pdf/[docId] validates docId and forwards auth headers");
 
 const recRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/recommendations/route.ts"), "utf-8");
 check(recRouteSrc.includes(".length > 0"), "/api/recommendations checks .length > 0 instead of empty array truthiness");
@@ -72,6 +90,187 @@ check(paperIdSrc.includes("404"), "/api/papers/[id] returns 404 when paper is mi
 // 6. next.config.mjs security headers
 const nextCfgSrc = fs.readFileSync(path.join(WEB_ROOT, "next.config.mjs"), "utf-8");
 check(nextCfgSrc.includes("X-Frame-Options") && nextCfgSrc.includes("X-Content-Type-Options"), "next.config.mjs sets HTTP security headers");
+
+// 7. Resizable workspace panels (Search Results, Graph, Detail/Cascade, Copilot Drawer)
+const resizeHandlePath = path.join(WEB_ROOT, "src/components/layout/ResizeHandle.tsx");
+check(fs.existsSync(resizeHandlePath), "Reusable ResizeHandle.tsx splitter component exists");
+if (fs.existsSync(resizeHandlePath)) {
+  const rhSrc = fs.readFileSync(resizeHandlePath, "utf-8");
+  check(rhSrc.includes('role="separator"') && rhSrc.includes('aria-orientation="vertical"'), "ResizeHandle implements accessible vertical separator semantics");
+  check(rhSrc.includes("onDoubleClick") && rhSrc.includes("cursor-col-resize"), "ResizeHandle supports col-resize drag and double-click reset");
+}
+check(
+  appPageSrc.includes("ResizeHandle") && appPageSrc.includes("rs_panel_widths_v2"),
+  "app/page.tsx wires ResizeHandle splitters and persisted panel widths"
+);
+check(
+  appPageSrc.includes("openColCount") && appPageSrc.includes("equalColW"),
+  "app/page.tsx computes equal default column width across open 3 or 4 sections"
+);
+const cytoSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/graph/CytoscapeGraph.tsx"), "utf-8");
+check(
+  cytoSrc.includes("ResizeObserver") && cytoSrc.includes(".resize()"),
+  "CytoscapeGraph syncs canvas via direct ResizeObserver during live drag resize"
+);
+check(
+  chatbotSrc.includes("widthPx") && candidateColSrc.includes("style"),
+  "ChatbotDrawer and CandidateListColumn support interactive resized widths"
+);
+
+const detailPanelSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/panels/PaperDetailPanel.tsx"), "utf-8");
+function walkTsFiles(dir) {
+  let out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) out = out.concat(walkTsFiles(p));
+    else if (/\.(ts|tsx)$/.test(ent.name)) out.push(p);
+  }
+  return out;
+}
+const sparklesFiles = walkTsFiles(path.join(WEB_ROOT, "src")).filter((p) =>
+  /\bSparkles\b/.test(fs.readFileSync(p, "utf-8"))
+);
+check(
+  !candidateColSrc.includes("Sparkles") && !detailPanelSrc.includes("Sparkles") && sparklesFiles.length === 0,
+  `Active frontend source removes all Sparkles emoji icons (remaining: ${sparklesFiles.map((p) => path.relative(WEB_ROOT, p)).join(", ") || "none"})`
+);
+
+// 9. Collections viewer in /app & separate Workspaces switcher/creator (Firestore + localStorage)
+const firebaseSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/firebase.ts"), "utf-8");
+check(
+  firebaseSrc.includes("getFirestore") && firebaseSrc.includes("export { app, auth, db }"),
+  "firebase.ts initializes and exports Firestore client db alongside auth"
+);
+
+const firestoreWsPath = path.join(WEB_ROOT, "src/lib/firestoreWorkspaces.ts");
+check(fs.existsSync(firestoreWsPath), "firestoreWorkspaces.ts module exists");
+if (fs.existsSync(firestoreWsPath)) {
+  const fwSrc = fs.readFileSync(firestoreWsPath, "utf-8");
+  check(
+    fwSrc.includes('"users"') && fwSrc.includes('"projects"') && fwSrc.includes("shouldPersistToFirestore"),
+    "firestoreWorkspaces.ts scopes Firestore writes to authenticated non-guest users/{uid}/projects"
+  );
+  check(
+    fwSrc.includes("getWorkspaceStorageKeys") && fwSrc.includes("rr_collections"),
+    "firestoreWorkspaces.ts isolates storage keys per workspace while preserving default rr_collections"
+  );
+}
+
+const wsCtxSrc = fs.readFileSync(path.join(WEB_ROOT, "src/context/WorkspaceContext.tsx"), "utf-8");
+check(
+  wsCtxSrc.includes("activeCollectionPapers") &&
+    wsCtxSrc.includes("selectWorkspace") &&
+    wsCtxSrc.includes("createWorkspace") &&
+    wsCtxSrc.includes("openCollectionsView"),
+  "WorkspaceContext exposes activeCollectionPapers, openCollectionsView, and workspace CRUD/switching"
+);
+check(
+  wsCtxSrc.includes("toggleCollection") && wsCtxSrc.includes("saveSavedPapersMap") && wsCtxSrc.includes("rs_active_project_id"),
+  "WorkspaceContext caches full paper metadata inside toggleCollection and syncs rs_active_project_id"
+);
+
+check(
+  candidateColSrc.includes("Collections") &&
+    candidateColSrc.includes("activeCollectionPapers") &&
+    candidateColSrc.includes("setActiveCollectionId"),
+  "CandidateListColumn renders Library Collections switcher and collection papers view"
+);
+
+const wsModalPath = path.join(WEB_ROOT, "src/components/panels/WorkspaceModal.tsx");
+check(fs.existsSync(wsModalPath), "WorkspaceModal.tsx popup component exists");
+check(
+  appPageSrc.includes("WorkspaceModal") && appPageSrc.includes("workspace"),
+  "app/page.tsx mounts WorkspaceModal and honors ?workspace= URL param"
+);
+
+const projectsPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/projects/page.tsx"), "utf-8");
+check(
+  projectsPageSrc.includes("?workspace=") && projectsPageSrc.includes("firestoreWorkspaces"),
+  "projects/page.tsx syncs with firestoreWorkspaces and opens desired /app?workspace= target"
+);
+check(
+  projectsPageSrc.includes("getGuestUsageStatus") && projectsPageSrc.includes("/signup"),
+  "projects/page.tsx enforces active user or guest session before rendering workspaces"
+);
+
+const authCardSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/auth/auth-card.tsx"), "utf-8");
+check(
+  authCardSrc.includes('return "/projects";'),
+  "auth-card.tsx defaults post-login redirect to /projects Workspace Hub"
+);
+
+const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/page.tsx"), "utf-8");
+check(
+  homePageSrc.includes('currentUser ? "/projects" : "/signup?redirect=/projects"') &&
+    homePageSrc.includes('router.push("/projects")'),
+  "Landing page routes logged-in, guest, and signup actions to /projects first"
+);
+
+const wsModalSrc = fs.readFileSync(wsModalPath, "utf-8");
+check(
+  !projectsPageSrc.includes("Synced to Firestore") && !wsModalSrc.includes("Synced to Firestore"),
+  "projects/page.tsx and WorkspaceModal omit Synced to Firestore status badge"
+);
+
+// 10. Unslop, Performance & Accessibility Hardening
+const globalsCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/globals.css"), "utf-8");
+check(
+  !globalsCssSrc.includes("fonts.googleapis.com"),
+  "globals.css avoids duplicate render-blocking external Google Fonts @import"
+);
+check(
+  appPageSrc.includes('from "next/dynamic"') && appPageSrc.includes("CytoscapeGraph = dynamic("),
+  "app/page.tsx code-splits CytoscapeGraph and modals via next/dynamic"
+);
+const emptyOnbSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/onboarding/EmptyOnboarding.tsx"), "utf-8");
+const authorModalSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/panels/AuthorModal.tsx"), "utf-8");
+check(
+  !emptyOnbSrc.includes("#ede9fe") && emptyOnbSrc.includes("onKeyDown"),
+  "EmptyOnboarding replaces purple slop/sketchy SVGs and supports keyboard activation"
+);
+check(
+  !authorModalSrc.includes("145,000+") && authorModalSrc.includes('"Escape"'),
+  "AuthorModal removes fake placeholder citations and supports Escape key close"
+);
+check(
+  wsModalSrc.includes('"Escape"') && projectsPageSrc.includes("onKeyDown"),
+  "WorkspaceModal and /projects workspace cards support keyboard navigation"
+);
+check(
+  fs.existsSync(path.join(WEB_ROOT, "..", "..", "DESIGN.md")),
+  "DESIGN.md Design Context document exists at repository root"
+);
+
+check(
+  candidateColSrc.includes("libraryFilter") && candidateColSrc.includes("Clear filter"),
+  "CandidateListColumn isolates libraryFilter from searchQuery and exposes Clear filter state"
+);
+check(
+  apiAdapterSrc.includes("buildStableScrapedPaperId") && !apiAdapterSrc.includes("paper_${Date.now()}"),
+  "apiAdapter generates deterministic canonical IDs for scraped papers instead of Date.now()"
+);
+const fwLibSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/firestoreWorkspaces.ts"), "utf-8");
+const wsLibSrc = fs.readFileSync(path.join(WEB_ROOT, "src/context/WorkspaceContext.tsx"), "utf-8");
+check(
+  fwLibSrc.includes("sanitizeAuthor") && wsLibSrc.includes("buildFallbackSavedPaper"),
+  "Firestore savedPapers strips undefined fields and WorkspaceContext recovers legacy saved IDs"
+);
+check(
+  candidateColSrc.includes("data-paper-id") &&
+    candidateColSrc.includes("scrollIntoView") &&
+    candidateColSrc.includes("rr:locate-paper") &&
+    appPageSrc.includes("rr:locate-paper"),
+  "Graph node selection auto-paginates and scrolls left list to highlight clicked paper"
+);
+
+const splitPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/split-academic-workspace/page.tsx"), "utf-8");
+const overleafCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/overleaf.css"), "utf-8");
+check(
+  splitPageSrc.includes("overleaf.css") &&
+    overleafCssSrc.includes(".ol-preview-header") &&
+    overleafCssSrc.includes(".ol-ref-view-banner"),
+  "Split Overleaf route statically loads overleaf.css and defines preview/reference header styles"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

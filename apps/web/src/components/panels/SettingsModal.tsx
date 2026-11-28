@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import Link from "next/link";
 import {
   X,
@@ -12,7 +12,6 @@ import {
   Check,
   UserCheck,
   Clock,
-  Sparkles,
   LogOut,
 } from "lucide-react";
 import { User as UserType, getGuestUsageStatus } from "@/lib/auth";
@@ -40,6 +39,14 @@ export function SettingsModal({
   const [zoteroKey, setZoteroKey] = useState("");
   const [zoteroUserId, setZoteroUserId] = useState("");
   const [savedSuccess, setSavedSuccess] = useState(false);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
 
   const guestStatus = getGuestUsageStatus();
   const isGuest = Boolean(
@@ -77,8 +84,8 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150" role="dialog" aria-modal="true" aria-label="Settings and Preferences">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col">
         {/* Header */}
         <div className="p-5 border-b border-gray-200 bg-gray-50/50 flex items-center justify-between">
           <div className="flex items-center gap-2">
@@ -212,7 +219,7 @@ export function SettingsModal({
 
                   <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs">
                     <div className="font-bold flex items-center gap-1.5 mb-1 text-amber-900">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" /> Keep your collections forever
+                      Keep your collections forever
                     </div>
                     <p className="text-[11px] text-amber-800 leading-relaxed mb-3">
                       Guest mode is temporary. Create a free researcher account or sign in with Google to save your literature maps, reading lists, and Zotero sync indefinitely.

@@ -171,8 +171,108 @@ export async function checkBackendHealth(): Promise<{ online: boolean; message: 
 
 /* -------------------------------------------------------------------------- */
 
+export async function openPaperPdf(pdfUrl?: string | null): Promise<void> {
+  if (!pdfUrl || typeof window === "undefined") return;
+  if (!pdfUrl.startsWith("/api/scraper/pdf/")) {
+    window.open(pdfUrl, "_blank", "noopener,noreferrer");
+    return;
+  }
+  const popup = window.open("", "_blank");
+  if (popup) popup.opener = null;
+  try {
+    const headers = await backendAuthHeaders();
+    const res = await fetch(pdfUrl, { headers, credentials: "include" });
+    if (res.ok) {
+      const blob = await res.blob();
+      const blobUrl = URL.createObjectURL(blob);
+      if (popup) {
+        popup.location.href = blobUrl;
+      } else {
+        window.open(blobUrl, "_blank", "noopener,noreferrer");
+      }
+      setTimeout(() => URL.revokeObjectURL(blobUrl), 60_000);
+      return;
+    }
+    if (popup) popup.close();
+  } catch {
+    if (popup) popup.close();
+  }
+  window.open(pdfUrl, "_blank", "noopener,noreferrer");
+}
+
+function decodeXmlEntities(text: string): string {
+  return text
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&")
+    .replace(/&quot;/g, '"')
+    .replace(/&#39;|&apos;/g, "'");
+}
+
+function buildStableScrapedPaperId(item: any, idx: number): string {
+  if (typeof item?.id === "string" && item.id.trim()) return item.id.trim();
+  if (typeof item?.doi === "string" && item.doi.trim()) {
+    return `doi_${item.doi.trim().replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  }
+  const url = String(item?.paper_url || item?.pdf_url || "").trim();
+  const arxivMatch = url.match(/arxiv\.org\/(?:abs|pdf)\/([^\s/?#]+?)(?:v\d+)?(?:\.pdf)?$/i);
+  if (arxivMatch?.[1]) {
+    return `arxiv_${arxivMatch[1].replace(/[^a-zA-Z0-9_-]/g, "_")}`;
+  }
+  const seed = url || `${item?.title || "paper"}_${item?.year || ""}_${idx}`;
+  let hash = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    hash ^= seed.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  return `paper_${(hash >>> 0).toString(36)}`;
+}
+
 export async function searchAcademicLiterature(payload: ScraperSearchPayload): Promise<Paper[]> {
-  // 1. Direct real-time Next.js search engine (aggregates arXiv Atom + Crossref + OpenAlex)
+  // 1. Primary: Python FastAPI scraper bot (arXiv + Semantic Scholar + Google Scholar)
+  try {
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), 6000);
+
+    const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
+      method: "POST",
+      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+      credentials: "include",
+      body: JSON.stringify({
+        query: payload.query,
+        source: payload.source || "all",
+        limit: payload.limit || 15,
+        startYear: payload.startYear,
+        endYear: payload.endYear,
+      }),
+      signal: controller.signal,
+    });
+    clearTimeout(timeout);
+
+    if (res.ok) {
+      const data = await res.json();
+      if (data.data && Array.isArray(data.data) && data.data.length > 0) {
+        return data.data.map((item: any, idx: number) => ({
+          id: buildStableScrapedPaperId(item, idx),
+          title: decodeXmlEntities(String(item.title || "Untitled Paper")),
+          authors: (item.authors || []).map((name: string) => ({ name })),
+          year: item.year || new Date().getFullYear(),
+          venue: item.venue || "Academic Publication",
+          doi: item.doi || "",
+          citationCount: Number(item.citations || 0),
+          referenceCount: Number(item.referenceCount || 0),
+          similarCount: Number(item.similarCount || 0),
+          abstract: decodeXmlEntities(String(item.abstract || "No abstract available.")),
+          pdfUrl: item.pdf_url,
+          paperUrl: item.paper_url,
+          isOpenAccess: Boolean(item.pdf_url || item.has_pdf),
+          isIncomplete: !item.abstract || !item.venue,
+        }));
+      }
+    }
+  } catch {}
+
+  // 2. Fallback: Next.js serverless search engine (arXiv Atom + Crossref + OpenAlex)
   try {
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), 8000);
@@ -195,48 +295,6 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
   } catch (err) {
     console.warn("Real-time scraper search route error:", err);
   }
-
-  // 2. Fallback to external FastAPI backend scraper if running
-  try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4000);
-
-    const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify({
-        query: payload.query,
-        source: payload.source || "all",
-        limit: payload.limit || 15,
-        startYear: payload.startYear,
-        endYear: payload.endYear,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
-
-    if (res.ok) {
-      const data = await res.json();
-      if (data.data && Array.isArray(data.data) && data.data.length > 0) {
-        return data.data.map((item: any, idx: number) => ({
-          id: item.doi || `paper_${Date.now()}_${idx}`,
-          title: item.title,
-          authors: (item.authors || []).map((name: string) => ({ name })),
-          year: item.year || new Date().getFullYear(),
-          venue: item.venue || "Academic Publication",
-          doi: item.doi || "",
-          citationCount: item.citations || 0,
-          referenceCount: Math.floor(Math.random() * 30 + 10),
-          similarCount: Math.floor(Math.random() * 100 + 20),
-          abstract: item.abstract || "No abstract available.",
-          pdfUrl: item.pdf_url,
-          paperUrl: item.paper_url,
-          isIncomplete: !item.abstract || !item.venue,
-        }));
-      }
-    }
-  } catch {}
 
   return [];
 }

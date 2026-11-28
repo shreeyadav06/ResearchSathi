@@ -1,11 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Plus_Jakarta_Sans } from "next/font/google";
+import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
   variable: "--font-plus-jakarta-sans",
+  display: "swap",
+});
+
+const jetbrainsMono = JetBrains_Mono({
+  subsets: ["latin"],
+  variable: "--font-jetbrains-mono",
   display: "swap",
 });
 
@@ -41,7 +47,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="en">
-      <body className={`min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900 ${plusJakartaSans.variable}`}>
+      <body className={`min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900 ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
         <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>

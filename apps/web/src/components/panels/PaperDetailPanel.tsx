@@ -12,12 +12,13 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   GitFork,
   ArrowRight,
   Check,
   Download,
+  X,
 } from "lucide-react";
+import { openPaperPdf } from "@/lib/apiAdapter";
 
 interface PaperDetailPanelProps {
   paper: MockPaper;
@@ -26,6 +27,7 @@ interface PaperDetailPanelProps {
   isInReadingList: boolean;
   onToggleReadingList: (paperId: string) => void;
   onToggleCollection: (paperId: string, collectionId: string) => void;
+  onOpenCollection?: (collectionId: string) => void;
   onOpenNotes: (paperId: string) => void;
   onOpenDeeps: (paperId: string, type: "similar" | "references" | "citations") => void;
   onAuthorClick?: (authorName: string) => void;
@@ -39,6 +41,7 @@ export function PaperDetailPanel({
   isInReadingList,
   onToggleReadingList,
   onToggleCollection,
+  onOpenCollection,
   onOpenNotes,
   onOpenDeeps,
   onAuthorClick,
@@ -68,14 +71,14 @@ export function PaperDetailPanel({
   };
 
   return (
-    <div className="w-full max-w-md h-full bg-white border-l border-gray-200 flex flex-col shadow-lg z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
+    <div className="w-full h-full bg-white flex flex-col z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
       {/* Top Header with Tabs & Close */}
-      <div className="h-12 border-b border-gray-200 px-4 flex items-center justify-between shrink-0 bg-gray-50/50">
-        <div className="flex items-center gap-1">
+      <div className="h-12 border-b border-gray-200 px-3 flex items-center justify-between gap-1.5 shrink-0 bg-gray-50/50">
+        <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("article")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "article"
                 ? "bg-white text-black shadow-sm"
                 : "text-gray-500 hover:text-black"
@@ -86,7 +89,7 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => setActiveTab("notes")}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
               activeTab === "notes"
                 ? "bg-white text-black shadow-sm"
                 : "text-gray-500 hover:text-black"
@@ -96,19 +99,19 @@ export function PaperDetailPanel({
           </button>
         </div>
 
-        <div className="flex items-center gap-2">
+        <div className="flex items-center gap-1.5 min-w-0">
           {/* Reading List Pill */}
           <button
             type="button"
             onClick={() => onToggleReadingList(paper.id)}
-            className={`flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-semibold border transition-all ${
+            className={`flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-all whitespace-nowrap ${
               isInReadingList
                 ? "bg-teal-50 border-teal-200 text-teal-800"
                 : "bg-white border-gray-300 text-gray-700 hover:border-black"
             }`}
           >
-            <Bookmark className={`w-3 h-3 ${isInReadingList ? "fill-teal-600 text-teal-600" : ""}`} />
-            {isInReadingList ? "Reading List" : "Add to List"}
+            <Bookmark className={`w-3 h-3 shrink-0 ${isInReadingList ? "fill-teal-600 text-teal-600" : ""}`} />
+            {isInReadingList ? "Saved" : "Save"}
           </button>
 
           {/* Collection + Dropdown */}
@@ -116,10 +119,10 @@ export function PaperDetailPanel({
             <button
               type="button"
               onClick={() => setShowCollectionMenu(!showCollectionMenu)}
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all"
+              className="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all whitespace-nowrap"
             >
-              <Plus className="w-3 h-3" />
-              Collection
+              <Plus className="w-3 h-3 shrink-0" />
+              List
             </button>
 
             {showCollectionMenu && (
@@ -133,21 +136,61 @@ export function PaperDetailPanel({
                   collections.map((col) => {
                     const isSaved = savedCollectionIds.includes(col.id);
                     return (
-                      <button
-                        key={col.id}
-                        type="button"
-                        onClick={() => onToggleCollection(paper.id, col.id)}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
-                      >
-                        <span className="font-medium text-gray-800 truncate">{col.name}</span>
-                        {isSaved && <Check className="w-3.5 h-3.5 text-teal-600" />}
-                      </button>
+                      <div key={col.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onToggleCollection(paper.id, col.id)}
+                          className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
+                        >
+                          <span className="font-medium text-gray-800 truncate">{col.name}</span>
+                          {isSaved && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                        </button>
+                        {onOpenCollection && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCollectionMenu(false);
+                              onOpenCollection(col.id);
+                            }}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-teal-700 hover:bg-teal-50 transition-colors shrink-0"
+                            title={`Open ${col.name}`}
+                            aria-label={`Open collection ${col.name}`}
+                          >
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })
+                )}
+                {onOpenCollection && collections.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCollectionMenu(false);
+                      onOpenCollection(collections[0].id);
+                    }}
+                    className="w-full mt-1 pt-1.5 border-t border-gray-100 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900 text-left flex items-center justify-between"
+                  >
+                    <span>Browse Collections</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
                 )}
               </div>
             )}
           </div>
+
+          {onClose && (
+            <button
+              type="button"
+              onClick={onClose}
+              className="p-1 rounded-lg text-gray-400 hover:text-black hover:bg-gray-200 transition-colors shrink-0"
+              title="Close paper details"
+              aria-label="Close paper details"
+            >
+              <X className="w-4 h-4" />
+            </button>
+          )}
         </div>
       </div>
 
@@ -189,8 +232,8 @@ export function PaperDetailPanel({
             </div>
 
             {/* DOI Link & Stats Strip */}
-            <div className="flex items-center justify-between py-2 border-y border-gray-100 text-xs text-gray-500">
-              <div className="flex items-center gap-3">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-y border-gray-100 text-xs text-gray-500">
+              <div className="flex items-center gap-2.5 flex-wrap">
                 <span className="flex items-center gap-1 font-semibold text-gray-800">
                   <Quote className="w-3.5 h-3.5 text-gray-400" />
                   {paper.citationCount.toLocaleString()} Citations
@@ -208,6 +251,12 @@ export function PaperDetailPanel({
                     href={paper.pdfUrl}
                     target="_blank"
                     rel="noopener noreferrer"
+                    onClick={(e) => {
+                      if (paper.pdfUrl?.startsWith("/api/scraper/pdf/")) {
+                        e.preventDefault();
+                        void openPaperPdf(paper.pdfUrl);
+                      }
+                    }}
                     className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
                     title="Open full-text PDF"
                   >
@@ -316,7 +365,6 @@ export function PaperDetailPanel({
       {/* Sticky Bottom Discovery Tray: "Dive deeper on this article" */}
       <div className="p-4 border-t border-gray-200 bg-gray-50/80 shrink-0 flex flex-col gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-teal-600" />
           Dive deeper on this article
         </div>
 

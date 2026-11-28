@@ -1,10 +1,10 @@
-# 🚀 ResearchSathi New Frontend (`apps/web`) — Quickstart & Review Guide
+# ResearchSathi New Frontend (`apps/web`) — Quickstart & Review Guide
 
 This guide documents how to resume, start, and test the modernized **Next.js 15 App Router** frontend (`apps/web`), how it integrates with the backend, and provides a scratchpad for items to refine after your mentor review.
 
 ---
 
-## ⚡ 1. How to Start the New Frontend
+## 1. How to Start the New Frontend
 
 ### Prerequisites
 - Node.js (v18.18+ or v20+)
@@ -32,7 +32,7 @@ npm run start
 
 ---
 
-## 🧭 2. Page & Route Catalog
+## 2. Page & Route Catalog
 
 All routes are fully implemented and pre-rendered in `apps/web`:
 
@@ -51,7 +51,7 @@ All routes are fully implemented and pre-rendered in `apps/web`:
 
 ---
 
-## 🔌 3. Backend Integration (Dual-Mode Architecture)
+## 3. Backend Integration (Dual-Mode Architecture)
 
 The adapter at `apps/web/src/lib/apiAdapter.ts` handles communication with `backend/app/main.py`:
 
@@ -91,7 +91,7 @@ The adapter at `apps/web/src/lib/apiAdapter.ts` handles communication with `back
 
 ---
 
-## 🧪 4. How to Run Automated Verification Suites
+## 4. How to Run Automated Verification Suites
 
 From the repository root:
 
@@ -111,22 +111,22 @@ node apps/web/scripts/verify-module1.js
 
 ---
 
-## 📝 5. Post-Review Punch List & Broken Items Log
+## 5. Post-Review Punch List & Broken Items Log
 
 Use this section to list notes, feedback from your mentor, or things to tweak when you return:
 
-### 🔴 Bugs / Things to Fix:
+### Bugs / Things to Fix:
 - [ ] *Example: Adjust font size on mobile viewports for Overleaf top bar*
 - [ ] 
 - [ ] 
 - [ ] 
 
-### 🟡 Mentor Feedback & Requested Changes:
+### Mentor Feedback & Requested Changes:
 - [ ] 
 - [ ] 
 - [ ] 
 
-### 🟢 Enhancements & Next Steps:
+### Enhancements & Next Steps:
 - [ ] Connect Overleaf "Download PDF" directly to FastAPI `/api/export/paper` endpoint.
 - [ ] Add live collaborative cursor indicators in Overleaf editor.
 - [ ] Sync PRISMA task completion state with backend `/api/documents/matrix`.

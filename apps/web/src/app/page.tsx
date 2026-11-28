@@ -14,7 +14,6 @@ import {
   Compass,
   FileCode2,
   LogOut,
-  Sparkles,
   ExternalLink,
   ChevronRight,
   Menu,
@@ -62,7 +61,7 @@ export default function HomePage() {
     setProfileDropdownOpen(false);
   };
 
-  const appAuthDestination = currentUser ? "/app" : "/signup?redirect=/app";
+  const appAuthDestination = currentUser ? "/projects" : "/signup?redirect=/projects";
 
 
   return (
@@ -86,7 +85,7 @@ export default function HomePage() {
           <div className="rr-nav-actions">
             {currentUser ? (
               <>
-                <Link href="/app" className="rr-btn-black">
+                <Link href="/projects" className="rr-btn-black">
                   <span>Workspace</span>
                   <ArrowRight size={14} className="ml-1.5" />
                 </Link>
@@ -176,7 +175,7 @@ export default function HomePage() {
                     try {
                       const guest = await loginAsGuest();
                       setCurrentUser(guest);
-                      router.push("/app");
+                      router.push("/projects");
                     } catch {
                       router.push("/login?reason=guest_expired");
                     }
@@ -192,7 +191,7 @@ export default function HomePage() {
                 >
                   Log In
                 </Link>
-                <Link href="/signup?redirect=/app" className="rr-btn-black text-xs py-1.5 px-3.5">
+                <Link href="/signup?redirect=/projects" className="rr-btn-black text-xs py-1.5 px-3.5">
                   <span>Sign Up</span>
                 </Link>
               </div>
@@ -219,7 +218,7 @@ export default function HomePage() {
             <div className="pt-2 flex flex-col gap-2">
               {currentUser ? (
                 <>
-                  <Link href="/app" className="rr-btn-black w-full text-center" onClick={() => setMobileMenuOpen(false)}>
+                  <Link href="/projects" className="rr-btn-black w-full text-center" onClick={() => setMobileMenuOpen(false)}>
                     Enter Workspace
                   </Link>
                   <button
@@ -242,7 +241,7 @@ export default function HomePage() {
                       try {
                         const guest = await loginAsGuest();
                         setCurrentUser(guest);
-                        router.push("/app");
+                        router.push("/projects");
                       } catch {
                         router.push("/login?reason=guest_expired");
                       }

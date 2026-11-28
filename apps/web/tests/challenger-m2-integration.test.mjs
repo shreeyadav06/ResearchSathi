@@ -30,11 +30,11 @@ const failures = [];
 
 function check(condition, desc, errorDetails = "") {
   if (condition) {
-    console.log(`  ✓ PASS: ${desc}`);
+    console.log(`  [PASS] ${desc}`);
     passed++;
   } else {
     const msg = `${desc}${errorDetails ? ` (${errorDetails})` : ""}`;
-    console.error(`  ✗ FAIL: ${msg}`);
+    console.error(`  [FAIL] ${msg}`);
     failed++;
     failures.push(msg);
   }
@@ -444,7 +444,7 @@ assertIncludes(candidateCode, "@ Incomplete data", "CandidateCard renders '@ Inc
 assertIncludes(candidateCode, "bg-amber-50", "Badge applies bg-amber-50 background class");
 assertIncludes(candidateCode, "text-amber-800", "Badge applies text-amber-800 typography class");
 assertIncludes(candidateCode, "border-amber-200", "Badge applies border-amber-200 border class");
-assertIncludes(candidateCode, "⟐", "Badge includes signature diamond '⟐' glyph");
+assertIncludes(candidateCode, "<AlertCircle", "Badge includes AlertCircle icon instead of unicode glyph");
 
 // 4.3 Circular Radio Toggle State & Click Isolation
 assertIncludes(candidateCode, 'role="checkbox"', "Radio circle toggle defines accessibility role='checkbox'");
@@ -518,31 +518,24 @@ const appPageFile = path.join(WEB_ROOT, "src", "app", "app", "page.tsx");
 check(fs.existsSync(appPageFile), "app/page.tsx exists");
 const appPageCode = fs.readFileSync(appPageFile, "utf-8");
 
-// 5.1 Multi-Column Layout Verification
+// 5.1 3-Column Layout Verification (Option A)
 assertIncludes(
   appPageCode,
   "<HorizontalCanvas",
-  "Dashboard mounts HorizontalCanvas as main multi-column sliding container"
+  "Dashboard mounts HorizontalCanvas as main multi-column container"
 );
 assertIncludes(
   appPageCode,
   "<CandidateListColumn",
   "CandidateListColumn is wired into HorizontalCanvas"
 );
-assertIncludes(
-  appPageCode,
-  "<SeedSelectionDrawer",
-  "SeedSelectionDrawer is wired into HorizontalCanvas next to CandidateListColumn"
+check(
+  !appPageCode.includes("<SeedSelectionDrawer"),
+  "Separate 4th column <SeedSelectionDrawer /> removed from app/page.tsx (Option A)"
 );
-assertIncludes(
-  appPageCode,
-  'className="w-96 min-w-[384px] max-w-[384px]"',
-  "CandidateListColumn has exact 384px (w-96) width bounds"
-);
-assertIncludes(
-  appPageCode,
-  'className="w-96 min-w-[340px] max-w-[384px]"',
-  "SeedSelectionDrawer has flexible 340px-384px width bounds"
+check(
+  !appPageCode.includes("min-w-[420px] h-full relative shrink-0"),
+  "CytoscapeGraph center pane allows responsive shrinking to fit viewport"
 );
 
 // 5.2 Auto-Scroll Trigger Verification in HorizontalCanvas.tsx

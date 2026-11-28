@@ -2,7 +2,7 @@
 
 import { useState } from "react";
 import { MockPaper } from "@/lib/mock-data";
-import { X, Search, Plus, Check, ArrowRight, Quote, Sparkles } from "lucide-react";
+import { X, Search, Plus, Check, ArrowRight, Quote } from "lucide-react";
 
 interface CascadeListPanelProps {
   title: string;
@@ -32,12 +32,11 @@ export function CascadeListPanel({
   );
 
   return (
-    <div className="w-full max-w-sm h-full bg-white border-l border-gray-200 flex flex-col shadow-2xl z-30 overflow-hidden animate-in slide-in-from-right-8 duration-200">
+    <div className="w-full h-full bg-white flex flex-col z-30 overflow-hidden animate-in slide-in-from-right-8 duration-200">
       {/* Panel Header */}
       <div className="p-4 border-b border-gray-200 bg-gray-50/60 shrink-0 flex items-start justify-between">
         <div>
           <div className="flex items-center gap-1.5 text-xs font-bold text-gray-950 uppercase tracking-wider">
-            <Sparkles className="w-3.5 h-3.5 text-teal-600" />
             {title} ({papers.length})
           </div>
           <p className="text-[11px] text-gray-500 truncate max-w-[240px] mt-0.5">

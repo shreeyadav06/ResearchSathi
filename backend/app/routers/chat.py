@@ -51,7 +51,7 @@ _QA_QUESTION_START_RE = re.compile(
 )
 _SESSION_SEARCH_STATE: Dict[str, Dict[str, Any]] = {}
 _PAGE_SIZE = 5
-from app.security_utils import sanitize_identifier, sanitize_genai_prompt
+from app.security_utils import sanitize_identifier, sanitize_genai_prompt, strip_emojis
 import app.state as state
 
 router = APIRouter(tags=["chat"])
@@ -345,29 +345,39 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
 
             # Build combined result text
             if downloaded_papers:
-                lines = [f"✅ **Downloaded {len(downloaded_papers)} Paper(s) → Added to Reading List**\n"]
+                lines = [f"**Downloaded {len(downloaded_papers)} Paper(s) - Added to Reading List**\n"]
                 for dp in downloaded_papers:
                     lines.append(
-                        f"📄 **{dp['title']}**\n"
-                        f"   👤 *Authors*: {dp['authStr']} | 🏛️ *Venue*: {dp['venue']} | 📑 {dp['totalPages']} page(s)\n"
+                        f"**{dp['title']}**\n"
+                        f"   *Authors*: {dp['authStr']} | *Venue*: {dp['venue']} | {dp['totalPages']} page(s)\n"
                     )
                 if skipped_titles:
-                    lines.append("\n⚠️ **Could not download (no open-access PDF):**")
+                    lines.append("\n**Could not download (no open-access PDF):**")
                     lines.extend(f"- {s}" for s in skipped_titles)
                 lines.append("\nAll downloaded PDFs are now in your **Reading List** on the left panel.")
                 result = {
                     "text": "\n".join(lines),
                     "citations": all_citations,
                     "model": "ResearchSathi-Copilot-Scraper",
-                    "action": "add_to_reading_list_batch",
+                    "action": "add_to_reading_list" if len(downloaded_papers) == 1 else "add_to_reading_list_batch",
                     "downloadedPapers": [{k: v for k, v in dp.items() if k != "authStr"} for dp in downloaded_papers],
                     # Also keep single-paper field populated for backward compat (first paper)
                     "downloadedPaper": {k: v for k, v in downloaded_papers[0].items() if k != "authStr"} if downloaded_papers else None,
                 }
+            elif len(indices) == 1:
+                c = cached_papers[indices[0]]
+                c_title = c.get("title", "Selected Paper")
+                c_url = c.get("paper_url") or ""
+                link_note = f"\nOpen paper link: [{c_title}]({c_url})" if c_url else ""
+                result = {
+                    "text": f"**#{indices[0] + 1} {c_title}** does not have an open-access PDF URL available for direct download.{link_note}",
+                    "citations": [],
+                    "model": "ResearchSathi-Copilot-Scraper",
+                }
             else:
                 skip_lines = "\n".join(f"- {s}" for s in skipped_titles)
                 result = {
-                    "text": f"⚠️ None of the selected papers have open-access PDFs available for direct download:\n{skip_lines}",
+                    "text": f"None of the selected papers have open-access PDFs available for direct download:\n{skip_lines}",
                     "citations": [],
                     "model": "ResearchSathi-Copilot-Scraper",
                 }
@@ -449,11 +459,11 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
 
             result = {
                 "text": (
-                    f"✅ **Downloaded PDF & Added to Reading List**\n\n"
-                    f"📄 **{ingested.get('title')}**\n"
-                    f"👤 *Authors*: {auth_str}\n"
-                    f"🏛️ *Venue*: {ingested.get('affiliation') or 'arXiv'}\n"
-                    f"📑 *Structure*: {total_pages} page(s) extracted & indexed\n\n"
+                    f"**Downloaded PDF & Added to Reading List**\n\n"
+                    f"**{ingested.get('title')}**\n"
+                    f"*Authors*: {auth_str}\n"
+                    f"*Venue*: {ingested.get('affiliation') or 'arXiv'}\n"
+                    f"*Structure*: {total_pages} page(s) extracted & indexed\n\n"
                     f"The full PDF has been downloaded locally and routed directly into your **Reading List** on the left panel!"
                 ),
                 "citations": [{
@@ -759,7 +769,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                 "model": payload.model
             }
 
-    reply_text: str = str(result.get("text", ""))
+    reply_text: str = strip_emojis(str(result.get("text", "")))
     raw_citations = result.get("citations", [])
     reply_citations: List[Dict[str, Any]] = list(raw_citations) if isinstance(raw_citations, list) else []
 
@@ -772,7 +782,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                 retrieved_chunks=retrieved_chunks,
                 strip_contradicted=False
             )
-            reply_text = v_text
+            reply_text = strip_emojis(v_text)
             reply_citations = v_cits
             verification_summary = v_sum
         except (RuntimeError, ValueError, KeyError) as ve:

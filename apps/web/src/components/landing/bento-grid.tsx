@@ -1,6 +1,5 @@
 import {
   Share2,
-  Sparkles,
   RefreshCw,
   Layers,
   Calendar,
@@ -14,7 +13,6 @@ export function BentoGrid() {
     <section id="features" className="py-16 px-4 sm:px-6 max-w-6xl mx-auto">
       <div className="text-center max-w-2xl mx-auto mb-12">
         <div className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-turq-25 border border-turq-50 text-teal-900 text-xs font-semibold mb-3">
-          <Sparkles className="w-3.5 h-3.5 text-teal-700" />
           The Rabbit Hole Experience
         </div>
         <h2 className="text-3xl sm:text-4xl font-extrabold tracking-tight text-gray-950">

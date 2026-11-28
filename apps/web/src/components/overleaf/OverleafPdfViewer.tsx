@@ -14,7 +14,6 @@ import {
   CheckCircle2,
   ChevronDown,
   Printer,
-  Sparkles,
 } from "lucide-react";
 
 export interface OverleafPdfViewerProps {

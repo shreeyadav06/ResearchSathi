@@ -1,6 +1,7 @@
 """
 arXiv Open Access paper scraper via official Atom API.
 """
+import html
 import urllib.request
 import urllib.parse
 import xml.etree.ElementTree as ET
@@ -45,7 +46,7 @@ class ArxivScraper:
             for entry in root.findall("atom:entry", ns):
                 title_elem = entry.find("atom:title", ns)
                 title = (
-                    (title_elem.text or "").strip().replace("\n", " ")
+                    html.unescape((title_elem.text or "").strip().replace("\n", " "))
                     if title_elem is not None and title_elem.text
                     else "Untitled"
                 )
@@ -75,7 +76,7 @@ class ArxivScraper:
                 # Abstract
                 summary_elem = entry.find("atom:summary", ns)
                 abstract = (
-                    (summary_elem.text or "").strip().replace("\n", " ")
+                    html.unescape((summary_elem.text or "").strip().replace("\n", " "))
                     if summary_elem is not None and summary_elem.text
                     else ""
                 )

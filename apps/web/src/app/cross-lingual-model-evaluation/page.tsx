@@ -11,7 +11,6 @@ import {
   BarChart3,
   CheckCircle2,
   Clock,
-  Sparkles,
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";

@@ -31,6 +31,8 @@ interface CytoscapeGraphProps {
   selectedPaperId?: string;
   onSelectPaper: (paperId: string) => void;
   className?: string;
+  isLayoutResized?: boolean;
+  onResetLayout?: () => void;
 }
 
 export function CytoscapeGraph({
@@ -38,6 +40,8 @@ export function CytoscapeGraph({
   selectedPaperId,
   onSelectPaper,
   className = "",
+  isLayoutResized = false,
+  onResetLayout,
 }: CytoscapeGraphProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
@@ -217,18 +221,33 @@ export function CytoscapeGraph({
     }
   }, [selectedPaperId]);
 
-  // Dynamic resize listener for horizontal sliding columns
+  // Dynamic resize listener for sliding columns & live drag resizing
   useEffect(() => {
+    let rafId = 0;
     const handleResize = () => {
       if (cyRef.current) {
         cyRef.current.resize();
       }
     };
 
+    const el = containerRef.current;
+    const ro =
+      el && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(handleResize);
+          })
+        : null;
+    if (ro && el) {
+      ro.observe(el);
+    }
+
     window.addEventListener("rr:graph-resize", handleResize);
     window.addEventListener("resize", handleResize);
 
     return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
       window.removeEventListener("rr:graph-resize", handleResize);
       window.removeEventListener("resize", handleResize);
     };
@@ -383,7 +402,7 @@ export function CytoscapeGraph({
       ) : (
         <>
           {/* Floating Canvas Action Bar */}
-          <div className="absolute bottom-4 right-4 z-20 flex items-center gap-2 bg-white/95 backdrop-blur-md p-1.5 rounded-2xl border border-gray-200 shadow-rr-m text-xs">
+          <div className="absolute bottom-4 right-4 z-20 flex flex-wrap items-center gap-2 max-w-[calc(100%-24px)] bg-white/95 backdrop-blur-md p-1.5 rounded-2xl border border-gray-200 shadow-rr-m text-xs">
             {/* Layout Switcher Pill */}
             <div className="flex items-center bg-gray-100 p-0.5 rounded-xl mr-1">
               <button
@@ -455,27 +474,39 @@ export function CytoscapeGraph({
             </button>
           </div>
 
-          {/* Cluster Legend Pill */}
-          <div className="absolute top-4 left-4 z-20 flex items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-gray-200/80 shadow-sm text-[11px] text-gray-600 font-medium">
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-turq" />
-              Seed ({data.nodes.filter((n) => n.isSeed).length})
-            </span>
-            <span className="text-gray-300">•</span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-green" />
-              Cluster 1
-            </span>
-            <span className="text-gray-300">•</span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-lavender" />
-              Cluster 2
-            </span>
-            <span className="text-gray-300">•</span>
-            <span className="flex items-center gap-1">
-              <span className="w-2.5 h-2.5 rounded-full bg-peach" />
-              Cluster 3
-            </span>
+          {/* Cluster Legend & Layout Reset Header Row (non-overlapping flex wrap) */}
+          <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
+            <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-white/90 backdrop-blur-md px-3 py-1.5 rounded-xl border border-gray-200/80 shadow-sm text-[11px] text-gray-600 font-medium">
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-turq" />
+                Seed ({data.nodes.filter((n) => n.isSeed).length})
+              </span>
+              <span className="text-gray-300">•</span>
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-green" />
+                Cluster 1
+              </span>
+              <span className="text-gray-300">•</span>
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-lavender" />
+                Cluster 2
+              </span>
+              <span className="text-gray-300">•</span>
+              <span className="flex items-center gap-1">
+                <span className="w-2.5 h-2.5 rounded-full bg-peach" />
+                Cluster 3
+              </span>
+            </div>
+            {isLayoutResized && onResetLayout && (
+              <button
+                type="button"
+                onClick={onResetLayout}
+                className="pointer-events-auto px-2.5 py-1 rounded-lg bg-white/95 hover:bg-white border border-gray-200 shadow-sm text-[11px] font-semibold text-gray-700 hover:text-black transition-colors"
+                title="Reset section widths to defaults"
+              >
+                Reset layout
+              </button>
+            )}
           </div>
         </>
       )}

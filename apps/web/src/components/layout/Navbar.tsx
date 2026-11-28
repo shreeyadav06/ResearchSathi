@@ -6,7 +6,6 @@ import {
   Search,
   ChevronDown,
   Check,
-  Sparkles,
   Share2,
   SlidersHorizontal,
   Settings,
@@ -15,10 +14,13 @@ import {
   Code2,
   BotMessageSquare,
   UserCheck,
+  FolderKanban,
+  Plus,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { User as UserType } from "@/lib/auth";
+import { loadLocalWorkspaces } from "@/lib/firestoreWorkspaces";
 
 export interface NavbarProps {
   currentWorkspace?: string;
@@ -66,13 +68,31 @@ export function Navbar({
   const effectiveWorkspace = propWorkspace ?? workspaceCtx?.currentWorkspace ?? "researchsathi";
   const effectiveQuery = propQuery ?? workspaceCtx?.searchQuery ?? "";
   const effectiveIsSearching = propIsSearching ?? workspaceCtx?.isSearching ?? false;
-  const effectiveTab = propActiveTab ?? (workspaceCtx?.columns?.candidateListOpen ? "library" : "search");
+  const effectiveTab =
+    propActiveTab ?? (workspaceCtx?.activeView === "reading-list" ? "library" : "search");
 
   const [internalWorkspace, setInternalWorkspace] = useState(effectiveWorkspace);
   const [internalSearchQuery, setInternalSearchQuery] = useState(effectiveQuery);
   const [internalTab, setInternalTab] = useState<"search" | "library">(effectiveTab);
   const [showWorkspaceDropdown, setShowWorkspaceDropdown] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
+  const [fallbackWorkspaces, setFallbackWorkspaces] = useState<{ id: string; title: string }[]>([]);
+
+  useEffect(() => {
+    if (!workspaceCtx) {
+      setFallbackWorkspaces(loadLocalWorkspaces().map((w) => ({ id: w.id, title: w.title })));
+    }
+  }, [workspaceCtx]);
+
+  const workspaceItems = workspaceCtx?.workspaces?.length
+    ? workspaceCtx.workspaces.map((w) => ({ id: w.id, title: w.title, paperCount: w.paperCount }))
+    : fallbackWorkspaces.length
+    ? fallbackWorkspaces.map((w) => ({ ...w, paperCount: undefined as number | undefined }))
+    : workspaces.map((name, idx) => ({
+        id: idx === 0 ? "default" : name,
+        title: name,
+        paperCount: undefined as number | undefined,
+      }));
 
   const workspaceRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
@@ -113,11 +133,18 @@ export function Navbar({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleWorkspaceSelect = (ws: string) => {
-    setInternalWorkspace(ws);
+  const handleWorkspaceSelect = (ws: { id: string; title: string }) => {
+    setInternalWorkspace(ws.title);
     setShowWorkspaceDropdown(false);
-    onSelectWorkspace?.(ws);
-    workspaceCtx?.setCurrentWorkspace?.(ws);
+    onSelectWorkspace?.(ws.title);
+    if (workspaceCtx?.selectWorkspace) {
+      workspaceCtx.selectWorkspace(ws.id);
+    } else if (typeof window !== "undefined") {
+      try {
+        sessionStorage.setItem("rs_active_project_id", ws.id);
+      } catch {}
+      window.location.href = `/app?workspace=${encodeURIComponent(ws.id)}`;
+    }
   };
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
@@ -139,9 +166,9 @@ export function Navbar({
     setInternalTab(tab);
     onTabChange?.(tab);
     if (tab === "library") {
-      workspaceCtx?.setCandidateListOpen?.(true);
+      workspaceCtx?.openReadingList?.();
     } else {
-      workspaceCtx?.setCandidateListOpen?.(false);
+      workspaceCtx?.openSearchView?.();
     }
   };
 
@@ -186,23 +213,76 @@ export function Navbar({
 
           {/* Workspace Dropdown Menu */}
           {showWorkspaceDropdown && (
-            <div className="absolute left-0 top-8 w-52 bg-white rounded-2xl shadow-rr-m border border-gray-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-3 py-1 text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                Workspaces
-              </div>
-              {workspaces.map((ws) => (
+            <div className="absolute left-0 top-8 w-60 bg-white rounded-2xl shadow-rr-m border border-gray-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-3 py-1 flex items-center justify-between">
+                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
+                  Workspaces
+                </span>
                 <button
-                  key={ws}
                   type="button"
-                  onClick={() => handleWorkspaceSelect(ws)}
-                  className="w-full flex items-center justify-between px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors"
+                  onClick={() => {
+                    setShowWorkspaceDropdown(false);
+                    if (workspaceCtx?.setShowWorkspaceModal) {
+                      workspaceCtx.setShowWorkspaceModal(true);
+                    } else if (typeof window !== "undefined") {
+                      window.location.href = "/projects";
+                    }
+                  }}
+                  className="text-[10px] font-bold text-teal-700 hover:text-teal-900"
                 >
-                  <span className={ws === internalWorkspace ? "font-bold text-black" : "text-gray-700"}>
-                    {ws}
-                  </span>
-                  {ws === internalWorkspace && <Check className="w-3.5 h-3.5 text-teal-600" />}
+                  + New
                 </button>
-              ))}
+              </div>
+              <div className="max-h-56 overflow-y-auto">
+                {workspaceItems.map((ws) => {
+                  const isCurrent = workspaceCtx?.currentWorkspaceId
+                    ? ws.id === workspaceCtx.currentWorkspaceId
+                    : ws.title === internalWorkspace;
+                  return (
+                    <button
+                      key={ws.id}
+                      type="button"
+                      onClick={() => handleWorkspaceSelect(ws)}
+                      className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors"
+                    >
+                      <span className={`truncate ${isCurrent ? "font-bold text-black" : "text-gray-700"}`}>
+                        {ws.title}
+                      </span>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        {typeof ws.paperCount === "number" && (
+                          <span className="text-[10px] text-gray-400">{ws.paperCount}</span>
+                        )}
+                        {isCurrent && <Check className="w-3.5 h-3.5 text-teal-600" />}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+              <div className="mt-1 pt-1 border-t border-gray-100 px-1.5 flex flex-col gap-0.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowWorkspaceDropdown(false);
+                    if (workspaceCtx?.setShowWorkspaceModal) {
+                      workspaceCtx.setShowWorkspaceModal(true);
+                    } else if (typeof window !== "undefined") {
+                      window.location.href = "/app?workspaces=1";
+                    }
+                  }}
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold text-teal-800 hover:bg-teal-50 text-left transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5 text-teal-600 shrink-0" />
+                  <span>Create or Switch Workspace</span>
+                </button>
+                <Link
+                  href="/projects"
+                  onClick={() => setShowWorkspaceDropdown(false)}
+                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-black text-left transition-colors"
+                >
+                  <FolderKanban className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+                  <span>Open Workspace Hub</span>
+                </Link>
+              </div>
             </div>
           )}
         </div>
@@ -375,7 +455,6 @@ export function Navbar({
                     onClick={() => setShowUserDropdown(false)}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100/80 text-left transition-colors mb-1"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                     Sign Up Free (Unlimited)
                   </Link>
                 )}
@@ -395,7 +474,6 @@ export function Navbar({
                   onClick={() => setShowUserDropdown(false)}
                   className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-teal-600" />
                   Upgrade to Institutional
                 </Link>
               </div>

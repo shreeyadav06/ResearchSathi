@@ -3,6 +3,7 @@ ResearchSathi - Academic Paper Scraping Bot & Ingestion Router.
 """
 
 import os
+import re
 from typing import List, Dict, Any
 from fastapi import APIRouter, HTTPException, Depends
 from fastapi.responses import FileResponse
@@ -75,22 +76,27 @@ def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = 
 
 
 @router.get("/api/scraper/pdf/{doc_id}")
-def get_scraped_pdf(doc_id: str):
+def get_scraped_pdf(doc_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
-    Streams a downloaded/scraped PDF file directly to the client or PDF.js viewer.
+    Streams a downloaded/scraped PDF file directly to an authorized workspace user.
     """
+    if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", doc_id or ""):
+        raise HTTPException(status_code=400, detail="Invalid document identifier.")
+
     clean_id = sanitize_identifier(doc_id)
     doc = state.PAPER_DATABASE.get(clean_id)
+    if doc and doc.get("user_id") and doc["user_id"] != user.get("uid"):
+        raise HTTPException(status_code=403, detail="Forbidden: Access denied.")
     local_path = doc.get("localFilePath") if doc else None
 
     if not local_path or not os.path.exists(local_path):
-        papers_dir = ensure_local_papers_dir()
+        papers_dir = os.path.realpath(ensure_local_papers_dir())
         if os.path.exists(papers_dir):
             prefix = clean_id.replace("doc-scraped-", "")[:18].lower()
             for fname in os.listdir(papers_dir):
                 if fname.lower().endswith(".pdf") and (prefix in fname.lower() or fname.lower().startswith(prefix[:8])):
-                    candidate = os.path.join(papers_dir, fname)
-                    if os.path.exists(candidate) and os.path.getsize(candidate) > 1024:
+                    candidate = os.path.realpath(os.path.join(papers_dir, fname))
+                    if candidate.startswith(papers_dir + os.sep) and os.path.exists(candidate) and os.path.getsize(candidate) > 1024:
                         local_path = candidate
                         break
 

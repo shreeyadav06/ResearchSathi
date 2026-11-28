@@ -2,6 +2,7 @@
 
 import dynamic from "next/dynamic";
 import React from "react";
+import "@/components/overleaf/overleaf.css";
 
 // Client-only dynamic mount to prevent SSR canvas & CodeMirror evaluation
 const OverleafWorkspace = dynamic(

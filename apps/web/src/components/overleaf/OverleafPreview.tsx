@@ -142,11 +142,35 @@ export const OverleafPreview: React.FC = () => {
     selectReference
   } = useManuscriptStore();
 
-  const [scale, setScale] = useState<number>(1.2);
+  const scrollportRef = useRef<HTMLDivElement>(null);
+  const manualZoomRef = useRef<boolean>(false);
+  const [scale, setScale] = useState<number>(0.7);
   const [numPages, setNumPages] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
   const [showLog, setShowLog] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+
+  const computeFitScale = () => {
+    const el = scrollportRef.current;
+    if (!el || el.clientWidth <= 80) return 0.7;
+    const raw = (el.clientWidth - 48) / 595;
+    return Math.max(0.45, Math.min(1.2, Math.round(raw * 20) / 20));
+  };
+
+  useEffect(() => {
+    const el = scrollportRef.current;
+    if (!el) return;
+    const update = () => {
+      if (!manualZoomRef.current) {
+        setScale(computeFitScale());
+      }
+    };
+    update();
+    if (typeof ResizeObserver === "undefined") return;
+    const ro = new ResizeObserver(update);
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
 
   // Determine active PDF URL: either compiled manuscript or selected reference
   const selectedRef = references.find((r) => r.id === selectedReferenceId);
@@ -185,9 +209,18 @@ export const OverleafPreview: React.FC = () => {
     };
   }, [activePdfUrl]);
 
-  const handleZoomIn = () => setScale((s) => Math.min(2.5, s + 0.15));
-  const handleZoomOut = () => setScale((s) => Math.max(0.6, s - 0.15));
-  const handleResetZoom = () => setScale(1.2);
+  const handleZoomIn = () => {
+    manualZoomRef.current = true;
+    setScale((s) => Math.min(2.5, Math.round((s + 0.15) * 20) / 20));
+  };
+  const handleZoomOut = () => {
+    manualZoomRef.current = true;
+    setScale((s) => Math.max(0.45, Math.round((s - 0.15) * 20) / 20));
+  };
+  const handleResetZoom = () => {
+    manualZoomRef.current = false;
+    setScale(computeFitScale());
+  };
 
   return (
     <div className="ol-preview-pane">
@@ -211,9 +244,9 @@ export const OverleafPreview: React.FC = () => {
 
       {/* Preview Header / Controls Bar */}
       <div className="ol-preview-header">
-        <div style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--ol-text-primary)" }}>
-            {selectedRef ? "Reference PDF" : "Typeset PDF Preview"}
+        <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0, overflow: "hidden" }}>
+          <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--ol-text-primary)", whiteSpace: "nowrap" }}>
+            {selectedRef ? "Reference PDF" : "PDF Preview"}
           </span>
 
           {!selectedRef && (
@@ -221,13 +254,13 @@ export const OverleafPreview: React.FC = () => {
               {compileStatus === "compiling" && (
                 <span className="ol-status-tag compiling">
                   <Loader2 size={12} className="spin" />
-                  Compiling with Tectonic...
+                  Compiling...
                 </span>
               )}
               {compileStatus === "ready" && (
                 <span className="ol-status-tag ready" title="Typeset natively with Tectonic v0.15.0">
                   <CheckCircle2 size={12} />
-                  ✓ Tectonic Engine (v0.15.0)
+                  Tectonic Engine (v0.15.0)
                 </span>
               )}
               {compileStatus === "error" && (
@@ -237,31 +270,31 @@ export const OverleafPreview: React.FC = () => {
                   title="Click to inspect Tectonic compiler errors"
                 >
                   <AlertCircle size={12} />
-                  Tectonic Error {diagnostics.length > 0 ? `(${diagnostics.length})` : "(Click for log)"}
+                  Error {diagnostics.length > 0 ? `(${diagnostics.length})` : ""}
                 </span>
               )}
             </>
           )}
 
           {numPages > 0 && (
-            <span style={{ fontSize: "11px", color: "var(--ol-text-muted)" }}>
-              {numPages} page(s)
+            <span style={{ fontSize: "11px", color: "var(--ol-text-muted)", whiteSpace: "nowrap" }}>
+              · {numPages}p
             </span>
           )}
         </div>
 
         {/* Zoom & Action Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}>
           <button onClick={handleZoomOut} className="ol-icon-btn" title="Zoom Out">
             <ZoomOut size={13} />
           </button>
-          <span style={{ fontSize: "11px", width: "40px", textAlign: "center", fontFamily: "monospace" }}>
+          <span style={{ fontSize: "11px", width: "34px", textAlign: "center", fontFamily: "monospace" }}>
             {Math.round(scale * 100)}%
           </span>
           <button onClick={handleZoomIn} className="ol-icon-btn" title="Zoom In">
             <ZoomIn size={13} />
           </button>
-          <button onClick={handleResetZoom} className="ol-icon-btn" title="Reset Zoom">
+          <button onClick={handleResetZoom} className="ol-icon-btn" title="Fit Preview Width">
             <RotateCcw size={13} />
           </button>
 
@@ -291,7 +324,7 @@ export const OverleafPreview: React.FC = () => {
       </div>
 
       {/* Main Canvas Area */}
-      <div className="ol-pdf-scrollport">
+      <div ref={scrollportRef} className="ol-pdf-scrollport">
         {loading && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "auto", color: "var(--ol-text-secondary)", fontSize: "12px" }}>
             <Loader2 size={16} className="spin" color="#0284c7" />

@@ -9,7 +9,6 @@ import {
   ChevronDown,
   Layout,
   ExternalLink,
-  Sparkles,
   Check,
   Copy,
   Download,
@@ -161,7 +160,6 @@ export function OverleafTopBar({
           className="hidden lg:flex items-center gap-1.5 px-2.5 py-1 rounded bg-[#0f172a] hover:bg-black text-gray-300 hover:text-white border border-gray-700 text-[11.5px] transition-colors"
           title="Switch to ResearchRabbit Citation Graph"
         >
-          <Sparkles className="w-3.5 h-3.5 text-[#61dce2]" />
           <span>Literature Graph</span>
         </Link>
 

@@ -141,12 +141,14 @@ function renderTextChunk(chunk: string, chunkKey: string, variant: "default" | "
   });
 }
 
+export const EMOJI_STRIP_RE = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]/gu;
+
 export const FormattedMarkdown: React.FC<FormattedMarkdownProps> = ({
   text,
   variant = "default",
   className = "",
 }) => {
-  const safeText = String(text || "");
+  const safeText = String(text || "").replace(EMOJI_STRIP_RE, "").replace(/ {2,}/g, " ");
   const segments: React.ReactNode[] = [];
   const codeBlockRegex = /```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g;
   let lastIdx = 0;

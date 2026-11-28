@@ -1,6 +1,7 @@
 "use client";
 
-import { X, Award, BookOpen, Quote, ExternalLink, Sparkles } from "lucide-react";
+import { useEffect } from "react";
+import { X, Award, BookOpen, Quote, ExternalLink } from "lucide-react";
 import { MOCK_PAPERS } from "@/lib/mock-data";
 
 interface AuthorModalProps {
@@ -10,6 +11,13 @@ interface AuthorModalProps {
 }
 
 export function AuthorModal({ authorName, onClose, onExploreAuthor }: AuthorModalProps) {
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") onClose();
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [onClose]);
   const authoredPapers = MOCK_PAPERS.filter((p) =>
     p.authors.some((a) => a.name.toLowerCase().includes(authorName.toLowerCase()))
   );
@@ -23,7 +31,7 @@ export function AuthorModal({ authorName, onClose, onExploreAuthor }: AuthorModa
 
   return (
     <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150">
-      <div className="w-full max-w-lg bg-white rounded-3xl shadow-2xl border border-gray-100 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh]" role="dialog" aria-modal="true" aria-label={`Author profile: ${authorName}`}>
         {/* Header */}
         <div className="p-6 border-b border-gray-200 bg-gray-50/50 flex items-start justify-between">
           <div className="flex items-center gap-4">
@@ -36,7 +44,7 @@ export function AuthorModal({ authorName, onClose, onExploreAuthor }: AuthorModa
             </div>
             <div>
               <div className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 uppercase tracking-wider mb-0.5">
-                <Sparkles className="w-3 h-3 text-teal-600" /> Academic Author
+                Academic Author
               </div>
               <h3 className="text-xl font-extrabold text-gray-950">{authorName}</h3>
               <p className="text-xs text-gray-500">{institution}</p>
@@ -55,22 +63,22 @@ export function AuthorModal({ authorName, onClose, onExploreAuthor }: AuthorModa
         {/* Author Stats Strip */}
         <div className="grid grid-cols-3 border-b border-gray-200 divide-x divide-gray-100 p-4 bg-white text-center">
           <div>
-            <div className="text-lg font-extrabold text-gray-950">
-              {authoredPapers.length || 3}
+            <div className="text-lg font-extrabold text-gray-950 tabular-nums">
+              {authoredPapers.length}
             </div>
             <div className="text-[11px] text-gray-500 font-medium">Indexed Papers</div>
           </div>
           <div>
-            <div className="text-lg font-extrabold text-teal-700">
-              {totalCitations > 0 ? totalCitations.toLocaleString() : "145,000+"}
+            <div className="text-lg font-extrabold text-teal-700 tabular-nums">
+              {totalCitations > 0 ? totalCitations.toLocaleString() : "—"}
             </div>
             <div className="text-[11px] text-gray-500 font-medium">Total Citations</div>
           </div>
           <div>
-            <div className="text-lg font-extrabold text-gray-950">
-              {Math.max(28, authoredPapers.length * 14)}
+            <div className="text-lg font-extrabold text-gray-950 tabular-nums">
+              {authoredPapers.length > 0 ? authoredPapers.length : "—"}
             </div>
-            <div className="text-[11px] text-gray-500 font-medium">Estimated h-index</div>
+            <div className="text-[11px] text-gray-500 font-medium">Corpus Entries</div>
           </div>
         </div>
 

@@ -1,10 +1,12 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
-import { Check, Sparkles, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal } from "lucide-react";
+
+import dynamic from "next/dynamic";
 
 import { WorkspaceProvider, useWorkspace } from "@/context/WorkspaceContext";
 
@@ -12,26 +14,42 @@ import { Navbar } from "@/components/layout/Navbar";
 
 import { IconRail } from "@/components/layout/IconRail";
 
-import { ChatbotDrawer } from "@/components/assistant/ChatbotDrawer";
-
 import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
+
+import { ResizeHandle } from "@/components/layout/ResizeHandle";
 
 import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
-import { SeedSelectionDrawer } from "@/components/candidates/SeedSelectionDrawer";
-
-import { CytoscapeGraph } from "@/components/graph/CytoscapeGraph";
 
 import { PaperDetailPanel } from "@/components/panels/PaperDetailPanel";
 
 import { CascadeListPanel } from "@/components/panels/CascadeListPanel";
 
-import { AuthorModal } from "@/components/panels/AuthorModal";
-
-import { ShareCollectionModal } from "@/components/panels/ShareCollectionModal";
-
-import { SettingsModal } from "@/components/panels/SettingsModal";
+const ChatbotDrawer = dynamic(
+  () => import("@/components/assistant/ChatbotDrawer").then((m) => m.ChatbotDrawer),
+  { ssr: false }
+);
+const CytoscapeGraph = dynamic(
+  () => import("@/components/graph/CytoscapeGraph").then((m) => m.CytoscapeGraph),
+  { ssr: false }
+);
+const AuthorModal = dynamic(
+  () => import("@/components/panels/AuthorModal").then((m) => m.AuthorModal),
+  { ssr: false }
+);
+const ShareCollectionModal = dynamic(
+  () => import("@/components/panels/ShareCollectionModal").then((m) => m.ShareCollectionModal),
+  { ssr: false }
+);
+const SettingsModal = dynamic(
+  () => import("@/components/panels/SettingsModal").then((m) => m.SettingsModal),
+  { ssr: false }
+);
+const WorkspaceModal = dynamic(
+  () => import("@/components/panels/WorkspaceModal").then((m) => m.WorkspaceModal),
+  { ssr: false }
+);
 
 import {
 
@@ -126,7 +144,7 @@ import { getStoredUser, logoutUser, getGuestUsageStatus, subscribeToAuth, User }
 
  *   Selected Pill Theme: bg-teal-50/40 border-teal-500, bg-teal-500 hover:bg-teal-600
 
- *   Drawer Action Button: Find Related Articles, <Sparkles className=
+ *   Drawer Action Button: Find Related Articles
 
  *   Drawer Structure: border-t border-gray-200 bg-white shrink-0, shadow-lg, flex items-center justify-between
 
@@ -149,7 +167,10 @@ function DashboardContent() {
   const router = useRouter();
 
   const initialQ = searchParams.get("q") || "";
-  const initialView = searchParams.get("view");
+  const initialView = searchParams.get("view") || "";
+  const initialCollection = searchParams.get("collection") || "";
+  const initialWorkspace = searchParams.get("workspace") || "";
+  const openWorkspacesParam = searchParams.get("workspaces") === "1";
   const initialSessionId = searchParams.get("session") || undefined;
 
   // Auth User
@@ -157,6 +178,74 @@ function DashboardContent() {
   const [user, setUser] = useState<User | null>(null);
 
   const [isChatbotOpen, setIsChatbotOpen] = useState(Boolean(initialSessionId));
+
+  const [customWidths, setCustomWidths] = useState<{ candidates: number; detail: number; chat: number } | null>(null);
+
+  const [viewportWidth, setViewportWidth] = useState(1280);
+
+  useEffect(() => {
+
+    try {
+
+      const saved = localStorage.getItem("rs_panel_widths_v2");
+
+      if (saved) {
+
+        const parsed = JSON.parse(saved);
+
+        if (parsed && typeof parsed.candidates === "number") {
+
+          setCustomWidths({
+
+            candidates: Math.max(200, Math.min(700, parsed.candidates)),
+
+            detail: Math.max(220, Math.min(700, parsed.detail || 340)),
+
+            chat: Math.max(250, Math.min(700, parsed.chat || 340)),
+
+          });
+
+        }
+
+      }
+
+    } catch { }
+
+    const syncVw = () => setViewportWidth(window.innerWidth);
+
+    syncVw();
+
+    window.addEventListener("resize", syncVw);
+
+    return () => window.removeEventListener("resize", syncVw);
+
+  }, []);
+
+  const persistWidths = (next: { candidates: number; detail: number; chat: number } | null) => {
+
+    try {
+
+      if (next) {
+
+        localStorage.setItem("rs_panel_widths_v2", JSON.stringify(next));
+
+      } else {
+
+        localStorage.removeItem("rs_panel_widths_v2");
+
+      }
+
+    } catch { }
+
+  };
+
+  const resetPanelWidths = () => {
+
+    setCustomWidths(null);
+
+    persistWidths(null);
+
+  };
 
   useEffect(() => {
     const u = getStoredUser();
@@ -248,7 +337,21 @@ function DashboardContent() {
 
     setShowSettingsModal,
 
+    showWorkspaceModal,
+
+    setShowWorkspaceModal,
+
+    workspaces,
+
+    currentWorkspaceId,
+
     currentWorkspace,
+
+    selectWorkspace,
+
+    createWorkspace,
+
+    deleteWorkspace,
 
     generateGraphFromSeeds,
 
@@ -260,9 +363,13 @@ function DashboardContent() {
 
     openReadingList,
 
+    openCollectionsView,
+
     openSearchView,
 
     readingListPapers,
+
+    activeCollectionPapers,
 
   } = useWorkspace();
 
@@ -276,11 +383,40 @@ function DashboardContent() {
 
   const setSelectedPaper = openPaperDetail;
 
-  // Initial search from URL query parameter
+  // Initial search, collection, or workspace from URL query parameter (run once per query load)
+  const didBootstrapQueryRef = useRef(false);
+  const prevInitialWsRef = useRef(initialWorkspace);
 
   useEffect(() => {
+    if (prevInitialWsRef.current !== initialWorkspace) {
+      prevInitialWsRef.current = initialWorkspace;
+      if (initialWorkspace) {
+        selectWorkspace(initialWorkspace);
+      }
+    }
 
-    if (initialView === "reading-list") {
+    if (didBootstrapQueryRef.current) return;
+    didBootstrapQueryRef.current = true;
+
+    if (openWorkspacesParam) {
+
+      setShowWorkspaceModal(true);
+
+    }
+
+    if (initialCollection) {
+
+      openCollectionsView(initialCollection);
+
+      setActiveTab("candidates");
+
+    } else if (initialView === "collections") {
+
+      openCollectionsView(null);
+
+      setActiveTab("candidates");
+
+    } else if (initialView === "reading-list") {
 
       openReadingList();
 
@@ -294,7 +430,18 @@ function DashboardContent() {
 
     }
 
-  }, [initialView, initialQ, openReadingList, performSearch]);
+  }, [
+    initialWorkspace,
+    openWorkspacesParam,
+    initialCollection,
+    initialView,
+    initialQ,
+    selectWorkspace,
+    setShowWorkspaceModal,
+    openCollectionsView,
+    openReadingList,
+    performSearch,
+  ]);
 
   // Keep activeTab aligned with column states
 
@@ -314,17 +461,119 @@ function DashboardContent() {
 
   const showOnboarding = activeView !== "reading-list" && searchResults.length === 0 && !isSearching && !columns.candidateListOpen && activeTab === "onboarding";
 
+  const detailVisible = Boolean((columns.deepDiveOpen && activePaper && deepDiveMode) || (columns.detailOpen && activePaper));
+
+  const MIN_GRAPH_PX = 200;
+
+  const availWidth = Math.max(600, viewportWidth - 56);
+
+  const openColCount = showOnboarding
+
+    ? (isChatbotOpen ? 2 : 1)
+
+    : 2 + (detailVisible ? 1 : 0) + (isChatbotOpen ? 1 : 0);
+
+  const equalColW = showOnboarding
+
+    ? Math.min(380, Math.floor(availWidth * 0.35))
+
+    : Math.floor(availWidth / openColCount);
+
+  const desiredChatW = customWidths ? customWidths.chat : equalColW;
+
+  const desiredCandW = customWidths ? customWidths.candidates : equalColW;
+
+  const desiredDetailW = customWidths ? customWidths.detail : equalColW;
+
+  const effectiveChatW = isChatbotOpen
+
+    ? Math.max(250, Math.min(desiredChatW, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0)))
+
+    : 0;
+
+  const canvasAvailW = Math.max(400, availWidth - effectiveChatW);
+
+  const effectiveCandW = showOnboarding
+
+    ? 0
+
+    : Math.max(200, Math.min(desiredCandW, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? 220 : 0)));
+
+  const effectiveDetailW = detailVisible
+
+    ? Math.max(220, Math.min(desiredDetailW, canvasAvailW - effectiveCandW - MIN_GRAPH_PX))
+
+    : 0;
+
+  const isResized = customWidths !== null;
+
+  const handleResizeCandidates = (deltaX: number) => {
+
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
+
+      const maxC = Math.max(200, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? effectiveDetailW : 0));
+
+      const next = { ...base, candidates: Math.max(200, Math.min(maxC, base.candidates + deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
+
+  const handleResizeDetail = (deltaX: number) => {
+
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
+
+      const maxD = Math.max(220, canvasAvailW - effectiveCandW - MIN_GRAPH_PX);
+
+      const next = { ...base, detail: Math.max(220, Math.min(maxD, base.detail - deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
+
+  const handleResizeChat = (deltaX: number) => {
+
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
+
+      const maxCh = Math.max(250, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0));
+
+      const next = { ...base, chat: Math.max(250, Math.min(maxCh, base.chat - deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
+
   // Build effective graph data if not yet fetched from recommendations
 
   const effectiveGraphData = useMemo(() => {
 
     if (activeView === "reading-list") {
 
-      if (readingListPapers.length === 0) return { nodes: [], edges: [] };
+      const libraryPool = activeCollectionId ? activeCollectionPapers : readingListPapers;
+
+      if (libraryPool.length === 0) return { nodes: [], edges: [] };
 
       return {
 
-        nodes: readingListPapers.map((p, idx) => ({
+        nodes: libraryPool.map((p, idx) => ({
 
           id: p.id,
 
@@ -344,9 +593,9 @@ function DashboardContent() {
 
         })),
 
-        edges: readingListPapers.length >= 2 ? [
+        edges: libraryPool.length >= 2 ? [
 
-          { id: "e1", source: readingListPapers[0].id, target: readingListPapers[1].id, type: "cites" as const }
+          { id: "e1", source: libraryPool[0].id, target: libraryPool[1].id, type: "cites" as const }
 
         ] : [],
 
@@ -390,7 +639,7 @@ function DashboardContent() {
 
     };
 
-  }, [activeView, readingListPapers, graphData, searchResults, selectedSeedIds]);
+  }, [activeView, readingListPapers, activeCollectionId, activeCollectionPapers, graphData, searchResults, selectedSeedIds]);
 
   // Deep dive papers resolution
 
@@ -464,7 +713,7 @@ function DashboardContent() {
 
       />
 
-            {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
+      {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
 
       <div className="flex-1 flex overflow-hidden relative">
 
@@ -473,6 +722,8 @@ function DashboardContent() {
         <IconRail
 
           onOpenSettings={() => setShowSettingsModal(true)}
+
+          onOpenWorkspaces={() => setShowWorkspaceModal(true)}
 
           isChatbotOpen={isChatbotOpen}
 
@@ -564,25 +815,35 @@ function DashboardContent() {
 
             <>
 
-              {/* Column 1 of 3: Candidate List Column (w-80 or w-96) */}
+              {/* Column 1 of 3: Candidate List + Compact Seed Bar (Option A) */}
 
               <CandidateListColumn
 
-                className="w-80 sm:w-96 min-w-[320px] max-w-[384px] shrink-0"
+                className="shrink-0"
+
+                style={{ width: `${effectiveCandW}px` }}
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
+                onFindRelated={handleGenerateGraph}
+
               />
 
-              {selectedSeedIds.length > 0 && (
+              <ResizeHandle
 
-                <SeedSelectionDrawer className="shrink-0" />
+                handleId="candidates"
 
-              )}
+                label="Resize search results and graph"
+
+                onResize={handleResizeCandidates}
+
+                onReset={resetPanelWidths}
+
+              />
 
               {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
 
-              <div className="flex-1 min-w-[420px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
+              <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
 
                 <CytoscapeGraph
 
@@ -590,14 +851,26 @@ function DashboardContent() {
 
                   selectedPaperId={activePaper?.id}
 
-                  onSelectPaper={(paperId) => {
+                  isLayoutResized={isResized}
 
-                    const pool = activeView === "reading-list" ? readingListPapers : searchResults;
+                  onResetLayout={resetPanelWidths}
+
+                  onSelectPaper={(paperId) => {
+                    const pool = activeView === "reading-list"
+                      ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
+                      : searchResults;
 
                     const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
 
-                    if (p) openPaperDetail(p as any);
-
+                    if (p) {
+                      if (!columns.candidateListOpen) {
+                        setCandidateListOpen(true);
+                      }
+                      openPaperDetail(p as any);
+                      if (typeof window !== "undefined") {
+                        window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
+                      }
+                    }
                   }}
 
                 />
@@ -608,61 +881,107 @@ function DashboardContent() {
 
               {columns.deepDiveOpen && activePaper && deepDiveMode ? (
 
-                <div className="w-96 min-w-[360px] max-w-[400px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl animate-in slide-in-from-right-4 duration-200">
+                <>
 
-                  <CascadeListPanel
+                  <ResizeHandle
 
-                    title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
+                    handleId="detail"
 
-                    sourcePaperTitle={activePaper.title}
+                    label="Resize graph and deep dive panel"
 
-                    papers={deepDivePapers}
+                    onResize={handleResizeDetail}
 
-                    seedIds={selectedSeedIds}
-
-                    onAddSeed={(id) => toggleSeedSelection(id)}
-
-                    onSelectPaper={(p) => openPaperDetail(p)}
-
-                    onClose={closeDeepDive}
+                    onReset={resetPanelWidths}
 
                   />
 
-                </div>
+                  <div
+
+                    style={{ width: `${effectiveDetailW}px` }}
+
+                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+
+                  >
+
+                    <CascadeListPanel
+
+                      title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
+
+                      sourcePaperTitle={activePaper.title}
+
+                      papers={deepDivePapers}
+
+                      seedIds={selectedSeedIds}
+
+                      onAddSeed={(id) => toggleSeedSelection(id)}
+
+                      onSelectPaper={(p) => openPaperDetail(p)}
+
+                      onClose={closeDeepDive}
+
+                    />
+
+                  </div>
+
+                </>
 
               ) : columns.detailOpen && activePaper ? (
 
-                <div className="w-96 min-w-[360px] max-w-[420px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg animate-in slide-in-from-right-4 duration-200">
+                <>
 
-                  <PaperDetailPanel
+                  <ResizeHandle
 
-                    paper={activePaper as any}
+                    handleId="detail"
 
-                    collections={collections}
+                    label="Resize graph and paper detail panel"
 
-                    savedCollectionIds={collections
+                    onResize={handleResizeDetail}
 
-                      .filter((c) => c.paperIds.includes(activePaper.id))
-
-                      .map((c) => c.id)}
-
-                    isInReadingList={readingListIds.includes(activePaper.id)}
-
-                    onToggleReadingList={toggleReadingList}
-
-                    onToggleCollection={toggleCollection}
-
-                    onOpenNotes={() => {}}
-
-                    onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
-
-                    onAuthorClick={(name) => setAuthorModalName(name)}
-
-                    onClose={closePaperDetail}
+                    onReset={resetPanelWidths}
 
                   />
 
-                </div>
+                  <div
+
+                    style={{ width: `${effectiveDetailW}px` }}
+
+                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+
+                  >
+
+                    <PaperDetailPanel
+
+                      paper={activePaper as any}
+
+                      collections={collections}
+
+                      savedCollectionIds={collections
+
+                        .filter((c) => c.paperIds.includes(activePaper.id))
+
+                        .map((c) => c.id)}
+
+                      isInReadingList={readingListIds.includes(activePaper.id)}
+
+                      onToggleReadingList={toggleReadingList}
+
+                      onToggleCollection={toggleCollection}
+
+                      onOpenCollection={(cid) => openCollectionsView(cid)}
+
+                      onOpenNotes={() => { }}
+
+                      onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
+
+                      onAuthorClick={(name) => setAuthorModalName(name)}
+
+                      onClose={closePaperDetail}
+
+                    />
+
+                  </div>
+
+                </>
 
               ) : null}
 
@@ -671,6 +990,22 @@ function DashboardContent() {
           )}
 
         </HorizontalCanvas>
+
+        {isChatbotOpen && (
+
+          <ResizeHandle
+
+            handleId="chat"
+
+            label="Resize assistant drawer"
+
+            onResize={handleResizeChat}
+
+            onReset={resetPanelWidths}
+
+          />
+
+        )}
 
         {/* Far-Right Collapsible AI Chatbot Drawer */}
 
@@ -683,6 +1018,8 @@ function DashboardContent() {
           activePaper={activePaper}
 
           sessionId={initialSessionId}
+
+          widthPx={effectiveChatW || undefined}
 
         />
 
@@ -728,7 +1065,7 @@ function DashboardContent() {
 
           openAccessOnly={false}
 
-          onUpdateFilters={() => {}}
+          onUpdateFilters={() => { }}
 
           onClose={() => setShowSettingsModal(false)}
 
@@ -736,6 +1073,26 @@ function DashboardContent() {
             logoutUser();
             router.push("/login");
           }}
+
+        />
+
+      )}
+
+      {showWorkspaceModal && (
+
+        <WorkspaceModal
+
+          workspaces={workspaces}
+
+          currentWorkspaceId={currentWorkspaceId}
+
+          onSelectWorkspace={(wsId) => selectWorkspace(wsId)}
+
+          onCreateWorkspace={createWorkspace}
+
+          onDeleteWorkspace={deleteWorkspace}
+
+          onClose={() => setShowWorkspaceModal(false)}
 
         />
 

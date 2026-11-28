@@ -6,6 +6,7 @@
 /* --- Overleaf IDE Theme Tokens (Academic Light Default) --- */
 :root {
   --ol-bg-topbar: #fafaf9;
+  --ol-bg-header: #fafaf9;
   --ol-bg-filetree: #f5f5f4;
   --ol-bg-editor: #ffffff;
   --ol-bg-preview: #ebe7e0;
@@ -13,6 +14,7 @@
   --ol-border: #e7e5e4;
   --ol-border-subtle: rgba(0, 0, 0, 0.07);
   --ol-text-primary: #1c1917;
+  --ol-text-main: #1c1917;
   --ol-text-secondary: #57534e;
   --ol-text-muted: #78716c;
   --ol-accent-green: #10b981;
@@ -471,22 +473,27 @@
   min-height: 40px;
   max-height: 40px;
   box-sizing: border-box;
-  background-color: rgba(0, 0, 0, 0.12);
+  background-color: var(--ol-bg-topbar);
   border-bottom: 1px solid var(--ol-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 14px;
+  gap: 8px;
+  padding: 0 12px;
   font-size: 12px;
   flex-shrink: 0;
+  overflow: hidden;
 }
 
 .ol-editor-breadcrumb {
   display: flex;
   align-items: center;
-  gap: 6px;
+  gap: 5px;
   font-weight: 500;
   color: var(--ol-text-secondary);
+  min-width: 0;
+  white-space: nowrap;
+  overflow: hidden;
 }
 
 .ol-editor-breadcrumb strong {
@@ -496,9 +503,12 @@
 .ol-editor-metrics {
   display: flex;
   align-items: center;
-  gap: 12px;
+  gap: 6px;
   font-size: 11px;
   color: var(--ol-text-muted);
+  white-space: nowrap;
+  flex-shrink: 0;
+  font-variant-numeric: tabular-nums;
 }
 
 /* Proposed Manuscript Update Review Banner */
@@ -707,7 +717,8 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   position: relative;
 }
 
-.ol-preview-toolbar {
+.ol-preview-toolbar,
+.ol-preview-header {
   height: 40px;
   min-height: 40px;
   max-height: 40px;
@@ -718,9 +729,17 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  padding: 0 12px;
+  gap: 6px;
+  padding: 0 10px;
   font-size: 12px;
   flex-shrink: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+
+.ol-preview-header .ol-icon-btn {
+  width: 26px;
+  height: 26px;
 }
 
 .ol-status-tag {
@@ -812,7 +831,8 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 /* Reference mode banner */
-.ol-reference-banner {
+.ol-reference-banner,
+.ol-ref-view-banner {
   height: 36px;
   background: #0f172a;
   border-bottom: 1px solid rgba(255, 255, 255, 0.1);
@@ -820,17 +840,21 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: flex;
   align-items: center;
   justify-content: space-between;
+  gap: 8px;
   font-size: 11.5px;
   color: #e2e8f0;
+  flex-shrink: 0;
 }
 
-[data-theme="light"] .ol-reference-banner {
+[data-theme="light"] .ol-reference-banner,
+[data-theme="light"] .ol-ref-view-banner {
   background: #f1f5f9;
   border-bottom: 1px solid #cbd5e1;
   color: #1e293b;
 }
 
-.ol-reference-banner button {
+.ol-reference-banner button,
+.ol-ref-back-btn {
   background: rgba(255, 255, 255, 0.12);
   border: 1px solid rgba(255, 255, 255, 0.15);
   color: #ffffff;
@@ -838,10 +862,13 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   padding: 3px 8px;
   font-size: 11px;
   cursor: pointer;
+  white-space: nowrap;
+  flex-shrink: 0;
   transition: all 0.12s ease;
 }
 
-[data-theme="light"] .ol-reference-banner button {
+[data-theme="light"] .ol-reference-banner button,
+[data-theme="light"] .ol-ref-back-btn {
   background: #ffffff;
   border: 1px solid #cbd5e1;
   color: #0f172a;

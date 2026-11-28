@@ -11,7 +11,6 @@ import {
   Undo2,
   Redo2,
   Code2,
-  Sparkles,
 } from "lucide-react";
 
 export const DEFAULT_LATEX_CONTENT = `% =========================================================================
