@@ -4,86 +4,72 @@ import React, { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
-  FolderPlus,
   BookOpen,
   Calendar,
   Trash2,
   Plus,
   X,
-  ArrowRight,
-  ExternalLink,
   Code2,
-  GitFork,
   Search,
+  Cloud,
+  HardDrive,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
 import { getStoredUser, User } from "@/lib/auth";
-
-export interface ProjectItem {
-  id: string;
-  title: string;
-  description: string;
-  tags: string[];
-  paperCount: number;
-  updatedAt: string;
-}
-
-const DEFAULT_PROJECTS: ProjectItem[] = [
-  {
-    id: "proj_dl_foundations",
-    title: "Deep Learning Foundations & Transformers",
-    description: "Multilingual scientific literature review and empirical evaluation of cross-lingual retrieval models.",
-    tags: ["Deep Learning", "NLP", "Attention"],
-    paperCount: 6,
-    updatedAt: "Today at 2:30 PM",
-  },
-  {
-    id: "proj_xlm_roberta",
-    title: "XLM-RoBERTa Cross-Lingual Section Classification",
-    description: "IMRaD scholarly classification benchmarks across Germanic, Romance, Indic, and CJK dialects.",
-    tags: ["XLM-RoBERTa", "Evaluation", "Benchmarks"],
-    paperCount: 12,
-    updatedAt: "Yesterday at 6:15 PM",
-  },
-  {
-    id: "proj_prisma_synthesis",
-    title: "PRISMA Systematic Review on Medical Misinformation",
-    description: "Evidence extraction and claim verification pipeline using dense-sparse score fusion.",
-    tags: ["PRISMA", "Healthcare", "Fact-Checking"],
-    paperCount: 8,
-    updatedAt: "3 days ago",
-  },
-];
+import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
+import {
+  DEFAULT_WORKSPACE_ID,
+  WorkspaceRecord,
+  createWorkspaceRecord,
+  deleteWorkspaceRecord,
+  sanitizeWorkspaceId,
+  subscribeWorkspaces,
+} from "@/lib/firestoreWorkspaces";
 
 export default function ProjectsPage() {
   const router = useRouter();
   const [user, setUser] = useState<User | null>(null);
-  const [projects, setProjects] = useState<ProjectItem[]>(DEFAULT_PROJECTS);
+  const [activeUid, setActiveUid] = useState<string | null>(null);
+  const [projects, setProjects] = useState<WorkspaceRecord[]>([]);
+  const [firestoreSynced, setFirestoreSynced] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [newTitle, setNewTitle] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newTags, setNewTags] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   useEffect(() => {
-    const u = getStoredUser();
-    if (u) setUser(u);
-    try {
-      const stored = localStorage.getItem("rs_user_projects");
-      if (stored) {
-        setProjects(JSON.parse(stored));
-      }
-    } catch {}
+    const syncAuth = () => {
+      const u = getStoredUser();
+      if (u) setUser(u);
+      setActiveUid(getCurrentFirebaseUid() || u?.id || null);
+    };
+    syncAuth();
+    const unsub = subscribeToFirebaseAuthState((fbUser) => {
+      const u = getStoredUser();
+      setActiveUid(fbUser?.uid || u?.id || null);
+    });
+    return () => unsub();
   }, []);
 
-  const saveProjects = (next: ProjectItem[]) => {
-    setProjects(next);
+  useEffect(() => {
+    const unsub = subscribeWorkspaces(activeUid, (list, synced) => {
+      setProjects(list);
+      setFirestoreSynced(synced);
+    });
+    return () => unsub();
+  }, [activeUid]);
+
+  const handleOpenWorkspace = (projId: string) => {
+    const cleanId = sanitizeWorkspaceId(projId);
     try {
-      localStorage.setItem("rs_user_projects", JSON.stringify(next));
+      sessionStorage.setItem("rs_active_project_id", cleanId);
     } catch {}
+    router.push(`/app?workspace=${encodeURIComponent(cleanId)}`);
   };
 
-  const handleCreateProject = (e: React.FormEvent) => {
+  const handleCreateProject = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!newTitle.trim()) return;
 
@@ -92,26 +78,28 @@ export default function ProjectsPage() {
       .map((t) => t.trim())
       .filter(Boolean);
 
-    const newProj: ProjectItem = {
-      id: `proj_${Date.now()}`,
-      title: newTitle.trim(),
-      description: newDesc.trim() || "Multilingual literature review and synthesis workspace.",
-      tags: tagsArray.length > 0 ? tagsArray : ["Research", "NLP"],
-      paperCount: 0,
-      updatedAt: "Just now",
-    };
-
-    saveProjects([newProj, ...projects]);
-    setNewTitle("");
-    setNewDesc("");
-    setNewTags("");
-    setIsModalOpen(false);
+    setIsSubmitting(true);
+    try {
+      const created = await createWorkspaceRecord(activeUid, {
+        name: newTitle.trim(),
+        description: newDesc.trim() || "Multilingual literature review and synthesis workspace.",
+        tags: tagsArray.length > 0 ? tagsArray : ["Research", "NLP"],
+      });
+      setNewTitle("");
+      setNewDesc("");
+      setNewTags("");
+      setIsModalOpen(false);
+      handleOpenWorkspace(created.id);
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
-  const handleDeleteProject = (id: string, e: React.MouseEvent) => {
+  const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
+    if (id === DEFAULT_WORKSPACE_ID) return;
     if (confirm("Are you sure you want to delete this research workspace?")) {
-      saveProjects(projects.filter((p) => p.id !== id));
+      await deleteWorkspaceRecord(activeUid, id);
     }
   };
 
@@ -132,16 +120,29 @@ export default function ProjectsPage() {
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
-            <div className="flex items-center gap-2 mb-1">
+            <div className="flex flex-wrap items-center gap-2 mb-1">
               <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
                 Workspace Hub
+              </span>
+              <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-[11px] font-medium bg-white border border-gray-200 text-gray-600">
+                {firestoreSynced ? (
+                  <>
+                    <Cloud className="w-3 h-3 text-teal-600" />
+                    Synced to Firestore
+                  </>
+                ) : (
+                  <>
+                    <HardDrive className="w-3 h-3 text-gray-400" />
+                    Local Session
+                  </>
+                )}
               </span>
             </div>
             <h1 className="text-2xl font-extrabold text-gray-950 tracking-tight">
               Your Research Workspaces
             </h1>
             <p className="text-sm text-gray-600 mt-1">
-              Manage multi-disciplinary projects, indexed corpora, and manuscript drafts.
+              Create and switch separate workspaces with isolated collections, reading lists, and manuscripts.
             </p>
           </div>
 
@@ -160,7 +161,7 @@ export default function ProjectsPage() {
               className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
             >
               <Plus className="w-4 h-4" />
-              <span>New Project</span>
+              <span>New Workspace</span>
             </button>
           </div>
         </div>
@@ -185,61 +186,70 @@ export default function ProjectsPage() {
 
         {/* Workspaces Grid */}
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
-          {filteredProjects.map((proj) => (
-            <div
-              key={proj.id}
-              onClick={() => router.push("/app")}
-              className="bg-white border border-gray-200 hover:border-teal-500 hover:shadow-md rounded-2xl p-5 flex flex-col justify-between transition-all cursor-pointer group"
-            >
-              <div>
-                {/* Card Top: Tags & Delete */}
-                <div className="flex items-start justify-between gap-2 mb-3">
-                  <div className="flex flex-wrap gap-1.5">
-                    {proj.tags.slice(0, 3).map((tag) => (
-                      <span
-                        key={tag}
-                        className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-medium text-[10.5px]"
+          {filteredProjects.map((proj) => {
+            const formattedDate = proj.updatedAt
+              ? new Date(proj.updatedAt).toLocaleDateString()
+              : "Default";
+            return (
+              <div
+                key={proj.id}
+                onClick={() => handleOpenWorkspace(proj.id)}
+                className="bg-white border border-gray-200 hover:border-teal-500 hover:shadow-md rounded-2xl p-5 flex flex-col justify-between transition-all cursor-pointer group"
+              >
+                <div>
+                  {/* Card Top: Tags & Delete */}
+                  <div className="flex items-start justify-between gap-2 mb-3">
+                    <div className="flex flex-wrap gap-1.5">
+                      {proj.tags.slice(0, 3).map((tag) => (
+                        <span
+                          key={tag}
+                          className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-medium text-[10.5px]"
+                        >
+                          {tag}
+                        </span>
+                      ))}
+                    </div>
+                    {proj.id !== DEFAULT_WORKSPACE_ID && (
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          void handleDeleteProject(proj.id, e);
+                        }}
+                        className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                        title="Delete workspace"
                       >
-                        {tag}
-                      </span>
-                    ))}
+                        <Trash2 className="w-4 h-4" />
+                      </button>
+                    )}
                   </div>
-                  <button
-                    type="button"
-                    onClick={(e) => handleDeleteProject(proj.id, e)}
-                    className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                    title="Delete workspace"
-                  >
-                    <Trash2 className="w-4 h-4" />
-                  </button>
+
+                  {/* Card Title & Desc */}
+                  <h3 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug mb-2">
+                    {proj.title}
+                  </h3>
+                  <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+                    {proj.description}
+                  </p>
                 </div>
 
-                {/* Card Title & Desc */}
-                <h3 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug mb-2">
-                  {proj.title}
-                </h3>
-                <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
-                  {proj.description}
-                </p>
-              </div>
-
-              {/* Card Footer: Papers & Date */}
-              <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
-                <div className="flex items-center gap-1.5 font-medium text-gray-700">
-                  <BookOpen className="w-3.5 h-3.5 text-teal-600" />
-                  <span>{proj.paperCount} papers</span>
-                </div>
-                <div className="flex items-center gap-1 text-[11px] text-gray-400">
-                  <Calendar className="w-3 h-3" />
-                  <span>{proj.updatedAt}</span>
+                {/* Card Footer: Papers & Date */}
+                <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                  <div className="flex items-center gap-1.5 font-medium text-gray-700">
+                    <BookOpen className="w-3.5 h-3.5 text-teal-600" />
+                    <span>{proj.paperCount} saved items</span>
+                  </div>
+                  <div className="flex items-center gap-1 text-[11px] text-gray-400">
+                    <Calendar className="w-3 h-3" />
+                    <span>{formattedDate}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))}
+            );
+          })}
         </div>
       </div>
 
-      {/* Create Project Modal */}
+      {/* Create Workspace Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 text-gray-900 flex flex-col gap-4 animate-in zoom-in-95 duration-150">
@@ -301,9 +311,10 @@ export default function ProjectsPage() {
                 </button>
                 <button
                   type="submit"
-                  className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold shadow-sm"
+                  disabled={isSubmitting}
+                  className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold shadow-sm disabled:opacity-50"
                 >
-                  Create Workspace
+                  {isSubmitting ? "Creating..." : "Create & Open"}
                 </button>
               </div>
             </form>
@@ -313,4 +324,3 @@ export default function ProjectsPage() {
     </div>
   );
 }
-

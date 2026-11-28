@@ -27,6 +27,7 @@ interface PaperDetailPanelProps {
   isInReadingList: boolean;
   onToggleReadingList: (paperId: string) => void;
   onToggleCollection: (paperId: string, collectionId: string) => void;
+  onOpenCollection?: (collectionId: string) => void;
   onOpenNotes: (paperId: string) => void;
   onOpenDeeps: (paperId: string, type: "similar" | "references" | "citations") => void;
   onAuthorClick?: (authorName: string) => void;
@@ -40,6 +41,7 @@ export function PaperDetailPanel({
   isInReadingList,
   onToggleReadingList,
   onToggleCollection,
+  onOpenCollection,
   onOpenNotes,
   onOpenDeeps,
   onAuthorClick,
@@ -134,17 +136,45 @@ export function PaperDetailPanel({
                   collections.map((col) => {
                     const isSaved = savedCollectionIds.includes(col.id);
                     return (
-                      <button
-                        key={col.id}
-                        type="button"
-                        onClick={() => onToggleCollection(paper.id, col.id)}
-                        className="w-full flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
-                      >
-                        <span className="font-medium text-gray-800 truncate">{col.name}</span>
-                        {isSaved && <Check className="w-3.5 h-3.5 text-teal-600" />}
-                      </button>
+                      <div key={col.id} className="flex items-center gap-1">
+                        <button
+                          type="button"
+                          onClick={() => onToggleCollection(paper.id, col.id)}
+                          className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
+                        >
+                          <span className="font-medium text-gray-800 truncate">{col.name}</span>
+                          {isSaved && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                        </button>
+                        {onOpenCollection && (
+                          <button
+                            type="button"
+                            onClick={() => {
+                              setShowCollectionMenu(false);
+                              onOpenCollection(col.id);
+                            }}
+                            className="p-1.5 rounded-lg text-gray-400 hover:text-teal-700 hover:bg-teal-50 transition-colors shrink-0"
+                            title={`Open ${col.name}`}
+                            aria-label={`Open collection ${col.name}`}
+                          >
+                            <ArrowRight className="w-3 h-3" />
+                          </button>
+                        )}
+                      </div>
                     );
                   })
+                )}
+                {onOpenCollection && collections.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowCollectionMenu(false);
+                      onOpenCollection(collections[0].id);
+                    }}
+                    className="w-full mt-1 pt-1.5 border-t border-gray-100 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900 text-left flex items-center justify-between"
+                  >
+                    <span>Browse Collections</span>
+                    <ArrowRight className="w-3 h-3" />
+                  </button>
                 )}
               </div>
             )}

@@ -14,10 +14,13 @@ import {
   Quote,
   Bookmark,
   FolderOpen,
+  Folder,
   AlertCircle,
   ExternalLink,
   X,
   RotateCcw,
+  Plus,
+  Trash2,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
 
@@ -313,11 +316,13 @@ export function CandidateListColumn({
     setShowSettingsModal,
     activeView,
     readingListPapers,
+    activeCollectionPapers,
     openSearchView,
     collections,
     activeCollectionId,
     setActiveCollectionId,
     createCollection,
+    deleteCollection,
     generateGraphFromSeeds,
   } = useWorkspace();
 
@@ -328,16 +333,37 @@ export function CandidateListColumn({
   const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
   const [showAutoSaveMenu, setShowAutoSaveMenu] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
+  const [libraryTab, setLibraryTab] = useState<"reading-list" | "collections">("reading-list");
+  const [showNewLibCol, setShowNewLibCol] = useState(false);
+  const [libColName, setLibColName] = useState("");
+
+  React.useEffect(() => {
+    if (activeCollectionId) {
+      setLibraryTab("collections");
+    }
+  }, [activeCollectionId]);
+
+  React.useEffect(() => {
+    if (activeView === "reading-list" && !activeCollectionId) {
+      setLibraryTab("reading-list");
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [activeView]);
+
+  const activeCollection = useMemo(
+    () => collections.find((c) => c.id === activeCollectionId) || null,
+    [collections, activeCollectionId]
+  );
 
   const selectedSeedPapers = useMemo(() => {
-    const pool = [...searchResults, ...readingListPapers];
+    const pool = [...searchResults, ...readingListPapers, ...activeCollectionPapers];
     const seen = new Set<string>();
     return pool.filter((p) => {
       if (!selectedSeedIds.includes(p.id) || seen.has(p.id)) return false;
       seen.add(p.id);
       return true;
     });
-  }, [searchResults, readingListPapers, selectedSeedIds]);
+  }, [searchResults, readingListPapers, activeCollectionPapers, selectedSeedIds]);
 
   const activeCollectionName = useMemo(
     () => collections.find((c) => c.id === activeCollectionId)?.name || "Auto-save",
@@ -373,9 +399,10 @@ export function CandidateListColumn({
   // Filtered source papers based on active view and local query
   const sourcePapers = useMemo(() => {
     if (isReadingListMode) {
-      if (!localQuery.trim()) return readingListPapers;
+      const baseList = libraryTab === "collections" ? activeCollectionPapers : readingListPapers;
+      if (!localQuery.trim()) return baseList;
       const q = localQuery.toLowerCase();
-      return readingListPapers.filter(
+      return baseList.filter(
         (p) =>
           p.title.toLowerCase().includes(q) ||
           p.authors?.some((a) => a.name.toLowerCase().includes(q)) ||
@@ -384,7 +411,7 @@ export function CandidateListColumn({
       );
     }
     return searchResults;
-  }, [isReadingListMode, readingListPapers, searchResults, localQuery]);
+  }, [isReadingListMode, libraryTab, activeCollectionPapers, readingListPapers, searchResults, localQuery]);
 
   // Sorting
   const sortedPapers = useMemo(() => {
@@ -472,20 +499,132 @@ export function CandidateListColumn({
         </div>
       </div>
 
-      {/* Subheader with Results Count */}
+      {/* Subheader with Results Count / Library Switcher */}
       {isReadingListMode ? (
-        <div className="px-4 py-2 bg-teal-50/80 border-b border-teal-100 flex items-center justify-between text-xs text-teal-800">
-          <span className="font-semibold flex items-center gap-1.5">
-            <Bookmark className="w-3.5 h-3.5 fill-teal-600 text-teal-600" />
-            Reading List ({readingListPapers.length})
-          </span>
-          <button
-            type="button"
-            onClick={openSearchView}
-            className="text-[11px] text-teal-700 hover:text-teal-950 font-medium hover:underline"
-          >
-            Back to Search
-          </button>
+        <div className="bg-teal-50/70 border-b border-teal-100 flex flex-col shrink-0">
+          <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
+            <div className="flex items-center p-0.5 rounded-lg bg-white border border-teal-200/80 shadow-2xs">
+              <button
+                type="button"
+                onClick={() => {
+                  setLibraryTab("reading-list");
+                  setActiveCollectionId(null);
+                  setCurrentPage(1);
+                }}
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                  libraryTab === "reading-list"
+                    ? "bg-teal-600 text-white"
+                    : "text-teal-900 hover:bg-teal-50"
+                }`}
+              >
+                <Bookmark className="w-3 h-3" />
+                <span>Reading List ({readingListPapers.length})</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  setLibraryTab("collections");
+                  if (!activeCollectionId && collections.length > 0) {
+                    setActiveCollectionId(collections[0].id);
+                  }
+                  setCurrentPage(1);
+                }}
+                className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                  libraryTab === "collections"
+                    ? "bg-teal-600 text-white"
+                    : "text-teal-900 hover:bg-teal-50"
+                }`}
+              >
+                <Folder className="w-3 h-3" />
+                <span>Collections ({collections.length})</span>
+              </button>
+            </div>
+            <button
+              type="button"
+              onClick={openSearchView}
+              className="text-[11px] text-teal-700 hover:text-teal-950 font-medium hover:underline shrink-0"
+            >
+              Back to Search
+            </button>
+          </div>
+
+          {libraryTab === "collections" && (
+            <div className="px-3 pb-2.5 flex flex-col gap-1.5 border-t border-teal-100/80 pt-2">
+              <div className="flex flex-wrap items-center gap-1.5">
+                {collections.map((col) => {
+                  const isSel = activeCollectionId === col.id;
+                  return (
+                    <button
+                      key={col.id}
+                      type="button"
+                      onClick={() => {
+                        setActiveCollectionId(col.id);
+                        setCurrentPage(1);
+                      }}
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                        isSel
+                          ? "bg-gray-950 text-white border-gray-950"
+                          : "bg-white text-gray-700 border-gray-200 hover:border-teal-500"
+                      }`}
+                    >
+                      <span className="truncate max-w-[120px]">{col.name}</span>
+                      <span className={`text-[10px] ${isSel ? "text-teal-300" : "text-gray-400"}`}>
+                        ({col.paperIds.length})
+                      </span>
+                    </button>
+                  );
+                })}
+                <button
+                  type="button"
+                  onClick={() => setShowNewLibCol((prev) => !prev)}
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-dashed border-teal-400 text-teal-800 hover:bg-teal-50"
+                >
+                  <Plus className="w-3 h-3" />
+                  <span>New</span>
+                </button>
+                {activeCollection && (
+                  <button
+                    type="button"
+                    onClick={() => deleteCollection(activeCollection.id)}
+                    className="ml-auto p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                    title={`Delete collection ${activeCollection.name}`}
+                    aria-label={`Delete collection ${activeCollection.name}`}
+                  >
+                    <Trash2 className="w-3.5 h-3.5" />
+                  </button>
+                )}
+              </div>
+
+              {showNewLibCol && (
+                <form
+                  onSubmit={(e) => {
+                    e.preventDefault();
+                    if (!libColName.trim()) return;
+                    const createdId = createCollection(libColName.trim());
+                    setLibColName("");
+                    setShowNewLibCol(false);
+                    if (createdId) setActiveCollectionId(createdId);
+                  }}
+                  className="flex items-center gap-1.5"
+                >
+                  <input
+                    type="text"
+                    autoFocus
+                    value={libColName}
+                    onChange={(e) => setLibColName(e.target.value)}
+                    placeholder="Collection name..."
+                    className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-teal-200 bg-white text-[11px] outline-none focus:border-teal-600"
+                  />
+                  <button
+                    type="submit"
+                    className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold hover:bg-teal-700"
+                  >
+                    Add
+                  </button>
+                </form>
+              )}
+            </div>
+          )}
         </div>
       ) : (
         <div className="px-4 py-2 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
@@ -510,26 +649,53 @@ export function CandidateListColumn({
           </>
         ) : paginatedPapers.length === 0 ? (
           isReadingListMode ? (
-            <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
-              <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
-                <Bookmark className="w-6 h-6 stroke-[1.8]" />
+            libraryTab === "collections" ? (
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
+                  <Folder className="w-6 h-6 stroke-[1.8]" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-gray-800">
+                    {collections.length === 0
+                      ? "No collections created yet"
+                      : activeCollection
+                      ? `"${activeCollection.name}" has no saved papers yet`
+                      : "Select a collection above"}
+                  </p>
+                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                    Open any article details card and click &ldquo;+ List&rdquo; to save papers into a collection.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openSearchView}
+                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                >
+                  Explore Literature
+                </button>
               </div>
-              <div className="space-y-1">
-                <p className="text-xs font-bold text-gray-800">
-                  Your reading list is empty
-                </p>
-                <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
-                  Save papers while exploring by clicking &ldquo;Add to List&rdquo; on any article detail panel to access them here.
-                </p>
+            ) : (
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
+                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
+                  <Bookmark className="w-6 h-6 stroke-[1.8]" />
+                </div>
+                <div className="space-y-1">
+                  <p className="text-xs font-bold text-gray-800">
+                    Your reading list is empty
+                  </p>
+                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                    Save papers while exploring by clicking &ldquo;Save&rdquo; on any article detail panel to access them here.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={openSearchView}
+                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                >
+                  Explore Literature
+                </button>
               </div>
-              <button
-                type="button"
-                onClick={openSearchView}
-                className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
-              >
-                Explore Literature
-              </button>
-            </div>
+            )
           ) : (
             <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
               <Search className="w-6 h-6 text-gray-300" />

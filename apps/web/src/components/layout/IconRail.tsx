@@ -8,12 +8,14 @@ import {
   FileCode2,
   BotMessageSquare,
   Bookmark,
+  FolderKanban,
   Settings,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 
 interface IconRailProps {
   onOpenSettings?: () => void;
+  onOpenWorkspaces?: () => void;
   isChatbotOpen?: boolean;
   onToggleChatbot?: () => void;
   readingListCount?: number;
@@ -23,6 +25,7 @@ interface IconRailProps {
 
 export const IconRail: React.FC<IconRailProps> = ({
   onOpenSettings,
+  onOpenWorkspaces,
   isChatbotOpen = false,
   onToggleChatbot,
   readingListCount = 0,
@@ -109,7 +112,7 @@ export const IconRail: React.FC<IconRailProps> = ({
           </button>
         )}
 
-        {/* Reading List (Always visible across all workspaces) */}
+        {/* Library (Reading List & Collections) */}
         <button
           onClick={handleReadingListClick}
           className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative group ${
@@ -117,7 +120,7 @@ export const IconRail: React.FC<IconRailProps> = ({
               ? "bg-teal-50 text-teal-700 font-semibold"
               : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
           }`}
-          title={`Reading List (${readingListCount})`}
+          title={`Library: Reading List (${readingListCount}) & Collections`}
         >
           <Bookmark size={19} strokeWidth={1.8} />
           {isReadingListActive && (
@@ -128,7 +131,22 @@ export const IconRail: React.FC<IconRailProps> = ({
               {readingListCount}
             </span>
           )}
-          <span className="sr-only">Reading List</span>
+          <span className="sr-only">Reading List & Collections</span>
+        </button>
+
+        {/* Workspaces Switcher Popup */}
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenWorkspaces) onOpenWorkspaces();
+            else router.push("/projects");
+          }}
+          className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+          title="Workspaces (Create / Switch)"
+          aria-label="Open Workspaces"
+        >
+          <FolderKanban size={19} strokeWidth={1.8} />
+          <span className="sr-only">Workspaces</span>
         </button>
       </div>
 

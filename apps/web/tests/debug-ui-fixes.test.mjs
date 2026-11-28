@@ -135,5 +135,59 @@ check(
   `Active frontend source removes all Sparkles emoji icons (remaining: ${sparklesFiles.map((p) => path.relative(WEB_ROOT, p)).join(", ") || "none"})`
 );
 
+// 9. Collections viewer in /app & separate Workspaces switcher/creator (Firestore + localStorage)
+const firebaseSrc = fs.readFileSync(path.join(WEB_ROOT, "src/lib/firebase.ts"), "utf-8");
+check(
+  firebaseSrc.includes("getFirestore") && firebaseSrc.includes("export { app, auth, db }"),
+  "firebase.ts initializes and exports Firestore client db alongside auth"
+);
+
+const firestoreWsPath = path.join(WEB_ROOT, "src/lib/firestoreWorkspaces.ts");
+check(fs.existsSync(firestoreWsPath), "firestoreWorkspaces.ts module exists");
+if (fs.existsSync(firestoreWsPath)) {
+  const fwSrc = fs.readFileSync(firestoreWsPath, "utf-8");
+  check(
+    fwSrc.includes('"users"') && fwSrc.includes('"projects"') && fwSrc.includes("shouldPersistToFirestore"),
+    "firestoreWorkspaces.ts scopes Firestore writes to authenticated non-guest users/{uid}/projects"
+  );
+  check(
+    fwSrc.includes("getWorkspaceStorageKeys") && fwSrc.includes("rr_collections"),
+    "firestoreWorkspaces.ts isolates storage keys per workspace while preserving default rr_collections"
+  );
+}
+
+const wsCtxSrc = fs.readFileSync(path.join(WEB_ROOT, "src/context/WorkspaceContext.tsx"), "utf-8");
+check(
+  wsCtxSrc.includes("activeCollectionPapers") &&
+    wsCtxSrc.includes("selectWorkspace") &&
+    wsCtxSrc.includes("createWorkspace") &&
+    wsCtxSrc.includes("openCollectionsView"),
+  "WorkspaceContext exposes activeCollectionPapers, openCollectionsView, and workspace CRUD/switching"
+);
+check(
+  wsCtxSrc.includes("toggleCollection") && wsCtxSrc.includes("saveSavedPapersMap") && wsCtxSrc.includes("rs_active_project_id"),
+  "WorkspaceContext caches full paper metadata inside toggleCollection and syncs rs_active_project_id"
+);
+
+check(
+  candidateColSrc.includes("Collections") &&
+    candidateColSrc.includes("activeCollectionPapers") &&
+    candidateColSrc.includes("setActiveCollectionId"),
+  "CandidateListColumn renders Library Collections switcher and collection papers view"
+);
+
+const wsModalPath = path.join(WEB_ROOT, "src/components/panels/WorkspaceModal.tsx");
+check(fs.existsSync(wsModalPath), "WorkspaceModal.tsx popup component exists");
+check(
+  appPageSrc.includes("WorkspaceModal") && appPageSrc.includes("workspace"),
+  "app/page.tsx mounts WorkspaceModal and honors ?workspace= URL param"
+);
+
+const projectsPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/projects/page.tsx"), "utf-8");
+check(
+  projectsPageSrc.includes("?workspace=") && projectsPageSrc.includes("firestoreWorkspaces"),
+  "projects/page.tsx syncs with firestoreWorkspaces and opens desired /app?workspace= target"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

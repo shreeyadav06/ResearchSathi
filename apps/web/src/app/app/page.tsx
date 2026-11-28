@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, useEffect, useMemo, Suspense } from "react";
+import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
@@ -33,6 +33,8 @@ import { AuthorModal } from "@/components/panels/AuthorModal";
 import { ShareCollectionModal } from "@/components/panels/ShareCollectionModal";
 
 import { SettingsModal } from "@/components/panels/SettingsModal";
+
+import { WorkspaceModal } from "@/components/panels/WorkspaceModal";
 
 import {
 
@@ -150,7 +152,10 @@ function DashboardContent() {
   const router = useRouter();
 
   const initialQ = searchParams.get("q") || "";
-  const initialView = searchParams.get("view");
+  const initialView = searchParams.get("view") || "";
+  const initialCollection = searchParams.get("collection") || "";
+  const initialWorkspace = searchParams.get("workspace") || "";
+  const openWorkspacesParam = searchParams.get("workspaces") === "1";
   const initialSessionId = searchParams.get("session") || undefined;
 
   // Auth User
@@ -317,7 +322,23 @@ function DashboardContent() {
 
     setShowSettingsModal,
 
+    showWorkspaceModal,
+
+    setShowWorkspaceModal,
+
+    workspaces,
+
+    firestoreSynced,
+
+    currentWorkspaceId,
+
     currentWorkspace,
+
+    selectWorkspace,
+
+    createWorkspace,
+
+    deleteWorkspace,
 
     generateGraphFromSeeds,
 
@@ -329,9 +350,13 @@ function DashboardContent() {
 
     openReadingList,
 
+    openCollectionsView,
+
     openSearchView,
 
     readingListPapers,
+
+    activeCollectionPapers,
 
   } = useWorkspace();
 
@@ -345,11 +370,40 @@ function DashboardContent() {
 
   const setSelectedPaper = openPaperDetail;
 
-  // Initial search from URL query parameter
+  // Initial search, collection, or workspace from URL query parameter (run once per query load)
+  const didBootstrapQueryRef = useRef(false);
+  const prevInitialWsRef = useRef(initialWorkspace);
 
   useEffect(() => {
+    if (prevInitialWsRef.current !== initialWorkspace) {
+      prevInitialWsRef.current = initialWorkspace;
+      if (initialWorkspace) {
+        selectWorkspace(initialWorkspace);
+      }
+    }
 
-    if (initialView === "reading-list") {
+    if (didBootstrapQueryRef.current) return;
+    didBootstrapQueryRef.current = true;
+
+    if (openWorkspacesParam) {
+
+      setShowWorkspaceModal(true);
+
+    }
+
+    if (initialCollection) {
+
+      openCollectionsView(initialCollection);
+
+      setActiveTab("candidates");
+
+    } else if (initialView === "collections") {
+
+      openCollectionsView(null);
+
+      setActiveTab("candidates");
+
+    } else if (initialView === "reading-list") {
 
       openReadingList();
 
@@ -363,7 +417,18 @@ function DashboardContent() {
 
     }
 
-  }, [initialView, initialQ, openReadingList, performSearch]);
+  }, [
+    initialWorkspace,
+    openWorkspacesParam,
+    initialCollection,
+    initialView,
+    initialQ,
+    selectWorkspace,
+    setShowWorkspaceModal,
+    openCollectionsView,
+    openReadingList,
+    performSearch,
+  ]);
 
   // Keep activeTab aligned with column states
 
@@ -489,11 +554,13 @@ function DashboardContent() {
 
     if (activeView === "reading-list") {
 
-      if (readingListPapers.length === 0) return { nodes: [], edges: [] };
+      const libraryPool = activeCollectionId ? activeCollectionPapers : readingListPapers;
+
+      if (libraryPool.length === 0) return { nodes: [], edges: [] };
 
       return {
 
-        nodes: readingListPapers.map((p, idx) => ({
+        nodes: libraryPool.map((p, idx) => ({
 
           id: p.id,
 
@@ -513,9 +580,9 @@ function DashboardContent() {
 
         })),
 
-        edges: readingListPapers.length >= 2 ? [
+        edges: libraryPool.length >= 2 ? [
 
-          { id: "e1", source: readingListPapers[0].id, target: readingListPapers[1].id, type: "cites" as const }
+          { id: "e1", source: libraryPool[0].id, target: libraryPool[1].id, type: "cites" as const }
 
         ] : [],
 
@@ -559,7 +626,7 @@ function DashboardContent() {
 
     };
 
-  }, [activeView, readingListPapers, graphData, searchResults, selectedSeedIds]);
+  }, [activeView, readingListPapers, activeCollectionId, activeCollectionPapers, graphData, searchResults, selectedSeedIds]);
 
   // Deep dive papers resolution
 
@@ -642,6 +709,8 @@ function DashboardContent() {
         <IconRail
 
           onOpenSettings={() => setShowSettingsModal(true)}
+
+          onOpenWorkspaces={() => setShowWorkspaceModal(true)}
 
           isChatbotOpen={isChatbotOpen}
 
@@ -775,7 +844,9 @@ function DashboardContent() {
 
                   onSelectPaper={(paperId) => {
 
-                    const pool = activeView === "reading-list" ? readingListPapers : searchResults;
+                    const pool = activeView === "reading-list"
+                      ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
+                      : searchResults;
 
                     const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
 
@@ -876,6 +947,8 @@ function DashboardContent() {
                       onToggleReadingList={toggleReadingList}
 
                       onToggleCollection={toggleCollection}
+
+                      onOpenCollection={(cid) => openCollectionsView(cid)}
 
                       onOpenNotes={() => {}}
 
@@ -981,6 +1054,28 @@ function DashboardContent() {
             logoutUser();
             router.push("/login");
           }}
+
+        />
+
+      )}
+
+      {showWorkspaceModal && (
+
+        <WorkspaceModal
+
+          workspaces={workspaces}
+
+          currentWorkspaceId={currentWorkspaceId}
+
+          firestoreSynced={firestoreSynced}
+
+          onSelectWorkspace={(wsId) => selectWorkspace(wsId)}
+
+          onCreateWorkspace={createWorkspace}
+
+          onDeleteWorkspace={deleteWorkspace}
+
+          onClose={() => setShowWorkspaceModal(false)}
 
         />
 
