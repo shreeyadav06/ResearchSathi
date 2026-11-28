@@ -6,7 +6,6 @@ import {
   Search,
   ChevronDown,
   Check,
-  Sparkles,
   Share2,
   SlidersHorizontal,
   Settings,
@@ -375,7 +374,6 @@ export function Navbar({
                     onClick={() => setShowUserDropdown(false)}
                     className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100/80 text-left transition-colors mb-1"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600 shrink-0" />
                     Sign Up Free (Unlimited)
                   </Link>
                 )}
@@ -395,7 +393,6 @@ export function Navbar({
                   onClick={() => setShowUserDropdown(false)}
                   className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-teal-600" />
                   Upgrade to Institutional
                 </Link>
               </div>

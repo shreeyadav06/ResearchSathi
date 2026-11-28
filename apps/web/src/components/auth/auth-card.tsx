@@ -4,7 +4,7 @@ import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
-import { CheckCircle2, ArrowLeft, Loader2, UserCheck, Sparkles } from "lucide-react";
+import { CheckCircle2, ArrowLeft, Loader2, UserCheck } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
 import {
   loginUser,

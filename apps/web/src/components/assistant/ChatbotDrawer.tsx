@@ -4,7 +4,6 @@ import React, { useState, useRef, useEffect } from "react";
 import {
   X,
   Send,
-  Sparkles,
   BookOpen,
   Loader2,
   FileText,
@@ -426,7 +425,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           onClick={() => handleSendMessage("Summarize key findings and empirical methodology")}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
-          <Sparkles size={11} />
+          <FileText size={11} />
           <span>Summarize</span>
         </button>
         <button

@@ -117,5 +117,23 @@ check(
   "ChatbotDrawer and CandidateListColumn support interactive resized widths"
 );
 
+const detailPanelSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/panels/PaperDetailPanel.tsx"), "utf-8");
+function walkTsFiles(dir) {
+  let out = [];
+  for (const ent of fs.readdirSync(dir, { withFileTypes: true })) {
+    const p = path.join(dir, ent.name);
+    if (ent.isDirectory()) out = out.concat(walkTsFiles(p));
+    else if (/\.(ts|tsx)$/.test(ent.name)) out.push(p);
+  }
+  return out;
+}
+const sparklesFiles = walkTsFiles(path.join(WEB_ROOT, "src")).filter((p) =>
+  /\bSparkles\b/.test(fs.readFileSync(p, "utf-8"))
+);
+check(
+  !candidateColSrc.includes("Sparkles") && !detailPanelSrc.includes("Sparkles") && sparklesFiles.length === 0,
+  `Active frontend source removes all Sparkles emoji icons (remaining: ${sparklesFiles.map((p) => path.relative(WEB_ROOT, p)).join(", ") || "none"})`
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

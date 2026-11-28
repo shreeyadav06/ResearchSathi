@@ -12,7 +12,6 @@ import {
   FileText,
   CheckCircle2,
   Filter,
-  Sparkles,
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";

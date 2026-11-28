@@ -13,7 +13,6 @@ import {
   Check,
   Quote,
   Bookmark,
-  Sparkles,
   FolderOpen,
   AlertCircle,
   ExternalLink,
@@ -533,7 +532,7 @@ export function CandidateListColumn({
             </div>
           ) : (
             <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
-              <Sparkles className="w-6 h-6 text-gray-300" />
+              <Search className="w-6 h-6 text-gray-300" />
               <p className="text-xs font-semibold text-gray-600">
                 No candidate articles found.
               </p>
@@ -676,7 +675,6 @@ export function CandidateListColumn({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
                 <span>Find Related Articles</span>
               </>
             )}

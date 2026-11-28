@@ -12,7 +12,6 @@ import {
   FileText,
   ChevronDown,
   ChevronUp,
-  Sparkles,
   GitFork,
   ArrowRight,
   Check,
@@ -336,7 +335,6 @@ export function PaperDetailPanel({
       {/* Sticky Bottom Discovery Tray: "Dive deeper on this article" */}
       <div className="p-4 border-t border-gray-200 bg-gray-50/80 shrink-0 flex flex-col gap-2">
         <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
-          <Sparkles className="w-3.5 h-3.5 text-teal-600" />
           Dive deeper on this article
         </div>
 

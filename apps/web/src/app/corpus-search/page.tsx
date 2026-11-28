@@ -9,7 +9,6 @@ import {
   UploadCloud,
   CheckCircle2,
   Filter,
-  Sparkles,
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
@@ -316,7 +315,6 @@ export default function CorpusSearchPage() {
                     href={`/app?q=${encodeURIComponent(paper.title)}`}
                     className="px-3 py-1.5 rounded-xl border border-gray-300 hover:border-black bg-white text-gray-900 font-semibold text-xs flex items-center gap-1.5 transition-colors"
                   >
-                    <Sparkles className="w-3.5 h-3.5 text-teal-600" />
                     <span>Explore Graph</span>
                   </Link>
 

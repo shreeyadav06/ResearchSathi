@@ -2,7 +2,7 @@
 
 import { useState, useEffect } from "react";
 import Link from "next/link";
-import { X, Sparkles } from "lucide-react";
+import { X } from "lucide-react";
 
 export function AnnouncementBanner() {
   const [dismissed, setDismissed] = useState(true); // default hidden to prevent hydration flash
@@ -32,7 +32,6 @@ export function AnnouncementBanner() {
     >
       <div className="flex items-center justify-center flex-1 gap-2 flex-wrap text-center">
         <span className="inline-flex items-center gap-1 bg-emerald-500/20 text-emerald-300 border border-emerald-400/30 px-2 py-0.5 rounded text-[11px] font-bold uppercase tracking-wider">
-          <Sparkles className="w-3 h-3 text-emerald-400" />
           New Talk
         </span>
         <span className="text-gray-300">

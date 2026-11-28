@@ -12,7 +12,6 @@ import {
   Check,
   UserCheck,
   Clock,
-  Sparkles,
   LogOut,
 } from "lucide-react";
 import { User as UserType, getGuestUsageStatus } from "@/lib/auth";
@@ -212,7 +211,7 @@ export function SettingsModal({
 
                   <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs">
                     <div className="font-bold flex items-center gap-1.5 mb-1 text-amber-900">
-                      <Sparkles className="w-3.5 h-3.5 text-amber-600 shrink-0" /> Keep your collections forever
+                      Keep your collections forever
                     </div>
                     <p className="text-[11px] text-amber-800 leading-relaxed mb-3">
                       Guest mode is temporary. Create a free researcher account or sign in with Google to save your literature maps, reading lists, and Zotero sync indefinitely.

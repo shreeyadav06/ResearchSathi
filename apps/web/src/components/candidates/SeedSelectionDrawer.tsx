@@ -7,7 +7,6 @@ import {
   FolderPlus,
   ChevronUp,
   X,
-  Sparkles,
   Check,
   RotateCcw,
   BookOpen,
@@ -238,7 +237,6 @@ export function SeedSelectionDrawer({
         {!isBannerDismissed && (
           <div className="mb-4 p-3 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] flex items-start justify-between gap-2.5 shadow-sm">
             <div className="flex items-start gap-2.5">
-              <Sparkles className="w-4 h-4 text-[#065f46] shrink-0 mt-0.5" />
               <p className="text-xs font-medium leading-relaxed">
                 Select articles to help your next search find more accurate results.
               </p>
@@ -702,7 +700,6 @@ export function SeedSelectionDrawer({
               </>
             ) : (
               <>
-                <Sparkles className="w-3.5 h-3.5" />
                 <span>Find Related Articles</span>
               </>
             )}
@@ -716,7 +713,6 @@ export function SeedSelectionDrawer({
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-teal-600" />
                 <h3 className="text-base font-bold text-gray-950">
                   How Seeding Works
                 </h3>

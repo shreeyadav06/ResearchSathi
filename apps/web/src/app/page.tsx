@@ -14,7 +14,6 @@ import {
   Compass,
   FileCode2,
   LogOut,
-  Sparkles,
   ExternalLink,
   ChevronRight,
   Menu,

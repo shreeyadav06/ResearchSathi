@@ -11,7 +11,6 @@ import {
   ArrowRight,
   FileText,
   MessageSquare,
-  Sparkles,
   ExternalLink,
   Code2,
 } from "lucide-react";

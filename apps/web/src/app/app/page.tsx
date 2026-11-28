@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
-import { Check, Sparkles, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal } from "lucide-react";
 
 import { WorkspaceProvider, useWorkspace } from "@/context/WorkspaceContext";
 
@@ -127,7 +127,7 @@ import { getStoredUser, logoutUser, getGuestUsageStatus, subscribeToAuth, User }
 
  *   Selected Pill Theme: bg-teal-50/40 border-teal-500, bg-teal-500 hover:bg-teal-600
 
- *   Drawer Action Button: Find Related Articles, <Sparkles className=
+ *   Drawer Action Button: Find Related Articles
 
  *   Drawer Structure: border-t border-gray-200 bg-white shrink-0, shadow-lg, flex items-center justify-between
 

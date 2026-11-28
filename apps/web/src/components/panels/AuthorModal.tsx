@@ -1,6 +1,6 @@
 "use client";
 
-import { X, Award, BookOpen, Quote, ExternalLink, Sparkles } from "lucide-react";
+import { X, Award, BookOpen, Quote, ExternalLink } from "lucide-react";
 import { MOCK_PAPERS } from "@/lib/mock-data";
 
 interface AuthorModalProps {
@@ -36,7 +36,7 @@ export function AuthorModal({ authorName, onClose, onExploreAuthor }: AuthorModa
             </div>
             <div>
               <div className="inline-flex items-center gap-1 text-[10px] font-bold text-teal-800 uppercase tracking-wider mb-0.5">
-                <Sparkles className="w-3 h-3 text-teal-600" /> Academic Author
+                Academic Author
               </div>
               <h3 className="text-xl font-extrabold text-gray-950">{authorName}</h3>
               <p className="text-xs text-gray-500">{institution}</p>

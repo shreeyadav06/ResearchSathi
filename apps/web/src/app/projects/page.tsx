@@ -11,7 +11,6 @@ import {
   Plus,
   X,
   ArrowRight,
-  Sparkles,
   ExternalLink,
   Code2,
   GitFork,
