@@ -100,8 +100,12 @@ if (fs.existsSync(resizeHandlePath)) {
   check(rhSrc.includes("onDoubleClick") && rhSrc.includes("cursor-col-resize"), "ResizeHandle supports col-resize drag and double-click reset");
 }
 check(
-  appPageSrc.includes("ResizeHandle") && appPageSrc.includes("rs_panel_widths"),
+  appPageSrc.includes("ResizeHandle") && appPageSrc.includes("rs_panel_widths_v2"),
   "app/page.tsx wires ResizeHandle splitters and persisted panel widths"
+);
+check(
+  appPageSrc.includes("openColCount") && appPageSrc.includes("equalColW"),
+  "app/page.tsx computes equal default column width across open 3 or 4 sections"
 );
 const cytoSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/graph/CytoscapeGraph.tsx"), "utf-8");
 check(

@@ -159,9 +159,7 @@ function DashboardContent() {
 
   const [isChatbotOpen, setIsChatbotOpen] = useState(Boolean(initialSessionId));
 
-  const DEFAULT_PANEL_WIDTHS = { candidates: 290, detail: 330, chat: 330 };
-
-  const [panelWidths, setPanelWidths] = useState(DEFAULT_PANEL_WIDTHS);
+  const [customWidths, setCustomWidths] = useState<{ candidates: number; detail: number; chat: number } | null>(null);
 
   const [viewportWidth, setViewportWidth] = useState(1280);
 
@@ -169,7 +167,7 @@ function DashboardContent() {
 
     try {
 
-      const saved = localStorage.getItem("rs_panel_widths_v1");
+      const saved = localStorage.getItem("rs_panel_widths_v2");
 
       if (saved) {
 
@@ -177,13 +175,13 @@ function DashboardContent() {
 
         if (parsed && typeof parsed.candidates === "number") {
 
-          setPanelWidths({
+          setCustomWidths({
 
-            candidates: Math.max(200, Math.min(600, parsed.candidates)),
+            candidates: Math.max(200, Math.min(700, parsed.candidates)),
 
-            detail: Math.max(220, Math.min(640, parsed.detail || 330)),
+            detail: Math.max(220, Math.min(700, parsed.detail || 340)),
 
-            chat: Math.max(250, Math.min(640, parsed.chat || 330)),
+            chat: Math.max(250, Math.min(700, parsed.chat || 340)),
 
           });
 
@@ -203,11 +201,19 @@ function DashboardContent() {
 
   }, []);
 
-  const persistWidths = (next: { candidates: number; detail: number; chat: number }) => {
+  const persistWidths = (next: { candidates: number; detail: number; chat: number } | null) => {
 
     try {
 
-      localStorage.setItem("rs_panel_widths_v1", JSON.stringify(next));
+      if (next) {
+
+        localStorage.setItem("rs_panel_widths_v2", JSON.stringify(next));
+
+      } else {
+
+        localStorage.removeItem("rs_panel_widths_v2");
+
+      }
 
     } catch {}
 
@@ -215,9 +221,9 @@ function DashboardContent() {
 
   const resetPanelWidths = () => {
 
-    setPanelWidths(DEFAULT_PANEL_WIDTHS);
+    setCustomWidths(null);
 
-    persistWidths(DEFAULT_PANEL_WIDTHS);
+    persistWidths(null);
 
   };
 
@@ -383,9 +389,27 @@ function DashboardContent() {
 
   const availWidth = Math.max(600, viewportWidth - 56);
 
+  const openColCount = showOnboarding
+
+    ? (isChatbotOpen ? 2 : 1)
+
+    : 2 + (detailVisible ? 1 : 0) + (isChatbotOpen ? 1 : 0);
+
+  const equalColW = showOnboarding
+
+    ? Math.min(380, Math.floor(availWidth * 0.35))
+
+    : Math.floor(availWidth / openColCount);
+
+  const desiredChatW = customWidths ? customWidths.chat : equalColW;
+
+  const desiredCandW = customWidths ? customWidths.candidates : equalColW;
+
+  const desiredDetailW = customWidths ? customWidths.detail : equalColW;
+
   const effectiveChatW = isChatbotOpen
 
-    ? Math.max(250, Math.min(panelWidths.chat, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0)))
+    ? Math.max(250, Math.min(desiredChatW, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0)))
 
     : 0;
 
@@ -395,29 +419,25 @@ function DashboardContent() {
 
     ? 0
 
-    : Math.max(200, Math.min(panelWidths.candidates, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? 220 : 0)));
+    : Math.max(200, Math.min(desiredCandW, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? 220 : 0)));
 
   const effectiveDetailW = detailVisible
 
-    ? Math.max(220, Math.min(panelWidths.detail, canvasAvailW - effectiveCandW - MIN_GRAPH_PX))
+    ? Math.max(220, Math.min(desiredDetailW, canvasAvailW - effectiveCandW - MIN_GRAPH_PX))
 
     : 0;
 
-  const isResized =
-
-    panelWidths.candidates !== DEFAULT_PANEL_WIDTHS.candidates ||
-
-    panelWidths.detail !== DEFAULT_PANEL_WIDTHS.detail ||
-
-    panelWidths.chat !== DEFAULT_PANEL_WIDTHS.chat;
+  const isResized = customWidths !== null;
 
   const handleResizeCandidates = (deltaX: number) => {
 
-    setPanelWidths((prev) => {
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
 
       const maxC = Math.max(200, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? effectiveDetailW : 0));
 
-      const next = { ...prev, candidates: Math.max(200, Math.min(maxC, prev.candidates + deltaX)) };
+      const next = { ...base, candidates: Math.max(200, Math.min(maxC, base.candidates + deltaX)) };
 
       persistWidths(next);
 
@@ -429,11 +449,13 @@ function DashboardContent() {
 
   const handleResizeDetail = (deltaX: number) => {
 
-    setPanelWidths((prev) => {
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
 
       const maxD = Math.max(220, canvasAvailW - effectiveCandW - MIN_GRAPH_PX);
 
-      const next = { ...prev, detail: Math.max(220, Math.min(maxD, prev.detail - deltaX)) };
+      const next = { ...base, detail: Math.max(220, Math.min(maxD, base.detail - deltaX)) };
 
       persistWidths(next);
 
@@ -445,11 +467,13 @@ function DashboardContent() {
 
   const handleResizeChat = (deltaX: number) => {
 
-    setPanelWidths((prev) => {
+    setCustomWidths((prev) => {
+
+      const base = prev ?? { candidates: equalColW, detail: equalColW, chat: equalColW };
 
       const maxCh = Math.max(250, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0));
 
-      const next = { ...prev, chat: Math.max(250, Math.min(maxCh, prev.chat - deltaX)) };
+      const next = { ...base, chat: Math.max(250, Math.min(maxCh, base.chat - deltaX)) };
 
       persistWidths(next);
 
