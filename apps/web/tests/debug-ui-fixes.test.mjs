@@ -255,6 +255,22 @@ check(
   fwLibSrc.includes("sanitizeAuthor") && wsLibSrc.includes("buildFallbackSavedPaper"),
   "Firestore savedPapers strips undefined fields and WorkspaceContext recovers legacy saved IDs"
 );
+check(
+  candidateColSrc.includes("data-paper-id") &&
+    candidateColSrc.includes("scrollIntoView") &&
+    candidateColSrc.includes("rr:locate-paper") &&
+    appPageSrc.includes("rr:locate-paper"),
+  "Graph node selection auto-paginates and scrolls left list to highlight clicked paper"
+);
+
+const splitPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/split-academic-workspace/page.tsx"), "utf-8");
+const overleafCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/overleaf.css"), "utf-8");
+check(
+  splitPageSrc.includes("overleaf.css") &&
+    overleafCssSrc.includes(".ol-preview-header") &&
+    overleafCssSrc.includes(".ol-ref-view-banner"),
+  "Split Overleaf route statically loads overleaf.css and defines preview/reference header styles"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

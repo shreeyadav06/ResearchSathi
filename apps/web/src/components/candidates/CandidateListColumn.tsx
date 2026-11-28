@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useMemo, useCallback } from "react";
+import React, { useState, useMemo, useCallback, useRef, useEffect } from "react";
 import { Paper } from "@/types";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import {
@@ -130,21 +130,28 @@ export function CandidateCard({
 
   return (
     <div
+      data-paper-id={paper.id}
+      data-active-paper={isActive ? "true" : "false"}
       onClick={() => onOpenDetail(paper)}
       className={`p-4 rounded-2xl border transition-all cursor-pointer relative flex flex-col gap-2 group select-text ${
         isActive
-          ? "bg-[#eff6ff] border-[#93c5fd] shadow-sm ring-1 ring-[#93c5fd]"
+          ? "bg-[#eff6ff] border-2 border-[#2563eb] shadow-md ring-2 ring-[#3b82f6]/25"
           : isSelectedSeed
           ? "bg-teal-50/40 border-teal-500 shadow-sm"
           : "bg-white border-gray-200 hover:border-black hover:shadow-md shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
       }`}
     >
-      {/* Header Row: Author Pill, Incomplete Badge, Selection Radio */}
+      {/* Header Row: Author Pill, Selected Badge, Incomplete Badge, Selection Radio */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
           <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-[11px] font-bold">
             {firstAuthor} {paper.year}
           </span>
+          {isActive && (
+            <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold tracking-wide">
+              Selected
+            </span>
+          )}
           {paper.pdfUrl && (
             <a
               href={paper.pdfUrl}
@@ -445,6 +452,64 @@ export function CandidateListColumn({
     return sortedPapers.slice(start, start + pageSize);
   }, [sortedPapers, currentPage, pageSize]);
 
+  const feedContainerRef = useRef<HTMLDivElement>(null);
+  const lastSyncedActiveIdRef = useRef<string | null>(null);
+  const [locateTick, setLocateTick] = useState(0);
+
+  // Re-trigger page jump & scroll even when clicking the already-selected node on the graph
+  useEffect(() => {
+    if (typeof window === "undefined") return;
+    const onLocate = () => {
+      lastSyncedActiveIdRef.current = null;
+      setLocateTick((t) => t + 1);
+    };
+    window.addEventListener("rr:locate-paper", onLocate);
+    return () => window.removeEventListener("rr:locate-paper", onLocate);
+  }, []);
+
+  // Auto-jump pagination and scroll active node's paper card into view on selection change
+  useEffect(() => {
+    const activeId = activePaper?.id ?? null;
+    if (!activeId) {
+      lastSyncedActiveIdRef.current = null;
+      return;
+    }
+    if (lastSyncedActiveIdRef.current === activeId) return;
+
+    const targetIndex = sortedPapers.findIndex((p) => p.id === activeId);
+    if (targetIndex === -1) {
+      if (isReadingListMode && libraryFilter.trim() && libraryBaseList.some((p) => p.id === activeId)) {
+        setLibraryFilter("");
+      }
+      return;
+    }
+
+    const targetPage = Math.floor(targetIndex / pageSize) + 1;
+    if (currentPage !== targetPage) {
+      setCurrentPage(targetPage);
+      return;
+    }
+
+    lastSyncedActiveIdRef.current = activeId;
+    const scrollTarget = () => {
+      const container = feedContainerRef.current;
+      if (!container) return;
+      const cards = container.querySelectorAll<HTMLElement>("[data-paper-id]");
+      for (const card of Array.from(cards)) {
+        if (card.dataset.paperId === activeId) {
+          card.scrollIntoView({ block: "center" });
+          break;
+        }
+      }
+    };
+    const frame = requestAnimationFrame(scrollTarget);
+    const timer = window.setTimeout(scrollTarget, 120);
+    return () => {
+      cancelAnimationFrame(frame);
+      window.clearTimeout(timer);
+    };
+  }, [activePaper?.id, sortedPapers, pageSize, currentPage, isReadingListMode, libraryFilter, libraryBaseList, locateTick]);
+
   return (
     <div
       style={style}
@@ -678,7 +743,10 @@ export function CandidateListColumn({
       )}
 
       {/* Candidate Cards Scrollable Feed */}
-      <div className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5">
+      <div
+        ref={feedContainerRef}
+        className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5"
+      >
         {isSearching ? (
           <>
             <CandidateSkeletonCard />

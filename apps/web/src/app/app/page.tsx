@@ -209,7 +209,7 @@ function DashboardContent() {
 
       }
 
-    } catch {}
+    } catch { }
 
     const syncVw = () => setViewportWidth(window.innerWidth);
 
@@ -235,7 +235,7 @@ function DashboardContent() {
 
       }
 
-    } catch {}
+    } catch { }
 
   };
 
@@ -713,7 +713,7 @@ function DashboardContent() {
 
       />
 
-            {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
+      {/* 2. Main Workspace Layout: Icon Rail + 3-Column Canvas + Far-Right Chatbot Drawer */}
 
       <div className="flex-1 flex overflow-hidden relative">
 
@@ -856,15 +856,21 @@ function DashboardContent() {
                   onResetLayout={resetPanelWidths}
 
                   onSelectPaper={(paperId) => {
-
                     const pool = activeView === "reading-list"
                       ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
                       : searchResults;
 
                     const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
 
-                    if (p) openPaperDetail(p as any);
-
+                    if (p) {
+                      if (!columns.candidateListOpen) {
+                        setCandidateListOpen(true);
+                      }
+                      openPaperDetail(p as any);
+                      if (typeof window !== "undefined") {
+                        window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
+                      }
+                    }
                   }}
 
                 />
@@ -963,7 +969,7 @@ function DashboardContent() {
 
                       onOpenCollection={(cid) => openCollectionsView(cid)}
 
-                      onOpenNotes={() => {}}
+                      onOpenNotes={() => { }}
 
                       onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
 
@@ -1059,7 +1065,7 @@ function DashboardContent() {
 
           openAccessOnly={false}
 
-          onUpdateFilters={() => {}}
+          onUpdateFilters={() => { }}
 
           onClose={() => setShowSettingsModal(false)}
 

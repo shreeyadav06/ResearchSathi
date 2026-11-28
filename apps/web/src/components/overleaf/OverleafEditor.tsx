@@ -231,9 +231,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
       {/* Editor Header Bar */}
       <div className="ol-editor-header">
         <div className="ol-editor-breadcrumb">
-          <FileCode size={14} color="#0284c7" />
-          <span>Editor</span>
-          <span>/</span>
+          <FileCode size={14} color="#0284c7" className="shrink-0" />
           <strong>{activeFile}</strong>
           <button
             onClick={() => {
@@ -250,24 +248,27 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
               background: "rgba(2, 132, 199, 0.08)",
               border: "1px solid rgba(2, 132, 199, 0.25)",
               borderRadius: "4px",
-              padding: "2px 8px",
-              fontSize: "11px",
-              fontWeight: 500,
+              padding: "2px 6px",
+              fontSize: "10.5px",
+              fontWeight: 600,
               color: "#0284c7",
               cursor: "pointer",
-              marginLeft: "10px"
+              marginLeft: "4px",
+              whiteSpace: "nowrap",
+              flexShrink: 0,
             }}
           >
             Select All
           </button>
         </div>
 
-        <div className="ol-editor-metrics">
-          <span>{lines} lines</span>
-          <span>•</span>
-          <span>{words} words</span>
-          <span>•</span>
-          <span>{activeContent.length} chars</span>
+        <div
+          className="ol-editor-metrics"
+          title={`${lines} lines • ${words} words • ${activeContent.length} chars`}
+        >
+          <span>{lines}L</span>
+          <span>·</span>
+          <span>{words}W</span>
         </div>
       </div>
 
