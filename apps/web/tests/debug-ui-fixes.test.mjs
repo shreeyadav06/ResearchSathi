@@ -91,5 +91,27 @@ check(paperIdSrc.includes("404"), "/api/papers/[id] returns 404 when paper is mi
 const nextCfgSrc = fs.readFileSync(path.join(WEB_ROOT, "next.config.mjs"), "utf-8");
 check(nextCfgSrc.includes("X-Frame-Options") && nextCfgSrc.includes("X-Content-Type-Options"), "next.config.mjs sets HTTP security headers");
 
+// 7. Resizable workspace panels (Search Results, Graph, Detail/Cascade, Copilot Drawer)
+const resizeHandlePath = path.join(WEB_ROOT, "src/components/layout/ResizeHandle.tsx");
+check(fs.existsSync(resizeHandlePath), "Reusable ResizeHandle.tsx splitter component exists");
+if (fs.existsSync(resizeHandlePath)) {
+  const rhSrc = fs.readFileSync(resizeHandlePath, "utf-8");
+  check(rhSrc.includes('role="separator"') && rhSrc.includes('aria-orientation="vertical"'), "ResizeHandle implements accessible vertical separator semantics");
+  check(rhSrc.includes("onDoubleClick") && rhSrc.includes("cursor-col-resize"), "ResizeHandle supports col-resize drag and double-click reset");
+}
+check(
+  appPageSrc.includes("ResizeHandle") && appPageSrc.includes("rs_panel_widths"),
+  "app/page.tsx wires ResizeHandle splitters and persisted panel widths"
+);
+const cytoSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/graph/CytoscapeGraph.tsx"), "utf-8");
+check(
+  cytoSrc.includes("ResizeObserver") && cytoSrc.includes(".resize()"),
+  "CytoscapeGraph syncs canvas via direct ResizeObserver during live drag resize"
+);
+check(
+  chatbotSrc.includes("widthPx") && candidateColSrc.includes("style"),
+  "ChatbotDrawer and CandidateListColumn support interactive resized widths"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

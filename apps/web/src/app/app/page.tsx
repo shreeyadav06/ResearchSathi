@@ -16,6 +16,8 @@ import { ChatbotDrawer } from "@/components/assistant/ChatbotDrawer";
 
 import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
 
+import { ResizeHandle } from "@/components/layout/ResizeHandle";
+
 import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
@@ -156,6 +158,68 @@ function DashboardContent() {
   const [user, setUser] = useState<User | null>(null);
 
   const [isChatbotOpen, setIsChatbotOpen] = useState(Boolean(initialSessionId));
+
+  const DEFAULT_PANEL_WIDTHS = { candidates: 290, detail: 330, chat: 330 };
+
+  const [panelWidths, setPanelWidths] = useState(DEFAULT_PANEL_WIDTHS);
+
+  const [viewportWidth, setViewportWidth] = useState(1280);
+
+  useEffect(() => {
+
+    try {
+
+      const saved = localStorage.getItem("rs_panel_widths_v1");
+
+      if (saved) {
+
+        const parsed = JSON.parse(saved);
+
+        if (parsed && typeof parsed.candidates === "number") {
+
+          setPanelWidths({
+
+            candidates: Math.max(200, Math.min(600, parsed.candidates)),
+
+            detail: Math.max(220, Math.min(640, parsed.detail || 330)),
+
+            chat: Math.max(250, Math.min(640, parsed.chat || 330)),
+
+          });
+
+        }
+
+      }
+
+    } catch {}
+
+    const syncVw = () => setViewportWidth(window.innerWidth);
+
+    syncVw();
+
+    window.addEventListener("resize", syncVw);
+
+    return () => window.removeEventListener("resize", syncVw);
+
+  }, []);
+
+  const persistWidths = (next: { candidates: number; detail: number; chat: number }) => {
+
+    try {
+
+      localStorage.setItem("rs_panel_widths_v1", JSON.stringify(next));
+
+    } catch {}
+
+  };
+
+  const resetPanelWidths = () => {
+
+    setPanelWidths(DEFAULT_PANEL_WIDTHS);
+
+    persistWidths(DEFAULT_PANEL_WIDTHS);
+
+  };
 
   useEffect(() => {
     const u = getStoredUser();
@@ -312,6 +376,88 @@ function DashboardContent() {
   }, [searchResults.length, columns.candidateListOpen, activeView]);
 
   const showOnboarding = activeView !== "reading-list" && searchResults.length === 0 && !isSearching && !columns.candidateListOpen && activeTab === "onboarding";
+
+  const detailVisible = Boolean((columns.deepDiveOpen && activePaper && deepDiveMode) || (columns.detailOpen && activePaper));
+
+  const MIN_GRAPH_PX = 200;
+
+  const availWidth = Math.max(600, viewportWidth - 56);
+
+  const effectiveChatW = isChatbotOpen
+
+    ? Math.max(250, Math.min(panelWidths.chat, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0)))
+
+    : 0;
+
+  const canvasAvailW = Math.max(400, availWidth - effectiveChatW);
+
+  const effectiveCandW = showOnboarding
+
+    ? 0
+
+    : Math.max(200, Math.min(panelWidths.candidates, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? 220 : 0)));
+
+  const effectiveDetailW = detailVisible
+
+    ? Math.max(220, Math.min(panelWidths.detail, canvasAvailW - effectiveCandW - MIN_GRAPH_PX))
+
+    : 0;
+
+  const isResized =
+
+    panelWidths.candidates !== DEFAULT_PANEL_WIDTHS.candidates ||
+
+    panelWidths.detail !== DEFAULT_PANEL_WIDTHS.detail ||
+
+    panelWidths.chat !== DEFAULT_PANEL_WIDTHS.chat;
+
+  const handleResizeCandidates = (deltaX: number) => {
+
+    setPanelWidths((prev) => {
+
+      const maxC = Math.max(200, canvasAvailW - MIN_GRAPH_PX - (detailVisible ? effectiveDetailW : 0));
+
+      const next = { ...prev, candidates: Math.max(200, Math.min(maxC, prev.candidates + deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
+
+  const handleResizeDetail = (deltaX: number) => {
+
+    setPanelWidths((prev) => {
+
+      const maxD = Math.max(220, canvasAvailW - effectiveCandW - MIN_GRAPH_PX);
+
+      const next = { ...prev, detail: Math.max(220, Math.min(maxD, prev.detail - deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
+
+  const handleResizeChat = (deltaX: number) => {
+
+    setPanelWidths((prev) => {
+
+      const maxCh = Math.max(250, availWidth - MIN_GRAPH_PX - (showOnboarding ? 0 : 200) - (detailVisible ? 220 : 0));
+
+      const next = { ...prev, chat: Math.max(250, Math.min(maxCh, prev.chat - deltaX)) };
+
+      persistWidths(next);
+
+      return next;
+
+    });
+
+  };
 
   // Build effective graph data if not yet fetched from recommendations
 
@@ -567,7 +713,9 @@ function DashboardContent() {
 
               <CandidateListColumn
 
-                className={isChatbotOpen ? "w-[260px] 2xl:w-[305px] shrink-0" : "w-[275px] xl:w-[315px] shrink-0"}
+                className="shrink-0"
+
+                style={{ width: `${effectiveCandW}px` }}
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
@@ -575,15 +723,31 @@ function DashboardContent() {
 
               />
 
+              <ResizeHandle
+
+                handleId="candidates"
+
+                label="Resize search results and graph"
+
+                onResize={handleResizeCandidates}
+
+                onReset={resetPanelWidths}
+
+              />
+
               {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
 
-              <div className="flex-1 min-w-[240px] h-full relative transition-all duration-300 ease-in-out overflow-hidden">
+              <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
 
                 <CytoscapeGraph
 
                   data={effectiveGraphData}
 
                   selectedPaperId={activePaper?.id}
+
+                  isLayoutResized={isResized}
+
+                  onResetLayout={resetPanelWidths}
 
                   onSelectPaper={(paperId) => {
 
@@ -603,61 +767,105 @@ function DashboardContent() {
 
               {columns.deepDiveOpen && activePaper && deepDiveMode ? (
 
-                <div className={`${isChatbotOpen ? "w-[285px] 2xl:w-[340px]" : "w-[300px] xl:w-[350px]"} h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl transition-all duration-300 animate-in slide-in-from-right-4 duration-200`}>
+                <>
 
-                  <CascadeListPanel
+                  <ResizeHandle
 
-                    title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
+                    handleId="detail"
 
-                    sourcePaperTitle={activePaper.title}
+                    label="Resize graph and deep dive panel"
 
-                    papers={deepDivePapers}
+                    onResize={handleResizeDetail}
 
-                    seedIds={selectedSeedIds}
-
-                    onAddSeed={(id) => toggleSeedSelection(id)}
-
-                    onSelectPaper={(p) => openPaperDetail(p)}
-
-                    onClose={closeDeepDive}
+                    onReset={resetPanelWidths}
 
                   />
 
-                </div>
+                  <div
+
+                    style={{ width: `${effectiveDetailW}px` }}
+
+                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+
+                  >
+
+                    <CascadeListPanel
+
+                      title={deepDiveMode === "references" ? "References" : deepDiveMode === "citations" ? "Citing Papers" : "Similar Work"}
+
+                      sourcePaperTitle={activePaper.title}
+
+                      papers={deepDivePapers}
+
+                      seedIds={selectedSeedIds}
+
+                      onAddSeed={(id) => toggleSeedSelection(id)}
+
+                      onSelectPaper={(p) => openPaperDetail(p)}
+
+                      onClose={closeDeepDive}
+
+                    />
+
+                  </div>
+
+                </>
 
               ) : columns.detailOpen && activePaper ? (
 
-                <div className={`${isChatbotOpen ? "w-[290px] 2xl:w-[345px]" : "w-[300px] xl:w-[355px]"} h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg transition-all duration-300 animate-in slide-in-from-right-4 duration-200`}>
+                <>
 
-                  <PaperDetailPanel
+                  <ResizeHandle
 
-                    paper={activePaper as any}
+                    handleId="detail"
 
-                    collections={collections}
+                    label="Resize graph and paper detail panel"
 
-                    savedCollectionIds={collections
+                    onResize={handleResizeDetail}
 
-                      .filter((c) => c.paperIds.includes(activePaper.id))
-
-                      .map((c) => c.id)}
-
-                    isInReadingList={readingListIds.includes(activePaper.id)}
-
-                    onToggleReadingList={toggleReadingList}
-
-                    onToggleCollection={toggleCollection}
-
-                    onOpenNotes={() => {}}
-
-                    onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
-
-                    onAuthorClick={(name) => setAuthorModalName(name)}
-
-                    onClose={closePaperDetail}
+                    onReset={resetPanelWidths}
 
                   />
 
-                </div>
+                  <div
+
+                    style={{ width: `${effectiveDetailW}px` }}
+
+                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+
+                  >
+
+                    <PaperDetailPanel
+
+                      paper={activePaper as any}
+
+                      collections={collections}
+
+                      savedCollectionIds={collections
+
+                        .filter((c) => c.paperIds.includes(activePaper.id))
+
+                        .map((c) => c.id)}
+
+                      isInReadingList={readingListIds.includes(activePaper.id)}
+
+                      onToggleReadingList={toggleReadingList}
+
+                      onToggleCollection={toggleCollection}
+
+                      onOpenNotes={() => {}}
+
+                      onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
+
+                      onAuthorClick={(name) => setAuthorModalName(name)}
+
+                      onClose={closePaperDetail}
+
+                    />
+
+                  </div>
+
+                </>
 
               ) : null}
 
@@ -666,6 +874,22 @@ function DashboardContent() {
           )}
 
         </HorizontalCanvas>
+
+        {isChatbotOpen && (
+
+          <ResizeHandle
+
+            handleId="chat"
+
+            label="Resize assistant drawer"
+
+            onResize={handleResizeChat}
+
+            onReset={resetPanelWidths}
+
+          />
+
+        )}
 
         {/* Far-Right Collapsible AI Chatbot Drawer */}
 
@@ -678,6 +902,8 @@ function DashboardContent() {
           activePaper={activePaper}
 
           sessionId={initialSessionId}
+
+          widthPx={effectiveChatW || undefined}
 
         />
 

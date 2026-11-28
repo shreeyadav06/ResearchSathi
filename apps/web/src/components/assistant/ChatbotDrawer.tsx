@@ -51,6 +51,7 @@ interface ChatbotDrawerProps {
   onClose: () => void;
   activePaper?: any;
   sessionId?: string;
+  widthPx?: number;
 }
 
 export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
@@ -58,6 +59,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   onClose,
   activePaper,
   sessionId = "default-session",
+  widthPx,
 }) => {
   const { addToReadingList, openReadingList } = useWorkspace();
   const [messages, setMessages] = useState<ChatMessage[]>([
@@ -283,7 +285,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
   return (
     <aside
-      className="w-[310px] 2xl:w-[365px] min-w-[290px] max-w-[384px] h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl animate-in slide-in-from-right duration-200 shrink-0"
+      style={widthPx ? { width: `${widthPx}px` } : undefined}
+      className={`${
+        widthPx ? "shrink-0" : "w-[310px] 2xl:w-[365px] min-w-[290px] max-w-[384px] shrink-0"
+      } h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl`}
       aria-label="ResearchSathi Chatbot Drawer"
     >
       {/* 1. Drawer Header */}

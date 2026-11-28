@@ -288,6 +288,7 @@ export function CandidateSkeletonCard() {
 
 export interface CandidateListColumnProps {
   className?: string;
+  style?: React.CSSProperties;
   pageSize?: number;
   onOpenSettings?: () => void;
   onFindRelated?: () => void;
@@ -295,6 +296,7 @@ export interface CandidateListColumnProps {
 
 export function CandidateListColumn({
   className = "",
+  style,
   pageSize = 10,
   onOpenSettings,
   onFindRelated,
@@ -405,8 +407,9 @@ export function CandidateListColumn({
 
   return (
     <div
-      className={`h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col z-10 transition-all duration-300 ease-in-out select-none ${
-        className || "w-[275px] xl:w-[320px] shrink-0"
+      style={style}
+      className={`h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col z-10 select-none ${
+        className || (style?.width ? "shrink-0" : "w-[275px] xl:w-[320px] shrink-0")
       }`}
     >
       {/* Column 1 Header: Search Pill + View Toggles */}
@@ -556,7 +559,7 @@ export function CandidateListColumn({
       {/* Compact Seed Action Bar (Option A: Keeps strictly 3 columns) */}
       {!isReadingListMode && (searchResults.length > 0 || selectedSeedIds.length > 0) && (
         <div className="border-t border-gray-200 bg-white px-3 py-2.5 shrink-0 flex flex-col gap-2">
-          <div className="flex items-center justify-between gap-2">
+          <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-[11px] font-bold text-gray-900 uppercase tracking-wide whitespace-nowrap">
                 Active Seeds ({selectedSeedIds.length})
@@ -565,7 +568,7 @@ export function CandidateListColumn({
                 <button
                   type="button"
                   onClick={clearSeedSelection}
-                  className="text-[11px] text-gray-500 hover:text-red-600 font-semibold transition-colors"
+                  className="shrink-0 text-[11px] text-gray-500 hover:text-red-600 font-semibold transition-colors"
                 >
                   Clear
                 </button>
