@@ -14,7 +14,13 @@ import {
   Quote,
   Bookmark,
   Sparkles,
+  FolderOpen,
+  AlertCircle,
+  ExternalLink,
+  X,
+  RotateCcw,
 } from "lucide-react";
+import { openPaperPdf } from "@/lib/apiAdapter";
 
 /* -------------------------------------------------------------------------- */
 /*                                SUBCOMPONENTS                               */
@@ -49,9 +55,7 @@ export function IncompleteDataBadge() {
       className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-amber-50 text-amber-800 text-[10.5px] font-bold border border-amber-200 select-none shadow-[0_1px_2px_rgba(0,0,0,0.03)]"
       title="Bibliographic metadata or citation links are incomplete for this record."
     >
-      <span className="text-[11px] leading-none" aria-hidden="true">
-        ⟐
-      </span>
+      <AlertCircle className="w-3 h-3 text-amber-700 shrink-0" aria-hidden="true" />
       <span>@ Incomplete data</span>
     </span>
   );
@@ -144,11 +148,18 @@ export function CandidateCard({
               href={paper.pdfUrl}
               target="_blank"
               rel="noopener noreferrer"
-              onClick={(e) => e.stopPropagation()}
-              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors flex items-center gap-1 shadow-2xs"
+              onClick={(e) => {
+                e.stopPropagation();
+                if (paper.pdfUrl?.startsWith("/api/scraper/pdf/")) {
+                  e.preventDefault();
+                  void openPaperPdf(paper.pdfUrl);
+                }
+              }}
+              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors inline-flex items-center gap-1 shadow-2xs"
               title="Open full-text PDF"
             >
-              PDF ↗
+              <span>PDF</span>
+              <ExternalLink className="w-2.5 h-2.5" />
             </a>
           )}
           {paper.isIncomplete && <IncompleteDataBadge />}
@@ -188,7 +199,7 @@ export function CandidateCard({
       </p>
 
       {/* Footer Metrics */}
-      <div className="flex items-center gap-4 text-[11px] text-gray-500 pt-1 select-none">
+      <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-gray-500 pt-1 select-none">
         <span className="flex items-center gap-1 font-medium text-gray-600">
           <Quote className="w-3 h-3 text-gray-400" />
           {paper.citationCount.toLocaleString()} Citations
@@ -279,17 +290,20 @@ export interface CandidateListColumnProps {
   className?: string;
   pageSize?: number;
   onOpenSettings?: () => void;
+  onFindRelated?: () => void;
 }
 
 export function CandidateListColumn({
   className = "",
   pageSize = 10,
   onOpenSettings,
+  onFindRelated,
 }: CandidateListColumnProps) {
   const {
     searchResults,
     selectedSeedIds,
     toggleSeedSelection,
+    clearSeedSelection,
     activePaper,
     openPaperDetail,
     searchQuery,
@@ -299,6 +313,11 @@ export function CandidateListColumn({
     activeView,
     readingListPapers,
     openSearchView,
+    collections,
+    activeCollectionId,
+    setActiveCollectionId,
+    createCollection,
+    generateGraphFromSeeds,
   } = useWorkspace();
 
   const isReadingListMode = activeView === "reading-list";
@@ -306,6 +325,32 @@ export function CandidateListColumn({
   const [currentPage, setCurrentPage] = useState(1);
   const [localQuery, setLocalQuery] = useState(searchQuery || "");
   const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
+  const [showAutoSaveMenu, setShowAutoSaveMenu] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState("");
+
+  const selectedSeedPapers = useMemo(() => {
+    const pool = [...searchResults, ...readingListPapers];
+    const seen = new Set<string>();
+    return pool.filter((p) => {
+      if (!selectedSeedIds.includes(p.id) || seen.has(p.id)) return false;
+      seen.add(p.id);
+      return true;
+    });
+  }, [searchResults, readingListPapers, selectedSeedIds]);
+
+  const activeCollectionName = useMemo(
+    () => collections.find((c) => c.id === activeCollectionId)?.name || "Auto-save",
+    [collections, activeCollectionId]
+  );
+
+  const handleSeedGraphAction = useCallback(() => {
+    if (selectedSeedIds.length === 0 || isSearching) return;
+    if (onFindRelated) {
+      onFindRelated();
+    } else {
+      void generateGraphFromSeeds();
+    }
+  }, [selectedSeedIds.length, isSearching, onFindRelated, generateGraphFromSeeds]);
 
   // Keep local query synced with workspace search query
   React.useEffect(() => {
@@ -360,7 +405,9 @@ export function CandidateListColumn({
 
   return (
     <div
-      className={`w-96 min-w-[384px] max-w-[384px] h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col shrink-0 z-10 transition-all duration-300 ease-in-out select-none ${className}`}
+      className={`h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col z-10 transition-all duration-300 ease-in-out select-none ${
+        className || "w-[275px] xl:w-[320px] shrink-0"
+      }`}
     >
       {/* Column 1 Header: Search Pill + View Toggles */}
       <div className="p-3 border-b border-gray-200/80 bg-white flex items-center justify-between shrink-0 gap-2">
@@ -505,6 +552,134 @@ export function CandidateListColumn({
           ))
         )}
       </div>
+
+      {/* Compact Seed Action Bar (Option A: Keeps strictly 3 columns) */}
+      {!isReadingListMode && (searchResults.length > 0 || selectedSeedIds.length > 0) && (
+        <div className="border-t border-gray-200 bg-white px-3 py-2.5 shrink-0 flex flex-col gap-2">
+          <div className="flex items-center justify-between gap-2">
+            <div className="flex items-center gap-1.5 min-w-0">
+              <span className="text-[11px] font-bold text-gray-900 uppercase tracking-wide whitespace-nowrap">
+                Active Seeds ({selectedSeedIds.length})
+              </span>
+              {selectedSeedIds.length > 0 && (
+                <button
+                  type="button"
+                  onClick={clearSeedSelection}
+                  className="text-[11px] text-gray-500 hover:text-red-600 font-semibold transition-colors"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
+
+            <div className="relative">
+              <button
+                type="button"
+                onClick={() => setShowAutoSaveMenu((prev) => !prev)}
+                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-800 text-[10.5px] font-semibold transition-colors max-w-[130px]"
+                title="Select target collection for auto-save"
+              >
+                <FolderOpen className="w-3 h-3 shrink-0" />
+                <span className="truncate">{activeCollectionName}</span>
+              </button>
+
+              {showAutoSaveMenu && (
+                <div className="absolute right-0 bottom-7 w-52 bg-white rounded-xl shadow-lg border border-gray-200 p-2 z-40">
+                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
+                    Save Seeds To Collection
+                  </div>
+                  <div className="max-h-32 overflow-y-auto flex flex-col gap-0.5">
+                    {collections.map((col) => (
+                      <button
+                        key={col.id}
+                        type="button"
+                        onClick={() => {
+                          setActiveCollectionId(col.id);
+                          setShowAutoSaveMenu(false);
+                        }}
+                        className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-xs hover:bg-gray-100 text-left"
+                      >
+                        <span className="truncate text-gray-800 font-medium">{col.name}</span>
+                        {activeCollectionId === col.id && <Check className="w-3 h-3 text-teal-600 shrink-0" />}
+                      </button>
+                    ))}
+                  </div>
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      if (!newCollectionName.trim()) return;
+                      createCollection(newCollectionName.trim());
+                      setNewCollectionName("");
+                      setShowAutoSaveMenu(false);
+                    }}
+                    className="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center gap-1"
+                  >
+                    <input
+                      type="text"
+                      value={newCollectionName}
+                      onChange={(e) => setNewCollectionName(e.target.value)}
+                      placeholder="New collection..."
+                      className="flex-1 min-w-0 px-2 py-1 rounded-md border border-gray-200 text-[11px] outline-none focus:border-teal-500"
+                    />
+                    <button
+                      type="submit"
+                      className="px-2 py-1 rounded-md bg-teal-600 text-white text-[10px] font-bold hover:bg-teal-700"
+                    >
+                      Add
+                    </button>
+                  </form>
+                </div>
+              )}
+            </div>
+          </div>
+
+          {selectedSeedPapers.length > 0 && (
+            <div className="flex flex-wrap gap-1 max-h-14 overflow-y-auto">
+              {selectedSeedPapers.map((p) => {
+                const last = p.authors?.[0]?.name?.split(" ").pop() || "Paper";
+                return (
+                  <span
+                    key={p.id}
+                    className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[10.5px] font-medium text-teal-900"
+                    title={p.title}
+                  >
+                    <span className="truncate max-w-[110px]">
+                      {last} {p.year || ""}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => toggleSeedSelection(p.id)}
+                      className="text-teal-700 hover:text-black rounded-full p-0.5"
+                      aria-label={`Remove seed ${p.title}`}
+                    >
+                      <X className="w-2.5 h-2.5" />
+                    </button>
+                  </span>
+                );
+              })}
+            </div>
+          )}
+
+          <button
+            type="button"
+            disabled={selectedSeedIds.length === 0 || isSearching}
+            onClick={handleSeedGraphAction}
+            className="w-full py-2 px-3 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-40"
+          >
+            {isSearching ? (
+              <>
+                <RotateCcw className="w-3.5 h-3.5 animate-spin" />
+                <span>Searching...</span>
+              </>
+            ) : (
+              <>
+                <Sparkles className="w-3.5 h-3.5" />
+                <span>Find Related Articles</span>
+              </>
+            )}
+          </button>
+        </div>
+      )}
 
       {/* Pagination Bar */}
       <CandidatePaginationBar

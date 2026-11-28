@@ -160,3 +160,15 @@ def sanitize_genai_prompt(prompt: str) -> str:
     sanitized = sanitized.replace("<|im_start|>", "").replace("<|im_end|>", "")
     sanitized = sanitized.replace("<|endoftext|>", "")
     return sanitized.strip()
+
+
+_EMOJI_STRIP_RE = re.compile(
+    r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]"
+)
+
+
+def strip_emojis(text: str) -> str:
+    """Removes emoji/pictograph glyphs from text while preserving Markdown formatting."""
+    if not text:
+        return ""
+    return _EMOJI_STRIP_RE.sub("", text)

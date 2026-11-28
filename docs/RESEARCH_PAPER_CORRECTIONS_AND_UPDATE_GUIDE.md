@@ -594,7 +594,7 @@ npm run dev
 2. Edit or paste the source from [Section 6](#6-drop-in-production-latex-source-maintex) into `main.tex`.
 3. Click the green **Recompile** button (or press `Ctrl+S`).
 4. The PDF preview pane will display:
-   `✓ TeX Live (Overleaf Parity)`
+   `TeX Live (Overleaf Parity)`
    and render the genuine Overleaf-identical PDF.
 
 ### Summary of Engine Files in Repository:
@@ -604,4 +604,4 @@ npm run dev
 | `backend/setup_tectonic.py` | Automated 1-command installer script for team members. |
 | `backend/app/latex_compiler.py` | Python wrapper orchestrating Tectonic builds, line diagnostic parsing, and caching. |
 | `frontend/src/store/manuscriptStore.ts` | Tracks compile engine state (`tectonic` vs `client-fallback`). |
-| `frontend/src/components/latex/OverleafPreview.tsx` | UI preview toolbar with `✓ TeX Live (Overleaf Parity)` badge and error drawer. |
+| `frontend/src/components/latex/OverleafPreview.tsx` | UI preview toolbar with `TeX Live (Overleaf Parity)` badge and error drawer. |

@@ -27,10 +27,10 @@ const failures = [];
 
 function check(condition, desc, errorDetails = "") {
   if (condition) {
-    console.log(`  ✓ PASS: ${desc}`);
+    console.log(`  [PASS] ${desc}`);
     passCount++;
   } else {
-    console.error(`  ✗ FAIL: ${desc}${errorDetails ? ` (${errorDetails})` : ""}`);
+    console.error(`  [FAIL] ${desc}${errorDetails ? ` (${errorDetails})` : ""}`);
     failCount++;
     failures.push(`${desc}${errorDetails ? ` -> ${errorDetails}` : ""}`);
   }

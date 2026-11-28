@@ -36,11 +36,11 @@ const findings = [];
 
 function assert(condition, message, details = "") {
   if (condition) {
-    console.log(`  ✓ PASS: ${message}`);
+    console.log(`  [PASS] ${message}`);
     passCount++;
   } else {
     const errorMsg = `${message}${details ? ` -> ${details}` : ""}`;
-    console.error(`  ✗ FAIL: ${errorMsg}`);
+    console.error(`  [FAIL] ${errorMsg}`);
     failCount++;
     failures.push(errorMsg);
   }
@@ -66,7 +66,7 @@ function assertMatch(content, regex, message) {
 
 function recordFinding(severity, summary, detail) {
   findings.push({ severity, summary, detail });
-  console.log(`  🔍 [${severity.toUpperCase()} FINDING]: ${summary}`);
+  console.log(`  [INFO] [${severity.toUpperCase()} FINDING]: ${summary}`);
 }
 
 // ============================================================================
@@ -310,11 +310,11 @@ function runIncompleteDataSuite() {
     "IncompleteDataBadge contains exact text '@ Incomplete data'"
   );
 
-  // 2.2 Visual markers: diamond glyph ⟐ and amber styling
+  // 2.2 Visual markers: AlertCircle Lucide icon and amber styling
   assertIncludes(
     compContent,
-    "⟐",
-    "IncompleteDataBadge contains diamond glyph '⟐'"
+    "<AlertCircle",
+    "IncompleteDataBadge renders AlertCircle icon instead of unicode glyph"
   );
   assertIncludes(
     compContent,
@@ -786,333 +786,91 @@ function runPaginationSuite() {
 }
 
 // ============================================================================
-// SUITE 5: SEED SELECTION DRAWER DUAL STATES & ACCORDION TRANSITIONS
+// SUITE 5: COMPACT SEED ACTION BAR (OPTION A) & ZERO EMOJI CONTRACT
 // ============================================================================
 function runSeedDrawerSuite() {
   console.log("\n===============================================================");
-  console.log("  SUITE 5: Seed Selection Drawer Dual States & Accordion Transitions");
+  console.log("  SUITE 5: Compact Seed Action Bar (Option A) & Zero Emojis");
   console.log("===============================================================");
 
-  const drawerPath = path.join(
+  const compPath = path.join(
     WEB_ROOT,
     "src",
     "components",
     "candidates",
-    "SeedSelectionDrawer.tsx"
+    "CandidateListColumn.tsx"
   );
-  assert(fs.existsSync(drawerPath), "SeedSelectionDrawer.tsx exists at expected path");
-  const drawerContent = fs.readFileSync(drawerPath, "utf-8");
+  assert(fs.existsSync(compPath), "CandidateListColumn.tsx exists at expected path");
+  const compContent = fs.readFileSync(compPath, "utf-8");
 
-  // 5.1 Drawer export and Header
   assertIncludes(
-    drawerContent,
-    "export function SeedSelectionDrawer",
-    "SeedSelectionDrawer.tsx exports SeedSelectionDrawer component"
+    compContent,
+    "Auto-save",
+    "CandidateListColumn renders Auto-save collection picker without emoji"
   );
   assertIncludes(
-    drawerContent,
-    "Next Search",
-    "SeedSelectionDrawer renders 'Next Search' header title"
-  );
-  assertIncludes(
-    drawerContent,
-    "Auto-save to... 🗁",
-    "SeedSelectionDrawer renders 'Auto-save to... 🗁' button"
-  );
-
-  // 5.2 Mint Alert Banner
-  assertIncludes(
-    drawerContent,
-    "🐰",
-    "SeedSelectionDrawer renders mint alert banner rabbit emoji '🐰'"
-  );
-  assertIncludes(
-    drawerContent,
-    "Select articles to help your next search find more accurate results.",
-    "SeedSelectionDrawer renders exact guidance text in mint alert banner"
-  );
-  assertIncludes(
-    drawerContent,
-    "setIsBannerDismissed(true)",
-    "Mint alert banner close button triggers setIsBannerDismissed(true)"
-  );
-  assertIncludes(
-    drawerContent,
-    "bg-[#ecfdf5]",
-    "Mint alert banner uses light mint background #ecfdf5"
-  );
-  assertIncludes(
-    drawerContent,
-    "border-[#a7f3d0]",
-    "Mint alert banner uses mint border #a7f3d0"
-  );
-
-  // 5.3 Dual State 1: Empty State (0 Seeds Selected)
-  assertIncludes(
-    drawerContent,
-    "selectedSeedIds.length === 0 ?",
-    "SeedSelectionDrawer conditionally checks selectedSeedIds.length === 0 for empty vs active state"
-  );
-  assertIncludes(
-    drawerContent,
-    "Pick where to start",
-    "Empty state renders headline 'Pick where to start'"
-  );
-  assertIncludes(
-    drawerContent,
-    "Select articles that you want to &ldquo;seed&rdquo; the next search with.",
-    "Empty state renders guidance copy 'Select articles that you want to \"seed\" the next search with.'"
-  );
-  assertIncludes(
-    drawerContent,
-    "Find out how it works",
-    "Empty state renders 'Find out how it works' link"
-  );
-  // Verify Carrot Harvest SVG Illustration elements in empty state
-  assertIncludes(
-    drawerContent,
-    "viewBox=\"0 0 320 220\"",
-    "Empty state includes vector SVG illustration with viewBox '0 0 320 220'"
-  );
-  assertIncludes(
-    drawerContent,
-    "fill=\"#ea580c\"",
-    "Carrot SVG includes carrot orange accent #ea580c"
-  );
-  assertIncludes(
-    drawerContent,
-    "fill=\"#16a34a\"",
-    "Carrot SVG includes leafy green foliage #16a34a"
-  );
-
-  // 5.4 Dual State 2: Active State (1+ Seeds Selected)
-  assertIncludes(
-    drawerContent,
-    "Grow and go!",
-    "Active state renders headline 'Grow and go!'"
-  );
-  assertIncludes(
-    drawerContent,
-    "Improve your results by selecting articles to add to your search",
-    "Active state renders guidance copy 'Improve your results by selecting articles to add to your search'"
-  );
-  assertIncludes(
-    drawerContent,
+    compContent,
     "Active Seeds ({selectedSeedIds.length})",
-    "Active state renders dynamic counter 'Active Seeds ({selectedSeedIds.length})'"
+    "Compact seed bar renders dynamic counter 'Active Seeds ({selectedSeedIds.length})'"
   );
   assertIncludes(
-    drawerContent,
-    "Clear all",
-    "Active state renders 'Clear all' button"
-  );
-  assertIncludes(
-    drawerContent,
+    compContent,
     "onClick={clearSeedSelection}",
-    "Clear all button invokes clearSeedSelection"
-  );
-  // Verify Running Scholar SVG Illustration elements in active state
-  assertIncludes(
-    drawerContent,
-    "fill=\"#0f766e\"",
-    "Running scholar SVG includes teal scholarly book accents #0f766e"
+    "Clear button invokes clearSeedSelection"
   );
   assertIncludes(
-    drawerContent,
-    "fill=\"#0284c7\"",
-    "Running scholar SVG includes blue scholarly book accents #0284c7"
-  );
-
-  // 5.5 Sticky Bottom Drawer & Search Settings Accordion
-  assertIncludes(
-    drawerContent,
-    "Search Settings",
-    "Sticky bottom drawer includes 'Search Settings' accordion header"
-  );
-  assertIncludes(
-    drawerContent,
-    "setIsSettingsOpen(!isSettingsOpen)",
-    "Accordion header toggles setIsSettingsOpen"
-  );
-  assertIncludes(
-    drawerContent,
-    "isSettingsOpen ? \"rotate-180\" : \"\"",
-    "Accordion icon ChevronUp rotates 180 degrees when open"
-  );
-
-  // 5.6 Accordion Discovery Modes & Exploration Depth
-  assertIncludes(
-    drawerContent,
-    "Discovery Mode",
-    "Accordion settings include Discovery Mode selection"
-  );
-  assertIncludes(
-    drawerContent,
-    "References",
-    "Discovery Mode includes References option"
-  );
-  assertIncludes(
-    drawerContent,
-    "Citations",
-    "Discovery Mode includes Citations option"
-  );
-  assertIncludes(
-    drawerContent,
-    "Related",
-    "Discovery Mode includes Related option"
-  );
-  assertIncludes(
-    drawerContent,
-    "Exploration Depth",
-    "Accordion settings include Exploration Depth selection"
-  );
-  assertIncludes(
-    drawerContent,
-    "1 Hop",
-    "Exploration Depth includes 1 Hop option"
-  );
-  assertIncludes(
-    drawerContent,
-    "2 Hops",
-    "Exploration Depth includes 2 Hops option"
-  );
-
-  // 5.7 Dynamic Search CTA Button State Machine
-  assertIncludes(
-    drawerContent,
+    compContent,
     "disabled={selectedSeedIds.length === 0 || isSearching}",
     "Search CTA button disabled when selectedSeedIds.length === 0 or isSearching is true"
   );
   assertIncludes(
-    drawerContent,
-    "disabled:opacity-40",
-    "Search CTA button applies disabled:opacity-40 when disabled"
-  );
-  assertIncludes(
-    drawerContent,
-    "bg-teal-500 hover:bg-teal-600",
-    "Search CTA button uses teal-500 theme"
-  );
-  assertIncludes(
-    drawerContent,
+    compContent,
     "Find Related Articles",
     "Search CTA button displays 'Find Related Articles'"
   );
   assertIncludes(
-    drawerContent,
+    compContent,
     "Searching...",
     "Search CTA button displays 'Searching...' with spinner when isSearching is true"
   );
-
-  // 5.8 Dynamic Action Text Logic Simulation
-  function computeActionText(seedCount, mode) {
-    if (seedCount === 0) {
-      return "Find related articles";
-    }
-    if (mode === "references") {
-      return `Search references of ${seedCount} ${seedCount === 1 ? "article" : "articles"}`;
-    }
-    if (mode === "citations") {
-      return `Search citations of ${seedCount} ${seedCount === 1 ? "article" : "articles"}`;
-    }
-    return `Find related articles (${seedCount} ${seedCount === 1 ? "seed" : "seeds"})`;
-  }
-
-  assertEqual(
-    computeActionText(0, "references"),
-    "Find related articles",
-    "Action text with 0 seeds -> 'Find related articles'"
-  );
-  assertEqual(
-    computeActionText(1, "references"),
-    "Search references of 1 article",
-    "Action text with 1 seed in references mode -> 'Search references of 1 article'"
-  );
-  assertEqual(
-    computeActionText(3, "references"),
-    "Search references of 3 articles",
-    "Action text with 3 seeds in references mode -> 'Search references of 3 articles'"
-  );
-  assertEqual(
-    computeActionText(1, "citations"),
-    "Search citations of 1 article",
-    "Action text with 1 seed in citations mode -> 'Search citations of 1 article'"
-  );
-  assertEqual(
-    computeActionText(5, "citations"),
-    "Search citations of 5 articles",
-    "Action text with 5 seeds in citations mode -> 'Search citations of 5 articles'"
-  );
-  assertEqual(
-    computeActionText(2, "related"),
-    "Find related articles (2 seeds)",
-    "Action text with 2 seeds in related mode -> 'Find related articles (2 seeds)'"
-  );
-
-  // 5.9 "Find Out How It Works" Informational Modal
-  assertIncludes(
-    drawerContent,
-    "How Seeding Works",
-    "Modal renders title 'How Seeding Works'"
-  );
-  assertIncludes(
-    drawerContent,
-    "Select 1 or more seed papers",
-    "Modal step 1: Select 1 or more seed papers"
-  );
-  assertIncludes(
-    drawerContent,
-    "Explore the resulting <strong>Cytoscape graph</strong>",
-    "Modal step 3 mentions Cytoscape graph"
-  );
-  assertIncludes(
-    drawerContent,
-    "Got it!",
-    "Modal contains 'Got it!' dismiss button"
-  );
+  const emojiRe = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]/u;
+  assert(!emojiRe.test(compContent), "CandidateListColumn contains zero emojis");
 }
 
 // ============================================================================
-// SUITE 6: HORIZONTAL CANVAS WIRING & LAYOUT CONFORMANCE
+// SUITE 6: HORIZONTAL CANVAS WIRING & 3-COLUMN LAYOUT FIT
 // ============================================================================
 function runLayoutWiringSuite() {
   console.log("\n===============================================================");
-  console.log("  SUITE 6: Horizontal Canvas Wiring & Layout Conformance");
+  console.log("  SUITE 6: Horizontal Canvas Wiring & 3-Column Layout Fit");
   console.log("===============================================================");
 
   const pagePath = path.join(WEB_ROOT, "src", "app", "app", "page.tsx");
   assert(fs.existsSync(pagePath), "app/page.tsx exists");
   const pageContent = fs.readFileSync(pagePath, "utf-8");
 
-  // 6.1 Column 1 wiring in app/page.tsx
   assertIncludes(
     pageContent,
     "<CandidateListColumn",
     "app/page.tsx mounts <CandidateListColumn />"
   );
-  assertIncludes(
-    pageContent,
-    "<SeedSelectionDrawer",
-    "app/page.tsx mounts <SeedSelectionDrawer />"
+  assert(
+    !pageContent.includes("<SeedSelectionDrawer"),
+    "app/page.tsx removes separate <SeedSelectionDrawer /> 4th column (Option A)"
   );
-  assertIncludes(
-    pageContent,
-    "className=\"w-96 min-w-[384px] max-w-[384px]\"",
-    "CandidateListColumn receives exact width classes w-96 min-w-[384px] max-w-[384px]"
+  assert(
+    !pageContent.includes("min-w-[420px] h-full relative shrink-0"),
+    "app/page.tsx CytoscapeGraph wrapper shrinks flexibly inside 3-column canvas"
   );
-
-  // 6.2 Conditional mounting on showOnboarding state
   assertIncludes(
     pageContent,
     "{showOnboarding ? (",
     "app/page.tsx switches between <EmptyOnboarding /> and CandidateListColumn based on showOnboarding"
   );
-
-  // 6.3 Seed drawer wired with graph generation handler
   assertIncludes(
     pageContent,
-    "onSearch={handleGenerateGraph}",
-    "SeedSelectionDrawer onSearch is wired to handleGenerateGraph"
+    "handleGenerateGraph",
+    "app/page.tsx wires handleGenerateGraph to CandidateListColumn seed action"
   );
 }
 
@@ -1152,7 +910,7 @@ function runAllSuites() {
   console.log("===============================================================================");
 
   if (findings.length > 0) {
-    console.log("\n🔍 EMPIRICALLY CONFIRMED DEFECTS / ADVERSARIAL FINDINGS:");
+    console.log("\n[INFO] EMPIRICALLY CONFIRMED DEFECTS / ADVERSARIAL FINDINGS:");
     findings.forEach((f, i) => {
       console.log(`  [${i + 1}] [${f.severity}] ${f.summary}`);
       console.log(`      Detail: ${f.detail}`);
@@ -1160,7 +918,7 @@ function runAllSuites() {
   }
 
   if (failCount > 0) {
-    console.error("\n❌ CHALLENGER AUDIT FAILURES:");
+    console.error("\n[ERROR] CHALLENGER AUDIT FAILURES:");
     failures.forEach((f, i) => console.error(`  [${i + 1}] ${f}`));
     console.error(`\n>>> EMPIRICAL CHALLENGE VERDICT: FAIL (${failCount} assertion failure(s)) <<<\n`);
     process.exit(1);

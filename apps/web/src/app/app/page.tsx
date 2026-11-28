@@ -19,7 +19,6 @@ import { HorizontalCanvas } from "@/components/layout/HorizontalCanvas";
 import { EmptyOnboarding } from "@/components/onboarding/EmptyOnboarding";
 
 import { CandidateListColumn } from "@/components/candidates/CandidateListColumn";
-import { SeedSelectionDrawer } from "@/components/candidates/SeedSelectionDrawer";
 
 import { CytoscapeGraph } from "@/components/graph/CytoscapeGraph";
 
@@ -564,25 +563,21 @@ function DashboardContent() {
 
             <>
 
-              {/* Column 1 of 3: Candidate List Column (w-80 or w-96) */}
+              {/* Column 1 of 3: Candidate List + Compact Seed Bar (Option A) */}
 
               <CandidateListColumn
 
-                className="w-80 sm:w-96 min-w-[320px] max-w-[384px] shrink-0"
+                className={isChatbotOpen ? "w-[260px] 2xl:w-[305px] shrink-0" : "w-[275px] xl:w-[315px] shrink-0"}
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
+                onFindRelated={handleGenerateGraph}
+
               />
-
-              {selectedSeedIds.length > 0 && (
-
-                <SeedSelectionDrawer className="shrink-0" />
-
-              )}
 
               {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
 
-              <div className="flex-1 min-w-[420px] h-full relative shrink-0 transition-all duration-300 ease-in-out overflow-hidden">
+              <div className="flex-1 min-w-[240px] h-full relative transition-all duration-300 ease-in-out overflow-hidden">
 
                 <CytoscapeGraph
 
@@ -608,7 +603,7 @@ function DashboardContent() {
 
               {columns.deepDiveOpen && activePaper && deepDiveMode ? (
 
-                <div className="w-96 min-w-[360px] max-w-[400px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl animate-in slide-in-from-right-4 duration-200">
+                <div className={`${isChatbotOpen ? "w-[285px] 2xl:w-[340px]" : "w-[300px] xl:w-[350px]"} h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl transition-all duration-300 animate-in slide-in-from-right-4 duration-200`}>
 
                   <CascadeListPanel
 
@@ -632,7 +627,7 @@ function DashboardContent() {
 
               ) : columns.detailOpen && activePaper ? (
 
-                <div className="w-96 min-w-[360px] max-w-[420px] h-full border-r border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg animate-in slide-in-from-right-4 duration-200">
+                <div className={`${isChatbotOpen ? "w-[290px] 2xl:w-[345px]" : "w-[300px] xl:w-[355px]"} h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg transition-all duration-300 animate-in slide-in-from-right-4 duration-200`}>
 
                   <PaperDetailPanel
 

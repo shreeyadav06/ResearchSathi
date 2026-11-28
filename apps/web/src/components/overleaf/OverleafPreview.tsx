@@ -227,7 +227,7 @@ export const OverleafPreview: React.FC = () => {
               {compileStatus === "ready" && (
                 <span className="ol-status-tag ready" title="Typeset natively with Tectonic v0.15.0">
                   <CheckCircle2 size={12} />
-                  ✓ Tectonic Engine (v0.15.0)
+                  Tectonic Engine (v0.15.0)
                 </span>
               )}
               {compileStatus === "error" && (

@@ -317,15 +317,6 @@ async def require_workspace_user(
         return verify_firebase_token(token)
     if rs_guest_token and rs_guest_token.startswith("rsg."):
         return verify_guest_token(rs_guest_token)
-    if os.getenv("ENVIRONMENT", "development").lower() == "development":
-        return {
-            "uid": "dev-scholar",
-            "email": "dev@researchsathi.edu",
-            "name": "Dev Scholar",
-            "picture": None,
-            "is_guest": True,
-            "claims": {"uid": "dev-scholar"}
-        }
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,
         detail="Authentication or an active 1-hour guest session is required.",

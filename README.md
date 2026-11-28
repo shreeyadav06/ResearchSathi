@@ -259,9 +259,9 @@ Expected output:
 > tsc && vite build
 vite v6.4.3 building for production...
 transforming...
-✓ 2185 modules transformed.
+[ok] 2185 modules transformed.
 rendering chunks...
-✓ built in ~16s
+[ok] built in ~16s
 ```
 
 ---

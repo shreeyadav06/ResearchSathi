@@ -33,11 +33,11 @@ const failures = [];
 
 function assert(condition, message, details = "") {
   if (condition) {
-    console.log(`  ✓ PASS: ${message}`);
+    console.log(`  [PASS] ${message}`);
     passCount++;
   } else {
     const errorMsg = `${message}${details ? ` -> ${details}` : ""}`;
-    console.error(`  ✗ FAIL: ${errorMsg}`);
+    console.error(`  [FAIL] ${errorMsg}`);
     failCount++;
     failures.push(errorMsg);
   }
@@ -696,7 +696,7 @@ async function main() {
   console.log("===============================================================");
 
   if (failCount > 0) {
-    console.error("\n❌ FAILED ASSERTIONS:");
+    console.error("\n[FAIL] FAILED ASSERTIONS:");
     failures.forEach((f, i) => console.error(`  [${i + 1}] ${f}`));
     console.error("\n>>> VERDICT: REQUEST_CHANGES <<<\n");
     process.exit(1);

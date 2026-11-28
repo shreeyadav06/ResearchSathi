@@ -7,10 +7,10 @@ let failCount = 0;
 
 function assert(condition, message) {
   if (condition) {
-    console.log(`  ✓ PASS: ${message}`);
+    console.log(`  [PASS] ${message}`);
     passCount++;
   } else {
-    console.error(`  ✗ FAIL: ${message}`);
+    console.error(`  [FAIL] ${message}`);
     failCount++;
   }
 }

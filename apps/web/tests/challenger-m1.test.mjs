@@ -22,11 +22,11 @@ function assert(condition, message, details = "") {
   if (!condition) {
     const errMsg = `${message}${details ? " -> " + details : ""}`;
     failures.push(errMsg);
-    console.error(`  ✗ FAIL: ${errMsg}`);
+    console.error(`  [FAIL] ${errMsg}`);
     failed++;
     throw new Error(errMsg);
   }
-  console.log(`  ✓ PASS: ${message}`);
+  console.log(`  [PASS] ${message}`);
   passed++;
 }
 
@@ -518,9 +518,9 @@ console.log(`  CHALLENGE SUITE RESULTS: ${passed} PASSED, ${failed} FAILED`);
 console.log("===============================================================================");
 
 if (failed > 0) {
-  console.error(`\n❌ VERDICT: REQUEST_CHANGES (${failed} tests failed)`);
+  console.error(`\n[FAIL] VERDICT: REQUEST_CHANGES (${failed} tests failed)`);
   process.exit(1);
 } else {
-  console.log(`\n✅ VERDICT: APPROVE (All ${passed} challenge tests passed cleanly)`);
+  console.log(`\n[PASS] VERDICT: APPROVE (All ${passed} challenge tests passed cleanly)`);
   process.exit(0);
 }

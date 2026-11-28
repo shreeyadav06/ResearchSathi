@@ -68,11 +68,11 @@ export class TestSuite {
       try {
         await t.fn(this);
         this.passed++;
-        console.log(`  ✓ PASS: ${t.description}`);
+        console.log(`  [PASS] ${t.description}`);
       } catch (err) {
         this.failed++;
         this.failures.push({ description: t.description, error: err.message });
-        console.error(`  ✗ FAIL: ${t.description}`);
+        console.error(`  [FAIL] ${t.description}`);
         console.error(`         ${err.message}`);
       }
     }

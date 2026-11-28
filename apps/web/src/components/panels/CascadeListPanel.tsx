@@ -32,7 +32,7 @@ export function CascadeListPanel({
   );
 
   return (
-    <div className="w-full max-w-sm h-full bg-white border-l border-gray-200 flex flex-col shadow-2xl z-30 overflow-hidden animate-in slide-in-from-right-8 duration-200">
+    <div className="w-full h-full bg-white flex flex-col z-30 overflow-hidden animate-in slide-in-from-right-8 duration-200">
       {/* Panel Header */}
       <div className="p-4 border-b border-gray-200 bg-gray-50/60 shrink-0 flex items-start justify-between">
         <div>

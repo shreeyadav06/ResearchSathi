@@ -22,6 +22,7 @@ from pydantic import BaseModel, ConfigDict, Field
 from app.ingestion.storage import get_reference_detail, list_project_references
 from app.manuscript_manager import bib_keys, get_or_create_manuscript
 from app.scraper_service import AcademicScraperService
+from app.security_utils import strip_emojis
 from app.synthesis import (
     ensure_indexed,
     gather_evidence,
@@ -193,7 +194,7 @@ def format_paper_recommendations(
         return f"I searched arXiv, Semantic Scholar, and Google Scholar for **\"{topic}\"**, but didn't find matching papers. Try broader keywords or a different topic."
 
     lines = [
-        f"### 📚 Research Papers for *\"{topic}\"*",
+        f"### Research Papers for *\"{topic}\"*",
         "",
         f"Showing **{start_index}–{start_index + len(papers) - 1}** matching publications:",
         ""
@@ -230,24 +231,24 @@ def format_paper_recommendations(
             lines.append(f"   - **Summary:** {abstract}")
         link_parts = []
         if url:
-            link_parts.append(f"[🔗 Paper Link]({url})")
+            link_parts.append(f"[Paper Link]({url})")
         if pdf_url:
-            link_parts.append(f"[📄 Open-Access PDF]({pdf_url})")
+            link_parts.append(f"[Open-Access PDF]({pdf_url})")
         else:
             link_parts.append("*PDF: Not open-access*")
         lines.append(f"   - **Links:** {' • '.join(link_parts)} • `\\cite{{{cite_key}}}`")
         lines.append("")
 
     if any_downloadable:
-        lines.append("📥 **Download:** Reply with `download 1` (or any paper number above) to download its open-access PDF into your Reading List.")
+        lines.append("**Download:** Reply with `download 1` (or any paper number above) to download its open-access PDF into your Reading List.")
     else:
-        lines.append("ℹ️ Direct PDF download is not available for these links, but you can open each paper via its **Paper Link** above.")
+        lines.append("Note: Direct PDF download is not available for these links, but you can open each paper via its **Paper Link** above.")
 
     if has_more:
-        lines.append(f"➡️ **Next Set:** Reply `next` or `more papers` to get the next set of papers on *\"{topic}\"*.")
+        lines.append(f"**Next Set:** Reply `next` or `more papers` to get the next set of papers on *\"{topic}\"*.")
     else:
-        lines.append("💡 *You can also enter another topic or paper name to search for more literature.*")
-    return "\n".join(lines)
+        lines.append("*You can also enter another topic or paper name to search for more literature.*")
+    return strip_emojis("\n".join(lines))
 
 
 def route_intent(message: str) -> Tuple[str, str, str]:
@@ -616,7 +617,7 @@ def process_ai_chat(
                 proposed_text,
                 "```",
                 "",
-                "💡 *A proposed update diff is staged in your LaTeX editor. Click **Apply Update** in the editor banner to merge it, or click **Review & Apply Edit** below.*"
+                "*A proposed update diff is staged in your LaTeX editor. Click **Apply Update** in the editor banner to merge it, or click **Review & Apply Edit** below.*"
             ]
             return {
                 **base,
@@ -665,7 +666,7 @@ def process_ai_chat(
     raw = llm.chat(messages, max_new_tokens=450, temperature=LLM_TEMPERATURE)
     valid = [e["citeKey"] for e in evidence if e["citeKey"]]
     reply = validate_citation_markers(raw, valid) if valid else validate_citation_markers(raw, [])
-    reply = reply.strip() or "I couldn't produce an answer for that. Could you rephrase?"
+    reply = strip_emojis(reply).strip() or "I couldn't produce an answer for that. Could you rephrase?"
 
     citations = []
     seen = set()

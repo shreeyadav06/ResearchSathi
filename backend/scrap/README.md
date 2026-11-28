@@ -85,7 +85,7 @@ flowchart TD
 
 ---
 
-## 🚀 Setting Up Gemma in LM Studio
+## Setting Up Gemma in LM Studio
 
 1. **Download & Launch LM Studio**:
    - Open LM Studio on your computer.
@@ -99,7 +99,7 @@ flowchart TD
 
 ---
 
-## 🛠️ Usage Modes
+## Usage Modes
 
 ### Mode 1: Autonomous AI Agent with Gemma (LM Studio)
 
@@ -169,7 +169,7 @@ python main.py --query "graph neural networks" --output-csv gnn.csv --output-jso
 
 ---
 
-## 📋 Command-Line Options Reference
+## Command-Line Options Reference
 
 | Option | Flag | Description | Default |
 | :--- | :--- | :--- | :--- |
@@ -188,7 +188,7 @@ python main.py --query "graph neural networks" --output-csv gnn.csv --output-jso
 
 ---
 
-## 📁 Project Directory Structure
+## Project Directory Structure
 
 ```
 
@@ -230,7 +230,7 @@ python main.py --query "graph neural networks" --output-csv gnn.csv --output-jso
 
 ---
 
-## 🧪 Testing
+## Testing
 
 Run the automated test suite anytime:
 

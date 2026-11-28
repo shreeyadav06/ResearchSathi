@@ -191,3 +191,47 @@ def test_multiple_guests_default_session_isolated_without_403():
     assert r1.status_code == 200, r1.text
     assert r2.status_code == 200, r2.text
     assert r1.json()["data"]["sessionId"] != r2.json()["data"]["sessionId"]
+
+
+def test_scraper_pdf_requires_auth_and_blocks_traversal():
+    res_unauth = client.get("/api/scraper/pdf/scraped_nlp_1")
+    assert res_unauth.status_code == 401
+
+    headers = _get_guest_headers("guest-pdf-sec", "UA-PdfSec")
+    res_bad_id = client.get("/api/scraper/pdf/bad$id!", headers=headers)
+    assert res_bad_id.status_code == 400
+
+    res_missing = client.get("/api/scraper/pdf/nonexistent_doc_999", headers=headers)
+    assert res_missing.status_code == 404
+
+
+def test_ai_chat_and_recommendations_contain_no_emojis():
+    import re
+    from app.ai_author import format_paper_recommendations
+
+    emoji_re = re.compile(
+        r"[\U0001F000-\U0001FAFF\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]"
+    )
+    sample = [
+        {
+            "title": "Transformer Paper",
+            "authors": ["Jane Doe"],
+            "year": 2025,
+            "venue": "ACL",
+            "abstract": "Test abstract",
+            "paper_url": "https://arxiv.org/abs/2501.00001",
+            "pdf_url": "https://arxiv.org/pdf/2501.00001.pdf",
+            "has_pdf": True,
+        }
+    ]
+    rec_md = format_paper_recommendations("nlp", sample, start_index=1, has_more=True)
+    assert not emoji_re.search(rec_md), f"Unexpected emoji in recommendations: {rec_md}"
+
+    from unittest.mock import patch
+    headers = _get_guest_headers("guest-no-emoji", "UA-NoEmoji")
+    with patch.object(state.scraper_bot_service, "search_papers", return_value=sample):
+        r = client.post("/api/chat/query", json={"query": "nlp papers", "sessionId": "no-emoji-s"}, headers=headers)
+        assert r.status_code == 200
+        txt = r.json()["data"]["text"]
+        assert not emoji_re.search(txt), f"Unexpected emoji in chat text: {txt}"
+

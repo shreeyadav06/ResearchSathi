@@ -14,6 +14,8 @@ import {
   ShieldCheck,
   AlertCircle,
   HelpCircle,
+  Search,
+  Scale,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
@@ -281,7 +283,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
   return (
     <aside
-      className="w-96 min-w-[340px] max-w-[400px] h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl animate-in slide-in-from-right duration-200 shrink-0"
+      className="w-[310px] 2xl:w-[365px] min-w-[290px] max-w-[384px] h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl animate-in slide-in-from-right duration-200 shrink-0"
       aria-label="ResearchSathi Chatbot Drawer"
     >
       {/* 1. Drawer Header */}
@@ -417,21 +419,24 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       <div className="px-3 py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-50/40 shrink-0">
         <button
           onClick={() => handleSendMessage("Summarize key findings and empirical methodology")}
-          className="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
-          ✨ Summarize
+          <Sparkles size={11} />
+          <span>Summarize</span>
         </button>
         <button
           onClick={() => handleSendMessage("What are the main research limitations discussed?")}
-          className="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
-          🔍 Limitations
+          <Search size={11} />
+          <span>Limitations</span>
         </button>
         <button
           onClick={() => handleSendMessage("Compare this work with foundational attention architectures")}
-          className="px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
-          ⚖️ Compare
+          <Scale size={11} />
+          <span>Compare</span>
         </button>
       </div>
 

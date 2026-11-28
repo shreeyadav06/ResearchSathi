@@ -95,7 +95,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         {
           id: `err-${Date.now()}`,
           sender: "ai",
-          text: `⚠️ Copilot communication error: ${err.message}`
+          text: `Copilot communication error: ${err.message}`
         }
       ]);
     } finally {

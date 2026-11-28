@@ -67,7 +67,7 @@ async function main() {
   console.log("===============================================================================");
 
   if (totalFailed > 0) {
-    console.error("\n❌ TEST SUITE FAILURE AUDIT:");
+    console.error("\n[FAIL] TEST SUITE FAILURE AUDIT:");
     allFailures.forEach((f, i) => {
       console.error(`  [${i + 1}] ${f.description}`);
       console.error(`      Error: ${f.error}`);

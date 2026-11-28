@@ -3,6 +3,7 @@
 import React, { useState, useMemo } from "react";
 import {
   Folder,
+  FolderOpen,
   FolderPlus,
   ChevronUp,
   X,
@@ -127,7 +128,7 @@ export function SeedSelectionDrawer({
           Next Search
         </h2>
 
-        {/* Auto-save to... 🗁 Pill Button */}
+        {/* Auto-save to collection Pill Button */}
         <div className="relative">
           <button
             type="button"
@@ -139,12 +140,12 @@ export function SeedSelectionDrawer({
               <>
                 <Folder className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
                 <span className="truncate max-w-[110px]">{activeCollection.name}</span>
-                <span className="text-gray-400 text-[11px]">🗁</span>
+                <FolderOpen className="w-3 h-3 text-gray-400" />
               </>
             ) : (
               <>
                 <span>Auto-save to...</span>
-                <span className="text-[12px]">🗁</span>
+                <FolderOpen className="w-3.5 h-3.5" />
               </>
             )}
           </button>
@@ -237,7 +238,7 @@ export function SeedSelectionDrawer({
         {!isBannerDismissed && (
           <div className="mb-4 p-3 rounded-xl bg-[#ecfdf5] border border-[#a7f3d0] text-[#065f46] flex items-start justify-between gap-2.5 shadow-sm">
             <div className="flex items-start gap-2.5">
-              <span className="text-base leading-none select-none">🐰</span>
+              <Sparkles className="w-4 h-4 text-[#065f46] shrink-0 mt-0.5" />
               <p className="text-xs font-medium leading-relaxed">
                 Select articles to help your next search find more accurate results.
               </p>
@@ -593,7 +594,6 @@ export function SeedSelectionDrawer({
         >
           <span className="flex items-center gap-1.5">
             Search Settings
-            <span className="text-[11px] text-gray-500">⌃</span>
           </span>
           <ChevronUp
             className={`w-4 h-4 text-gray-500 transition-transform duration-200 ${
@@ -716,7 +716,7 @@ export function SeedSelectionDrawer({
           <div className="bg-white rounded-2xl max-w-md w-full p-6 shadow-2xl border border-gray-200 flex flex-col gap-4">
             <div className="flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xl">🐰</span>
+                <Sparkles className="w-4 h-4 text-teal-600" />
                 <h3 className="text-base font-bold text-gray-950">
                   How Seeding Works
                 </h3>
@@ -735,7 +735,7 @@ export function SeedSelectionDrawer({
                 <BookOpen className="w-4 h-4 text-teal-700 mt-0.5 shrink-0" />
                 <p>
                   <strong>Seeds</strong> are core papers that represent what
-                  you already know or care about. ResearchRabbit uses them to
+                  you already know or care about. ResearchSathi uses them to
                   generate an expansive citation graph.
                 </p>
               </div>

@@ -59,9 +59,27 @@ check(sessHistSrc.includes("?session="), "session-history resume links with sess
 check(corpusSearchSrc.includes("fetchDocumentMatrix") && corpusSearchSrc.includes("selectedLang"), "corpus-search fetches live matrix and filters by language");
 check(authTsSrc.includes("/api/auth/guest") && authTsSrc.includes("syncAuthHeadersAsync"), "auth.ts wires 1hr/day server guest token and auth headers");
 
-// 5. /app mounts SeedSelectionDrawer & /api/recommendations + /api/papers/[id]
+// 5. /app removes bulky SeedSelectionDrawer middle column, fits 3 columns without horizontal clip, zero emojis, & scraper-first search
 const appPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/app/page.tsx"), "utf-8");
-check(appPageSrc.includes("<SeedSelectionDrawer"), "/app mounts SeedSelectionDrawer");
+const candidateColSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/candidates/CandidateListColumn.tsx"), "utf-8");
+const canvasSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/layout/HorizontalCanvas.tsx"), "utf-8");
+const emojiRe = /[\u{1F000}-\u{1FAFF}\u2600-\u27BF\u2300-\u23FF\u2B00-\u2BFF\uFE0F\u200D]/u;
+
+check(!appPageSrc.includes("<SeedSelectionDrawer"), "/app does not mount bulky 4th column <SeedSelectionDrawer");
+check(!appPageSrc.includes("flex-1 min-w-[420px] h-full relative shrink-0"), "/app CytoscapeGraph wrapper allows flexible shrinking without shrink-0 overflow");
+check(canvasSrc.includes("lg:overflow-x-hidden"), "HorizontalCanvas disables desktop horizontal scroll overflow");
+check(candidateColSrc.includes("Find Related Articles") && candidateColSrc.includes("Active Seeds"), "CandidateListColumn hosts compact seed action bar (Option A)");
+
+check(!emojiRe.test(chatbotSrc), "ChatbotDrawer contains zero emojis");
+check(!emojiRe.test(overleafCopilotSrc), "OverleafCopilot contains zero emojis");
+check(!emojiRe.test(candidateColSrc), "CandidateListColumn contains zero emojis");
+
+const scraperSearchRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/scraper/search/route.ts"), "utf-8");
+check(scraperSearchRouteSrc.includes("/api/scraper/search"), "/api/scraper/search proxy forwards to backend scraper before /api/search fallback");
+check(apiAdapterSrc.indexOf("/api/scraper/search") < apiAdapterSrc.indexOf("/api/search?q="), "apiAdapter searchAcademicLiterature prefers Python /api/scraper/search over Next /api/search");
+
+const scraperPdfProxySrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/scraper/pdf/[docId]/route.ts"), "utf-8");
+check(scraperPdfProxySrc.includes("authorization") && scraperPdfProxySrc.includes("^[a-zA-Z0-9_-]+$"), "/api/scraper/pdf/[docId] validates docId and forwards auth headers");
 
 const recRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/recommendations/route.ts"), "utf-8");
 check(recRouteSrc.includes(".length > 0"), "/api/recommendations checks .length > 0 instead of empty array truthiness");
