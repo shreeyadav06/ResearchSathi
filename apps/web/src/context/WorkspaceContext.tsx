@@ -20,6 +20,7 @@ import {
   WorkspaceRecord,
   createWorkspaceRecord,
   deleteWorkspaceRecord,
+  getUserStorageScope,
   loadRemoteWorkspaceLibrary,
   readLocalWorkspaceLibrary,
   sanitizeWorkspaceId,
@@ -164,6 +165,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const activeCollectionIdRef = useRef<string | null>(null);
   activeCollectionIdRef.current = activeCollectionId;
   const prevActiveUidRef = useRef<string | null>(null);
+  const restoredSearchWsRef = useRef<string>("");
 
   const currentWorkspace = useMemo(
     () =>
@@ -173,6 +175,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   );
 
   const resetUserScopedUiState = useCallback(() => {
+    restoredSearchWsRef.current = "";
     setActivePaper(null);
     setDeepDiveMode(null);
     setSelectedSeedIds([]);
@@ -291,6 +294,40 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     setSavedPapersMap(local.savedPapersMap);
     setPaperNotes(localNotes);
 
+    // Restore active in-session search state (results, graph, seeds, active paper) across route navigation
+    const sessionKey = `rs_search_session_${getUserStorageScope(activeUid)}_${currentWorkspaceId}`;
+    if (restoredSearchWsRef.current !== sessionKey) {
+      try {
+        const params = new URLSearchParams(window.location.search);
+        if (!params.get("q")) {
+          const rawSession = sessionStorage.getItem(sessionKey);
+          if (rawSession) {
+            const parsed = JSON.parse(rawSession);
+            if (Array.isArray(parsed.searchResults) && parsed.searchResults.length > 0) {
+              setSearchQuery(String(parsed.searchQuery || ""));
+              setSearchResults(parsed.searchResults);
+              if (parsed.graphData && Array.isArray(parsed.graphData.nodes)) {
+                setGraphData(parsed.graphData);
+              }
+              if (Array.isArray(parsed.selectedSeedIds)) {
+                setSelectedSeedIds(parsed.selectedSeedIds);
+              }
+              if (parsed.activePaperId) {
+                const matchedPaper = parsed.searchResults.find((p: Paper) => p.id === parsed.activePaperId);
+                if (matchedPaper) {
+                  setActivePaper(matchedPaper);
+                  setColumns((prev) => ({ ...prev, candidateListOpen: true, detailOpen: true }));
+                }
+              } else {
+                setColumns((prev) => ({ ...prev, candidateListOpen: true }));
+              }
+            }
+          }
+        }
+      } catch {}
+      restoredSearchWsRef.current = sessionKey;
+    }
+
     void loadRemoteWorkspaceLibrary(activeUid, currentWorkspaceId).then((remote) => {
       if (cancelled || !remote) return;
       const mergedMap = { ...local.savedPapersMap, ...remote.savedPapersMap };
@@ -336,6 +373,25 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       cancelled = true;
     };
   }, [currentWorkspaceId, activeUid]);
+
+  // Persist active in-session search state across route navigation (e.g. Overleaf LaTeX -> Discovery Canvas)
+  useEffect(() => {
+    if (typeof window === "undefined" || !currentWorkspaceId) return;
+    const sessionKey = `rs_search_session_${getUserStorageScope(activeUid)}_${currentWorkspaceId}`;
+    if (restoredSearchWsRef.current !== sessionKey) return;
+    try {
+      sessionStorage.setItem(
+        sessionKey,
+        JSON.stringify({
+          searchQuery,
+          searchResults,
+          graphData,
+          selectedSeedIds,
+          activePaperId: activePaper?.id || null,
+        })
+      );
+    } catch {}
+  }, [currentWorkspaceId, activeUid, searchQuery, searchResults, graphData, selectedSeedIds, activePaper]);
 
   const persistSnapshot = useCallback(
     (

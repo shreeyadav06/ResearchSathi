@@ -381,11 +381,6 @@ export function CandidateListColumn({
     });
   }, [searchResults, readingListPapers, activeCollectionPapers, selectedSeedIds]);
 
-  const activeCollectionName = useMemo(
-    () => collections.find((c) => c.id === activeCollectionId)?.name || "Auto-save",
-    [collections, activeCollectionId]
-  );
-
   const handleSeedGraphAction = useCallback(async () => {
     if (selectedSeedIds.length === 0 || isSearching) return;
     if (onFindRelated) {
@@ -869,13 +864,14 @@ export function CandidateListColumn({
         )}
       </div>
 
-      {/* Compact Seed Action Bar (Option A: Keeps strictly 3 columns) */}
-      {!isReadingListMode && (searchResults.length > 0 || selectedSeedIds.length > 0) && (
+      {/* Compact Seed & Collection Action Bar (Search mode or selected papers in Library mode) */}
+      {((!isReadingListMode && (searchResults.length > 0 || selectedSeedIds.length > 0)) ||
+        (isReadingListMode && selectedSeedIds.length > 0)) && (
         <div className="border-t border-gray-200 bg-white px-3 py-2.5 shrink-0 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className="text-[11px] font-bold text-gray-900 uppercase tracking-wide whitespace-nowrap">
-                Active Seeds ({selectedSeedIds.length})
+                {isReadingListMode ? `Selected (${selectedSeedIds.length})` : `Active Seeds (${selectedSeedIds.length})`}
               </span>
               {selectedSeedIds.length > 0 && (
                 <button
@@ -892,17 +888,17 @@ export function CandidateListColumn({
               <button
                 type="button"
                 onClick={() => setShowAutoSaveMenu((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-800 text-[10.5px] font-semibold transition-colors max-w-[130px]"
-                title="Select target collection for auto-save"
+                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-800 text-[10.5px] font-semibold transition-colors max-w-[150px]"
+                title="Add selected papers to a collection"
               >
                 <FolderOpen className="w-3 h-3 shrink-0" />
-                <span className="truncate">{activeCollectionName}</span>
+                <span className="truncate">Add to Collection</span>
               </button>
 
               {showAutoSaveMenu && (
                 <div className="absolute right-0 bottom-7 w-52 bg-white rounded-xl shadow-lg border border-gray-200 p-2 z-40">
                   <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
-                    Save Seeds To Collection
+                    Save Selected To Collection
                   </div>
                   <div className="max-h-32 overflow-y-auto flex flex-col gap-0.5">
                     {collections.length === 0 ? (

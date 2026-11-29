@@ -127,33 +127,23 @@ export function SeedSelectionDrawer({
           Next Search
         </h2>
 
-        {/* Auto-save to collection Pill Button */}
+        {/* Add to collection Pill Button */}
         <div className="relative">
           <button
             type="button"
             onClick={() => setIsCollectionMenuOpen(!isCollectionMenuOpen)}
             className="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-black hover:bg-gray-800 text-white text-xs font-semibold shadow-sm transition-all active:scale-95"
-            aria-label="Auto-save to collection"
+            aria-label="Add to collection"
           >
-            {activeCollection ? (
-              <>
-                <Folder className="w-3.5 h-3.5 text-emerald-400 fill-emerald-400" />
-                <span className="truncate max-w-[110px]">{activeCollection.name}</span>
-                <FolderOpen className="w-3 h-3 text-gray-400" />
-              </>
-            ) : (
-              <>
-                <span>Auto-save to...</span>
-                <FolderOpen className="w-3.5 h-3.5" />
-              </>
-            )}
+            <span>Add to Collection</span>
+            <FolderOpen className="w-3.5 h-3.5" />
           </button>
 
           {/* Collection Selection Dropdown */}
           {isCollectionMenuOpen && (
             <div className="absolute right-0 mt-2 w-64 bg-white rounded-xl shadow-xl border border-gray-200 z-50 p-2 animate-in fade-in zoom-in-95 duration-150">
               <div className="text-[11px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
-                Select Auto-Save Collection
+                Save to Collection
               </div>
 
               <div className="max-h-48 overflow-y-auto flex flex-col gap-0.5 py-1">

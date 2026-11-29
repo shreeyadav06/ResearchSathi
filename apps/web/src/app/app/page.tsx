@@ -370,6 +370,14 @@ function DashboardContent() {
 
   const [activeTab, setActiveTab] = useState<ActiveNavTab>("onboarding");
 
+  const [forceHomeCanvas, setForceHomeCanvas] = useState(false);
+
+  useEffect(() => {
+    if (isSearching) {
+      setForceHomeCanvas(false);
+    }
+  }, [isSearching]);
+
   const selectedPaper = activePaper;
 
   const setSelectedPaper = openPaperDetail;
@@ -381,11 +389,15 @@ function DashboardContent() {
   const didAutoPromptEmptyWsRef = useRef(false);
 
   useEffect(() => {
+    if (initialWorkspace || openWorkspacesParam) return;
     if (workspacesLoaded && workspaces.length === 0 && !didAutoPromptEmptyWsRef.current) {
       didAutoPromptEmptyWsRef.current = true;
       setShowWorkspaceModal(true);
+    } else if (didAutoPromptEmptyWsRef.current && workspaces.length > 0) {
+      didAutoPromptEmptyWsRef.current = false;
+      setShowWorkspaceModal(false);
     }
-  }, [workspacesLoaded, workspaces.length, setShowWorkspaceModal]);
+  }, [workspacesLoaded, workspaces.length, initialWorkspace, openWorkspacesParam, setShowWorkspaceModal]);
 
   useEffect(() => {
     if (prevInitialWsRef.current !== initialWorkspace) {
@@ -395,6 +407,7 @@ function DashboardContent() {
       }
     }
 
+    if (!workspacesLoaded) return;
     if (didBootstrapQueryRef.current) return;
     didBootstrapQueryRef.current = true;
 
@@ -415,7 +428,7 @@ function DashboardContent() {
       openReadingList();
       setActiveTab("candidates");
     } else if (initialView === "canvas") {
-      openDiscoveryCanvas();
+      openSearchView();
       setActiveTab(searchResults.length > 0 ? "candidates" : "onboarding");
     } else if (initialQ) {
       performSearch(initialQ);
@@ -428,12 +441,14 @@ function DashboardContent() {
     initialCollection,
     initialView,
     initialQ,
+    workspacesLoaded,
     searchResults.length,
     selectWorkspace,
     setShowWorkspaceModal,
     setShowSettingsModal,
     openCollectionsView,
     openReadingList,
+    openSearchView,
     openDiscoveryCanvas,
     performSearch,
   ]);
@@ -454,7 +469,11 @@ function DashboardContent() {
 
   }, [searchResults.length, columns.candidateListOpen, activeView]);
 
-  const showOnboarding = activeView !== "reading-list" && searchResults.length === 0 && !isSearching && !columns.candidateListOpen && activeTab === "onboarding";
+  const showOnboarding =
+    activeView !== "reading-list" &&
+    !isSearching &&
+    (forceHomeCanvas ||
+      (searchResults.length === 0 && !columns.candidateListOpen && activeTab === "onboarding"));
 
   const detailVisible = Boolean((columns.deepDiveOpen && activePaper && deepDiveMode) || (columns.detailOpen && activePaper));
 
@@ -698,6 +717,12 @@ function DashboardContent() {
 
         onToggleChatbot={() => setIsChatbotOpen((prev) => !prev)}
 
+        onSearchSubmit={() => setForceHomeCanvas(false)}
+
+        onTabChange={(tab) => {
+          if (tab === "search") setForceHomeCanvas(false);
+        }}
+
         onLogout={() => {
 
           logoutUser();
@@ -717,8 +742,16 @@ function DashboardContent() {
         <IconRail
           onOpenWorkspaces={() => setShowWorkspaceModal(true)}
           onOpenCanvas={() => {
-            openDiscoveryCanvas();
-            setActiveTab(searchResults.length > 0 ? "candidates" : "onboarding");
+            if (activeView === "reading-list") {
+              openSearchView();
+              setActiveTab(searchResults.length > 0 && !forceHomeCanvas ? "candidates" : "onboarding");
+            } else if (!showOnboarding) {
+              setForceHomeCanvas(true);
+              setActiveTab("onboarding");
+            } else {
+              openDiscoveryCanvas();
+              setActiveTab("onboarding");
+            }
           }}
           readingListCount={readingListIds.length}
           isReadingListActive={activeView === "reading-list"}
@@ -757,6 +790,7 @@ function DashboardContent() {
               )}
               <EmptyOnboarding
                 onSearch={(q) => {
+                  setForceHomeCanvas(false);
                   performSearch(q);
                   setActiveTab("candidates");
                 }}
@@ -766,17 +800,18 @@ function DashboardContent() {
                 }}
                 onSelectTutorial={(tid) => {
                   if (tid === "quickstart") {
+                    setForceHomeCanvas(false);
                     performSearch("Attention Is All You Need");
                     setActiveTab("candidates");
                   } else if (tid === "zotero") {
                     setShowSettingsModal(true);
                   } else {
+                    setForceHomeCanvas(false);
                     setCandidateListOpen(true);
                   }
                 }}
                 onCreateCollection={(name) => {
-                  const cid = createCollection(name || "New Discovery Collection");
-                  if (cid) openCollectionsView(cid);
+                  createCollection(name || "New Discovery Collection");
                 }}
                 readingListPapers={readingListPapers}
                 collections={collections}

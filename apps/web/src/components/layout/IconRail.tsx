@@ -45,7 +45,7 @@ export const IconRail: React.FC<IconRailProps> = ({
     if (onSelectReadingList) {
       onSelectReadingList();
     } else {
-      router.push("/app");
+      router.push("/app?view=reading-list");
     }
   };
 

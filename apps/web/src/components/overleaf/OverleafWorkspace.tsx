@@ -1,7 +1,6 @@
 "use client";
 
 import React, { useState, useCallback, useEffect, useRef } from "react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import "./overleaf.css";
@@ -31,7 +30,6 @@ import {
   Maximize2,
   FileText,
   Loader2,
-  ArrowLeft,
   Check,
   AlertTriangle,
   Settings,
@@ -329,11 +327,6 @@ export const OverleafWorkspace: React.FC = () => {
       <header className="ol-toolbar">
         {/* Left: Navigation & Project Meta */}
         <div className="ol-toolbar-left">
-          <Link href="/projects" className="ol-back-btn" title="Back to Workspaces">
-            <ArrowLeft size={13} />
-            <span>Projects</span>
-          </Link>
-
           <button
             type="button"
             onClick={() => setIsFileTreeCollapsed((v) => !v)}

@@ -116,6 +116,7 @@ export default function ProjectsPage() {
       {/* 1. Global Navigation Bar */}
       <Navbar
         user={user}
+        hideWorkspaceTools={true}
         onLogout={() => {
           logoutUser();
           router.push("/login");

@@ -172,10 +172,11 @@ export function PaperDetailPanel({
             <button
               type="button"
               onClick={() => setShowCollectionMenu(!showCollectionMenu)}
-              className="flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all whitespace-nowrap"
+              title="Add paper to a collection"
+              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all whitespace-nowrap"
             >
               <Plus className="w-3 h-3 shrink-0" />
-              List
+              Collection
             </button>
 
             {showCollectionMenu && (

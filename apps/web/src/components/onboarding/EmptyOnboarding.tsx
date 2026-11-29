@@ -3,6 +3,7 @@
 import { PandaMascot } from "@/components/common/PandaMascot";
 
 import React, { useState, useEffect } from "react";
+import { createPortal } from "react-dom";
 import {
   Search,
   BookOpen,
@@ -478,12 +479,14 @@ export function EmptyOnboarding({
         </div>
       </div>
 
-      {/* Interactive Guide Modal */}
-      {activeGuide && (
-        <div
-          className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 z-50"
-          onClick={() => setActiveGuide(null)}
-        >
+      {/* Interactive Guide Modal (portaled to body so fixed inset-0 covers the entire viewport including navbar) */}
+      {activeGuide &&
+        typeof document !== "undefined" &&
+        createPortal(
+          <div
+            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-[100]"
+            onClick={() => setActiveGuide(null)}
+          >
           <div
             className="w-full max-w-lg bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
             onClick={(e) => e.stopPropagation()}
@@ -549,7 +552,8 @@ export function EmptyOnboarding({
               </button>
             </div>
           </div>
-        </div>
+        </div>,
+        document.body
       )}
     </div>
   );
