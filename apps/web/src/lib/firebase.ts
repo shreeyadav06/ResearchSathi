@@ -98,9 +98,13 @@ export async function logoutFirebase(): Promise<void> {
 }
 
 export async function getCurrentFirebaseToken(): Promise<string | null> {
-  if (typeof window === "undefined") return null;
+  if (typeof window === "undefined" || !isFirebaseConfigured) return null;
   try {
-    const current = auth?.currentUser;
+    const authInstance = auth || getAuthInstance();
+    if (typeof authInstance.authStateReady === "function") {
+      await authInstance.authStateReady();
+    }
+    const current = authInstance.currentUser;
     if (current) {
       return await current.getIdToken();
     }

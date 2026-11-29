@@ -252,6 +252,7 @@ export function setStoredUser(user: User | null): void {
 export async function loginWithGoogle(): Promise<User> {
   const cred = await signInWithGooglePopup();
   const fbUser = cred.user;
+  const apiToken = await fbUser.getIdToken().catch(() => undefined);
   const user: User = {
     id: fbUser.uid,
     email: fbUser.email || "scholar@researchsathi.org",
@@ -260,6 +261,7 @@ export async function loginWithGoogle(): Promise<User> {
     avatarUrl: fbUser.photoURL || undefined,
     createdAt: new Date().toISOString(),
     isGuest: false,
+    apiToken,
     authProvider: "google",
   };
   setStoredUser(user);
@@ -270,6 +272,7 @@ export async function loginUser(email: string, password: string): Promise<User> 
   if (isFirebaseConfigured) {
     const cred = await fbSignInWithEmail(email, password);
     const fbUser = cred.user;
+    const apiToken = await fbUser.getIdToken().catch(() => undefined);
     const user: User = {
       id: fbUser.uid,
       email: fbUser.email || email,
@@ -278,6 +281,7 @@ export async function loginUser(email: string, password: string): Promise<User> 
       avatarUrl: fbUser.photoURL || undefined,
       createdAt: new Date().toISOString(),
       isGuest: false,
+      apiToken,
       authProvider: "email",
     };
     setStoredUser(user);
@@ -305,6 +309,7 @@ export async function signupUser(
   if (isFirebaseConfigured) {
     const cred = await fbSignUpWithEmail(email, password, fullName);
     const fbUser = cred.user;
+    const apiToken = await fbUser.getIdToken().catch(() => undefined);
     const user: User = {
       id: fbUser.uid,
       email: fbUser.email || email,
@@ -313,6 +318,7 @@ export async function signupUser(
       avatarUrl: fbUser.photoURL || undefined,
       createdAt: new Date().toISOString(),
       isGuest: false,
+      apiToken,
       authProvider: "email",
     };
     setStoredUser(user);
