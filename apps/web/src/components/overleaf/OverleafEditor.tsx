@@ -13,7 +13,9 @@ import {
   FileCode,
   GitPullRequest,
   Check,
-  X
+  X,
+  Undo2,
+  Redo2
 } from "lucide-react";
 
 // Static parser extension - instantiated once to avoid reconfiguring CodeMirror on every render
@@ -54,8 +56,17 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     ensureCitationInBib,
     pendingPatch,
     applyPendingPatch,
-    rejectPendingPatch
+    rejectPendingPatch,
+    sourcePast,
+    sourceFuture,
+    bibPast,
+    bibFuture,
+    undoFile,
+    redoFile
   } = useManuscriptStore();
+
+  const canUndo = activeFile === "main.tex" ? sourcePast.length > 0 : bibPast.length > 0;
+  const canRedo = activeFile === "main.tex" ? sourceFuture.length > 0 : bibFuture.length > 0;
 
   const activeContent = activeFile === "main.tex" ? source : bib;
 
@@ -173,9 +184,27 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           compileManuscript();
           return true;
         }
+      },
+      {
+        key: "Mod-z",
+        run: () => {
+          return undoFile(activeFile);
+        }
+      },
+      {
+        key: "Mod-y",
+        run: () => {
+          return redoFile(activeFile);
+        }
+      },
+      {
+        key: "Mod-Shift-z",
+        run: () => {
+          return redoFile(activeFile);
+        }
       }
     ]);
-  }, [saveManuscript, compileManuscript]);
+  }, [saveManuscript, compileManuscript, activeFile, undoFile, redoFile]);
 
   const editorRef = useRef<ReactCodeMirrorRef>(null);
 
@@ -334,6 +363,64 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           >
             Select All
           </button>
+          <button
+            type="button"
+            disabled={!canUndo}
+            onClick={() => {
+              undoFile(activeFile);
+              editorRef.current?.view?.focus();
+            }}
+            title="Undo Last Change (Ctrl+Z)"
+            aria-label="Undo"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "3px",
+              background: canUndo ? "#ffffff" : "rgba(0, 0, 0, 0.02)",
+              border: "1px solid rgba(15, 23, 42, 0.14)",
+              borderRadius: "4px",
+              padding: "2px 6px",
+              fontSize: "10.5px",
+              fontWeight: 600,
+              color: canUndo ? "#0f172a" : "#94a3b8",
+              cursor: canUndo ? "pointer" : "not-allowed",
+              opacity: canUndo ? 1 : 0.65,
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            <Undo2 size={11} />
+            <span>Undo</span>
+          </button>
+          <button
+            type="button"
+            disabled={!canRedo}
+            onClick={() => {
+              redoFile(activeFile);
+              editorRef.current?.view?.focus();
+            }}
+            title="Redo Change (Ctrl+Y / Ctrl+Shift+Z)"
+            aria-label="Redo"
+            style={{
+              display: "inline-flex",
+              alignItems: "center",
+              gap: "3px",
+              background: canRedo ? "#ffffff" : "rgba(0, 0, 0, 0.02)",
+              border: "1px solid rgba(15, 23, 42, 0.14)",
+              borderRadius: "4px",
+              padding: "2px 6px",
+              fontSize: "10.5px",
+              fontWeight: 600,
+              color: canRedo ? "#0f172a" : "#94a3b8",
+              cursor: canRedo ? "pointer" : "not-allowed",
+              opacity: canRedo ? 1 : 0.65,
+              whiteSpace: "nowrap",
+              flexShrink: 0,
+            }}
+          >
+            <Redo2 size={11} />
+            <span>Redo</span>
+          </button>
         </div>
 
         <div
@@ -386,7 +473,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
             lineNumbers: true,
             highlightActiveLineGutter: true,
             highlightSpecialChars: true,
-            history: true,
+            history: false,
             foldGutter: true,
             drawSelection: true,
             dropCursor: true,
@@ -402,7 +489,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
             closeBracketsKeymap: true,
             defaultKeymap: true,
             searchKeymap: true,
-            historyKeymap: true,
+            historyKeymap: false,
             foldKeymap: true,
             completionKeymap: true,
             lintKeymap: true

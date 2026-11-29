@@ -87,6 +87,33 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     };
     setMessages((prev) => [...prev, userMsg]);
     if (!customPrompt) setInput("");
+
+    const trimmedCmd = textToSend.trim();
+    if (/^(?:\/?undo\b|undo\s+(?:the\s+)?(?:last\s+)?(?:action|edit|change))/i.test(trimmedCmd)) {
+      const ok = useManuscriptStore.getState().undoFile("main.tex");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: ok ? "Reverted the last change in main.tex." : "Nothing left to undo in main.tex."
+        }
+      ]);
+      return;
+    }
+    if (/^(?:\/?redo\b|redo\s+(?:the\s+)?(?:last\s+)?(?:action|edit|change))/i.test(trimmedCmd)) {
+      const ok = useManuscriptStore.getState().redoFile("main.tex");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-${Date.now()}`,
+          sender: "ai",
+          text: ok ? "Re-applied the next change in main.tex." : "Nothing left to redo in main.tex."
+        }
+      ]);
+      return;
+    }
+
     setIsTyping(true);
 
     try {

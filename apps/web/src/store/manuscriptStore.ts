@@ -31,6 +31,10 @@ interface ManuscriptState {
   setAutoCompile: (enabled: boolean) => void;
 
   pendingPatch: AiEditResponse | null;
+  sourcePast: string[];
+  sourceFuture: string[];
+  bibPast: string[];
+  bibFuture: string[];
 
   references: ReferenceSummary[];
   activeReferenceDetail: ReferenceDetail | null;
@@ -41,9 +45,11 @@ interface ManuscriptState {
   // Actions
   setProjectId: (pid: string) => void;
   loadManuscript: (pid: string) => Promise<void>;
-  updateSource: (newSource: string) => void;
+  updateSource: (newSource: string, immediateHistory?: boolean) => void;
   updateSourceFromDraft: (newSource: string) => void;
-  updateBib: (newBib: string) => void;
+  updateBib: (newBib: string, immediateHistory?: boolean) => void;
+  undoFile: (file: "main.tex" | "refs.bib") => boolean;
+  redoFile: (file: "main.tex" | "refs.bib") => boolean;
   saveManuscript: () => Promise<void>;
   compileManuscript: () => Promise<void>;
 
@@ -88,8 +94,12 @@ export function applyEditOps(source: string, ops: any[]): string {
       );
       if (secRegex.test(result)) {
         result = result.replace(secRegex, op.text + "\n");
+      } else if (/\\bibliographystyle\{|\\bibliography\{/.test(result)) {
+        result = result.replace(/(\\(?:bibliographystyle|bibliography)\{)/, `${op.text}\n\n$1`);
+      } else if (/\\end\{document\}/.test(result)) {
+        result = result.replace(/\\end\{document\}/, `${op.text}\n\n\\end{document}`);
       } else {
-        result = result.replace(/\\end\{document\}/, `${op.text}\n\\end{document}`);
+        result = result + (result.endsWith("\n") ? "" : "\n") + op.text + "\n";
       }
     } else if (op.op === "insert_after_section" && op.section) {
       const escapedSec = op.section.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -111,6 +121,27 @@ export function applyEditOps(source: string, ops: any[]): string {
 }
 
 let saveTimer: any = null;
+let undoCompileTimer: any = null;
+let lastSourceEditTs = 0;
+let lastBibEditTs = 0;
+const MAX_HISTORY_STEPS = 100;
+
+function nextHistoryOnEdit(
+  prevVal: string,
+  nextVal: string,
+  past: string[],
+  lastTs: number,
+  immediate: boolean
+): { past: string[]; ts: number } {
+  const now = Date.now();
+  const largeDelta = Math.abs(nextVal.length - prevVal.length) > 12;
+  const shouldSnapshot = immediate || past.length === 0 || largeDelta || now - lastTs > 700;
+  if (!shouldSnapshot) {
+    return { past, ts: now };
+  }
+  const nextPast = past[past.length - 1] === prevVal ? past : [...past.slice(-(MAX_HISTORY_STEPS - 1)), prevVal];
+  return { past: nextPast, ts: now };
+}
 
 export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   projectId: "default",
@@ -131,6 +162,10 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   setAutoCompile: (enabled: boolean) => set({ autoCompile: enabled }),
 
   pendingPatch: null,
+  sourcePast: [],
+  sourceFuture: [],
+  bibPast: [],
+  bibFuture: [],
 
   references: [],
   activeReferenceDetail: null,
@@ -140,6 +175,8 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
 
   setProjectId: (pid: string) => {
     if (get().projectId !== pid) {
+      lastSourceEditTs = 0;
+      lastBibEditTs = 0;
       set({
         projectId: pid,
         source: "",
@@ -152,7 +189,11 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
         diagnostics: [],
         references: [],
         selectedReferenceId: null,
-        activeReferenceDetail: null
+        activeReferenceDetail: null,
+        sourcePast: [],
+        sourceFuture: [],
+        bibPast: [],
+        bibFuture: []
       });
       get().loadManuscript(pid);
       get().loadReferences();
@@ -163,12 +204,18 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     try {
       set({ saveStatus: "saving" });
       const manuscript = await projectApi.getManuscript(pid);
+      lastSourceEditTs = 0;
+      lastBibEditTs = 0;
       set({
         source: manuscript.source,
         bib: manuscript.bib,
         version: manuscript.version,
         isDirty: false,
-        saveStatus: "saved"
+        saveStatus: "saved",
+        sourcePast: [],
+        sourceFuture: [],
+        bibPast: [],
+        bibFuture: []
       });
       // Initial background compile
       get().compileManuscript();
@@ -177,15 +224,19 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     }
   },
 
-  updateSource: (newSource: string) => {
-    const { source, compiledSourceHash } = get();
+  updateSource: (newSource: string, immediateHistory: boolean = false) => {
+    const { source, compiledSourceHash, sourcePast } = get();
     if (newSource === source) return;
 
     const currentHash = sha1Short(newSource);
     const isStale = compiledSourceHash !== null && currentHash !== compiledSourceHash;
+    const hist = nextHistoryOnEdit(source, newSource, sourcePast, lastSourceEditTs, immediateHistory);
+    lastSourceEditTs = hist.ts;
 
     set({
       source: newSource,
+      sourcePast: hist.past,
+      sourceFuture: [],
       isDirty: true,
       saveStatus: "unsaved",
       compileStatus: isStale ? "stale" : get().compileStatus
@@ -233,12 +284,17 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     }, 1500);
   },
 
-  updateBib: (newBib: string) => {
-    const { bib } = get();
+  updateBib: (newBib: string, immediateHistory: boolean = false) => {
+    const { bib, bibPast } = get();
     if (newBib === bib) return;
+
+    const hist = nextHistoryOnEdit(bib, newBib, bibPast, lastBibEditTs, immediateHistory);
+    lastBibEditTs = hist.ts;
 
     set({
       bib: newBib,
+      bibPast: hist.past,
+      bibFuture: [],
       isDirty: true,
       saveStatus: "unsaved",
       compileStatus: "stale"
@@ -248,6 +304,90 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     saveTimer = setTimeout(() => {
       get().saveManuscript();
     }, 1500);
+  },
+
+  undoFile: (file: "main.tex" | "refs.bib") => {
+    const state = get();
+    if (file === "main.tex") {
+      if (state.sourcePast.length === 0) return false;
+      const previous = state.sourcePast[state.sourcePast.length - 1];
+      lastSourceEditTs = 0;
+      const currentHash = sha1Short(previous);
+      const isStale = state.compiledSourceHash !== null && currentHash !== state.compiledSourceHash;
+      set({
+        source: previous,
+        sourcePast: state.sourcePast.slice(0, -1),
+        sourceFuture: [state.source, ...state.sourceFuture.slice(0, MAX_HISTORY_STEPS - 1)],
+        isDirty: true,
+        saveStatus: "unsaved",
+        compileStatus: isStale ? "stale" : state.compileStatus
+      });
+    } else {
+      if (state.bibPast.length === 0) return false;
+      const previous = state.bibPast[state.bibPast.length - 1];
+      lastBibEditTs = 0;
+      set({
+        bib: previous,
+        bibPast: state.bibPast.slice(0, -1),
+        bibFuture: [state.bib, ...state.bibFuture.slice(0, MAX_HISTORY_STEPS - 1)],
+        isDirty: true,
+        saveStatus: "unsaved",
+        compileStatus: "stale"
+      });
+    }
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      get().saveManuscript();
+    }, 800);
+    if (state.autoCompile) {
+      if (undoCompileTimer) clearTimeout(undoCompileTimer);
+      undoCompileTimer = setTimeout(() => {
+        get().compileManuscript();
+      }, 300);
+    }
+    return true;
+  },
+
+  redoFile: (file: "main.tex" | "refs.bib") => {
+    const state = get();
+    if (file === "main.tex") {
+      if (state.sourceFuture.length === 0) return false;
+      const next = state.sourceFuture[0];
+      lastSourceEditTs = 0;
+      const currentHash = sha1Short(next);
+      const isStale = state.compiledSourceHash !== null && currentHash !== state.compiledSourceHash;
+      set({
+        source: next,
+        sourcePast: [...state.sourcePast.slice(-(MAX_HISTORY_STEPS - 1)), state.source],
+        sourceFuture: state.sourceFuture.slice(1),
+        isDirty: true,
+        saveStatus: "unsaved",
+        compileStatus: isStale ? "stale" : state.compileStatus
+      });
+    } else {
+      if (state.bibFuture.length === 0) return false;
+      const next = state.bibFuture[0];
+      lastBibEditTs = 0;
+      set({
+        bib: next,
+        bibPast: [...state.bibPast.slice(-(MAX_HISTORY_STEPS - 1)), state.bib],
+        bibFuture: state.bibFuture.slice(1),
+        isDirty: true,
+        saveStatus: "unsaved",
+        compileStatus: "stale"
+      });
+    }
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      get().saveManuscript();
+    }, 800);
+    if (state.autoCompile) {
+      if (undoCompileTimer) clearTimeout(undoCompileTimer);
+      undoCompileTimer = setTimeout(() => {
+        get().compileManuscript();
+      }, 300);
+    }
+    return true;
   },
 
   saveManuscript: async () => {
@@ -310,7 +450,7 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
 
     const newSource = applyEditOps(source, pendingPatch.ops);
     set({ pendingPatch: null });
-    get().updateSource(newSource);
+    get().updateSource(newSource, true);
     // Immediate compile after applying AI patch
     setTimeout(() => {
       get().compileManuscript();

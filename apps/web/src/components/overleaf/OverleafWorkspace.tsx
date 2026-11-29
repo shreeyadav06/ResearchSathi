@@ -281,31 +281,33 @@ export const OverleafWorkspace: React.FC = () => {
     };
   }, [isDragging]);
 
-  // Generate Report
-  const handleGenerateReport = async () => {
+  // Synthesize Literature Review from uploaded reference PDFs using Qwen2.5 + SemanticRetriever
+  const handleSynthesizeReview = async () => {
     setIsGeneratingReport(true);
-    setReportStage("Synthesizing grounded chapters...");
+    setReportStage("Gathering reference PDFs...");
     try {
-      const job = await projectApi.generateReport(projectId);
+      const job = await projectApi.synthesizeReview(projectId);
       const jobId = job.id || (job as any).jobId;
       setActiveJob({ ...job, id: jobId });
       const finished = await projectApi.pollJob(jobId, (j) => {
-        setReportStage(j.stage || "Synthesizing literature...");
+        setReportStage(j.stage || "Synthesizing literature review...");
         setActiveJob(j);
       });
 
       if (finished.result && finished.result.source) {
         setPendingPatch({
-          ops: [{ op: "replace_document", text: finished.result.source }],
-          explanation: "Full 8-part grounded academic research manuscript synthesized from project reference literature.",
+          ops: [{ op: "upsert_section", section: "Literature Review", text: finished.result.source }],
+          explanation: `Synthesized Literature Review across ${finished.result.referenceCount ?? 0} uploaded reference paper(s) (${finished.result.mode === "generative" ? "Qwen2.5 + Hybrid RAG" : "Extractive"}). Click Apply Update in the editor to insert it into your manuscript.`,
           citations: finished.result.citations || [],
           warnings: finished.result.warnings || [],
           sourceHash: ""
         });
-        addToast("success", "Full 8-part grounded academic research manuscript generated!");
+        addToast("success", "Literature Review synthesized! Review & click Apply Update in the editor.");
+      } else {
+        addToast("warning", "Synthesis completed but returned no literature review text. Upload reference PDFs first.");
       }
     } catch (err: any) {
-      addToast("error", `Report synthesis failed: ${err.message}`);
+      addToast("error", `Literature review synthesis failed: ${err?.message || "Unknown error"}`);
     } finally {
       setIsGeneratingReport(false);
       setReportStage("");
@@ -400,10 +402,10 @@ export const OverleafWorkspace: React.FC = () => {
           </button>
 
           <button
-            onClick={handleGenerateReport}
+            onClick={handleSynthesizeReview}
             disabled={isGeneratingReport}
             className="ol-report-btn"
-            title="Synthesize 8-part grounded research paper from project references"
+            title="Synthesize a grounded Literature Review section from your uploaded reference PDFs"
           >
             {isGeneratingReport ? (
               <>

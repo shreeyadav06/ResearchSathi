@@ -328,16 +328,26 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
             topic=top,
             instructions=inst,
             reference_ids=r_ids,
+            llm=state.generator_service,
+            retriever=state.retriever_service,
             on_step=on_step
         )
+        if not res.get("ok"):
+            err_msg = "; ".join(res.get("warnings") or []) or "No indexed reference PDFs found in this workspace. Upload PDFs in the References panel first."
+            raise RuntimeError(err_msg)
         bib = generate_project_bib(proj_id)
         source_content = res.get("latexSection") or res.get("source", "")
-        update_job(job_id, status="done", progress=1.0, stage="Literature review synthesized", result={
+        return {
             "source": source_content,
+            "review": res.get("review", ""),
             "bib": bib,
+            "citations": res.get("citations", []),
+            "warnings": res.get("warnings", []),
+            "referenceCount": res.get("referenceCount", 0),
             "citationsCount": len(res.get("citations", [])) if isinstance(res.get("citations"), list) else res.get("citationsCount", 0),
-            "tablesCount": res.get("tablesCount", 0)
-        })
+            "tablesCount": res.get("tablesCount", 0),
+            "mode": res.get("mode", "generative"),
+        }
 
     run_async_job(job.id, review_worker, clean_pid, topic, instructions, ref_ids)
     return {"jobId": job.id, "status": job.status}

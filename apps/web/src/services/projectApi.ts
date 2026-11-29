@@ -794,6 +794,23 @@ class ProjectApiService {
     }
   }
 
+  async synthesizeReview(
+    projectId: string,
+    topic?: string,
+    instructions?: string,
+    referenceIds?: string[]
+  ): Promise<Job> {
+    const data = await this.request<Job & { jobId?: string }>(
+      `/projects/${encodeURIComponent(projectId)}/ai/synthesize-review`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ topic, instructions, referenceIds })
+      }
+    );
+    return { ...data, id: data.id || data.jobId || "" };
+  }
+
   async generateReport(
     projectId: string,
     topic?: string,
