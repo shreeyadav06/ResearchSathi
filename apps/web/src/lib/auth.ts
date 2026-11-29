@@ -321,7 +321,9 @@ export async function signupUser(
       apiToken,
       authProvider: "email",
     };
-    setStoredUser(user);
+    // Require explicit sign-in on /login after registration
+    await logoutFirebase().catch(() => {});
+    setStoredUser(null);
     return user;
   }
   const user: User = {
@@ -333,7 +335,7 @@ export async function signupUser(
     isGuest: false,
     authProvider: "email",
   };
-  setStoredUser(user);
+  setStoredUser(null);
   return user;
 }
 
@@ -435,8 +437,29 @@ export async function loginAsGuest(): Promise<User> {
 }
 
 export function logoutUser(): void {
+  const prev = getStoredUser();
   logoutFirebase().catch(() => {});
   setStoredUser(null);
+  if (typeof window !== "undefined") {
+    try {
+      sessionStorage.removeItem("rs_active_project_id");
+      // Purge legacy unscoped keys and temporary guest data so registered data never leaks
+      localStorage.removeItem("rs_user_projects");
+      localStorage.removeItem("rr_collections");
+      localStorage.removeItem("rr_reading_list");
+      localStorage.removeItem("rr_saved_papers");
+      if (prev?.isGuest) {
+        const toDelete: string[] = [];
+        for (let i = 0; i < localStorage.length; i++) {
+          const k = localStorage.key(i);
+          if (k && (k.includes("__guest") || k.startsWith("rs_refs_guest") || k.startsWith("rs_manuscript_guest"))) {
+            toDelete.push(k);
+          }
+        }
+        toDelete.forEach((k) => localStorage.removeItem(k));
+      }
+    } catch {}
+  }
 }
 
 export function subscribeToAuth(callback: (user: User | null) => void): () => void {

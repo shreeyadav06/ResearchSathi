@@ -78,3 +78,62 @@ def test_auth_me_endpoint_invalid_token(client):
     res = client.get("/api/auth/me", headers={"Authorization": "Bearer invalid.jwt.signature"})
     assert res.status_code == 401
 
+
+def test_identity_toolkit_firebase_verification(monkeypatch):
+    """Validates Firebase ID tokens via Identity Toolkit lookup without firebase_admin."""
+    import time
+    import jwt as pyjwt
+    import app.auth as auth_mod
+
+    now = time.time()
+    fake_jwt = pyjwt.encode(
+        {
+            "user_id": "uid-test-123",
+            "sub": "uid-test-123",
+            "aud": auth_mod.FIREBASE_PROJECT_ID,
+            "iss": f"https://securetoken.google.com/{auth_mod.FIREBASE_PROJECT_ID}",
+            "email": "scholar@uni.edu",
+            "name": "Ada Lovelace",
+            "exp": now + 3600,
+        },
+        "secret",
+        algorithm="HS256",
+    )
+
+    class MockResponse:
+        def __init__(self, status_code, payload):
+            self.status_code = status_code
+            self._payload = payload
+
+        def json(self):
+            return self._payload
+
+    monkeypatch.setattr(auth_mod, "FIREBASE_API_KEY", "test-api-key")
+    monkeypatch.setattr(auth_mod, "firebase_admin_initialized", False)
+    auth_mod._ID_TOKEN_CACHE.clear()
+    monkeypatch.setattr(
+        auth_mod.httpx,
+        "post",
+        lambda *args, **kwargs: MockResponse(
+            200,
+            {"users": [{"localId": "uid-test-123", "email": "scholar@uni.edu", "displayName": "Ada Lovelace"}]},
+        ),
+    )
+
+    user = verify_firebase_token(f"Bearer {fake_jwt}")
+    assert user["uid"] == "uid-test-123"
+    assert user["is_guest"] is False
+    assert user["email"] == "scholar@uni.edu"
+
+    # Reject when Google rejects token
+    auth_mod._ID_TOKEN_CACHE.clear()
+    monkeypatch.setattr(
+        auth_mod.httpx,
+        "post",
+        lambda *args, **kwargs: MockResponse(400, {"error": {"message": "INVALID_ID_TOKEN"}}),
+    )
+    with pytest.raises(HTTPException) as exc_info:
+        verify_firebase_token(f"Bearer {fake_jwt}")
+    assert exc_info.value.status_code == 401
+
+

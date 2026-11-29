@@ -71,6 +71,8 @@ env
 # Local Test PDFs & Data
 Histogram Assignment.pdf
 *.pdf
+!apps/web/src/app/**/output.pdf/
+!apps/web/src/app/**/output.pdf/**
 backend/data/papers/
 rabbit.html
 old frontend/rabbit.html

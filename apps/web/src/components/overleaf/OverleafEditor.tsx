@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useCallback, useRef } from "react";
+import React, { useMemo, useCallback, useRef, useEffect } from "react";
 import CodeMirror, { ReactCodeMirrorRef } from "@uiw/react-codemirror";
 import { StreamLanguage } from "@codemirror/language";
 import { stex } from "@codemirror/legacy-modes/mode/stex";
@@ -19,13 +19,25 @@ import {
 // Static parser extension - instantiated once to avoid reconfiguring CodeMirror on every render
 const stexLanguage = StreamLanguage.define(stex);
 
+function escapeLatexQuoteText(raw: string): string {
+  return raw
+    .replace(/\\/g, "\\textbackslash{}")
+    .replace(/([%&#$_{}])/g, "\\$1")
+    .replace(/\^/g, "\\^{}")
+    .replace(/~/g, "\\~{}")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 interface OverleafEditorProps {
   activeFile: "main.tex" | "refs.bib";
+  onSelectFile?: (file: "main.tex" | "refs.bib") => void;
   onSelectionChange?: (sel: { from: number; to: number; text: string }) => void;
 }
 
 export const OverleafEditor: React.FC<OverleafEditorProps> = ({
   activeFile,
+  onSelectFile,
   onSelectionChange
 }) => {
   const theme = "light";
@@ -39,6 +51,7 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     autoCompile,
     diagnostics,
     references,
+    ensureCitationInBib,
     pendingPatch,
     applyPendingPatch,
     rejectPendingPatch
@@ -167,6 +180,67 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
   const editorRef = useRef<ReactCodeMirrorRef>(null);
 
   const autoCompileTimerRef = useRef<any>(null);
+
+  useEffect(() => {
+    const onInsertLatex = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        mode?: "cite" | "quote_cite";
+        text?: string;
+        ref?: any;
+      };
+      if (!detail?.ref) return;
+
+      const citeKey = ensureCitationInBib(detail.ref);
+      const rawText = (detail.text || "").trim();
+      let snippet = `\\cite{${citeKey}}`;
+      if (detail.mode === "quote_cite" && rawText) {
+        const escaped = escapeLatexQuoteText(rawText);
+        snippet =
+          escaped.length > 180
+            ? `\n\\begin{quote}\n${escaped}~\\cite{${citeKey}}\n\\end{quote}\n`
+            : `\`\`${escaped}''~\\cite{${citeKey}}`;
+      }
+
+      if (activeFile !== "main.tex") {
+        onSelectFile?.("main.tex");
+      }
+
+      const view = activeFile === "main.tex" ? editorRef.current?.view : undefined;
+      if (view) {
+        const sel = view.state.selection.main;
+        const nextPos = sel.from + snippet.length;
+        view.dispatch({
+          changes: { from: sel.from, to: sel.to, insert: snippet },
+          selection: { anchor: nextPos },
+          scrollIntoView: true
+        });
+        view.focus();
+      } else {
+        const currentSource = useManuscriptStore.getState().source;
+        const endDocIdx = currentSource.lastIndexOf("\\end{document}");
+        const nextSource =
+          endDocIdx >= 0
+            ? `${currentSource.slice(0, endDocIdx).trimEnd()}\n\n${snippet}\n\n${currentSource.slice(endDocIdx)}`
+            : `${currentSource.trimEnd()}\n\n${snippet}\n`;
+        updateSource(nextSource);
+      }
+
+      window.dispatchEvent(
+        new CustomEvent("rs:editor-toast", {
+          detail: {
+            type: "success",
+            text:
+              detail.mode === "quote_cite"
+                ? `Inserted quote with \\cite{${citeKey}} into main.tex`
+                : `Inserted \\cite{${citeKey}} into main.tex`
+          }
+        })
+      );
+    };
+
+    window.addEventListener("rs:insert-latex", onInsertLatex as EventListener);
+    return () => window.removeEventListener("rs:insert-latex", onInsertLatex as EventListener);
+  }, [activeFile, ensureCitationInBib, onSelectFile, updateSource]);
 
   const handleChange = useCallback(
     (value: string) => {

@@ -24,8 +24,10 @@ import base64
 import hashlib
 import secrets
 import logging
+import threading
 from pathlib import Path
 from typing import Optional, Dict, Any
+import httpx
 from fastapi import Header, Cookie, HTTPException, Depends, status
 from dotenv import load_dotenv
 
@@ -33,6 +35,8 @@ logger = logging.getLogger("researchsathi.auth")
 
 _GUEST_SECRET_FILE = Path(__file__).resolve().parents[1] / "data" / ".guest_secret"
 _CACHED_GUEST_SECRET: Optional[bytes] = None
+_ID_TOKEN_CACHE_LOCK = threading.Lock()
+_ID_TOKEN_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
 
 
 def _get_guest_secret() -> bytes:
@@ -114,9 +118,16 @@ except Exception as e:
 
 FIREBASE_PROJECT_ID = (
     os.getenv("FIREBASE_PROJECT_ID")
+    or os.getenv("NEXT_PUBLIC_FIREBASE_PROJECT_ID")
     or os.getenv("VITE_FIREBASE_PROJECT_ID")
     or "research-sathi-39b2c"
 )
+FIREBASE_API_KEY = (
+    os.getenv("FIREBASE_API_KEY")
+    or os.getenv("NEXT_PUBLIC_FIREBASE_API_KEY")
+    or os.getenv("VITE_FIREBASE_API_KEY")
+    or ""
+).strip()
 SERVICE_ACCOUNT_PATH = (
     os.getenv("GOOGLE_APPLICATION_CREDENTIALS")
     or os.getenv("FIREBASE_SERVICE_ACCOUNT_PATH")
@@ -229,6 +240,73 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
             }
         except Exception as g_exc:
             logger.debug(f"Google public-cert Firebase token verification note: {g_exc}")
+
+    # Cryptographic verification via Firebase Auth REST accounts:lookup when SDK/certs packages are absent
+    if FIREBASE_API_KEY:
+        import jwt as pyjwt
+
+        token_hash = hashlib.sha256(token.encode("utf-8")).hexdigest()
+        now = time.time()
+        with _ID_TOKEN_CACHE_LOCK:
+            cached = _ID_TOKEN_CACHE.get(token_hash)
+            if cached and cached[0] > now:
+                return dict(cached[1])
+
+        try:
+            unverified = pyjwt.decode(token, options={"verify_signature": False})
+        except Exception as exc:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail=f"Malformed authentication token: {exc}",
+            )
+
+        aud = unverified.get("aud")
+        iss = unverified.get("iss")
+        exp = float(unverified.get("exp") or 0)
+        uid_claim = unverified.get("user_id") or unverified.get("sub") or unverified.get("uid")
+        expected_iss = f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}"
+        if not uid_claim or aud != FIREBASE_PROJECT_ID or iss != expected_iss or exp <= now:
+            raise HTTPException(
+                status_code=status.HTTP_401_UNAUTHORIZED,
+                detail="Invalid or expired Firebase ID token claims.",
+            )
+
+        try:
+            lookup_res = httpx.post(
+                f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={FIREBASE_API_KEY}",
+                json={"idToken": token},
+                timeout=5.0,
+            )
+            if lookup_res.status_code == 200:
+                users = lookup_res.json().get("users") or []
+                matched = next((u for u in users if u.get("localId") == uid_claim), None)
+                if matched and not matched.get("disabled"):
+                    email = matched.get("email") or unverified.get("email")
+                    name = (
+                        matched.get("displayName")
+                        or unverified.get("name")
+                        or (email.split("@")[0] if email else "Scholar")
+                    )
+                    verified_user = {
+                        "uid": uid_claim,
+                        "email": email,
+                        "name": name,
+                        "picture": matched.get("photoUrl") or unverified.get("picture"),
+                        "is_guest": False,
+                        "claims": unverified,
+                    }
+                    with _ID_TOKEN_CACHE_LOCK:
+                        _ID_TOKEN_CACHE[token_hash] = (min(exp, now + 300.0), verified_user)
+                    return verified_user
+            elif lookup_res.status_code in (400, 401, 403):
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired Firebase ID token.",
+                )
+        except HTTPException:
+            raise
+        except Exception as rest_exc:
+            logger.warning(f"Firebase Identity Toolkit verification failed: {rest_exc}")
 
     # Cryptographic validation check: reject unverified JWTs unless explicit local test flag set
     allow_dev_unverified = os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"

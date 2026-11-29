@@ -14,7 +14,13 @@ import { IconRail } from "@/components/layout/IconRail";
 import { SettingsModal } from "@/components/panels/SettingsModal";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
-import { getStoredUser, getGuestUsageStatus, logoutUser, User } from "@/lib/auth";
+import {
+  getStoredUser,
+  getGuestUsageStatus,
+  logoutUser,
+  syncAuthHeadersAsync,
+  User,
+} from "@/lib/auth";
 import {
   Play,
   Layers,
@@ -27,8 +33,14 @@ import {
   Loader2,
   ArrowLeft,
   Check,
-  AlertTriangle
+  AlertTriangle,
+  Settings,
 } from "lucide-react";
+import {
+  getWorkspaceStorageKeys,
+  loadLocalWorkspaces,
+} from "@/lib/firestoreWorkspaces";
+import { getCurrentFirebaseUid } from "@/lib/firebase";
 
 export const OverleafWorkspace: React.FC = () => {
   const {
@@ -40,6 +52,7 @@ export const OverleafWorkspace: React.FC = () => {
     isDirty,
     pdfUrl,
     selectedReferenceId,
+    selectReference,
     saveManuscript,
     loadManuscript,
     compileManuscript,
@@ -93,13 +106,36 @@ export const OverleafWorkspace: React.FC = () => {
     return () => clearInterval(timer);
   }, [router]);
 
+  const [readingListCount, setReadingListCount] = useState<number>(0);
+  const [workspaceDisplayTitle, setWorkspaceDisplayTitle] = useState<string>("");
+
   // Extract project ID from URL if available & load
   useEffect(() => {
-    if (!getStoredUser()) return;
+    const storedUser = getStoredUser();
+    if (!storedUser) return;
+    const uid = getCurrentFirebaseUid() || storedUser.id;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
-    const pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "default";
-    setProjectId(pid);
-    loadManuscript(pid);
+    const localList = loadLocalWorkspaces(uid);
+    let pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "";
+    if (!pid && localList.length > 0) {
+      pid = localList[0].id;
+    }
+    const resolvedPid = pid || "manuscript";
+    const matchedWs = localList.find((w) => w.id === resolvedPid);
+    setWorkspaceDisplayTitle(matchedWs?.title || resolvedPid);
+    setProjectId(resolvedPid);
+    loadManuscript(resolvedPid);
+
+    try {
+      const keys = getWorkspaceStorageKeys(resolvedPid, uid);
+      const stored = localStorage.getItem(keys.readingListKey);
+      if (stored) {
+        const ids = JSON.parse(stored);
+        if (Array.isArray(ids)) setReadingListCount(ids.length);
+      } else {
+        setReadingListCount(0);
+      }
+    } catch {}
   }, [setProjectId, loadManuscript]);
 
   // Auto-reset to 50/50 equal halves whenever a reference is selected or parsed
@@ -110,35 +146,16 @@ export const OverleafWorkspace: React.FC = () => {
     }
   }, [selectedReferenceId]);
 
-  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
   useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
-      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        saveManuscript().then(() => compileManuscript());
-        addToast("info", "Saving & compiling manuscript...");
-      } else if (isCmdOrCtrl && e.key === "Enter") {
-        e.preventDefault();
-        compileManuscript();
-        addToast("info", "Compiling manuscript preview...");
+    const onEditorToast = (e: Event) => {
+      const detail = (e as CustomEvent<{ type?: "info" | "success" | "error" | "warning"; text?: string }>).detail;
+      if (detail?.text) {
+        addToast(detail.type || "success", detail.text);
       }
     };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [saveManuscript, compileManuscript, addToast]);
-
-  const [readingListCount, setReadingListCount] = useState<number>(0);
-
-  useEffect(() => {
-    try {
-      const stored = localStorage.getItem("rr_reading_list");
-      if (stored) {
-        const ids = JSON.parse(stored);
-        if (Array.isArray(ids)) setReadingListCount(ids.length);
-      }
-    } catch (e) {}
-  }, []);
+    window.addEventListener("rs:editor-toast", onEditorToast);
+    return () => window.removeEventListener("rs:editor-toast", onEditorToast);
+  }, [addToast]);
 
   const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
   const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
@@ -146,6 +163,75 @@ export const OverleafWorkspace: React.FC = () => {
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
+
+  const handleRecompile = useCallback(async () => {
+    selectReference(null);
+    setViewMode((prev) => (prev === "editor-only" ? "split" : prev));
+    await compileManuscript();
+    const state = useManuscriptStore.getState();
+    if (state.compileStatus === "error") {
+      const msg = state.diagnostics?.[0]?.message || "Compile finished with LaTeX errors";
+      addToast("warning", msg);
+    } else if (state.compileStatus === "ready") {
+      addToast("success", "Manuscript compiled");
+    }
+  }, [selectReference, compileManuscript, addToast]);
+
+  const handleDownloadManuscript = useCallback(async () => {
+    if (!pdfUrl) {
+      addToast("info", "Compile manuscript first to download PDF");
+      return;
+    }
+    const filename = `manuscript_${projectId || "draft"}.pdf`;
+    try {
+      if (pdfUrl.startsWith("blob:") || pdfUrl.startsWith("data:")) {
+        const link = document.createElement("a");
+        link.href = pdfUrl;
+        link.download = filename;
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+        return;
+      }
+      const sep = pdfUrl.includes("?") ? "&" : "?";
+      const downloadUrl = `${pdfUrl}${sep}download=1`;
+      const headers = pdfUrl.startsWith("/api/") ? await syncAuthHeadersAsync() : {};
+      const res = await fetch(downloadUrl, { headers, credentials: "include" });
+      if (!res.ok) {
+        throw new Error(`Download failed (${res.status})`);
+      }
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = objUrl;
+      link.download = filename;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    } catch (err: any) {
+      addToast("error", err?.message || "Compiled PDF download unavailable");
+    }
+  }, [pdfUrl, projectId, addToast]);
+
+  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveManuscript().then(() => handleRecompile());
+        addToast("info", "Saving & compiling manuscript...");
+      } else if (isCmdOrCtrl && e.key === "Enter") {
+        e.preventDefault();
+        void handleRecompile();
+        addToast("info", "Compiling manuscript preview...");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [saveManuscript, handleRecompile, addToast]);
+
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
@@ -232,9 +318,7 @@ export const OverleafWorkspace: React.FC = () => {
     <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]">
       {/* 0. Sleek Vertical Quick Access Rail (56px) */}
       <IconRail
-        onOpenSettings={() => setShowSettingsModal(true)}
-        isChatbotOpen={isCopilotOpen}
-        onToggleChatbot={() => setIsCopilotOpen((v) => !v)}
+        onOpenWorkspaces={() => router.push("/projects")}
         readingListCount={readingListCount}
         onSelectReadingList={() => router.push("/app?view=reading-list")}
       />
@@ -245,12 +329,13 @@ export const OverleafWorkspace: React.FC = () => {
       <header className="ol-toolbar">
         {/* Left: Navigation & Project Meta */}
         <div className="ol-toolbar-left">
-          <Link href="/app" className="ol-back-btn" title="Back to Discovery Workspace">
+          <Link href="/projects" className="ol-back-btn" title="Back to Workspaces">
             <ArrowLeft size={13} />
             <span>Projects</span>
           </Link>
 
           <button
+            type="button"
             onClick={() => setIsFileTreeCollapsed((v) => !v)}
             className={`ol-icon-btn ${!isFileTreeCollapsed ? "active" : ""}`}
             title="Toggle File Explorer"
@@ -260,7 +345,7 @@ export const OverleafWorkspace: React.FC = () => {
 
           <div className="ol-project-title-wrapper">
           <PandaMascot size={30} withHole={false} className="mr-1" />
-            <span className="ol-project-title">{projectId}</span>
+            <span className="ol-project-title">{workspaceDisplayTitle || projectId}</span>
             <span className={`ol-save-badge ${saveStatus}`}>
               {saveStatus === "saving" && <Loader2 size={11} className="spin" />}
               {saveStatus === "saved" && !isDirty && <Check size={11} />}
@@ -279,7 +364,8 @@ export const OverleafWorkspace: React.FC = () => {
         {/* Center: Recompile & Grounded Report Synthesis */}
         <div className="ol-toolbar-center">
           <button
-            onClick={() => compileManuscript()}
+            type="button"
+            onClick={() => void handleRecompile()}
             disabled={compileStatus === "compiling"}
             className="ol-recompile-btn"
             title="Recompile LaTeX with Tectonic (Ctrl+S)"
@@ -369,22 +455,34 @@ export const OverleafWorkspace: React.FC = () => {
           <div style={{ width: "1px", height: "18px", background: "var(--ol-border)", margin: "0 2px" }} />
 
           {pdfUrl && (
-            <a
-              href={pdfUrl}
-              download="manuscript.pdf"
+            <button
+              type="button"
+              onClick={() => void handleDownloadManuscript()}
               className="ol-icon-btn"
               title="Download Compiled PDF"
+              aria-label="Download Compiled PDF"
             >
               <Download size={15} />
-            </a>
+            </button>
           )}
 
           <button
+            type="button"
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
             title="Toggle Scholar Assistant"
           >
             <BotMessageSquare size={15} strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
+            onClick={() => setShowSettingsModal(true)}
+            className="ol-icon-btn"
+            title="Account & Filter Settings"
+            aria-label="Account Settings"
+          >
+            <Settings size={15} strokeWidth={1.8} />
           </button>
         </div>
       </header>
@@ -443,6 +541,7 @@ export const OverleafWorkspace: React.FC = () => {
             <OverleafEditor
               activeFile={activeFile}
               onSelectionChange={setCurrentSelection}
+              onSelectFile={setActiveFile}
             />
           </div>
         )}

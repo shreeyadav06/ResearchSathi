@@ -12,7 +12,7 @@ import {
   Check,
   Code2,
 } from "lucide-react";
-import { DEFAULT_WORKSPACE_ID, WorkspaceRecord } from "@/lib/firestoreWorkspaces";
+import { WorkspaceRecord } from "@/lib/firestoreWorkspaces";
 
 interface WorkspaceModalProps {
   workspaces: WorkspaceRecord[];
@@ -32,7 +32,7 @@ export function WorkspaceModal({
   onClose,
 }: WorkspaceModalProps) {
   const [filterText, setFilterText] = useState("");
-  const [showCreateForm, setShowCreateForm] = useState(false);
+  const [showCreateForm, setShowCreateForm] = useState(workspaces.length === 0);
   const [newName, setNewName] = useState("");
   const [newDesc, setNewDesc] = useState("");
   const [newTags, setNewTags] = useState("");
@@ -229,12 +229,13 @@ export function WorkspaceModal({
 
           {filtered.length === 0 ? (
             <div className="text-center py-8 text-xs text-gray-500">
-              No workspaces match &ldquo;{filterText}&rdquo;.
+              {workspaces.length === 0
+                ? "No workspaces yet. Create your first workspace above to start discovering and saving papers."
+                : <>No workspaces match &ldquo;{filterText}&rdquo;.</>}
             </div>
           ) : (
             filtered.map((ws) => {
               const isActive = ws.id === currentWorkspaceId;
-              const isProtectedDefault = ws.id === DEFAULT_WORKSPACE_ID || ws.isDefault;
               return (
                 <div
                   key={ws.id}
@@ -252,11 +253,6 @@ export function WorkspaceModal({
                       {isActive && (
                         <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-600 text-white text-[10px] font-bold">
                           <Check className="w-2.5 h-2.5" /> Active
-                        </span>
-                      )}
-                      {isProtectedDefault && (
-                        <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-600 text-[10px] font-semibold">
-                          Default
                         </span>
                       )}
                     </div>
@@ -310,19 +306,17 @@ export function WorkspaceModal({
                       <Code2 className="w-3.5 h-3.5" />
                     </Link>
 
-                    {!isProtectedDefault && (
-                      <button
-                        type="button"
-                        onClick={() => {
-                          void onDeleteWorkspace(ws.id);
-                        }}
-                        className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
-                        title="Delete workspace"
-                        aria-label={`Delete ${ws.title}`}
-                      >
-                        <Trash2 className="w-3.5 h-3.5" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={() => {
+                        void onDeleteWorkspace(ws.id);
+                      }}
+                      className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                      title="Delete workspace"
+                      aria-label={`Delete ${ws.title}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
                 </div>
               );

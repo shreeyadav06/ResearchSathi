@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import {
+  MOCK_PAPERS,
   getPaperById,
   MOCK_CITATIONS_MAP,
   MOCK_REFERENCES_MAP,
@@ -7,6 +8,66 @@ import {
   getReferencesForPaper,
   getCitationsForPaper,
 } from "@/lib/mock-data";
+
+function reconstructOpenAlexAbstract(inv?: Record<string, number[]>): string {
+  if (!inv || typeof inv !== "object") return "";
+  const words: string[] = [];
+  for (const [word, positions] of Object.entries(inv)) {
+    for (const pos of positions) {
+      words[pos] = word;
+    }
+  }
+  return words.filter(Boolean).join(" ").slice(0, 1400);
+}
+
+async function fetchOpenAlexRelated(seedTitles: string[]): Promise<any[]> {
+  if (seedTitles.length === 0) return [];
+  try {
+    const queryTerms = seedTitles[0]
+      .replace(/[^\w\s-]/g, " ")
+      .split(/\s+/)
+      .filter((w) => w.length > 3)
+      .slice(0, 6)
+      .join(" ");
+    if (!queryTerms) return [];
+
+    const url = `https://api.openalex.org/works?search=${encodeURIComponent(queryTerms)}&per-page=8&sort=cited_by_count:desc`;
+    const res = await fetch(url, {
+      headers: { "User-Agent": "ResearchSathi/1.0 (mailto:support@researchsathi.org)" },
+      signal: AbortSignal.timeout(4000),
+    });
+    if (!res.ok) return [];
+    const data = await res.json();
+    const works = Array.isArray(data?.results) ? data.results : [];
+    return works
+      .filter((w: any) => w?.title)
+      .map((w: any) => {
+        const rawId = String(w.id || w.doi || Math.random().toString(36).slice(2)).split("/").pop() || "";
+        return {
+          id: `oa_${rawId.replace(/[^a-zA-Z0-9_-]/g, "")}`,
+          title: String(w.title),
+          authors: Array.isArray(w.authorships)
+            ? w.authorships.slice(0, 5).map((a: any) => ({ name: a?.author?.display_name || "Researcher" }))
+            : [{ name: "Researcher" }],
+          year: typeof w.publication_year === "number" ? w.publication_year : 2023,
+          venue: w.primary_location?.source?.display_name || "OpenAlex",
+          doi: w.doi ? String(w.doi).replace(/^https?:\/\/doi\.org\//i, "") : "",
+          citationCount: Number(w.cited_by_count || 0),
+          referenceCount: Array.isArray(w.referenced_works) ? w.referenced_works.length : 12,
+          similarCount: 8,
+          abstract: reconstructOpenAlexAbstract(w.abstract_inverted_index) || "Related work retrieved via OpenAlex.",
+          keywords: Array.isArray(w.concepts)
+            ? w.concepts.slice(0, 4).map((c: any) => c.display_name).filter(Boolean)
+            : [],
+          pdfUrl: w.open_access?.oa_url || "",
+          paperUrl: w.id || "",
+          isOpenAccess: Boolean(w.open_access?.is_oa),
+        };
+      });
+  } catch {
+    return [];
+  }
+}
 
 export async function POST(request: NextRequest) {
   try {
@@ -17,6 +78,8 @@ export async function POST(request: NextRequest) {
     if (seedIds.length === 0 && clientPapers.length === 0) {
       return NextResponse.json({
         graph: { nodes: [], edges: [] },
+        seeds: [],
+        relatedPapers: [],
         similar: [],
         references: [],
         citations: [],
@@ -25,11 +88,11 @@ export async function POST(request: NextRequest) {
 
     const discoveredMap = new Map<string, any>();
     let seeds: any[] = [];
+    const relatedPapers: any[] = [];
 
     if (clientPapers.length > 0) {
-      // Build dynamic graph from live scraped papers
       seeds = clientPapers.filter((p) => seedIds.includes(p.id));
-      if (seeds.length === 0 && clientPapers.length > 0) {
+      if (seeds.length === 0) {
         seeds = [clientPapers[0]];
       }
 
@@ -41,7 +104,22 @@ export async function POST(request: NextRequest) {
         });
       });
 
-      // Add remaining candidate papers as related graph nodes
+      // Fetch genuine related papers from OpenAlex based on selected seed titles
+      const seedTitles = seeds.map((s) => String(s.title || "")).filter(Boolean);
+      const existingTitles = new Set(clientPapers.map((p) => String(p.title || "").toLowerCase().trim()));
+      const liveRelated = await fetchOpenAlexRelated(seedTitles);
+
+      liveRelated.forEach((rel, idx) => {
+        const normTitle = String(rel.title || "").toLowerCase().trim();
+        if (!discoveredMap.has(rel.id) && !existingTitles.has(normTitle)) {
+          existingTitles.add(normTitle);
+          const tagged = { ...rel, isSeed: false, cluster: (idx % 3) + 1 };
+          discoveredMap.set(rel.id, tagged);
+          relatedPapers.push(tagged);
+        }
+      });
+
+      // Include existing client pool papers too
       clientPapers.forEach((paper, idx) => {
         if (!discoveredMap.has(paper.id)) {
           discoveredMap.set(paper.id, {
@@ -51,12 +129,41 @@ export async function POST(request: NextRequest) {
           });
         }
       });
+
+      // If offline and still no new related papers were added, add keyword-matched mock papers
+      if (relatedPapers.length === 0) {
+        for (const seed of seeds) {
+          const mockRelated = [
+            ...getReferencesForPaper(seed.id),
+            ...getCitationsForPaper(seed.id),
+            ...getSimilarPapers(seed.id),
+          ];
+          for (const p of mockRelated) {
+            if (!discoveredMap.has(p.id)) {
+              const tagged = { ...p, isSeed: false, cluster: 2 };
+              discoveredMap.set(p.id, tagged);
+              relatedPapers.push(tagged);
+            }
+          }
+        }
+        if (relatedPapers.length === 0) {
+          for (const p of MOCK_PAPERS.slice(0, 4)) {
+            if (!discoveredMap.has(p.id)) {
+              const tagged = { ...p, isSeed: false, cluster: 2 };
+              discoveredMap.set(p.id, tagged);
+              relatedPapers.push(tagged);
+            }
+          }
+        }
+      }
     } else {
       // Mock data fallback
       seeds = seedIds.map((id) => getPaperById(id)).filter(Boolean) as any[];
       if (seeds.length === 0) {
         return NextResponse.json({
           graph: { nodes: [], edges: [] },
+          seeds: [],
+          relatedPapers: [],
           similar: [],
           references: [],
           citations: [],
@@ -77,13 +184,15 @@ export async function POST(request: NextRequest) {
         const cites = getCitationsForPaper(seed.id);
         const sims = getSimilarPapers(seed.id).slice(0, 4);
 
-        [...refs, ...cites, ...sims].forEach((p) => {
+        [...refs, ...cites, ...sims].forEach((p, idx) => {
           if (!discoveredMap.has(p.id)) {
-            discoveredMap.set(p.id, {
+            const tagged = {
               ...p,
               isSeed: false,
-              cluster: Math.floor(Math.random() * 4),
-            });
+              cluster: (idx % 3) + 1,
+            };
+            discoveredMap.set(p.id, tagged);
+            relatedPapers.push(tagged);
           }
         });
       });
@@ -177,13 +286,18 @@ export async function POST(request: NextRequest) {
 
     const nonEmpty = <T,>(arr: T[], fallback: T[]) => (arr && arr.length > 0 ? arr : fallback);
     const primarySeed = seeds[0];
-    const similar = primarySeed ? nonEmpty(getSimilarPapers(primarySeed.id), clientPapers.slice(1, 5)) : [];
-    const references = primarySeed ? nonEmpty(getReferencesForPaper(primarySeed.id), clientPapers.slice(5, 9)) : [];
+    const similar = primarySeed
+      ? nonEmpty(getSimilarPapers(primarySeed.id), relatedPapers.slice(0, 4).length > 0 ? relatedPapers.slice(0, 4) : clientPapers.slice(1, 5))
+      : [];
+    const references = primarySeed
+      ? nonEmpty(getReferencesForPaper(primarySeed.id), relatedPapers.slice(4, 8).length > 0 ? relatedPapers.slice(4, 8) : clientPapers.slice(5, 9))
+      : [];
     const citations = primarySeed ? nonEmpty(getCitationsForPaper(primarySeed.id), clientPapers.slice(9, 13)) : [];
 
     return NextResponse.json({
       graph: { nodes, edges },
       seeds,
+      relatedPapers,
       similar,
       references,
       citations,

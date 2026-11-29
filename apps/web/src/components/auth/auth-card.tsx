@@ -14,6 +14,7 @@ import {
   loginAsGuest,
   getGuestUsageStatus,
   syncGuestStatusFromServer,
+  type GuestUsageStatus,
 } from "@/lib/auth";
 
 interface AuthCardProps {
@@ -27,8 +28,13 @@ export function AuthCard({ mode }: AuthCardProps) {
   const redirectParam = searchParams.get("redirect") || "";
   const reasonParam = searchParams.get("reason") || "";
   const errorParam = searchParams.get("error") || "";
+  const signupParam = searchParams.get("signup") || "";
 
-  const [guestStatus, setGuestStatus] = useState(() => getGuestUsageStatus());
+  const [guestStatus, setGuestStatus] = useState<GuestUsageStatus>({
+    allowed: true,
+    remainingMinutes: 60,
+    resetHours: 24,
+  });
 
   const sanitizeRedirect = (url: string | null): string => {
     if (!url) return "";
@@ -54,6 +60,7 @@ export function AuthCard({ mode }: AuthCardProps) {
 
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
   const [fullName, setFullName] = useState("");
   const [institution, setInstitution] = useState("");
   const [loading, setLoading] = useState(false);
@@ -66,6 +73,9 @@ export function AuthCard({ mode }: AuthCardProps) {
   useEffect(() => {
     const status = getGuestUsageStatus();
     setGuestStatus(status);
+    if (signupParam === "success" && mode === "login") {
+      setSuccessMsg("Account created! Please log in with your email and password.");
+    }
     if (reasonParam === "guest_expired" || !status.allowed) {
       setErrorMsg(status.message || "Your 1-hour guest session has ended. Please sign up for a free account for unlimited access.");
     } else if (errorParam) {
@@ -83,7 +93,7 @@ export function AuthCard({ mode }: AuthCardProps) {
     return () => {
       cancelled = true;
     };
-  }, [reasonParam, errorParam]);
+  }, [reasonParam, errorParam, signupParam, mode]);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -99,8 +109,20 @@ export function AuthCard({ mode }: AuthCardProps) {
       }
 
       if (isSignup) {
+        if (password !== confirmPassword) {
+          setErrorMsg("Passwords do not match. Please re-enter the same password.");
+          setLoading(false);
+          return;
+        }
         await signupUser(email, password, fullName, institution);
-        setSuccessMsg("Account created! Redirecting to your workspace...");
+        setSuccessMsg("Account created! Redirecting to log in...");
+        const loginQuery = new URLSearchParams({ signup: "success" });
+        if (safeRedirect) loginQuery.set("redirect", safeRedirect);
+        if (initialQuery) loginQuery.set("q", initialQuery);
+        setTimeout(() => {
+          router.push(`/login?${loginQuery.toString()}`);
+        }, 700);
+        return;
       } else {
         await loginUser(email, password);
         setSuccessMsg("Logged in successfully! Opening your dashboard...");
@@ -377,6 +399,27 @@ export function AuthCard({ mode }: AuthCardProps) {
               placeholder="••••••••"
               className="w-full px-3.5 py-2 rounded-xl border border-gray-300 focus:border-black focus:ring-1 focus:ring-black outline-none text-xs text-gray-950 transition-colors"
             />
+          </div>
+        )}
+
+        {isSignup && (
+          <div>
+            <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+              Confirm Password
+            </label>
+            <input
+              type="password"
+              required
+              value={confirmPassword}
+              onChange={(e) => setConfirmPassword(e.target.value)}
+              placeholder="••••••••"
+              className="w-full px-3.5 py-2 rounded-xl border border-gray-300 focus:border-black focus:ring-1 focus:ring-black outline-none text-xs text-gray-950 transition-colors"
+            />
+            {confirmPassword && confirmPassword !== password && (
+              <p className="mt-1 text-[11px] text-red-600 font-medium">
+                Passwords do not match.
+              </p>
+            )}
           </div>
         )}
 

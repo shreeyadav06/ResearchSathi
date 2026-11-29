@@ -13,9 +13,7 @@ import {
 import { auth, db, isFirebaseConfigured } from "@/lib/firebase";
 import type { Collection, Paper } from "@/types";
 
-export const DEFAULT_WORKSPACE_ID = "default";
-export const DEFAULT_WORKSPACE_NAME = "researchsathi";
-const LS_WORKSPACES_KEY = "rs_user_projects";
+export const LS_WORKSPACES_KEY = "rs_user_projects";
 
 export interface WorkspaceRecord {
   id: string;
@@ -29,30 +27,24 @@ export interface WorkspaceRecord {
   isDefault?: boolean;
 }
 
+export interface PaperNote {
+  id: string;
+  content: string;
+  createdAt: string;
+}
+
 export interface WorkspaceLibrarySnapshot {
   collections: Collection[];
   readingListIds: string[];
   savedPapersMap: Record<string, Paper>;
+  paperNotes?: Record<string, PaperNote[]>;
 }
-
-const DEFAULT_WORKSPACE_RECORD: WorkspaceRecord = {
-  id: DEFAULT_WORKSPACE_ID,
-  name: DEFAULT_WORKSPACE_NAME,
-  title: DEFAULT_WORKSPACE_NAME,
-  description: "Primary literature discovery, citation maps, and manuscript workspace.",
-  tags: ["Default", "Discovery"],
-  paperCount: 0,
-  createdAt: 0,
-  updatedAt: 0,
-  isDefault: true,
-};
 
 /**
  * Normalize workspace IDs to safe alphanumeric/hyphen/underscore identifiers.
  */
 export function sanitizeWorkspaceId(rawId?: string | null): string {
-  const clean = (rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
-  return clean || DEFAULT_WORKSPACE_ID;
+  return (rawId || "").replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
 }
 
 /**
@@ -65,6 +57,19 @@ export function isGuestUid(uid?: string | null): boolean {
 }
 
 /**
+ * Isolate client-side storage per Firebase UID or "guest" so accounts never leak data.
+ */
+export function getUserStorageScope(uid?: string | null): string {
+  if (!uid || isGuestUid(uid)) return "guest";
+  const clean = uid.replace(/[^a-zA-Z0-9_-]/g, "").slice(0, 64);
+  return clean || "guest";
+}
+
+function getWorkspacesStorageKey(uid?: string | null): string {
+  return `${LS_WORKSPACES_KEY}_${getUserStorageScope(uid)}`;
+}
+
+/**
  * Guard verifying Firestore persistence is strictly allowed for an active authenticated Firebase user.
  */
 export function shouldPersistToFirestore(uid?: string | null): boolean {
@@ -73,22 +78,16 @@ export function shouldPersistToFirestore(uid?: string | null): boolean {
 }
 
 /**
- * Return localStorage keys scoped per workspace.
- * Default workspace preserves legacy keys so existing user collections stay intact.
+ * Return localStorage keys scoped per authenticated user (or guest) and workspace.
  */
-export function getWorkspaceStorageKeys(workspaceId: string) {
-  const cleanId = sanitizeWorkspaceId(workspaceId);
-  if (cleanId === DEFAULT_WORKSPACE_ID) {
-    return {
-      collectionsKey: "rr_collections",
-      readingListKey: "rr_reading_list",
-      savedPapersKey: "rr_saved_papers",
-    };
-  }
+export function getWorkspaceStorageKeys(workspaceId: string, uid?: string | null) {
+  const cleanId = sanitizeWorkspaceId(workspaceId) || "none";
+  const scope = getUserStorageScope(uid);
   return {
-    collectionsKey: `rr_collections_${cleanId}`,
-    readingListKey: `rr_reading_list_${cleanId}`,
-    savedPapersKey: `rr_saved_papers_${cleanId}`,
+    collectionsKey: `rs_collections_${scope}_${cleanId}`,
+    readingListKey: `rs_reading_list_${scope}_${cleanId}`,
+    savedPapersKey: `rs_saved_papers_${scope}_${cleanId}`,
+    paperNotesKey: `rs_paper_notes_${scope}_${cleanId}`,
   };
 }
 
@@ -96,7 +95,8 @@ function normalizeWorkspaceList(rawList: Partial<WorkspaceRecord>[]): WorkspaceR
   const byId = new Map<string, WorkspaceRecord>();
   for (const item of rawList) {
     const id = sanitizeWorkspaceId(item.id);
-    const label = String(item.title || item.name || (id === DEFAULT_WORKSPACE_ID ? DEFAULT_WORKSPACE_NAME : "Untitled Workspace")).trim();
+    if (!id) continue;
+    const label = String(item.title || item.name || "Untitled Workspace").trim();
     byId.set(id, {
       id,
       name: label,
@@ -106,37 +106,30 @@ function normalizeWorkspaceList(rawList: Partial<WorkspaceRecord>[]): WorkspaceR
       paperCount: typeof item.paperCount === "number" ? item.paperCount : 0,
       createdAt: typeof item.createdAt === "number" ? item.createdAt : Date.now(),
       updatedAt: typeof item.updatedAt === "number" ? item.updatedAt : Date.now(),
-      isDefault: id === DEFAULT_WORKSPACE_ID,
+      isDefault: false,
     });
   }
-  if (!byId.has(DEFAULT_WORKSPACE_ID)) {
-    byId.set(DEFAULT_WORKSPACE_ID, { ...DEFAULT_WORKSPACE_RECORD });
-  }
-  const def = byId.get(DEFAULT_WORKSPACE_ID)!;
-  const custom = Array.from(byId.values())
-    .filter((w) => w.id !== DEFAULT_WORKSPACE_ID)
-    .sort((a, b) => b.updatedAt - a.updatedAt);
-  return [def, ...custom];
+  return Array.from(byId.values()).sort((a, b) => b.updatedAt - a.updatedAt);
 }
 
-export function loadLocalWorkspaces(): WorkspaceRecord[] {
-  if (typeof window === "undefined") return [{ ...DEFAULT_WORKSPACE_RECORD }];
+export function loadLocalWorkspaces(uid?: string | null): WorkspaceRecord[] {
+  if (typeof window === "undefined") return [];
   try {
-    const raw = localStorage.getItem(LS_WORKSPACES_KEY);
-    if (!raw) return [{ ...DEFAULT_WORKSPACE_RECORD }];
+    const raw = localStorage.getItem(getWorkspacesStorageKey(uid));
+    if (!raw) return [];
     const parsed = JSON.parse(raw);
     if (Array.isArray(parsed)) return normalizeWorkspaceList(parsed);
   } catch (err) {
     console.warn("Failed to read local workspaces:", err);
   }
-  return [{ ...DEFAULT_WORKSPACE_RECORD }];
+  return [];
 }
 
-function saveLocalWorkspaces(list: WorkspaceRecord[]): WorkspaceRecord[] {
+function saveLocalWorkspaces(list: WorkspaceRecord[], uid?: string | null): WorkspaceRecord[] {
   const normalized = normalizeWorkspaceList(list);
   if (typeof window !== "undefined") {
     try {
-      localStorage.setItem(LS_WORKSPACES_KEY, JSON.stringify(normalized));
+      localStorage.setItem(getWorkspacesStorageKey(uid), JSON.stringify(normalized));
     } catch (err) {
       console.warn("Failed to save local workspaces:", err);
     }
@@ -144,33 +137,45 @@ function saveLocalWorkspaces(list: WorkspaceRecord[]): WorkspaceRecord[] {
   return normalized;
 }
 
-export function readLocalWorkspaceLibrary(workspaceId: string): WorkspaceLibrarySnapshot {
-  if (typeof window === "undefined") {
-    return { collections: [], readingListIds: [], savedPapersMap: {} };
+export function readLocalWorkspaceLibrary(
+  workspaceId: string,
+  uid?: string | null
+): WorkspaceLibrarySnapshot {
+  const cleanId = sanitizeWorkspaceId(workspaceId);
+  if (typeof window === "undefined" || !cleanId) {
+    return { collections: [], readingListIds: [], savedPapersMap: {}, paperNotes: {} };
   }
-  const keys = getWorkspaceStorageKeys(workspaceId);
+  const keys = getWorkspaceStorageKeys(cleanId, uid);
   try {
     const storedCols = localStorage.getItem(keys.collectionsKey);
     const storedRead = localStorage.getItem(keys.readingListKey);
     const storedPapers = localStorage.getItem(keys.savedPapersKey);
+    const storedNotes = localStorage.getItem(keys.paperNotesKey);
     return {
       collections: storedCols ? (JSON.parse(storedCols) as Collection[]) : [],
       readingListIds: storedRead ? (JSON.parse(storedRead) as string[]) : [],
       savedPapersMap: storedPapers ? (JSON.parse(storedPapers) as Record<string, Paper>) : {},
+      paperNotes: storedNotes ? (JSON.parse(storedNotes) as Record<string, PaperNote[]>) : {},
     };
   } catch (err) {
     console.warn("Failed to load workspace library from localStorage:", err);
-    return { collections: [], readingListIds: [], savedPapersMap: {} };
+    return { collections: [], readingListIds: [], savedPapersMap: {}, paperNotes: {} };
   }
 }
 
-export function writeLocalWorkspaceLibrary(workspaceId: string, snapshot: WorkspaceLibrarySnapshot): void {
-  if (typeof window === "undefined") return;
-  const keys = getWorkspaceStorageKeys(workspaceId);
+export function writeLocalWorkspaceLibrary(
+  workspaceId: string,
+  snapshot: WorkspaceLibrarySnapshot,
+  uid?: string | null
+): void {
+  const cleanId = sanitizeWorkspaceId(workspaceId);
+  if (typeof window === "undefined" || !cleanId) return;
+  const keys = getWorkspaceStorageKeys(cleanId, uid);
   try {
     localStorage.setItem(keys.collectionsKey, JSON.stringify(snapshot.collections));
     localStorage.setItem(keys.readingListKey, JSON.stringify(snapshot.readingListIds));
     localStorage.setItem(keys.savedPapersKey, JSON.stringify(snapshot.savedPapersMap));
+    localStorage.setItem(keys.paperNotesKey, JSON.stringify(snapshot.paperNotes || {}));
   } catch (err) {
     console.warn("Failed to write workspace library to localStorage:", err);
   }
@@ -187,13 +192,14 @@ export function subscribeWorkspaces(
   uid: string | null | undefined,
   callback: (workspaces: WorkspaceRecord[], firestoreSynced: boolean) => void
 ): () => void {
-  const emitLocal = (synced = false) => callback(loadLocalWorkspaces(), synced);
+  const emitLocal = (synced = false) => callback(loadLocalWorkspaces(uid), synced);
 
   if (!shouldPersistToFirestore(uid) || !db || !uid) {
     emitLocal(false);
     if (typeof window === "undefined") return () => {};
+    const expectedKey = getWorkspacesStorageKey(uid);
     const onStorage = (e: StorageEvent) => {
-      if (!e.key || e.key === LS_WORKSPACES_KEY) emitLocal(false);
+      if (!e.key || e.key === expectedKey) emitLocal(false);
     };
     window.addEventListener("storage", onStorage);
     return () => window.removeEventListener("storage", onStorage);
@@ -206,7 +212,7 @@ export function subscribeWorkspaces(
     (snap) => {
       const remote: WorkspaceRecord[] = snap.docs.map((d) => {
         const data = d.data();
-        const title = String(data.title || data.name || (d.id === DEFAULT_WORKSPACE_ID ? DEFAULT_WORKSPACE_NAME : "Untitled Workspace"));
+        const title = String(data.title || data.name || "Untitled Workspace");
         return {
           id: d.id,
           name: title,
@@ -216,12 +222,12 @@ export function subscribeWorkspaces(
           paperCount: typeof data.paperCount === "number" ? data.paperCount : 0,
           createdAt: data.createdAt?.toMillis ? data.createdAt.toMillis() : Number(data.createdAt || Date.now()),
           updatedAt: data.updatedAt?.toMillis ? data.updatedAt.toMillis() : Number(data.updatedAt || Date.now()),
-          isDefault: d.id === DEFAULT_WORKSPACE_ID,
+          isDefault: false,
         };
       });
       // Merge with local-only entries created offline so nothing disappears silently
-      const localOnly = loadLocalWorkspaces().filter((lw) => !remote.some((rw) => rw.id === lw.id));
-      const merged = saveLocalWorkspaces([...remote, ...localOnly]);
+      const localOnly = loadLocalWorkspaces(uid).filter((lw) => !remote.some((rw) => rw.id === lw.id));
+      const merged = saveLocalWorkspaces([...remote, ...localOnly], uid);
       callback(merged, true);
     },
     (err) => {
@@ -252,6 +258,7 @@ export async function createWorkspaceRecord(
       collections: [],
       readingListIds: [],
       savedPapers: {},
+      paperNotes: {},
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });
@@ -265,7 +272,7 @@ export async function createWorkspaceRecord(
       createdAt: now,
       updatedAt: now,
     };
-    saveLocalWorkspaces([created, ...loadLocalWorkspaces()]);
+    saveLocalWorkspaces([created, ...loadLocalWorkspaces(uid)], uid);
     return created;
   }
 
@@ -279,7 +286,7 @@ export async function createWorkspaceRecord(
     createdAt: now,
     updatedAt: now,
   };
-  saveLocalWorkspaces([created, ...loadLocalWorkspaces()]);
+  saveLocalWorkspaces([created, ...loadLocalWorkspaces(uid)], uid);
   return created;
 }
 
@@ -288,7 +295,7 @@ export async function deleteWorkspaceRecord(
   workspaceId: string
 ): Promise<void> {
   const cleanId = sanitizeWorkspaceId(workspaceId);
-  if (cleanId === DEFAULT_WORKSPACE_ID) return;
+  if (!cleanId) return;
 
   if (shouldPersistToFirestore(uid) && db && uid) {
     try {
@@ -298,13 +305,17 @@ export async function deleteWorkspaceRecord(
     }
   }
 
-  saveLocalWorkspaces(loadLocalWorkspaces().filter((w) => w.id !== cleanId));
+  saveLocalWorkspaces(
+    loadLocalWorkspaces(uid).filter((w) => w.id !== cleanId),
+    uid
+  );
   if (typeof window !== "undefined") {
-    const keys = getWorkspaceStorageKeys(cleanId);
+    const keys = getWorkspaceStorageKeys(cleanId, uid);
     try {
       localStorage.removeItem(keys.collectionsKey);
       localStorage.removeItem(keys.readingListKey);
       localStorage.removeItem(keys.savedPapersKey);
+      localStorage.removeItem(keys.paperNotesKey);
     } catch {}
   }
 }
@@ -339,12 +350,32 @@ function compactSavedPapers(map: Record<string, Paper>): Record<string, Paper> {
   return out;
 }
 
+function compactPaperNotes(
+  notesMap?: Record<string, PaperNote[]>
+): Record<string, PaperNote[]> {
+  const out: Record<string, PaperNote[]> = {};
+  if (!notesMap || typeof notesMap !== "object") return out;
+  for (const [paperId, notes] of Object.entries(notesMap)) {
+    if (!paperId || !Array.isArray(notes) || notes.length === 0) continue;
+    const cleanNotes = notes
+      .filter((n) => n && typeof n.content === "string" && n.content.trim())
+      .slice(0, 50)
+      .map((n) => ({
+        id: String(n.id || `note_${Date.now()}`),
+        content: n.content.trim().slice(0, 4000),
+        createdAt: String(n.createdAt || new Date().toISOString()),
+      }));
+    if (cleanNotes.length > 0) out[String(paperId)] = cleanNotes;
+  }
+  return out;
+}
+
 export async function loadRemoteWorkspaceLibrary(
   uid: string | null | undefined,
   workspaceId: string
 ): Promise<WorkspaceLibrarySnapshot | null> {
-  if (!shouldPersistToFirestore(uid) || !db || !uid) return null;
   const cleanId = sanitizeWorkspaceId(workspaceId);
+  if (!cleanId || !shouldPersistToFirestore(uid) || !db || !uid) return null;
   try {
     const snap = await getDoc(doc(db, "users", uid, "projects", cleanId));
     if (!snap.exists()) return null;
@@ -355,7 +386,11 @@ export async function loadRemoteWorkspaceLibrary(
       data.savedPapers && typeof data.savedPapers === "object"
         ? (data.savedPapers as Record<string, Paper>)
         : {};
-    return { collections, readingListIds, savedPapersMap };
+    const paperNotes =
+      data.paperNotes && typeof data.paperNotes === "object"
+        ? (data.paperNotes as Record<string, PaperNote[]>)
+        : {};
+    return { collections, readingListIds, savedPapersMap, paperNotes };
   } catch (err) {
     console.warn("Firestore workspace library load failed:", err);
     return null;
@@ -369,6 +404,7 @@ export async function syncWorkspaceLibraryToFirestore(
   workspaceName?: string
 ): Promise<void> {
   const cleanId = sanitizeWorkspaceId(workspaceId);
+  if (!cleanId) return;
   const uniquePaperIds = new Set<string>(snapshot.readingListIds);
   for (const col of snapshot.collections) {
     for (const pid of col.paperIds) uniquePaperIds.add(pid);
@@ -376,7 +412,7 @@ export async function syncWorkspaceLibraryToFirestore(
   const paperCount = uniquePaperIds.size;
 
   // Keep local workspace metadata paperCount fresh
-  const localList = loadLocalWorkspaces();
+  const localList = loadLocalWorkspaces(uid);
   const existingIdx = localList.findIndex((w) => w.id === cleanId);
   if (existingIdx >= 0) {
     localList[existingIdx] = {
@@ -384,13 +420,13 @@ export async function syncWorkspaceLibraryToFirestore(
       paperCount,
       updatedAt: Date.now(),
     };
-    saveLocalWorkspaces(localList);
+    saveLocalWorkspaces(localList, uid);
   }
 
   if (!shouldPersistToFirestore(uid) || !db || !uid) return;
   try {
     const docRef = doc(db, "users", uid, "projects", cleanId);
-    const label = workspaceName || localList[existingIdx]?.title || (cleanId === DEFAULT_WORKSPACE_ID ? DEFAULT_WORKSPACE_NAME : "Workspace");
+    const label = workspaceName || localList[existingIdx]?.title || "Workspace";
     await setDoc(
       docRef,
       {
@@ -399,6 +435,7 @@ export async function syncWorkspaceLibraryToFirestore(
         collections: snapshot.collections,
         readingListIds: snapshot.readingListIds,
         savedPapers: compactSavedPapers(snapshot.savedPapersMap),
+        paperNotes: compactPaperNotes(snapshot.paperNotes),
         paperCount,
         updatedAt: serverTimestamp(),
       },

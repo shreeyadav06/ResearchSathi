@@ -300,7 +300,7 @@ export interface CandidateListColumnProps {
   style?: React.CSSProperties;
   pageSize?: number;
   onOpenSettings?: () => void;
-  onFindRelated?: () => void;
+  onFindRelated?: () => void | Promise<void>;
 }
 
 export function CandidateListColumn({
@@ -328,6 +328,8 @@ export function CandidateListColumn({
     collections,
     activeCollectionId,
     setActiveCollectionId,
+    openCollectionsView,
+    savePapersToCollection,
     createCollection,
     deleteCollection,
     generateGraphFromSeeds,
@@ -339,11 +341,13 @@ export function CandidateListColumn({
   const [localQuery, setLocalQuery] = useState(searchQuery || "");
   const [libraryFilter, setLibraryFilter] = useState("");
   const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
+  const [layoutMode, setLayoutMode] = useState<"list" | "two-col">("list");
   const [showAutoSaveMenu, setShowAutoSaveMenu] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
   const [libraryTab, setLibraryTab] = useState<"reading-list" | "collections">("reading-list");
   const [showNewLibCol, setShowNewLibCol] = useState(false);
   const [libColName, setLibColName] = useState("");
+  const [actionNotice, setActionNotice] = useState<{ text: string; collectionId?: string } | null>(null);
 
   React.useEffect(() => {
     if (activeCollectionId) {
@@ -382,13 +386,15 @@ export function CandidateListColumn({
     [collections, activeCollectionId]
   );
 
-  const handleSeedGraphAction = useCallback(() => {
+  const handleSeedGraphAction = useCallback(async () => {
     if (selectedSeedIds.length === 0 || isSearching) return;
     if (onFindRelated) {
-      onFindRelated();
+      await onFindRelated();
     } else {
-      void generateGraphFromSeeds();
+      await generateGraphFromSeeds();
     }
+    setActionNotice({ text: "Related articles & citation graph updated." });
+    setTimeout(() => setActionNotice(null), 3500);
   }, [selectedSeedIds.length, isSearching, onFindRelated, generateGraphFromSeeds]);
 
   // Keep local query synced with workspace search query
@@ -573,26 +579,34 @@ export function CandidateListColumn({
             <SlidersHorizontal className="w-3.5 h-3.5" />
           </button>
 
-          {/* List View Toggle (Active Dark Indicator per ResearchRabbit) */}
+          {/* List View Toggle */}
           <button
             type="button"
-            className="p-1.5 rounded-lg bg-black text-white shadow-sm"
-            title="List view (Active)"
-            aria-label="List view active"
+            onClick={() => setLayoutMode("list")}
+            className={`p-1.5 rounded-lg transition-colors ${
+              layoutMode === "list"
+                ? "bg-black text-white shadow-sm"
+                : "text-gray-500 hover:text-black hover:bg-gray-100"
+            }`}
+            title="List view"
+            aria-label="List view"
+            aria-pressed={layoutMode === "list"}
           >
             <List className="w-3.5 h-3.5" />
           </button>
 
-          {/* Split View Toggle */}
+          {/* Split 2-Column Grid Toggle */}
           <button
             type="button"
-            onClick={() => {
-              if (onOpenSettings) onOpenSettings();
-              else setShowSettingsModal?.(true);
-            }}
-            className="p-1.5 rounded-lg text-gray-500 hover:text-black hover:bg-gray-100 transition-colors"
-            title="Split column options"
+            onClick={() => setLayoutMode((prev) => (prev === "two-col" ? "list" : "two-col"))}
+            className={`p-1.5 rounded-lg transition-colors ${
+              layoutMode === "two-col"
+                ? "bg-black text-white shadow-sm"
+                : "text-gray-500 hover:text-black hover:bg-gray-100"
+            }`}
+            title="Toggle split 2-column cards"
             aria-label="Split column layout"
+            aria-pressed={layoutMode === "two-col"}
           >
             <Columns2 className="w-3.5 h-3.5" />
           </button>
@@ -745,7 +759,11 @@ export function CandidateListColumn({
       {/* Candidate Cards Scrollable Feed */}
       <div
         ref={feedContainerRef}
-        className="flex-1 overflow-y-auto p-3 flex flex-col gap-2.5"
+        className={
+          layoutMode === "two-col" && paginatedPapers.length > 0 && !isSearching
+            ? "flex-1 overflow-y-auto p-3 grid grid-cols-2 gap-2.5 auto-rows-max"
+            : "flex-1 overflow-y-auto p-3 flex flex-col gap-2.5"
+        }
       >
         {isSearching ? (
           <>
@@ -887,26 +905,58 @@ export function CandidateListColumn({
                     Save Seeds To Collection
                   </div>
                   <div className="max-h-32 overflow-y-auto flex flex-col gap-0.5">
-                    {collections.map((col) => (
-                      <button
-                        key={col.id}
-                        type="button"
-                        onClick={() => {
-                          setActiveCollectionId(col.id);
-                          setShowAutoSaveMenu(false);
-                        }}
-                        className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-xs hover:bg-gray-100 text-left"
-                      >
-                        <span className="truncate text-gray-800 font-medium">{col.name}</span>
-                        {activeCollectionId === col.id && <Check className="w-3 h-3 text-teal-600 shrink-0" />}
-                      </button>
-                    ))}
+                    {collections.length === 0 ? (
+                      <div className="px-2 py-1.5 text-[11px] text-gray-400">
+                        No collections yet. Create one below.
+                      </div>
+                    ) : (
+                      collections.map((col) => (
+                        <button
+                          key={col.id}
+                          type="button"
+                          onClick={() => {
+                            setActiveCollectionId(col.id);
+                            if (selectedSeedPapers.length > 0) {
+                              savePapersToCollection(selectedSeedPapers, col.id);
+                              setActionNotice({
+                                text: `Saved ${selectedSeedPapers.length} seed${selectedSeedPapers.length === 1 ? "" : "s"} to "${col.name}"`,
+                                collectionId: col.id,
+                              });
+                            } else {
+                              setActionNotice({
+                                text: `Target collection set to "${col.name}"`,
+                                collectionId: col.id,
+                              });
+                            }
+                            setShowAutoSaveMenu(false);
+                          }}
+                          className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-xs hover:bg-gray-100 text-left"
+                        >
+                          <span className="truncate text-gray-800 font-medium">{col.name}</span>
+                          {activeCollectionId === col.id && <Check className="w-3 h-3 text-teal-600 shrink-0" />}
+                        </button>
+                      ))
+                    )}
                   </div>
                   <form
                     onSubmit={(e) => {
                       e.preventDefault();
                       if (!newCollectionName.trim()) return;
-                      createCollection(newCollectionName.trim());
+                      const createdName = newCollectionName.trim();
+                      const createdId = createCollection(createdName);
+                      if (createdId) {
+                        setActiveCollectionId(createdId);
+                        if (selectedSeedPapers.length > 0) {
+                          savePapersToCollection(selectedSeedPapers, createdId);
+                        }
+                        setActionNotice({
+                          text:
+                            selectedSeedPapers.length > 0
+                              ? `Created "${createdName}" and saved ${selectedSeedPapers.length} seed(s)`
+                              : `Created "${createdName}"`,
+                          collectionId: createdId,
+                        });
+                      }
                       setNewCollectionName("");
                       setShowAutoSaveMenu(false);
                     }}
@@ -930,6 +980,35 @@ export function CandidateListColumn({
               )}
             </div>
           </div>
+
+          {actionNotice && (
+            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium flex items-center justify-between gap-2">
+              <span className="truncate">{actionNotice.text}</span>
+              <div className="flex items-center gap-1.5 shrink-0">
+                {actionNotice.collectionId && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const cid = actionNotice.collectionId!;
+                      setActionNotice(null);
+                      openCollectionsView(cid);
+                    }}
+                    className="font-bold text-teal-800 hover:underline"
+                  >
+                    Open
+                  </button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setActionNotice(null)}
+                  className="text-emerald-700 hover:text-emerald-950"
+                  aria-label="Dismiss notification"
+                >
+                  <X className="w-3 h-3" />
+                </button>
+              </div>
+            </div>
+          )}
 
           {selectedSeedPapers.length > 0 && (
             <div className="flex flex-wrap gap-1 max-h-14 overflow-y-auto">

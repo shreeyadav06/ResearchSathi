@@ -687,49 +687,83 @@ class ProjectApiService {
     source?: string,
     bib?: string
   ): Promise<CompileResult> {
+    let serverErrLog = "";
+    let serverDiagnostics: CompileResult["diagnostics"] = [];
+    let shouldFallbackToBrowser = false;
+
     try {
+      const authHeaders = await this.getAuthHeaders();
       const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/compile`, {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ source, bib })
+        headers: {
+          "Content-Type": "application/json",
+          ...authHeaders,
+        },
+        body: JSON.stringify({ source, bib }),
       });
-      if (res.ok) {
-        return await res.json() as CompileResult;
+      const data = (await res.json().catch(() => ({}))) as Partial<CompileResult>;
+      if (res.ok && data.ok && data.pdfUrl) {
+        return data as CompileResult;
       }
-      const errData = await res.json().catch(() => ({}));
-      return {
-        ok: false,
-        sourceHash: sha1Short(source || ""),
-        log: errData.log || "Tectonic compilation encountered errors.",
-        diagnostics: errData.diagnostics || [],
-        engine: "tectonic",
-        durationMs: errData.durationMs || 0
-      };
+      serverErrLog = data.log || `Server compilation failed (${res.status}).`;
+      serverDiagnostics = data.diagnostics || [];
+      if (!res.ok || data.engine === "tectonic-missing") {
+        shouldFallbackToBrowser = true;
+      } else {
+        // Tectonic reported LaTeX diagnostics on user source; still generate browser preview if possible
+        shouldFallbackToBrowser = false;
+        const bibToUse = bib !== undefined ? bib : this.getClientManuscript(projectId).bib;
+        let fallbackPdfUrl: string | undefined;
+        try {
+          fallbackPdfUrl = compileLatexToBlobUrl(
+            source && source.trim().length > 0 ? source : DEFAULT_MANUSCRIPT_SOURCE,
+            bibToUse
+          );
+        } catch {}
+        return {
+          ok: false,
+          pdfUrl: fallbackPdfUrl,
+          sourceHash: sha1Short(source || ""),
+          log: serverErrLog,
+          diagnostics: serverDiagnostics,
+          engine: "tectonic",
+          durationMs: data.durationMs || 0,
+        };
+      }
     } catch {
       // API offline, compile client-side using in-browser LaTeX PDF engine
+      shouldFallbackToBrowser = true;
     }
 
-    let pdfUrl: string;
-    try {
-      if (source && source.trim().length > 0) {
+    if (shouldFallbackToBrowser) {
+      try {
         const bibToUse = bib !== undefined ? bib : this.getClientManuscript(projectId).bib;
-        pdfUrl = compileLatexToBlobUrl(source, bibToUse);
-      } else {
-        pdfUrl = "/compiled_manuscript.pdf";
+        const effectiveSource =
+          source && source.trim().length > 0 ? source : DEFAULT_MANUSCRIPT_SOURCE;
+        const pdfUrl = compileLatexToBlobUrl(effectiveSource, bibToUse);
+        return {
+          ok: true,
+          pdfUrl,
+          sourceHash: sha1Short(source || ""),
+          diagnostics: serverDiagnostics,
+          log:
+            serverErrLog ||
+            "Compiled successfully via browser typesetting engine.\nGenerated real-time PDF output from LaTeX source.",
+          engine: "client-preview",
+          durationMs: 42,
+        };
+      } catch (err: any) {
+        console.warn("[ProjectAPI] Client LaTeX compile fallback error:", err);
       }
-    } catch (err) {
-      console.warn("[ProjectAPI] Client LaTeX compile fallback error:", err);
-      pdfUrl = "/compiled_manuscript.pdf";
     }
 
     return {
-      ok: true,
-      pdfUrl,
+      ok: false,
       sourceHash: sha1Short(source || ""),
-      diagnostics: [],
-      log: "Compiled successfully via browser typesetting engine.\nGenerated real-time PDF output from LaTeX source.",
+      diagnostics: serverDiagnostics,
+      log: serverErrLog || "LaTeX compilation failed.",
       engine: "client-preview",
-      durationMs: 42
+      durationMs: 0,
     };
   }
 

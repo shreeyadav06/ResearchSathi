@@ -13,10 +13,9 @@ import {
   Search,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { getStoredUser, getGuestUsageStatus, User } from "@/lib/auth";
+import { getStoredUser, getGuestUsageStatus, logoutUser, User } from "@/lib/auth";
 import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
 import {
-  DEFAULT_WORKSPACE_ID,
   WorkspaceRecord,
   createWorkspaceRecord,
   deleteWorkspaceRecord,
@@ -100,7 +99,6 @@ export default function ProjectsPage() {
 
   const handleDeleteProject = async (id: string, e: React.MouseEvent) => {
     e.stopPropagation();
-    if (id === DEFAULT_WORKSPACE_ID) return;
     if (confirm("Are you sure you want to delete this research workspace?")) {
       await deleteWorkspaceRecord(activeUid, id);
     }
@@ -116,7 +114,13 @@ export default function ProjectsPage() {
   return (
     <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
       {/* 1. Global Navigation Bar */}
-      <Navbar user={user} onLogout={() => router.push("/login")} />
+      <Navbar
+        user={user}
+        onLogout={() => {
+          logoutUser();
+          router.push("/login");
+        }}
+      />
 
       {/* 2. Main Content Body */}
       <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
@@ -175,11 +179,32 @@ export default function ProjectsPage() {
         </div>
 
         {/* Workspaces Grid */}
+        {projects.length === 0 ? (
+          <div className="bg-white border border-dashed border-gray-300 rounded-2xl p-10 text-center flex flex-col items-center justify-center gap-3">
+            <div className="w-11 h-11 rounded-2xl bg-teal-50 flex items-center justify-center text-teal-700">
+              <Plus className="w-5 h-5" />
+            </div>
+            <h2 className="text-base font-bold text-gray-950">
+              Create your first research workspace
+            </h2>
+            <p className="text-xs text-gray-600 max-w-md leading-relaxed">
+              No workspaces exist yet for this account. Create one to organize discovery searches, saved collections, reading lists, and LaTeX manuscripts.
+            </p>
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              className="mt-1 px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
+            >
+              <Plus className="w-4 h-4" />
+              <span>Create First Workspace</span>
+            </button>
+          </div>
+        ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-5">
           {filteredProjects.map((proj) => {
             const formattedDate = proj.updatedAt
               ? new Date(proj.updatedAt).toLocaleDateString()
-              : "Default";
+              : "Recent";
             return (
               <div
                 key={proj.id}
@@ -207,18 +232,17 @@ export default function ProjectsPage() {
                         </span>
                       ))}
                     </div>
-                    {proj.id !== DEFAULT_WORKSPACE_ID && (
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          void handleDeleteProject(proj.id, e);
-                        }}
-                        className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
-                        title="Delete workspace"
-                      >
-                        <Trash2 className="w-4 h-4" />
-                      </button>
-                    )}
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        void handleDeleteProject(proj.id, e);
+                      }}
+                      className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      title="Delete workspace"
+                      aria-label={`Delete ${proj.title}`}
+                    >
+                      <Trash2 className="w-4 h-4" />
+                    </button>
                   </div>
 
                   {/* Card Title & Desc */}
@@ -245,6 +269,7 @@ export default function ProjectsPage() {
             );
           })}
         </div>
+        )}
       </div>
 
       {/* Create Workspace Modal */}

@@ -54,6 +54,7 @@ interface ManuscriptState {
   loadReferences: () => Promise<void>;
   selectReference: (refId: string | null) => Promise<void>;
   deleteReference: (refId: string) => Promise<void>;
+  ensureCitationInBib: (ref: ReferenceSummary) => string;
   setActiveTab: (tab: "manuscript" | "references") => void;
   setActiveJob: (job: Job | null) => void;
 }
@@ -356,6 +357,22 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     } catch (err) {
       console.warn("[ManuscriptStore] deleteReference error:", err);
     }
+  },
+
+  ensureCitationInBib: (ref: ReferenceSummary) => {
+    const key = (ref.citeKey || ref.id || "ref").replace(/[^a-zA-Z0-9_-]/g, "") || "ref";
+    const { bib, updateBib } = get();
+    const keyRe = new RegExp(`@\\w+\\s*\\{\\s*${key.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\s*,`, "i");
+    if (!keyRe.test(bib || "")) {
+      const authors = ref.authors && ref.authors.length > 0 ? ref.authors.join(" and ") : "Research Scholar";
+      const safeTitle = (ref.title || ref.filename || "Reference Paper").replace(/[{}]/g, "");
+      const year = ref.year || new Date().getFullYear();
+      const doiLine = ref.doi ? `,\n  doi={${ref.doi}}` : "";
+      const entry = `@article{${key},\n  title={${safeTitle}},\n  author={${authors}},\n  year={${year}}${doiLine}\n}`;
+      const nextBib = bib && bib.trim() ? `${bib.trim()}\n\n${entry}` : entry;
+      updateBib(nextBib);
+    }
+    return key;
   },
 
   setActiveTab: (tab: "manuscript" | "references") => {

@@ -1,6 +1,7 @@
 import React, { useRef, useMemo, useState } from "react";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
+import { LANGUAGE_LABELS } from "@/services/pdfExtractor";
 import {
   FileText,
   FileCode,
@@ -10,7 +11,10 @@ import {
   Trash2,
   ChevronRight,
   Bookmark,
-  Loader2
+  Loader2,
+  Globe2,
+  ArrowUpDown,
+  Quote
 } from "lucide-react";
 
 interface OverleafFileTreeProps {
@@ -44,6 +48,71 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
   const [uploadError, setUploadError] = useState<string | null>(null);
   const [isDragOver, setIsDragOver] = useState(false);
   const [selectedEngine, setSelectedEngine] = useState<"auto" | "opendataloader" | "mineru" | "client">("auto");
+  const [refSortMode, setRefSortMode] = useState<"recent" | "language">("recent");
+  const [selectedLangFilter, setSelectedLangFilter] = useState<string>("ALL");
+
+  const getPrimaryLanguage = (ref: { languages?: string[] }) =>
+    (ref.languages && ref.languages.length > 0 ? ref.languages[0] : "EN").toUpperCase();
+
+  const availableLanguages = useMemo(() => {
+    const langs = new Set<string>();
+    for (const r of references) {
+      langs.add(getPrimaryLanguage(r));
+    }
+    return Array.from(langs).sort();
+  }, [references]);
+
+  const filteredAndSortedReferences = useMemo(() => {
+    const base =
+      selectedLangFilter === "ALL"
+        ? [...references]
+        : references.filter((r) => {
+            const langs = r.languages && r.languages.length > 0 ? r.languages.map((l) => l.toUpperCase()) : ["EN"];
+            return langs.includes(selectedLangFilter);
+          });
+
+    if (refSortMode === "language") {
+      base.sort((a, b) => {
+        const la = getPrimaryLanguage(a);
+        const lb = getPrimaryLanguage(b);
+        if (la !== lb) return la.localeCompare(lb);
+        return (a.title || "").localeCompare(b.title || "");
+      });
+    }
+    return base;
+  }, [references, selectedLangFilter, refSortMode]);
+
+  const groupedReferences = useMemo(() => {
+    if (refSortMode !== "language") return null;
+    const groups: Array<{ lang: string; label: string; items: typeof references }> = [];
+    const byLang = new Map<string, typeof references>();
+    for (const r of filteredAndSortedReferences) {
+      const lang = getPrimaryLanguage(r);
+      if (!byLang.has(lang)) byLang.set(lang, []);
+      byLang.get(lang)!.push(r);
+    }
+    for (const [lang, items] of Array.from(byLang.entries()).sort((a, b) => a[0].localeCompare(b[0]))) {
+      groups.push({
+        lang,
+        label: LANGUAGE_LABELS[lang] ? `${LANGUAGE_LABELS[lang]} (${lang})` : lang,
+        items
+      });
+    }
+    return groups;
+  }, [refSortMode, filteredAndSortedReferences]);
+
+  const handleQuickCite = (e: React.MouseEvent, ref: (typeof references)[number]) => {
+    e.stopPropagation();
+    window.dispatchEvent(
+      new CustomEvent("rs:insert-latex", {
+        detail: {
+          mode: "cite",
+          text: "",
+          ref
+        }
+      })
+    );
+  };
 
   // Extract outline sections from main.tex
   const outline = useMemo(() => {
@@ -226,37 +295,145 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
           </div>
         )}
 
-        {/* List of Reference Papers */}
-        {references.map((ref) => {
-          const isSelected = selectedReferenceId === ref.id;
-          return (
-            <div
-              key={ref.id}
-              onClick={() => selectReference(ref.id)}
-              className={`ol-file-item ${isSelected ? "active" : ""}`}
-              style={{ position: "relative" }}
-              title={ref.title}
-            >
-              <FileText size={14} color="#f472b6" style={{ flexShrink: 0 }} />
-              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                {ref.citeKey || ref.filename}
+        {/* Language Sort & Filter Controls for Reference Papers */}
+        {references.length > 0 && (
+          <div className="ol-ref-sort-bar">
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "4px" }}>
+              <span style={{ display: "inline-flex", alignItems: "center", gap: "4px", fontSize: "10px", fontWeight: 600, color: "var(--ol-text-muted)", textTransform: "uppercase", letterSpacing: "0.4px" }}>
+                <Globe2 size={11} />
+                Language
               </span>
               <button
-                onClick={(e) => {
-                  e.stopPropagation();
-                  if (confirm(`Remove "${ref.title}" from project?`)) {
-                    deleteReference(ref.id);
-                  }
-                }}
-                className="ol-icon-btn"
-                style={{ width: "20px", height: "20px", marginLeft: "auto", opacity: 0.6 }}
-                title="Delete reference"
+                type="button"
+                onClick={() => setRefSortMode((m) => (m === "recent" ? "language" : "recent"))}
+                className={`ol-sort-toggle-btn ${refSortMode === "language" ? "active" : ""}`}
+                title="Sort and group reference papers by detected language"
               >
-                <Trash2 size={12} color="#f87171" />
+                <ArrowUpDown size={10} />
+                <span>{refSortMode === "language" ? "By Language" : "Sort: Lang"}</span>
               </button>
             </div>
-          );
-        })}
+            {availableLanguages.length > 0 && (
+              <div className="ol-lang-chips-row">
+                <button
+                  type="button"
+                  onClick={() => setSelectedLangFilter("ALL")}
+                  className={`ol-lang-chip ${selectedLangFilter === "ALL" ? "active" : ""}`}
+                >
+                  All ({references.length})
+                </button>
+                {availableLanguages.map((lang) => (
+                  <button
+                    key={lang}
+                    type="button"
+                    onClick={() => setSelectedLangFilter(lang)}
+                    className={`ol-lang-chip ${selectedLangFilter === lang ? "active" : ""}`}
+                    title={`Filter ${LANGUAGE_LABELS[lang] || lang} papers`}
+                  >
+                    {lang}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* List of Reference Papers */}
+        {groupedReferences
+          ? groupedReferences.map((grp) => (
+              <div key={grp.lang} style={{ marginTop: "4px" }}>
+                <div className="ol-lang-group-header">
+                  <span>{grp.label}</span>
+                  <span style={{ fontFamily: "'JetBrains Mono', monospace" }}>{grp.items.length}</span>
+                </div>
+                {grp.items.map((ref) => {
+                  const isSelected = selectedReferenceId === ref.id;
+                  const langCode = getPrimaryLanguage(ref);
+                  return (
+                    <div
+                      key={ref.id}
+                      onClick={() => selectReference(ref.id)}
+                      className={`ol-file-item ${isSelected ? "active" : ""}`}
+                      style={{ position: "relative", gap: "6px" }}
+                      title={`${ref.title} (${langCode})`}
+                    >
+                      <FileText size={14} color="#0d9488" style={{ flexShrink: 0 }} />
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                        {ref.citeKey || ref.filename}
+                      </span>
+                      <span className="ol-lang-pill">{langCode}</span>
+                      <button
+                        type="button"
+                        onClick={(e) => handleQuickCite(e, ref)}
+                        className="ol-icon-btn ol-ref-cite-btn"
+                        style={{ width: "20px", height: "20px" }}
+                        title={`Insert \\cite{${ref.citeKey || ref.id}} into manuscript`}
+                        aria-label={`Cite ${ref.title}`}
+                      >
+                        <Quote size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          if (confirm(`Remove "${ref.title}" from project?`)) {
+                            deleteReference(ref.id);
+                          }
+                        }}
+                        className="ol-icon-btn"
+                        style={{ width: "20px", height: "20px", opacity: 0.65 }}
+                        title="Delete reference"
+                      >
+                        <Trash2 size={12} color="#f87171" />
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            ))
+          : filteredAndSortedReferences.map((ref) => {
+              const isSelected = selectedReferenceId === ref.id;
+              const langCode = getPrimaryLanguage(ref);
+              return (
+                <div
+                  key={ref.id}
+                  onClick={() => selectReference(ref.id)}
+                  className={`ol-file-item ${isSelected ? "active" : ""}`}
+                  style={{ position: "relative", gap: "6px" }}
+                  title={`${ref.title} (${langCode})`}
+                >
+                  <FileText size={14} color="#0d9488" style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", flex: 1, minWidth: 0 }}>
+                    {ref.citeKey || ref.filename}
+                  </span>
+                  <span className="ol-lang-pill">{langCode}</span>
+                  <button
+                    type="button"
+                    onClick={(e) => handleQuickCite(e, ref)}
+                    className="ol-icon-btn ol-ref-cite-btn"
+                    style={{ width: "20px", height: "20px" }}
+                    title={`Insert \\cite{${ref.citeKey || ref.id}} into manuscript`}
+                    aria-label={`Cite ${ref.title}`}
+                  >
+                    <Quote size={11} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={(e) => {
+                      e.stopPropagation();
+                      if (confirm(`Remove "${ref.title}" from project?`)) {
+                        deleteReference(ref.id);
+                      }
+                    }}
+                    className="ol-icon-btn"
+                    style={{ width: "20px", height: "20px", opacity: 0.65 }}
+                    title="Delete reference"
+                  >
+                    <Trash2 size={12} color="#f87171" />
+                  </button>
+                </div>
+              );
+            })}
 
         {/* Document Outline Section */}
         {outline.length > 0 && (

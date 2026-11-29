@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useManuscriptStore } from "@/store/manuscriptStore";
+import { syncAuthHeadersAsync } from "@/lib/auth";
 import {
   ZoomIn,
   ZoomOut,
@@ -14,7 +15,12 @@ import {
   ChevronDown,
   FileText,
   FileCode,
-  Play
+  Play,
+  Quote,
+  BookOpen,
+  Copy,
+  Check,
+  BotMessageSquare
 } from "lucide-react";
 import * as pdfjsLib from "pdfjs-dist";
 
@@ -30,6 +36,7 @@ interface PdfPageCardProps {
 
 const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => {
   const canvasRef = useRef<HTMLCanvasElement>(null);
+  const textLayerRef = useRef<HTMLDivElement>(null);
   const [dimensions, setDimensions] = useState<{ width: number; height: number }>({
     width: Math.round(595 * scale),
     height: Math.round(842 * scale)
@@ -39,6 +46,7 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
   useEffect(() => {
     let isCancelled = false;
     let renderTask: any = null;
+    let textLayerTask: any = null;
 
     const renderPage = async () => {
       try {
@@ -65,11 +73,25 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
         });
 
         await renderTask.promise;
-        if (!isCancelled) {
-          setIsRendered(true);
+        if (isCancelled) return;
+        setIsRendered(true);
+
+        // Render selectable PDF.js TextLayer directly over the page canvas
+        const textLayerEl = textLayerRef.current;
+        if (textLayerEl && typeof pdfjsLib.TextLayer === "function") {
+          textLayerEl.replaceChildren();
+          const textContent = await page.getTextContent();
+          if (isCancelled) return;
+
+          textLayerTask = new pdfjsLib.TextLayer({
+            textContentSource: textContent,
+            container: textLayerEl,
+            viewport
+          });
+          await textLayerTask.render();
         }
       } catch (err: any) {
-        if (err?.name !== "RenderingCancelledException") {
+        if (err?.name !== "RenderingCancelledException" && err?.name !== "AbortException") {
           console.warn(`[PdfPageCard] Render page ${pageNumber} error:`, err);
         }
       }
@@ -84,19 +106,29 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
           renderTask.cancel();
         } catch {}
       }
+      if (textLayerTask) {
+        try {
+          textLayerTask.cancel();
+        } catch {}
+      }
     };
   }, [pdf, pageNumber, scale]);
 
   return (
     <div
       className="ol-pdf-page-card"
+      data-page={pageNumber}
       style={{
         width: `${dimensions.width}px`,
         height: `${dimensions.height}px`,
         minWidth: `${dimensions.width}px`,
         minHeight: `${dimensions.height}px`,
         flexShrink: 0,
-        position: "relative"
+        position: "relative",
+        ["--total-scale-factor" as any]: scale,
+        ["--scale-factor" as any]: scale,
+        ["--scale-round-x" as any]: "1px",
+        ["--scale-round-y" as any]: "1px"
       }}
     >
       <canvas
@@ -107,6 +139,7 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
           display: "block"
         }}
       />
+      <div ref={textLayerRef} className="textLayer" />
       {!isRendered && (
         <div
           style={{
@@ -118,7 +151,8 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
             background: "rgba(255, 255, 255, 0.85)",
             color: "#6b7280",
             fontSize: "12px",
-            gap: "8px"
+            gap: "8px",
+            zIndex: 3
           }}
         >
           <Loader2 size={16} className="spin" color="#0284c7" />
@@ -142,13 +176,23 @@ export const OverleafPreview: React.FC = () => {
     selectReference
   } = useManuscriptStore();
 
+  const paneRef = useRef<HTMLDivElement>(null);
   const scrollportRef = useRef<HTMLDivElement>(null);
   const manualZoomRef = useRef<boolean>(false);
   const [scale, setScale] = useState<number>(0.7);
   const [numPages, setNumPages] = useState<number>(0);
   const [loading, setLoading] = useState<boolean>(false);
+  const [pdfError, setPdfError] = useState<string | null>(null);
   const [showLog, setShowLog] = useState<boolean>(false);
   const [pdfDoc, setPdfDoc] = useState<any>(null);
+  const [copiedSelection, setCopiedSelection] = useState<boolean>(false);
+  const [selectionPopover, setSelectionPopover] = useState<{
+    visible: boolean;
+    x: number;
+    y: number;
+    text: string;
+    pageNumber: number;
+  }>({ visible: false, x: 0, y: 0, text: "", pageNumber: 1 });
 
   const computeFitScale = () => {
     const el = scrollportRef.current;
@@ -177,6 +221,8 @@ export const OverleafPreview: React.FC = () => {
   const activePdfUrl = selectedRef ? selectedRef.fileUrl : pdfUrl;
 
   useEffect(() => {
+    setSelectionPopover((prev) => ({ ...prev, visible: false }));
+    setPdfError(null);
     if (!activePdfUrl) {
       setPdfDoc(null);
       setNumPages(0);
@@ -189,14 +235,27 @@ export const OverleafPreview: React.FC = () => {
 
     const loadPdf = async () => {
       try {
-        const loadingTask = pdfjsLib.getDocument({ url: activePdfUrl });
+        const docInit: any = { url: activePdfUrl };
+        if (activePdfUrl.startsWith("/api/")) {
+          const authHeaders = await syncAuthHeadersAsync();
+          if (Object.keys(authHeaders).length > 0) {
+            docInit.httpHeaders = authHeaders;
+            docInit.withCredentials = true;
+          }
+        }
+        const loadingTask = pdfjsLib.getDocument(docInit);
         const pdf = await loadingTask.promise;
         if (isCancelled) return;
 
         setPdfDoc(pdf);
         setNumPages(pdf.numPages);
-      } catch (err) {
+      } catch (err: any) {
         console.warn("[OverleafPreview] Load error:", err);
+        if (!isCancelled) {
+          setPdfDoc(null);
+          setNumPages(0);
+          setPdfError(err?.message || "Failed to load PDF preview.");
+        }
       } finally {
         if (!isCancelled) setLoading(false);
       }
@@ -208,6 +267,130 @@ export const OverleafPreview: React.FC = () => {
       isCancelled = true;
     };
   }, [activePdfUrl]);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        setSelectionPopover((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, []);
+
+  const handleTextSelection = useCallback(() => {
+    if (typeof window === "undefined") return;
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed) {
+      setSelectionPopover((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const cleaned = sel.toString().replace(/\s+/g, " ").trim();
+    if (cleaned.length < 3 || !paneRef.current || !scrollportRef.current) {
+      setSelectionPopover((prev) => (prev.visible ? { ...prev, visible: false } : prev));
+      return;
+    }
+    const range = sel.getRangeAt(0);
+    if (!scrollportRef.current.contains(range.commonAncestorContainer)) {
+      return;
+    }
+
+    const rect = range.getBoundingClientRect();
+    const paneRect = paneRef.current.getBoundingClientRect();
+    const node = range.commonAncestorContainer;
+    const el = (node.nodeType === 1 ? node : node.parentElement) as HTMLElement | null;
+    const pageEl = el?.closest("[data-page]") as HTMLElement | null;
+    const pageNumber = pageEl?.dataset.page ? Number(pageEl.dataset.page) : 1;
+
+    const rawX = rect.left - paneRect.left + rect.width / 2;
+    const clampedX = Math.max(150, Math.min(paneRect.width - 150, rawX));
+    const rawY = rect.top - paneRect.top - 46;
+    const clampedY = rawY < 48 ? rect.bottom - paneRect.top + 8 : rawY;
+
+    setCopiedSelection(false);
+    setSelectionPopover({
+      visible: true,
+      x: clampedX,
+      y: clampedY,
+      text: cleaned,
+      pageNumber: Number.isFinite(pageNumber) ? pageNumber : 1
+    });
+  }, []);
+
+  const dispatchInsertLatex = useCallback(
+    (mode: "cite" | "quote_cite", quoteText?: string) => {
+      if (!selectedRef) return;
+      window.dispatchEvent(
+        new CustomEvent("rs:insert-latex", {
+          detail: {
+            mode,
+            text: quoteText || "",
+            ref: selectedRef
+          }
+        })
+      );
+      setSelectionPopover((prev) => ({ ...prev, visible: false }));
+      window.getSelection()?.removeAllRanges();
+    },
+    [selectedRef]
+  );
+
+  const handleAskCopilotSelection = useCallback(() => {
+    if (!selectionPopover.text) return;
+    window.dispatchEvent(
+      new CustomEvent("rs:ask-copilot", {
+        detail: {
+          text: selectionPopover.text,
+          citeKey: selectedRef?.citeKey,
+          title: selectedRef?.title || "Manuscript",
+          pageNumber: selectionPopover.pageNumber
+        }
+      })
+    );
+    setSelectionPopover((prev) => ({ ...prev, visible: false }));
+    window.getSelection()?.removeAllRanges();
+  }, [selectionPopover, selectedRef]);
+
+  const handleCopySelection = useCallback(() => {
+    if (!selectionPopover.text) return;
+    const formatted = selectedRef
+      ? `"${selectionPopover.text}" (\\cite{${selectedRef.citeKey}})`
+      : selectionPopover.text;
+    navigator.clipboard?.writeText(formatted).catch(() => {});
+    setCopiedSelection(true);
+    setTimeout(() => setCopiedSelection(false), 1600);
+  }, [selectionPopover.text, selectedRef]);
+
+  const handleDownloadActivePdf = useCallback(async () => {
+    if (!activePdfUrl) return;
+    const filename = selectedRef ? `${selectedRef.citeKey || "reference"}.pdf` : "manuscript.pdf";
+    try {
+      const headers = activePdfUrl.startsWith("/api/") ? await syncAuthHeadersAsync() : {};
+      const downloadUrl =
+        activePdfUrl.startsWith("/api/") && !activePdfUrl.includes("download=")
+          ? `${activePdfUrl}${activePdfUrl.includes("?") ? "&" : "?"}download=1`
+          : activePdfUrl;
+      const res = await fetch(downloadUrl, { headers, credentials: "include" });
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const blob = await res.blob();
+      const objUrl = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = objUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+    } catch (err) {
+      console.warn("[OverleafPreview] PDF download fallback error:", err);
+      const a = document.createElement("a");
+      a.href = activePdfUrl;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+    }
+  }, [activePdfUrl, selectedRef]);
 
   const handleZoomIn = () => {
     manualZoomRef.current = true;
@@ -223,22 +406,34 @@ export const OverleafPreview: React.FC = () => {
   };
 
   return (
-    <div className="ol-preview-pane">
-      {/* If viewing reference paper, show banner with back button */}
+    <div ref={paneRef} className="ol-preview-pane" style={{ position: "relative" }}>
+      {/* If viewing reference paper, show banner with Cite and Back buttons */}
       {selectedRef && (
         <div className="ol-ref-view-banner">
           <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-            <FileText size={15} color="#f472b6" />
+            <FileText size={15} color="#0d9488" />
             <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
               Viewing Reference: {selectedRef.title}
             </span>
           </div>
-          <button
-            onClick={() => selectReference(null)}
-            className="ol-ref-back-btn"
-          >
-            ← Back to Manuscript
-          </button>
+          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+            <button
+              type="button"
+              onClick={() => dispatchInsertLatex("cite")}
+              className="ol-ref-cite-banner-btn"
+              title={`Insert \\cite{${selectedRef.citeKey}} into main.tex`}
+            >
+              <BookOpen size={12} />
+              <span>Cite {`\\cite{${selectedRef.citeKey}}`}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => selectReference(null)}
+              className="ol-ref-back-btn"
+            >
+              ← Back to Manuscript
+            </button>
+          </div>
         </div>
       )}
 
@@ -301,14 +496,15 @@ export const OverleafPreview: React.FC = () => {
           <div style={{ width: "1px", height: "16px", background: "var(--ol-border)", margin: "0 4px" }} />
 
           {activePdfUrl && (
-            <a
-              href={activePdfUrl}
-              download={selectedRef ? `${selectedRef.citeKey}.pdf` : "manuscript.pdf"}
+            <button
+              type="button"
+              onClick={handleDownloadActivePdf}
               className="ol-icon-btn"
               title="Download PDF"
+              aria-label="Download PDF"
             >
               <Download size={13} />
-            </a>
+            </button>
           )}
 
           {!selectedRef && (
@@ -324,7 +520,16 @@ export const OverleafPreview: React.FC = () => {
       </div>
 
       {/* Main Canvas Area */}
-      <div ref={scrollportRef} className="ol-pdf-scrollport">
+      <div
+        ref={scrollportRef}
+        className="ol-pdf-scrollport"
+        onMouseUp={handleTextSelection}
+        onScroll={() => {
+          if (selectionPopover.visible) {
+            setSelectionPopover((prev) => ({ ...prev, visible: false }));
+          }
+        }}
+      >
         {loading && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "auto", color: "var(--ol-text-secondary)", fontSize: "12px" }}>
             <Loader2 size={16} className="spin" color="#0284c7" />
@@ -332,7 +537,27 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
 
-        {!loading && !activePdfUrl && (
+        {!loading && pdfError && (
+          <div className="ol-empty-pdf-card">
+            <div className="ol-empty-pdf-icon">
+              <AlertCircle size={28} color="#ef4444" />
+            </div>
+            <h3 className="ol-empty-pdf-title">Could Not Load PDF</h3>
+            <p className="ol-empty-pdf-desc">{pdfError}</p>
+            {!selectedRef && (
+              <button
+                type="button"
+                onClick={() => compileManuscript()}
+                className="ol-empty-recompile-btn"
+              >
+                <Play size={14} fill="currentColor" />
+                <span>Recompile Manuscript</span>
+              </button>
+            )}
+          </div>
+        )}
+
+        {!loading && !pdfError && !activePdfUrl && (
           <div className="ol-empty-pdf-card">
             <div className="ol-empty-pdf-icon">
               <FileCode size={30} color="#0284c7" />
@@ -367,7 +592,7 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
 
-        {pdfDoc && numPages > 0 && (
+        {!pdfError && pdfDoc && numPages > 0 && (
           <div className="ol-pdf-pages-wrapper">
             {Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
               <PdfPageCard
@@ -380,6 +605,56 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
       </div>
+
+      {/* Floating PDF Text Selection Popover (Quote, Cite, Ask Copilot, Copy) */}
+      {selectionPopover.visible && (
+        <div
+          className="ol-pdf-selection-popover"
+          style={{ left: `${selectionPopover.x}px`, top: `${selectionPopover.y}px` }}
+          onMouseDown={(e) => e.preventDefault()}
+        >
+          {selectedRef && (
+            <>
+              <button
+                type="button"
+                onClick={() => dispatchInsertLatex("quote_cite", selectionPopover.text)}
+                className="ol-sel-pop-btn primary"
+                title={`Insert quote and \\cite{${selectedRef.citeKey}} into main.tex`}
+              >
+                <Quote size={12} />
+                <span>Quote &amp; Cite</span>
+              </button>
+              <button
+                type="button"
+                onClick={() => dispatchInsertLatex("cite")}
+                className="ol-sel-pop-btn"
+                title={`Insert \\cite{${selectedRef.citeKey}} at cursor`}
+              >
+                <BookOpen size={12} />
+                <span>Cite</span>
+              </button>
+            </>
+          )}
+          <button
+            type="button"
+            onClick={handleAskCopilotSelection}
+            className="ol-sel-pop-btn"
+            title="Send selected text to ResearchSathi Copilot"
+          >
+            <BotMessageSquare size={12} />
+            <span>Ask Copilot</span>
+          </button>
+          <button
+            type="button"
+            onClick={handleCopySelection}
+            className="ol-sel-pop-btn"
+            title="Copy selected text"
+          >
+            {copiedSelection ? <Check size={12} color="#10b981" /> : <Copy size={12} />}
+            <span>{copiedSelection ? "Copied" : "Copy"}</span>
+          </button>
+        </div>
+      )}
 
       {/* Collapsible Tectonic Engine Log Drawer */}
       {showLog && !selectedRef && (

@@ -2,29 +2,118 @@
 
 import { PandaMascot } from "@/components/common/PandaMascot";
 
-import React, { useState } from "react";
-import { Search, BookOpen, ExternalLink, Plus, Compass, ArrowLeftRight } from "lucide-react";
+import React, { useState, useEffect } from "react";
+import {
+  Search,
+  BookOpen,
+  ExternalLink,
+  Plus,
+  Compass,
+  ArrowLeftRight,
+  FolderOpen,
+  X,
+  ArrowRight,
+  Sparkles,
+} from "lucide-react";
+import type { Collection, Paper } from "@/types";
 
 export interface EmptyOnboardingProps {
   onSearch?: (query: string) => void;
   onBrowseLibrary?: () => void;
   onSelectTutorial?: (tutorialId: "quickstart" | "zotero" | "guides") => void;
-  onCreateCollection?: () => void;
+  onCreateCollection?: (name?: string) => void;
+  readingListPapers?: Paper[];
+  collections?: Collection[];
+  onSelectPaper?: (paper: Paper) => void;
+  onSelectCollection?: (collectionId: string) => void;
 }
+
+const GUIDE_CONTENT: Record<
+  "quickstart" | "zotero" | "guides",
+  {
+    eyebrow: string;
+    title: string;
+    summary: string;
+    steps: string[];
+    actionLabel: string;
+  }
+> = {
+  quickstart: {
+    eyebrow: "2-Minute Quickstart",
+    title: "Search workflow under two minutes",
+    summary:
+      "Go from a single research question or seed paper to a connected citation map and Overleaf LaTeX draft.",
+    steps: [
+      "Search any topic, author, DOI, or arXiv ID using the search bar above.",
+      "Select 1–3 seed papers in the left panel and click Find Related Articles to expand the graph.",
+      "Save strong candidates into a collection and open Overleaf LaTeX Workspace to quote & cite directly.",
+    ],
+    actionLabel: "Run Sample Search",
+  },
+  zotero: {
+    eyebrow: "Reference Managers",
+    title: "Import & sync with Zotero / BibTeX",
+    summary:
+      "Bring existing BibTeX files, Zotero collections, or PDFs directly into your ResearchSathi workspace.",
+    steps: [
+      "Export your Zotero collection as BibTeX (.bib) or download individual paper PDFs.",
+      "Open Account / Workspace Settings or drop PDFs inside the Overleaf Workspace References panel.",
+      "ResearchSathi automatically detects document languages and creates \\cite{...} keys for your draft.",
+    ],
+    actionLabel: "Open Import Settings",
+  },
+  guides: {
+    eyebrow: "ResearchSathi Docs",
+    title: "Documentation & reading guides",
+    summary:
+      "Core shortcuts and capabilities built into the Discovery Canvas and Split LaTeX Studio.",
+    steps: [
+      "Split-Column Discovery: Click the columns icon in Discovery results to toggle compact 1-column vs 2-column grid view.",
+      "Paper Notes: Select any paper, open the Notes tab, and save workspace-synced annotations.",
+      "PDF Text Selection: Click any uploaded Reference PDF in Overleaf Workspace to highlight text and click Quote & Cite.",
+    ],
+    actionLabel: "Explore Literature Graph",
+  },
+};
 
 export function EmptyOnboarding({
   onSearch,
   onBrowseLibrary,
   onSelectTutorial,
   onCreateCollection,
+  readingListPapers = [],
+  collections = [],
+  onSelectPaper,
+  onSelectCollection,
 }: EmptyOnboardingProps) {
   const [query, setQuery] = useState("");
+  const [showCreateColInput, setShowCreateColInput] = useState(false);
+  const [newCollectionName, setNewCollectionName] = useState("");
+  const [activeGuide, setActiveGuide] = useState<"quickstart" | "zotero" | "guides" | null>(null);
+
+  useEffect(() => {
+    if (!activeGuide) return;
+    const onKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") setActiveGuide(null);
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [activeGuide]);
 
   const handleSearchSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     const trimmed = query.trim();
     if (!trimmed) return;
     onSearch?.(trimmed);
+  };
+
+  const handleCreateColSubmit = (e: React.FormEvent) => {
+    e.preventDefault();
+    const trimmed = newCollectionName.trim();
+    if (!trimmed) return;
+    onCreateCollection?.(trimmed);
+    setNewCollectionName("");
+    setShowCreateColInput(false);
   };
 
   return (
@@ -107,57 +196,159 @@ export function EmptyOnboarding({
       {/* ========================================================= */}
       <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
         {/* ------------------------------------------------------- */}
-        {/* CARD 1: Recently saved (Empty State)                    */}
+        {/* CARD 1: Recently saved                                  */}
         {/* ------------------------------------------------------- */}
         <div className="bg-white rounded-2xl border border-gray-200/80 p-6 flex flex-col justify-between shadow-sm min-h-[420px] transition-all hover:border-gray-300">
           <div>
-            <h2 className="text-base font-bold text-gray-950">Recently saved</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-gray-950">Recently saved</h2>
+              {readingListPapers.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold tabular-nums">
+                  {readingListPapers.length}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-gray-500 mt-0.5">Dive deeper on your new finds</p>
           </div>
 
-          <div className="flex flex-col items-center justify-center text-center my-auto py-12">
-            <div className="w-12 h-12 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-300 mb-3">
-              <BookOpen className="w-6 h-6 stroke-1" />
+          {readingListPapers.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center my-auto py-12">
+              <div className="w-12 h-12 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-300 mb-3">
+                <BookOpen className="w-6 h-6 stroke-1" />
+              </div>
+              <p className="text-sm font-medium text-gray-700">Nothing here... yet</p>
+              <p className="text-xs text-gray-500 mt-1">Start a search to find articles</p>
             </div>
-            <p className="text-sm font-medium text-gray-700">Nothing here... yet</p>
-            <p className="text-xs text-gray-400 mt-1">Start a search to find articles</p>
-          </div>
+          ) : (
+            <div className="my-4 flex-1 flex flex-col gap-2 overflow-y-auto max-h-[270px]">
+              {readingListPapers.slice(0, 5).map((paper) => (
+                <button
+                  key={paper.id}
+                  type="button"
+                  onClick={() => onSelectPaper?.(paper)}
+                  className="w-full text-left p-2.5 rounded-xl border border-gray-100 hover:border-teal-400 hover:bg-teal-50/30 transition-all group"
+                >
+                  <div className="text-xs font-semibold text-gray-900 group-hover:text-teal-800 line-clamp-2 leading-snug">
+                    {paper.title}
+                  </div>
+                  <div className="text-[11px] text-gray-500 mt-1 flex items-center gap-2 tabular-nums">
+                    <span className="truncate">{paper.authors?.[0]?.name || "Researcher"}</span>
+                    <span>•</span>
+                    <span>{paper.year}</span>
+                  </div>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="pt-4 border-t border-gray-50 text-center">
-            <span className="text-[11px] text-gray-400">Articles you save will appear here</span>
+          <div className="pt-4 border-t border-gray-100 text-center">
+            {readingListPapers.length > 0 ? (
+              <button
+                type="button"
+                onClick={onBrowseLibrary}
+                className="text-xs font-semibold text-teal-800 hover:text-teal-950 inline-flex items-center gap-1 transition-colors"
+              >
+                <span>View all saved articles</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            ) : (
+              <span className="text-[11px] text-gray-500">Articles you save will appear here</span>
+            )}
           </div>
         </div>
 
         {/* ------------------------------------------------------- */}
-        {/* CARD 2: Library (Empty State)                           */}
+        {/* CARD 2: Library (Synced Collections)                    */}
         {/* ------------------------------------------------------- */}
         <div className="bg-white rounded-2xl border border-gray-200/80 p-6 flex flex-col justify-between shadow-sm min-h-[420px] transition-all hover:border-gray-300">
           <div>
-            <h2 className="text-base font-bold text-gray-950">Library</h2>
+            <div className="flex items-center justify-between gap-2">
+              <h2 className="text-base font-bold text-gray-950">Library</h2>
+              {collections.length > 0 && (
+                <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold tabular-nums">
+                  {collections.length}
+                </span>
+              )}
+            </div>
             <p className="text-xs text-gray-500 mt-0.5">
               Find new articles for your favourite topics
             </p>
           </div>
 
-          <div className="flex flex-col items-center justify-center text-center my-auto py-12">
-            <div className="w-12 h-12 rounded-full bg-teal-50/60 border border-teal-100 flex items-center justify-center text-teal-600 mb-3">
-              <Plus className="w-6 h-6 stroke-1.5" />
+          {collections.length === 0 ? (
+            <div className="flex flex-col items-center justify-center text-center my-auto py-12">
+              <div className="w-12 h-12 rounded-full bg-teal-50/60 border border-teal-100 flex items-center justify-center text-teal-600 mb-3">
+                <Plus className="w-6 h-6 stroke-1.5" />
+              </div>
+              <p className="text-sm font-medium text-gray-700">You have no collections</p>
+              <p className="text-xs text-gray-500 mt-1 max-w-[220px] leading-relaxed">
+                Create collections as you explore to organize your research.
+              </p>
             </div>
-            <p className="text-sm font-medium text-gray-700">You have no collections</p>
-            <p className="text-xs text-gray-400 mt-1 max-w-[220px] leading-relaxed">
-              Create collections as you explore to organize your research.
-            </p>
-          </div>
+          ) : (
+            <div className="my-4 flex-1 flex flex-col gap-2 overflow-y-auto max-h-[270px]">
+              {collections.slice(0, 5).map((col) => (
+                <button
+                  key={col.id}
+                  type="button"
+                  onClick={() => onSelectCollection?.(col.id)}
+                  className="w-full text-left p-2.5 rounded-xl border border-gray-100 hover:border-teal-400 hover:bg-teal-50/30 transition-all flex items-center justify-between gap-2 group"
+                >
+                  <div className="flex items-center gap-2 min-w-0">
+                    <FolderOpen className="w-4 h-4 text-teal-700 shrink-0" />
+                    <span className="text-xs font-semibold text-gray-900 group-hover:text-teal-800 truncate">
+                      {col.name}
+                    </span>
+                  </div>
+                  <span className="text-[11px] text-gray-500 font-medium tabular-nums shrink-0">
+                    {col.paperIds.length} papers
+                  </span>
+                </button>
+              ))}
+            </div>
+          )}
 
-          <div className="pt-4 border-t border-gray-50 flex justify-center">
-            <button
-              type="button"
-              onClick={onCreateCollection}
-              className="text-xs font-semibold text-teal-800 hover:text-teal-950 flex items-center gap-1.5 transition-colors"
-            >
-              <Plus className="w-3.5 h-3.5" />
-              <span>Create New Collection</span>
-            </button>
+          <div className="pt-4 border-t border-gray-100">
+            {showCreateColInput ? (
+              <form onSubmit={handleCreateColSubmit} className="flex items-center gap-1.5">
+                <input
+                  type="text"
+                  autoFocus
+                  value={newCollectionName}
+                  onChange={(e) => setNewCollectionName(e.target.value)}
+                  placeholder="Collection name..."
+                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs outline-none focus:border-teal-600"
+                />
+                <button
+                  type="submit"
+                  className="px-2.5 py-1.5 rounded-lg bg-black hover:bg-gray-800 text-white text-xs font-semibold shrink-0"
+                >
+                  Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowCreateColInput(false);
+                    setNewCollectionName("");
+                  }}
+                  className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
+                  aria-label="Cancel creating collection"
+                >
+                  <X className="w-3.5 h-3.5" />
+                </button>
+              </form>
+            ) : (
+              <div className="flex justify-center">
+                <button
+                  type="button"
+                  onClick={() => setShowCreateColInput(true)}
+                  className="text-xs font-semibold text-teal-800 hover:text-teal-950 flex items-center gap-1.5 transition-colors"
+                >
+                  <Plus className="w-3.5 h-3.5" />
+                  <span>Create New Collection</span>
+                </button>
+              </div>
+            )}
           </div>
         </div>
 
@@ -168,18 +359,18 @@ export function EmptyOnboarding({
           <div>
             <h2 className="text-base font-bold text-gray-950">What&apos;s New</h2>
             <p className="text-xs text-gray-500 mt-0.5">
-              Learn about all things ResearchRabbit.
+              Learn about all things ResearchSathi.
             </p>
           </div>
 
           <div className="flex flex-col space-y-3.5">
             {/* Tutorial Card 1: 2 Minutes Workflow */}
             <div
-              onClick={() => onSelectTutorial?.("quickstart")}
+              onClick={() => setActiveGuide("quickstart")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelectTutorial?.("quickstart");
+                  setActiveGuide("quickstart");
                 }
               }}
               role="button"
@@ -189,7 +380,7 @@ export function EmptyOnboarding({
               <div className="h-24 bg-slate-50 border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
-                    ResearchRabbit™
+                    ResearchSathi™
                   </span>
                   <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
                     Search workflow under two minutes
@@ -205,18 +396,18 @@ export function EmptyOnboarding({
                   <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-                  Learn about how ResearchRabbit can improve your research workflow.
+                  Learn how ResearchSathi accelerates your literature discovery workflow.
                 </p>
               </div>
             </div>
 
             {/* Tutorial Card 2: Zotero workflows */}
             <div
-              onClick={() => onSelectTutorial?.("zotero")}
+              onClick={() => setActiveGuide("zotero")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelectTutorial?.("zotero");
+                  setActiveGuide("zotero");
                 }
               }}
               role="button"
@@ -226,7 +417,7 @@ export function EmptyOnboarding({
               <div className="h-24 bg-teal-50/60 border-b border-teal-100 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-teal-800">
-                    ResearchRabbit™
+                    ResearchSathi™
                   </span>
                   <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
                     Import your library from Zotero
@@ -242,18 +433,18 @@ export function EmptyOnboarding({
                   <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-                  Find out how to move your research between ResearchRabbit and Zotero.
+                  Find out how to move references between ResearchSathi and Zotero.
                 </p>
               </div>
             </div>
 
             {/* Tutorial Card 3: Browse the Guides */}
             <div
-              onClick={() => onSelectTutorial?.("guides")}
+              onClick={() => setActiveGuide("guides")}
               onKeyDown={(e) => {
                 if (e.key === "Enter" || e.key === " ") {
                   e.preventDefault();
-                  onSelectTutorial?.("guides");
+                  setActiveGuide("guides");
                 }
               }}
               role="button"
@@ -263,7 +454,7 @@ export function EmptyOnboarding({
               <div className="h-24 bg-sky-50/60 border-b border-sky-100 px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
                   <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-900">
-                    ResearchRabbit™
+                    ResearchSathi™
                   </span>
                   <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
                     Documentation &amp; reading guides
@@ -279,13 +470,87 @@ export function EmptyOnboarding({
                   <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
                 </div>
                 <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
-                  Getting started? Check out our documentation.
+                  Getting started? Check out our walkthrough guides.
                 </p>
               </div>
             </div>
           </div>
         </div>
       </div>
+
+      {/* Interactive Guide Modal */}
+      {activeGuide && (
+        <div
+          className="fixed inset-0 bg-black/40 backdrop-blur-[1px] flex items-center justify-center p-4 z-50"
+          onClick={() => setActiveGuide(null)}
+        >
+          <div
+            className="w-full max-w-lg bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold">
+                  <Sparkles className="w-3 h-3" />
+                  {GUIDE_CONTENT[activeGuide].eyebrow}
+                </span>
+                <h3 className="text-lg font-extrabold text-gray-950 mt-2">
+                  {GUIDE_CONTENT[activeGuide].title}
+                </h3>
+              </div>
+              <button
+                type="button"
+                onClick={() => setActiveGuide(null)}
+                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 hover:bg-gray-100"
+                aria-label="Close guide"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+
+            <p className="text-xs text-gray-600 leading-relaxed">
+              {GUIDE_CONTENT[activeGuide].summary}
+            </p>
+
+            <ol className="space-y-2.5 bg-slate-50 rounded-xl p-4 border border-gray-100">
+              {GUIDE_CONTENT[activeGuide].steps.map((step, i) => (
+                <li key={i} className="flex items-start gap-2.5 text-xs text-gray-800 leading-relaxed">
+                  <span className="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                    {i + 1}
+                  </span>
+                  <span>{step}</span>
+                </li>
+              ))}
+            </ol>
+
+            <div className="flex items-center justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setActiveGuide(null)}
+                className="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+              >
+                Close
+              </button>
+              <button
+                type="button"
+                onClick={() => {
+                  const chosen = activeGuide;
+                  setActiveGuide(null);
+                  if (onSelectTutorial) {
+                    onSelectTutorial(chosen);
+                  } else if (chosen === "quickstart") {
+                    onSearch?.("Attention Is All You Need");
+                  }
+                }}
+                className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+              >
+                <span>{GUIDE_CONTENT[activeGuide].actionLabel}</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

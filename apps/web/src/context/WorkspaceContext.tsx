@@ -16,8 +16,7 @@ import { searchAcademicLiterature, ingestPapersToWorkspace } from "@/lib/apiAdap
 import { getStoredUser } from "@/lib/auth";
 import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
 import {
-  DEFAULT_WORKSPACE_ID,
-  DEFAULT_WORKSPACE_NAME,
+  PaperNote,
   WorkspaceRecord,
   createWorkspaceRecord,
   deleteWorkspaceRecord,
@@ -42,9 +41,14 @@ export interface WorkspaceContextType extends WorkspaceState {
   openReadingList: () => void;
   openCollectionsView: (collectionId?: string | null) => void;
   openSearchView: () => void;
+  openDiscoveryCanvas: () => void;
   readingListPapers: Paper[];
   activeCollectionPapers: Paper[];
   savedPapersMap: Record<string, Paper>;
+  paperNotes: Record<string, PaperNote[]>;
+  getPaperNotes: (paperId: string) => PaperNote[];
+  addPaperNote: (paperId: string, content: string) => PaperNote | null;
+  deletePaperNote: (paperId: string, noteId: string) => void;
 
   // Selection & Search Helpers
   setSelectedSeedIds: React.Dispatch<React.SetStateAction<string[]>>;
@@ -66,6 +70,7 @@ export interface WorkspaceContextType extends WorkspaceState {
   toggleReadingList: (paperOrId: string | Paper) => void;
   addToReadingList: (paper: Paper) => void;
   toggleCollection: (paperOrId: string | Paper, collectionId: string) => void;
+  savePapersToCollection: (papers: (string | Paper)[], collectionId: string) => number;
   createCollection: (name: string) => string | undefined;
   deleteCollection: (collectionId: string) => void;
 
@@ -84,6 +89,7 @@ export interface WorkspaceContextType extends WorkspaceState {
   showWorkspaceModal: boolean;
   setShowWorkspaceModal: (show: boolean) => void;
   workspaces: WorkspaceRecord[];
+  workspacesLoaded: boolean;
   firestoreSynced: boolean;
   currentWorkspaceId: string;
   currentWorkspace: string;
@@ -127,6 +133,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [collections, setCollections] = useState<Collection[]>(DEFAULT_COLLECTIONS);
   const [readingListIds, setReadingListIds] = useState<string[]>([]);
   const [savedPapersMap, setSavedPapersMap] = useState<Record<string, Paper>>({});
+  const [paperNotes, setPaperNotes] = useState<Record<string, PaperNote[]>>({});
   const [activeCollectionId, setActiveCollectionId] = useState<string | null>(null);
 
   // Graph data
@@ -139,8 +146,11 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const [showWorkspaceModal, setShowWorkspaceModal] = useState(false);
   const [activeUid, setActiveUid] = useState<string | null>(null);
   const [workspaces, setWorkspaces] = useState<WorkspaceRecord[]>([]);
+  const [workspacesLoaded, setWorkspacesLoaded] = useState(false);
   const [firestoreSynced, setFirestoreSynced] = useState(false);
-  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string>(DEFAULT_WORKSPACE_ID);
+  const [currentWorkspaceId, setCurrentWorkspaceId] = useState<string>("");
+  const currentWorkspaceIdRef = useRef<string>("");
+  currentWorkspaceIdRef.current = currentWorkspaceId;
   const workspacesRef = useRef<WorkspaceRecord[]>([]);
   workspacesRef.current = workspaces;
   const collectionsRef = useRef<Collection[]>([]);
@@ -149,56 +159,107 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   readingListIdsRef.current = readingListIds;
   const savedPapersMapRef = useRef<Record<string, Paper>>({});
   savedPapersMapRef.current = savedPapersMap;
+  const paperNotesRef = useRef<Record<string, PaperNote[]>>({});
+  paperNotesRef.current = paperNotes;
   const activeCollectionIdRef = useRef<string | null>(null);
   activeCollectionIdRef.current = activeCollectionId;
+  const prevActiveUidRef = useRef<string | null>(null);
 
   const currentWorkspace = useMemo(
     () =>
       workspaces.find((w) => w.id === currentWorkspaceId)?.title ||
-      (currentWorkspaceId === DEFAULT_WORKSPACE_ID ? DEFAULT_WORKSPACE_NAME : currentWorkspaceId),
+      (currentWorkspaceId ? currentWorkspaceId : "No Workspace"),
     [workspaces, currentWorkspaceId]
   );
 
+  const resetUserScopedUiState = useCallback(() => {
+    setActivePaper(null);
+    setDeepDiveMode(null);
+    setSelectedSeedIds([]);
+    setSearchResults([]);
+    setSearchQuery("");
+    setGraphData({ nodes: [], edges: [] });
+    setCollections([]);
+    collectionsRef.current = [];
+    setReadingListIds([]);
+    readingListIdsRef.current = [];
+    setSavedPapersMap({});
+    savedPapersMapRef.current = {};
+    setPaperNotes({});
+    paperNotesRef.current = {};
+    setActiveCollectionId(null);
+    setActiveView("search");
+    setColumns((prev) => ({
+      ...prev,
+      candidateListOpen: false,
+      detailOpen: false,
+      deepDiveOpen: false,
+    }));
+  }, []);
+
   // Resolve active user UID from stored session & Firebase Auth state
   useEffect(() => {
-    const syncUid = () => {
-      const fbUid = getCurrentFirebaseUid();
-      const stored = getStoredUser();
-      setActiveUid(fbUid || stored?.id || null);
+    const applyUid = (nextUid: string | null) => {
+      if (prevActiveUidRef.current !== nextUid) {
+        prevActiveUidRef.current = nextUid;
+        setWorkspacesLoaded(false);
+        resetUserScopedUiState();
+      }
+      setActiveUid(nextUid);
     };
-    syncUid();
+
+    const fbUid = getCurrentFirebaseUid();
+    const stored = getStoredUser();
+    applyUid(fbUid || stored?.id || null);
+
     const unsub = subscribeToFirebaseAuthState((fbUser) => {
-      const stored = getStoredUser();
-      setActiveUid(fbUser?.uid || stored?.id || null);
+      const currentStored = getStoredUser();
+      applyUid(fbUser?.uid || currentStored?.id || null);
     });
     return () => unsub();
-  }, []);
+  }, [resetUserScopedUiState]);
 
-  // Resolve active workspace ID from URL query or sessionStorage on mount
-  useEffect(() => {
-    if (typeof window === "undefined") return;
-    const params = new URLSearchParams(window.location.search);
-    const paramWs = params.get("workspace");
-    let initialId = DEFAULT_WORKSPACE_ID;
-    if (paramWs) {
-      initialId = sanitizeWorkspaceId(paramWs);
-    } else {
-      try {
-        const storedWs = sessionStorage.getItem("rs_active_project_id");
-        if (storedWs) initialId = sanitizeWorkspaceId(storedWs);
-      } catch {}
-    }
-    setCurrentWorkspaceId(initialId);
-    try {
-      sessionStorage.setItem("rs_active_project_id", initialId);
-    } catch {}
-  }, []);
-
-  // Subscribe to workspaces (Firestore for signed-in users, localStorage fallback for guests)
+  // Subscribe to workspaces (Firestore for signed-in users, UID-scoped localStorage for guests)
   useEffect(() => {
     const unsub = subscribeWorkspaces(activeUid, (list, synced) => {
       setWorkspaces(list);
       setFirestoreSynced(synced);
+      setWorkspacesLoaded(true);
+
+      if (list.length === 0) {
+        setCurrentWorkspaceId("");
+        try {
+          sessionStorage.removeItem("rs_active_project_id");
+        } catch {}
+        return;
+      }
+
+      const active = currentWorkspaceIdRef.current;
+      if (active && list.some((w) => w.id === active)) {
+        return;
+      }
+
+      let preferred = "";
+      if (typeof window !== "undefined") {
+        const params = new URLSearchParams(window.location.search);
+        const paramWs = sanitizeWorkspaceId(params.get("workspace"));
+        if (paramWs && list.some((w) => w.id === paramWs)) {
+          preferred = paramWs;
+        } else {
+          try {
+            const storedWs = sanitizeWorkspaceId(sessionStorage.getItem("rs_active_project_id"));
+            if (storedWs && list.some((w) => w.id === storedWs)) {
+              preferred = storedWs;
+            }
+          } catch {}
+        }
+      }
+
+      const nextId = preferred || list[0].id;
+      setCurrentWorkspaceId(nextId);
+      try {
+        sessionStorage.setItem("rs_active_project_id", nextId);
+      } catch {}
     });
     return () => unsub();
   }, [activeUid]);
@@ -206,11 +267,29 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   // Load workspace-scoped library from LocalStorage & Firestore on workspace switch
   useEffect(() => {
     if (typeof window === "undefined") return;
+    if (!currentWorkspaceId) {
+      setCollections([]);
+      collectionsRef.current = [];
+      setReadingListIds([]);
+      readingListIdsRef.current = [];
+      setSavedPapersMap({});
+      savedPapersMapRef.current = {};
+      setPaperNotes({});
+      paperNotesRef.current = {};
+      return;
+    }
+
     let cancelled = false;
-    const local = readLocalWorkspaceLibrary(currentWorkspaceId);
+    const local = readLocalWorkspaceLibrary(currentWorkspaceId, activeUid);
+    const localNotes = local.paperNotes || {};
+    collectionsRef.current = local.collections;
+    readingListIdsRef.current = local.readingListIds;
+    savedPapersMapRef.current = local.savedPapersMap;
+    paperNotesRef.current = localNotes;
     setCollections(local.collections);
     setReadingListIds(local.readingListIds);
     setSavedPapersMap(local.savedPapersMap);
+    setPaperNotes(localNotes);
 
     void loadRemoteWorkspaceLibrary(activeUid, currentWorkspaceId).then((remote) => {
       if (cancelled || !remote) return;
@@ -226,14 +305,31 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         );
       }
       const mergedCols = Array.from(colById.values());
+      const mergedNotes: Record<string, PaperNote[]> = { ...(remote.paperNotes || {}) };
+      for (const [pid, localArr] of Object.entries(localNotes)) {
+        const existing = mergedNotes[pid] || [];
+        const byId = new Map(existing.map((n) => [n.id, n]));
+        for (const n of localArr) byId.set(n.id, n);
+        mergedNotes[pid] = Array.from(byId.values());
+      }
+      collectionsRef.current = mergedCols;
+      readingListIdsRef.current = mergedRead;
+      savedPapersMapRef.current = mergedMap;
+      paperNotesRef.current = mergedNotes;
       setCollections(mergedCols);
       setReadingListIds(mergedRead);
       setSavedPapersMap(mergedMap);
-      writeLocalWorkspaceLibrary(currentWorkspaceId, {
-        collections: mergedCols,
-        readingListIds: mergedRead,
-        savedPapersMap: mergedMap,
-      });
+      setPaperNotes(mergedNotes);
+      writeLocalWorkspaceLibrary(
+        currentWorkspaceId,
+        {
+          collections: mergedCols,
+          readingListIds: mergedRead,
+          savedPapersMap: mergedMap,
+          paperNotes: mergedNotes,
+        },
+        activeUid
+      );
     });
 
     return () => {
@@ -242,12 +338,74 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   }, [currentWorkspaceId, activeUid]);
 
   const persistSnapshot = useCallback(
-    (nextCols: Collection[], nextRead: string[], nextMap: Record<string, Paper>) => {
-      const snap = { collections: nextCols, readingListIds: nextRead, savedPapersMap: nextMap };
-      writeLocalWorkspaceLibrary(currentWorkspaceId, snap);
+    (
+      nextCols: Collection[],
+      nextRead: string[],
+      nextMap: Record<string, Paper>,
+      overrideNotes?: Record<string, PaperNote[]>
+    ) => {
+      if (!currentWorkspaceId) return;
+      const nextNotes = overrideNotes ?? paperNotesRef.current;
+      const snap = {
+        collections: nextCols,
+        readingListIds: nextRead,
+        savedPapersMap: nextMap,
+        paperNotes: nextNotes,
+      };
+      writeLocalWorkspaceLibrary(currentWorkspaceId, snap, activeUid);
       void syncWorkspaceLibraryToFirestore(activeUid, currentWorkspaceId, snap, currentWorkspace);
     },
     [currentWorkspaceId, activeUid, currentWorkspace]
+  );
+
+  const getPaperNotes = useCallback(
+    (paperId: string): PaperNote[] => paperNotes[paperId] || [],
+    [paperNotes]
+  );
+
+  const addPaperNote = useCallback(
+    (paperId: string, content: string): PaperNote | null => {
+      const clean = content.trim();
+      if (!paperId || !clean) return null;
+      const note: PaperNote = {
+        id: `note_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+        content: clean,
+        createdAt: new Date().toISOString(),
+      };
+      const existing = paperNotesRef.current[paperId] || [];
+      const nextNotesMap = {
+        ...paperNotesRef.current,
+        [paperId]: [note, ...existing],
+      };
+      paperNotesRef.current = nextNotesMap;
+      setPaperNotes(nextNotesMap);
+      persistSnapshot(
+        collectionsRef.current,
+        readingListIdsRef.current,
+        savedPapersMapRef.current,
+        nextNotesMap
+      );
+      return note;
+    },
+    [persistSnapshot]
+  );
+
+  const deletePaperNote = useCallback(
+    (paperId: string, noteId: string) => {
+      const existing = paperNotesRef.current[paperId] || [];
+      const filtered = existing.filter((n) => n.id !== noteId);
+      const nextNotesMap = { ...paperNotesRef.current, [paperId]: filtered };
+      if (filtered.length === 0) delete nextNotesMap[paperId];
+      paperNotesRef.current = nextNotesMap;
+      setPaperNotes(nextNotesMap);
+      persistSnapshot(
+        collectionsRef.current,
+        readingListIdsRef.current,
+        savedPapersMapRef.current,
+        nextNotesMap
+      );
+    },
+    [persistSnapshot]
   );
 
   // Save Collections
@@ -510,28 +668,61 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const generateGraphFromSeeds = useCallback(async () => {
     if (selectedSeedIds.length === 0) return;
     setIsSearching(true);
+    setActiveView("search");
+
+    const poolMap = new Map<string, Paper>();
+    for (const p of searchResults) {
+      if (p?.id) poolMap.set(p.id, p);
+    }
+    for (const p of Object.values(savedPapersMapRef.current)) {
+      if (p?.id && !poolMap.has(p.id)) poolMap.set(p.id, p);
+    }
+    if (activePaper?.id && !poolMap.has(activePaper.id)) {
+      poolMap.set(activePaper.id, activePaper);
+    }
+    const candidatePool = Array.from(poolMap.values());
 
     try {
       const res = await fetch("/api/recommendations", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ seedIds: selectedSeedIds, papers: searchResults }),
+        body: JSON.stringify({ seedIds: selectedSeedIds, papers: candidatePool }),
       });
       if (res.ok) {
         const data = await res.json();
         setGraphData(data.graph || { nodes: [], edges: [] });
-        const primary = data.seeds?.[0] || searchResults.find((p) => p.id === selectedSeedIds[0]) || null;
+
+        const mergedResultsMap = new Map<string, Paper>();
+        for (const p of data.seeds || []) {
+          if (p?.id) mergedResultsMap.set(p.id, p);
+        }
+        for (const p of data.relatedPapers || []) {
+          if (p?.id && !mergedResultsMap.has(p.id)) mergedResultsMap.set(p.id, p);
+        }
+        for (const p of searchResults) {
+          if (p?.id && !mergedResultsMap.has(p.id)) mergedResultsMap.set(p.id, p);
+        }
+        const nextResults = Array.from(mergedResultsMap.values());
+        if (nextResults.length > 0) {
+          setSearchResults(nextResults);
+        }
+
+        const primary =
+          data.seeds?.[0] ||
+          candidatePool.find((p) => p.id === selectedSeedIds[0]) ||
+          nextResults[0] ||
+          null;
         if (primary) setActivePaper(primary);
         setColumns((prev) => ({ ...prev, candidateListOpen: true }));
       }
-    } catch (e) {
-      const primary = searchResults.find((p) => p.id === selectedSeedIds[0]) || null;
+    } catch {
+      const primary = candidatePool.find((p) => p.id === selectedSeedIds[0]) || null;
       if (primary) setActivePaper(primary);
     } finally {
       setIsSearching(false);
       triggerGraphResize();
     }
-  }, [selectedSeedIds, searchResults, triggerGraphResize]);
+  }, [selectedSeedIds, searchResults, activePaper, triggerGraphResize]);
 
   // Enhanced Toggle Reading List with Paper metadata persistence
   const toggleReadingList = useCallback(
@@ -598,6 +789,20 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     triggerGraphResize();
   }, [triggerGraphResize]);
 
+  const openDiscoveryCanvas = useCallback(() => {
+    setActiveView("search");
+    setDeepDiveMode(null);
+    setActivePaper(null);
+    setColumns((prev) => ({
+      ...prev,
+      sidebarOpen: true,
+      candidateListOpen: searchResults.length > 0,
+      detailOpen: false,
+      deepDiveOpen: false,
+    }));
+    triggerGraphResize();
+  }, [searchResults.length, triggerGraphResize]);
+
   const toggleCollection = useCallback(
     (paperOrId: string | Paper, collectionId: string) => {
       const paperId = typeof paperOrId === "string" ? paperOrId : paperOrId.id;
@@ -627,6 +832,50 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         return col;
       });
       saveCollections(nextCols, nextMap);
+    },
+    [saveCollections, resolvePaperById]
+  );
+
+  const savePapersToCollection = useCallback(
+    (papers: (string | Paper)[], collectionId: string): number => {
+      const currentCols = collectionsRef.current;
+      const targetCol = currentCols.find((c) => c.id === collectionId);
+      if (!targetCol || papers.length === 0) return 0;
+
+      const currentMap = savedPapersMapRef.current;
+      let nextMap = { ...currentMap };
+      let addedCount = 0;
+      const nextIds = new Set(targetCol.paperIds);
+
+      for (const item of papers) {
+        const paperId = typeof item === "string" ? item : item.id;
+        if (!paperId) continue;
+        const paperObj = typeof item === "object" ? item : resolvePaperById(paperId);
+        if (paperObj) {
+          nextMap[paperId] = paperObj;
+        }
+        if (!nextIds.has(paperId)) {
+          nextIds.add(paperId);
+          addedCount += 1;
+        }
+      }
+
+      if (addedCount > 0 || Object.keys(nextMap).length !== Object.keys(currentMap).length) {
+        savedPapersMapRef.current = nextMap;
+        setSavedPapersMap(nextMap);
+      }
+
+      const nextCols = currentCols.map((col) =>
+        col.id === collectionId
+          ? {
+              ...col,
+              paperIds: Array.from(nextIds),
+              updatedAt: new Date().toISOString(),
+            }
+          : col
+      );
+      saveCollections(nextCols, nextMap);
+      return addedCount;
     },
     [saveCollections, resolvePaperById]
   );
@@ -674,7 +923,8 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       const nextId = sanitizeWorkspaceId(matched ? matched.id : idOrName);
       setCurrentWorkspaceId(nextId);
       try {
-        sessionStorage.setItem("rs_active_project_id", nextId);
+        if (nextId) sessionStorage.setItem("rs_active_project_id", nextId);
+        else sessionStorage.removeItem("rs_active_project_id");
       } catch {}
       setActiveCollectionId(null);
       setActiveView("search");
@@ -692,7 +942,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       }));
       if (typeof window !== "undefined" && window.location.pathname === "/app") {
         const url = new URL(window.location.href);
-        if (nextId === DEFAULT_WORKSPACE_ID) {
+        if (!nextId) {
           url.searchParams.delete("workspace");
         } else {
           url.searchParams.set("workspace", nextId);
@@ -713,6 +963,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
         if (prev.some((w) => w.id === created.id)) return prev;
         return [created, ...prev];
       });
+      if (!currentWorkspaceIdRef.current) {
+        setCurrentWorkspaceId(created.id);
+        try {
+          sessionStorage.setItem("rs_active_project_id", created.id);
+        } catch {}
+      }
       return created;
     },
     [activeUid]
@@ -721,11 +977,12 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
   const deleteWorkspace = useCallback(
     async (workspaceId: string) => {
       const cleanId = sanitizeWorkspaceId(workspaceId);
-      if (cleanId === DEFAULT_WORKSPACE_ID) return;
+      if (!cleanId) return;
+      const remaining = workspacesRef.current.filter((w) => w.id !== cleanId);
       await deleteWorkspaceRecord(activeUid, cleanId);
-      setWorkspaces((prev) => prev.filter((w) => w.id !== cleanId));
+      setWorkspaces(remaining);
       if (currentWorkspaceId === cleanId) {
-        selectWorkspace(DEFAULT_WORKSPACE_ID);
+        selectWorkspace(remaining[0]?.id || "");
       }
     },
     [activeUid, currentWorkspaceId, selectWorkspace]
@@ -765,16 +1022,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       readingListPapers,
       activeCollectionPapers,
       savedPapersMap,
+      paperNotes,
+      getPaperNotes,
+      addPaperNote,
+      deletePaperNote,
       activeView,
       setActiveView,
       openReadingList,
       openCollectionsView,
       openSearchView,
+      openDiscoveryCanvas,
       activeCollectionId,
       setActiveCollectionId,
       toggleReadingList,
       addToReadingList,
       toggleCollection,
+      savePapersToCollection,
       createCollection,
       deleteCollection,
       graphData,
@@ -789,6 +1052,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       showWorkspaceModal,
       setShowWorkspaceModal,
       workspaces,
+      workspacesLoaded,
       firestoreSynced,
       currentWorkspaceId,
       currentWorkspace,
@@ -828,16 +1092,22 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       readingListPapers,
       activeCollectionPapers,
       savedPapersMap,
+      paperNotes,
+      getPaperNotes,
+      addPaperNote,
+      deletePaperNote,
       activeView,
       setActiveView,
       openReadingList,
       openCollectionsView,
       openSearchView,
+      openDiscoveryCanvas,
       activeCollectionId,
       setActiveCollectionId,
       toggleReadingList,
       addToReadingList,
       toggleCollection,
+      savePapersToCollection,
       createCollection,
       deleteCollection,
       graphData,
@@ -847,6 +1117,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       showSettingsModal,
       showWorkspaceModal,
       workspaces,
+      workspacesLoaded,
       firestoreSynced,
       currentWorkspaceId,
       currentWorkspace,

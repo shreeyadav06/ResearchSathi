@@ -91,14 +91,60 @@ export function detectClientLanguage(text: string): string {
   return "EN";
 }
 
+export const LANGUAGE_LABELS: Record<string, string> = {
+  EN: "English",
+  ES: "Spanish",
+  DE: "German",
+  FR: "French",
+  ZH: "Chinese",
+  JA: "Japanese",
+  HI: "Hindi",
+};
+
+/**
+ * Mirrors backend enrich_multilingual_paper section-voting logic so multi-page
+ * non-English papers with incidental English abstracts/headers resolve cleanly.
+ */
+export function detectDocumentLanguages(
+  sections: Array<{ content?: string; raw_text?: string }>,
+  abstractText: string = ""
+): string[] {
+  const sectionVotes: Record<string, number> = {};
+  const bodySamples: string[] = [];
+
+  for (const sec of sections) {
+    const c = (sec.content || sec.raw_text || "").trim();
+    if (c.length < 30) continue;
+    const lang = detectClientLanguage(c).toUpperCase();
+    sectionVotes[lang] = (sectionVotes[lang] || 0) + 1;
+    bodySamples.push(c.slice(0, 400));
+  }
+
+  const combinedBody = bodySamples.join(" ").trim();
+  let primary = combinedBody
+    ? detectClientLanguage(combinedBody).toUpperCase()
+    : detectClientLanguage(abstractText).toUpperCase();
+
+  const nonEnVotes = Object.entries(sectionVotes).filter(([lang]) => lang !== "EN");
+  if (nonEnVotes.length > 0) {
+    nonEnVotes.sort((a, b) => b[1] - a[1]);
+    const [topLang, topCount] = nonEnVotes[0];
+    const enCount = sectionVotes["EN"] || 0;
+    if (topCount >= 2 && (topCount >= enCount * 0.4 || topCount >= 3)) {
+      primary = topLang;
+    }
+  }
+
+  const allDetected = Array.from(
+    new Set([primary, ...Object.keys(sectionVotes)])
+  ).filter(Boolean);
+  return allDetected.length > 0 ? allDetected : ["EN"];
+}
+
 import * as pdfjsLib from 'pdfjs-dist';
 
-if (typeof window !== 'undefined' && !pdfjsLib.GlobalWorkerOptions.workerSrc) {
-  try {
-    pdfjsLib.GlobalWorkerOptions.workerSrc = `https://cdnjs.cloudflare.com/ajax/libs/pdf.js/${pdfjsLib.version || '4.0.379'}/pdf.worker.min.mjs`;
-  } catch (err) {
-    console.warn('[PDF] Failed to set workerSrc:', err);
-  }
+if (typeof window !== 'undefined') {
+  pdfjsLib.GlobalWorkerOptions.workerSrc = '/pdf.worker.min.mjs';
 }
 
 export interface FormattedTable {
@@ -475,14 +521,13 @@ export async function parsePdfClientSide(
   }
 
   const docOrientation: 'portrait' | 'landscape' = landscapePagesCount >= Math.ceil(numPages / 2) ? 'landscape' : 'portrait';
-  const sampleText = `${extractedAbstract} ${pageSections[0]?.content || ''}`;
-  const detectedLang = detectClientLanguage(sampleText);
+  const detectedLangs = detectDocumentLanguages(pageSections, extractedAbstract);
 
   return {
     title: extractedTitle,
     author: '',
     affiliation: '',
-    languages: [detectedLang],
+    languages: detectedLangs,
     totalPages: Math.max(1, numPages),
     doi: '',
     abstract: extractedAbstract,

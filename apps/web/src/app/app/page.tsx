@@ -171,6 +171,7 @@ function DashboardContent() {
   const initialCollection = searchParams.get("collection") || "";
   const initialWorkspace = searchParams.get("workspace") || "";
   const openWorkspacesParam = searchParams.get("workspaces") === "1";
+  const openSettingsParam = searchParams.get("settings") === "1";
   const initialSessionId = searchParams.get("session") || undefined;
 
   // Auth User
@@ -342,35 +343,25 @@ function DashboardContent() {
     setShowWorkspaceModal,
 
     workspaces,
-
+    workspacesLoaded,
     currentWorkspaceId,
-
     currentWorkspace,
-
     selectWorkspace,
-
     createWorkspace,
-
     deleteWorkspace,
-
     generateGraphFromSeeds,
-
     setCandidateListOpen,
-
     searchQuery,
-
     activeView,
-
     openReadingList,
-
     openCollectionsView,
-
     openSearchView,
-
+    openDiscoveryCanvas,
     readingListPapers,
-
     activeCollectionPapers,
-
+    getPaperNotes,
+    addPaperNote,
+    deletePaperNote,
   } = useWorkspace();
 
   // Compatibility state & tab mapping for multi-column navigation
@@ -387,6 +378,15 @@ function DashboardContent() {
   const didBootstrapQueryRef = useRef(false);
   const prevInitialWsRef = useRef(initialWorkspace);
 
+  const didAutoPromptEmptyWsRef = useRef(false);
+
+  useEffect(() => {
+    if (workspacesLoaded && workspaces.length === 0 && !didAutoPromptEmptyWsRef.current) {
+      didAutoPromptEmptyWsRef.current = true;
+      setShowWorkspaceModal(true);
+    }
+  }, [workspacesLoaded, workspaces.length, setShowWorkspaceModal]);
+
   useEffect(() => {
     if (prevInitialWsRef.current !== initialWorkspace) {
       prevInitialWsRef.current = initialWorkspace;
@@ -399,47 +399,42 @@ function DashboardContent() {
     didBootstrapQueryRef.current = true;
 
     if (openWorkspacesParam) {
-
       setShowWorkspaceModal(true);
-
+    }
+    if (openSettingsParam) {
+      setShowSettingsModal(true);
     }
 
     if (initialCollection) {
-
       openCollectionsView(initialCollection);
-
       setActiveTab("candidates");
-
     } else if (initialView === "collections") {
-
       openCollectionsView(null);
-
       setActiveTab("candidates");
-
     } else if (initialView === "reading-list") {
-
       openReadingList();
-
       setActiveTab("candidates");
-
+    } else if (initialView === "canvas") {
+      openDiscoveryCanvas();
+      setActiveTab(searchResults.length > 0 ? "candidates" : "onboarding");
     } else if (initialQ) {
-
       performSearch(initialQ);
-
       setActiveTab("candidates");
-
     }
-
   }, [
     initialWorkspace,
     openWorkspacesParam,
+    openSettingsParam,
     initialCollection,
     initialView,
     initialQ,
+    searchResults.length,
     selectWorkspace,
     setShowWorkspaceModal,
+    setShowSettingsModal,
     openCollectionsView,
     openReadingList,
+    openDiscoveryCanvas,
     performSearch,
   ]);
 
@@ -720,95 +715,79 @@ function DashboardContent() {
         {/* Sleek Vertical Icon Rail (56px) */}
 
         <IconRail
-
-          onOpenSettings={() => setShowSettingsModal(true)}
-
           onOpenWorkspaces={() => setShowWorkspaceModal(true)}
-
-          isChatbotOpen={isChatbotOpen}
-
-          onToggleChatbot={() => setIsChatbotOpen((prev) => !prev)}
-
-          readingListCount={readingListIds.length}
-
-          isReadingListActive={activeView === "reading-list"}
-
-          onSelectReadingList={() => {
-
-            setActiveCollectionId(null);
-
-            if (activeView === "reading-list") {
-
-              openSearchView();
-
-            } else {
-
-              openReadingList();
-
-              if (readingListPapers.length > 0) {
-
-                openPaperDetail(readingListPapers[0]);
-
-              }
-
-            }
-
+          onOpenCanvas={() => {
+            openDiscoveryCanvas();
+            setActiveTab(searchResults.length > 0 ? "candidates" : "onboarding");
           }}
-
+          readingListCount={readingListIds.length}
+          isReadingListActive={activeView === "reading-list"}
+          onSelectReadingList={() => {
+            setActiveCollectionId(null);
+            if (activeView === "reading-list") {
+              openSearchView();
+            } else {
+              openReadingList();
+              if (readingListPapers.length > 0) {
+                openPaperDetail(readingListPapers[0]);
+              }
+            }
+          }}
         />
 
         {/* Dynamic Canvas: Capped to 3 Columns Max */}
-
         <HorizontalCanvas className="flex-1 flex overflow-hidden">
-
           {showOnboarding ? (
-
             <div className="flex-1 h-full overflow-y-auto" data-lenis-prevent>
-
+              {workspacesLoaded && workspaces.length === 0 && (
+                <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
+                  <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-teal-950">
+                    <span>
+                      <strong>No active workspace yet.</strong> Create a workspace to save collections and manuscripts across sessions.
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => setShowWorkspaceModal(true)}
+                      className="px-3 py-1 rounded-lg bg-black hover:bg-gray-800 text-white font-semibold"
+                    >
+                      Create Workspace
+                    </button>
+                  </div>
+                </div>
+              )}
               <EmptyOnboarding
-
                 onSearch={(q) => {
-
                   performSearch(q);
-
                   setActiveTab("candidates");
-
                 }}
-
                 onBrowseLibrary={() => {
-
-                  setCandidateListOpen(true);
-
-                  setActiveTab("candidates");
-
+                  setActiveCollectionId(null);
+                  openReadingList();
                 }}
-
                 onSelectTutorial={(tid) => {
-
                   if (tid === "quickstart") {
-
                     performSearch("Attention Is All You Need");
-
                     setActiveTab("candidates");
-
                   } else if (tid === "zotero") {
-
                     setShowSettingsModal(true);
-
                   } else {
-
-                    performSearch("Deep Residual Learning");
-
-                    setActiveTab("candidates");
-
+                    setCandidateListOpen(true);
                   }
-
                 }}
-
-                onCreateCollection={() => createCollection("New Discovery Collection")}
-
+                onCreateCollection={(name) => {
+                  const cid = createCollection(name || "New Discovery Collection");
+                  if (cid) openCollectionsView(cid);
+                }}
+                readingListPapers={readingListPapers}
+                collections={collections}
+                onSelectPaper={(paper) => {
+                  openPaperDetail(paper);
+                  openReadingList();
+                }}
+                onSelectCollection={(cid) => {
+                  openCollectionsView(cid);
+                }}
               />
-
             </div>
 
           ) : (
@@ -950,33 +929,22 @@ function DashboardContent() {
                   >
 
                     <PaperDetailPanel
-
                       paper={activePaper as any}
-
                       collections={collections}
-
                       savedCollectionIds={collections
-
                         .filter((c) => c.paperIds.includes(activePaper.id))
-
                         .map((c) => c.id)}
-
                       isInReadingList={readingListIds.includes(activePaper.id)}
-
                       onToggleReadingList={toggleReadingList}
-
                       onToggleCollection={toggleCollection}
-
                       onOpenCollection={(cid) => openCollectionsView(cid)}
-
-                      onOpenNotes={() => { }}
-
+                      onOpenNotes={() => {}}
+                      notes={getPaperNotes(activePaper.id)}
+                      onAddNote={addPaperNote}
+                      onDeleteNote={deletePaperNote}
                       onOpenDeeps={(id, type) => openDeepDive(type, activePaper)}
-
                       onAuthorClick={(name) => setAuthorModalName(name)}
-
                       onClose={closePaperDetail}
-
                     />
 
                   </div>

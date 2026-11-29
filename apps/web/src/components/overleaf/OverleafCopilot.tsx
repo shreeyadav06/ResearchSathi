@@ -56,6 +56,26 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
 
+  useEffect(() => {
+    const onAskCopilot = (e: Event) => {
+      const detail = (e as CustomEvent).detail as {
+        text?: string;
+        citeKey?: string;
+        title?: string;
+        pageNumber?: number;
+      };
+      if (!detail?.text) return;
+      if (!isOpen) {
+        onToggle();
+      }
+      const refHint = detail.citeKey ? `\\cite{${detail.citeKey}}` : detail.title || "document";
+      setInput(`Explain and synthesize this passage from ${refHint} (p. ${detail.pageNumber || 1}): "${detail.text.slice(0, 280)}"`);
+    };
+
+    window.addEventListener("rs:ask-copilot", onAskCopilot as EventListener);
+    return () => window.removeEventListener("rs:ask-copilot", onAskCopilot as EventListener);
+  }, [isOpen, onToggle]);
+
   const handleSend = async (customPrompt?: string) => {
     const textToSend = customPrompt || input;
     if (!textToSend.trim() || isTyping) return;

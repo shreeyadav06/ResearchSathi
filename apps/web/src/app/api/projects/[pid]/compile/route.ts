@@ -198,13 +198,20 @@ function parseDiagnostics(logText: string) {
 }
 
 function resolveTectonicBinary(): string | null {
+  const exe = process.platform === "win32" ? "tectonic.exe" : "tectonic";
   const candidates = [
-    path.resolve(process.cwd(), "backend", "bin", "tectonic.exe"),
-    path.resolve(process.cwd(), "..", "backend", "bin", "tectonic.exe"),
-    path.resolve(process.cwd(), "..", "..", "backend", "bin", "tectonic.exe"),
-  ];
+    process.env.TECTONIC_PATH || "",
+    path.resolve(process.cwd(), "backend", "bin", exe),
+    path.resolve(process.cwd(), "..", "backend", "bin", exe),
+    path.resolve(process.cwd(), "..", "..", "backend", "bin", exe),
+  ].filter(Boolean);
   for (const c of candidates) {
     if (fs.existsSync(c)) return c;
+  }
+  const pathDirs = (process.env.PATH || "").split(path.delimiter).filter(Boolean);
+  for (const dir of pathDirs) {
+    const candidate = path.join(dir, exe);
+    if (fs.existsSync(candidate)) return candidate;
   }
   return null;
 }

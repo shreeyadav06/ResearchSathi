@@ -1,6 +1,6 @@
 "use client";
 
-import { useState } from "react";
+import { useState, useEffect } from "react";
 import { MockPaper } from "@/lib/mock-data";
 import {
   ExternalLink,
@@ -17,8 +17,11 @@ import {
   Check,
   Download,
   X,
+  Trash2,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
+import { getStoredUser } from "@/lib/auth";
+import { getUserStorageScope, PaperNote } from "@/lib/firestoreWorkspaces";
 
 interface PaperDetailPanelProps {
   paper: MockPaper;
@@ -29,6 +32,9 @@ interface PaperDetailPanelProps {
   onToggleCollection: (paperId: string, collectionId: string) => void;
   onOpenCollection?: (collectionId: string) => void;
   onOpenNotes: (paperId: string) => void;
+  notes?: PaperNote[];
+  onAddNote?: (paperId: string, content: string) => void;
+  onDeleteNote?: (paperId: string, noteId: string) => void;
   onOpenDeeps: (paperId: string, type: "similar" | "references" | "citations") => void;
   onAuthorClick?: (authorName: string) => void;
   onClose?: () => void;
@@ -43,6 +49,9 @@ export function PaperDetailPanel({
   onToggleCollection,
   onOpenCollection,
   onOpenNotes,
+  notes: propNotes,
+  onAddNote,
+  onDeleteNote,
   onOpenDeeps,
   onAuthorClick,
   onClose,
@@ -52,22 +61,66 @@ export function PaperDetailPanel({
   const [showCollectionMenu, setShowCollectionMenu] = useState(false);
   const [noteContent, setNoteContent] = useState("");
   const [noteSaved, setNoteSaved] = useState(false);
+  const [localNotes, setLocalNotes] = useState<PaperNote[]>([]);
+
+  const getFallbackStorageKey = (pid: string) => {
+    const scope = getUserStorageScope(getStoredUser()?.id);
+    return `rs_notes_${scope}_${pid}`;
+  };
+
+  useEffect(() => {
+    setNoteContent("");
+    setNoteSaved(false);
+    if (propNotes) {
+      setLocalNotes(propNotes);
+      return;
+    }
+    try {
+      const stored = localStorage.getItem(getFallbackStorageKey(paper.id));
+      setLocalNotes(stored ? (JSON.parse(stored) as PaperNote[]) : []);
+    } catch {
+      setLocalNotes([]);
+    }
+  }, [paper.id, propNotes]);
+
+  const savedNotesList = propNotes ?? localNotes;
 
   const handleSaveNote = () => {
-    if (!noteContent.trim()) return;
+    const clean = noteContent.trim();
+    if (!clean) return;
+    if (onAddNote) {
+      onAddNote(paper.id, clean);
+    } else {
+      try {
+        const key = getFallbackStorageKey(paper.id);
+        const stored = localStorage.getItem(key) || "[]";
+        const parsed = JSON.parse(stored) as PaperNote[];
+        const newNote: PaperNote = {
+          id: `note_${Date.now()}`,
+          content: clean,
+          createdAt: new Date().toISOString(),
+        };
+        const updated = [newNote, ...parsed];
+        localStorage.setItem(key, JSON.stringify(updated));
+        setLocalNotes(updated);
+      } catch {}
+    }
+    setNoteSaved(true);
+    setNoteContent("");
+    setTimeout(() => setNoteSaved(false), 2000);
+  };
+
+  const handleDeleteSavedNote = (noteId: string) => {
+    if (onDeleteNote) {
+      onDeleteNote(paper.id, noteId);
+      return;
+    }
     try {
-      const stored = localStorage.getItem(`rr_notes_${paper.id}`) || "[]";
-      const notes = JSON.parse(stored);
-      notes.push({
-        id: `note_${Date.now()}`,
-        content: noteContent,
-        createdAt: new Date().toISOString(),
-      });
-      localStorage.setItem(`rr_notes_${paper.id}`, JSON.stringify(notes));
-      setNoteSaved(true);
-      setNoteContent("");
-      setTimeout(() => setNoteSaved(false), 2000);
-    } catch (e) {}
+      const key = getFallbackStorageKey(paper.id);
+      const updated = localNotes.filter((n) => n.id !== noteId);
+      localStorage.setItem(key, JSON.stringify(updated));
+      setLocalNotes(updated);
+    } catch {}
   };
 
   return (
@@ -347,7 +400,8 @@ export function PaperDetailPanel({
             <button
               type="button"
               onClick={handleSaveNote}
-              className="py-2 px-4 rounded-xl bg-black hover:bg-gray-800 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
+              disabled={!noteContent.trim()}
+              className="py-2 px-4 rounded-xl bg-black hover:bg-gray-800 disabled:opacity-40 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
             >
               <FileText className="w-3.5 h-3.5" />
               Save Note
@@ -355,9 +409,45 @@ export function PaperDetailPanel({
 
             {noteSaved && (
               <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-emerald-600" /> Note saved successfully!
+                <Check className="w-4 h-4 text-emerald-600" /> Note saved!
               </div>
             )}
+
+            <div className="pt-2 border-t border-gray-100 space-y-2.5">
+              <div className="flex items-center justify-between">
+                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                  Saved Notes ({savedNotesList.length})
+                </span>
+              </div>
+              {savedNotesList.length === 0 ? (
+                <p className="text-xs text-gray-400 italic py-2">
+                  No saved notes for this paper yet.
+                </p>
+              ) : (
+                <div className="space-y-2">
+                  {savedNotesList.map((note) => (
+                    <div
+                      key={note.id}
+                      className="p-3 rounded-xl bg-gray-50 border border-gray-200/80 text-xs text-gray-800 space-y-1.5"
+                    >
+                      <div className="flex items-center justify-between gap-2 text-[10px] text-gray-500">
+                        <span>{new Date(note.createdAt).toLocaleString()}</span>
+                        <button
+                          type="button"
+                          onClick={() => handleDeleteSavedNote(note.id)}
+                          className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          title="Delete note"
+                          aria-label="Delete note"
+                        >
+                          <Trash2 className="w-3 h-3" />
+                        </button>
+                      </div>
+                      <p className="whitespace-pre-wrap leading-relaxed">{note.content}</p>
+                    </div>
+                  ))}
+                </div>
+              )}
+            </div>
           </div>
         )}
       </div>

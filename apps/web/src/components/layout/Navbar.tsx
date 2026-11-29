@@ -4,8 +4,6 @@ import { useState, useRef, useEffect } from "react";
 import Link from "next/link";
 import {
   Search,
-  ChevronDown,
-  Check,
   Share2,
   SlidersHorizontal,
   Settings,
@@ -13,14 +11,10 @@ import {
   Loader2,
   Code2,
   BotMessageSquare,
-  UserCheck,
-  FolderKanban,
-  Plus,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { User as UserType } from "@/lib/auth";
-import { loadLocalWorkspaces } from "@/lib/firestoreWorkspaces";
 
 export interface NavbarProps {
   currentWorkspace?: string;
@@ -41,9 +35,6 @@ export interface NavbarProps {
 }
 
 export function Navbar({
-  currentWorkspace: propWorkspace,
-  workspaces = ["researchsathi", "Personal Workspace", "Lab Research"],
-  onSelectWorkspace,
   searchQuery: propQuery,
   onSearchChange,
   onSearchSubmit,
@@ -61,40 +52,19 @@ export function Navbar({
   try {
     // eslint-disable-next-line react-hooks/rules-of-hooks
     workspaceCtx = useWorkspace();
-  } catch (e) {
+  } catch {
     workspaceCtx = null;
   }
 
-  const effectiveWorkspace = propWorkspace ?? workspaceCtx?.currentWorkspace ?? "researchsathi";
   const effectiveQuery = propQuery ?? workspaceCtx?.searchQuery ?? "";
   const effectiveIsSearching = propIsSearching ?? workspaceCtx?.isSearching ?? false;
   const effectiveTab =
     propActiveTab ?? (workspaceCtx?.activeView === "reading-list" ? "library" : "search");
 
-  const [internalWorkspace, setInternalWorkspace] = useState(effectiveWorkspace);
   const [internalSearchQuery, setInternalSearchQuery] = useState(effectiveQuery);
   const [internalTab, setInternalTab] = useState<"search" | "library">(effectiveTab);
-  const [showWorkspaceDropdown, setShowWorkspaceDropdown] = useState(false);
   const [showUserDropdown, setShowUserDropdown] = useState(false);
-  const [fallbackWorkspaces, setFallbackWorkspaces] = useState<{ id: string; title: string }[]>([]);
 
-  useEffect(() => {
-    if (!workspaceCtx) {
-      setFallbackWorkspaces(loadLocalWorkspaces().map((w) => ({ id: w.id, title: w.title })));
-    }
-  }, [workspaceCtx]);
-
-  const workspaceItems = workspaceCtx?.workspaces?.length
-    ? workspaceCtx.workspaces.map((w) => ({ id: w.id, title: w.title, paperCount: w.paperCount }))
-    : fallbackWorkspaces.length
-    ? fallbackWorkspaces.map((w) => ({ ...w, paperCount: undefined as number | undefined }))
-    : workspaces.map((name, idx) => ({
-        id: idx === 0 ? "default" : name,
-        title: name,
-        paperCount: undefined as number | undefined,
-      }));
-
-  const workspaceRef = useRef<HTMLDivElement>(null);
   const userRef = useRef<HTMLDivElement>(null);
 
   const isGuest = Boolean(
@@ -108,10 +78,6 @@ export function Navbar({
 
   // Sync internal state when external props / context update
   useEffect(() => {
-    setInternalWorkspace(effectiveWorkspace);
-  }, [effectiveWorkspace]);
-
-  useEffect(() => {
     setInternalSearchQuery(effectiveQuery);
   }, [effectiveQuery]);
 
@@ -119,12 +85,9 @@ export function Navbar({
     setInternalTab(effectiveTab);
   }, [effectiveTab]);
 
-  // Click outside listener for dropdowns
+  // Click outside listener for user dropdown
   useEffect(() => {
     function handleClickOutside(e: MouseEvent) {
-      if (workspaceRef.current && !workspaceRef.current.contains(e.target as Node)) {
-        setShowWorkspaceDropdown(false);
-      }
       if (userRef.current && !userRef.current.contains(e.target as Node)) {
         setShowUserDropdown(false);
       }
@@ -132,20 +95,6 @@ export function Navbar({
     document.addEventListener("mousedown", handleClickOutside);
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
-
-  const handleWorkspaceSelect = (ws: { id: string; title: string }) => {
-    setInternalWorkspace(ws.title);
-    setShowWorkspaceDropdown(false);
-    onSelectWorkspace?.(ws.title);
-    if (workspaceCtx?.selectWorkspace) {
-      workspaceCtx.selectWorkspace(ws.id);
-    } else if (typeof window !== "undefined") {
-      try {
-        sessionStorage.setItem("rs_active_project_id", ws.id);
-      } catch {}
-      window.location.href = `/app?workspace=${encodeURIComponent(ws.id)}`;
-    }
-  };
 
   const handleQueryChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value;
@@ -157,8 +106,13 @@ export function Navbar({
   const handleSearchKeyDown = (e: React.KeyboardEvent<HTMLInputElement>) => {
     if (e.key === "Enter" && internalSearchQuery.trim()) {
       e.preventDefault();
-      onSearchSubmit?.(internalSearchQuery.trim());
-      workspaceCtx?.performSearch?.(internalSearchQuery.trim());
+      const q = internalSearchQuery.trim();
+      if (onSearchSubmit) onSearchSubmit(q);
+      if (workspaceCtx?.performSearch) {
+        workspaceCtx.performSearch(q);
+      } else if (!onSearchSubmit && typeof window !== "undefined") {
+        window.location.href = `/app?q=${encodeURIComponent(q)}`;
+      }
     }
   };
 
@@ -166,27 +120,46 @@ export function Navbar({
     setInternalTab(tab);
     onTabChange?.(tab);
     if (tab === "library") {
-      workspaceCtx?.openReadingList?.();
+      if (workspaceCtx?.openReadingList) workspaceCtx.openReadingList();
+      else if (!onTabChange && typeof window !== "undefined") window.location.href = "/app?view=reading-list";
     } else {
-      workspaceCtx?.openSearchView?.();
+      if (workspaceCtx?.openSearchView) workspaceCtx.openSearchView();
+      else if (!onTabChange && typeof window !== "undefined") window.location.href = "/app";
     }
   };
 
   const handleExportShareClick = () => {
-    onExportShare?.();
-    workspaceCtx?.setShowShareModal?.(true);
+    if (onExportShare) {
+      onExportShare();
+    } else if (workspaceCtx?.setShowShareModal) {
+      workspaceCtx.setShowShareModal(true);
+    } else if (typeof window !== "undefined") {
+      window.location.href = "/app";
+    }
+  };
+
+  const handleAssistantClick = () => {
+    if (onToggleChatbot) {
+      onToggleChatbot();
+    } else if (typeof window !== "undefined") {
+      window.location.href = "/app?session=new";
+    }
   };
 
   const handleSettingsClick = () => {
-    onOpenSettings?.();
-    workspaceCtx?.setShowSettingsModal?.(true);
+    if (onOpenSettings) {
+      onOpenSettings();
+    } else if (workspaceCtx?.setShowSettingsModal) {
+      workspaceCtx.setShowSettingsModal(true);
+    } else if (typeof window !== "undefined") {
+      window.location.href = "/app?settings=1";
+    }
   };
 
   return (
     <header className="h-12 border-b border-gray-200 bg-white px-4 flex items-center justify-between z-30 select-none shrink-0">
-      {/* LEFT SECTION: Logo Glyph + Workspace Selector Dropdown */}
+      {/* LEFT SECTION: Brand Logo Link */}
       <div className="flex items-center gap-3">
-        {/* Brand Link to Landing */}
         <Link
           href="/"
           className="flex items-center gap-1.5 text-gray-900 hover:text-black transition-colors group"
@@ -199,93 +172,15 @@ export function Navbar({
             ResearchSathi
           </span>
         </Link>
-
-        {/* Workspace Dropdown Trigger */}
-        <div className="relative" ref={workspaceRef}>
-          <button
-            type="button"
-            onClick={() => setShowWorkspaceDropdown(!showWorkspaceDropdown)}
-            className="flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-semibold text-gray-700 bg-gray-100 hover:bg-gray-200 hover:text-gray-900 transition-colors"
+        {workspaceCtx?.currentWorkspace && (
+          <Link
+            href="/projects"
+            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 hover:text-gray-900 transition-colors max-w-[160px] truncate"
+            title="Manage Workspaces"
           >
-            <span className="max-w-[130px] truncate">{internalWorkspace}</span>
-            <ChevronDown className="w-3.5 h-3.5 text-gray-500" />
-          </button>
-
-          {/* Workspace Dropdown Menu */}
-          {showWorkspaceDropdown && (
-            <div className="absolute left-0 top-8 w-60 bg-white rounded-2xl shadow-rr-m border border-gray-200 py-1.5 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-3 py-1 flex items-center justify-between">
-                <span className="text-[10px] font-bold uppercase tracking-wider text-gray-400">
-                  Workspaces
-                </span>
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowWorkspaceDropdown(false);
-                    if (workspaceCtx?.setShowWorkspaceModal) {
-                      workspaceCtx.setShowWorkspaceModal(true);
-                    } else if (typeof window !== "undefined") {
-                      window.location.href = "/projects";
-                    }
-                  }}
-                  className="text-[10px] font-bold text-teal-700 hover:text-teal-900"
-                >
-                  + New
-                </button>
-              </div>
-              <div className="max-h-56 overflow-y-auto">
-                {workspaceItems.map((ws) => {
-                  const isCurrent = workspaceCtx?.currentWorkspaceId
-                    ? ws.id === workspaceCtx.currentWorkspaceId
-                    : ws.title === internalWorkspace;
-                  return (
-                    <button
-                      key={ws.id}
-                      type="button"
-                      onClick={() => handleWorkspaceSelect(ws)}
-                      className="w-full flex items-center justify-between gap-2 px-3 py-1.5 text-xs text-left hover:bg-gray-50 transition-colors"
-                    >
-                      <span className={`truncate ${isCurrent ? "font-bold text-black" : "text-gray-700"}`}>
-                        {ws.title}
-                      </span>
-                      <div className="flex items-center gap-1.5 shrink-0">
-                        {typeof ws.paperCount === "number" && (
-                          <span className="text-[10px] text-gray-400">{ws.paperCount}</span>
-                        )}
-                        {isCurrent && <Check className="w-3.5 h-3.5 text-teal-600" />}
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
-              <div className="mt-1 pt-1 border-t border-gray-100 px-1.5 flex flex-col gap-0.5">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setShowWorkspaceDropdown(false);
-                    if (workspaceCtx?.setShowWorkspaceModal) {
-                      workspaceCtx.setShowWorkspaceModal(true);
-                    } else if (typeof window !== "undefined") {
-                      window.location.href = "/app?workspaces=1";
-                    }
-                  }}
-                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-semibold text-teal-800 hover:bg-teal-50 text-left transition-colors"
-                >
-                  <Plus className="w-3.5 h-3.5 text-teal-600 shrink-0" />
-                  <span>Create or Switch Workspace</span>
-                </button>
-                <Link
-                  href="/projects"
-                  onClick={() => setShowWorkspaceDropdown(false)}
-                  className="w-full flex items-center gap-1.5 px-2 py-1.5 rounded-xl text-xs font-medium text-gray-600 hover:bg-gray-100 hover:text-black text-left transition-colors"
-                >
-                  <FolderKanban className="w-3.5 h-3.5 text-gray-500 shrink-0" />
-                  <span>Open Workspace Hub</span>
-                </Link>
-              </div>
-            </div>
-          )}
-        </div>
+            {workspaceCtx.currentWorkspace}
+          </Link>
+        )}
       </div>
 
       {/* CENTER SECTION: Search Input + Mode Pill (Search / Library) */}
@@ -364,7 +259,7 @@ export function Navbar({
         {/* AI Scholar Chatbot Drawer Button */}
         <button
           type="button"
-          onClick={onToggleChatbot}
+          onClick={handleAssistantClick}
           className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${
             isChatbotOpen
               ? "bg-teal-700 text-white shadow-rr-s ring-2 ring-teal-500/30"
