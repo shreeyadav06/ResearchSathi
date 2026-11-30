@@ -210,11 +210,12 @@ const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/page.tsx"), "ut
 check(
   homePageSrc.includes('currentUser ? "/projects" : "/signup?redirect=/projects"') &&
   homePageSrc.includes('router.push("/projects")') &&
-  homePageSrc.includes("ThemeSwitcher") &&
+  !homePageSrc.includes("ThemeSwitcher") &&
+  (homePageSrc.includes("Mascot") || homePageSrc.includes("PandaMascot")) &&
   !homePageSrc.includes("500,000+ researchers") &&
   !homePageSrc.includes("Dr. Elena Rostova") &&
   !homePageSrc.includes("Marcus Chen"),
-  "Landing page routes cleanly to /projects, mounts ThemeSwitcher, and removes fake metrics/testimonials"
+  "Landing page routes cleanly to /projects, renders Companion Panda mascot, and removes ThemeSwitcher/fake metrics"
 );
 
 const wsModalSrc = fs.readFileSync(wsModalPath, "utf-8");
@@ -297,16 +298,18 @@ check(
   "OverleafWorkspace auto-bootstraps guest auth and projectApi exposes references/query"
 );
 const aiAuthorSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend", "app", "ai_author.py"), "utf-8");
-const mascotCompSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/common/PandaMascot.tsx"), "utf-8");
+const mascotCompSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/mascot/Mascot.tsx"), "utf-8");
 check(
-  globalsCssSrc.includes("#DCC9A9") &&
-  globalsCssSrc.includes("#4E6851") &&
-  globalsCssSrc.includes("#B83A2D") &&
-  globalsCssSrc.includes('data-theme="minimalist"') &&
-  globalsCssSrc.includes('data-theme="dark-glass"') &&
-  globalsCssSrc.includes("rs-brutalist-wave") &&
-  mascotCompSrc.includes("rs-panda-paw"),
-  "Global 3-theme CSS variables and theme-specific SVG PandaMascot animations configured"
+  globalsCssSrc.includes("#D9C9A5") &&
+  globalsCssSrc.includes("#EEE4D1") &&
+  globalsCssSrc.includes("#C4452D") &&
+  globalsCssSrc.includes("#141413") &&
+  !globalsCssSrc.includes('data-theme="minimalist"') &&
+  !globalsCssSrc.includes('data-theme="dark-glass"') &&
+  globalsCssSrc.includes("rs-m-wave-arm") &&
+  globalsCssSrc.includes("prefers-reduced-motion") &&
+  mascotCompSrc.includes("rs-m-wave-arm"),
+  "Unified Neo-Brutalist palette (#D9C9A5/#EEE4D1/#C4452D/#141413) and Concept B Mascot animations configured"
 );
 check(
   projectApiSrc.includes("Department / Institution\\\\Email: author@institution.edu") &&

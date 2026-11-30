@@ -1058,10 +1058,10 @@ export function buildTier1Suite() {
     t.assert(!content.includes("500,000+ researchers") && !content.includes("Harvard University"), "Expected hallucinated trust-strip and metrics removed");
   });
 
-  suite.test("F36.5 Visual Parity — Landing strips dummy testimonials and includes ThemeSwitcher", (t) => {
+  suite.test("F36.5 Visual Parity — Landing strips dummy testimonials and renders Companion Panda", (t) => {
     const srcPath = path.join(WEB_ROOT, "src", "app", "page.tsx");
     const content = fs.readFileSync(srcPath, "utf-8");
-    t.assert(!content.includes("Dr. Elena Rostova") && !content.includes("Dr. Kenji Sato") && content.includes("ThemeSwitcher"), "Expected dummy testimonials removed and ThemeSwitcher present");
+    t.assert(!content.includes("Dr. Elena Rostova") && !content.includes("Dr. Kenji Sato") && !content.includes("ThemeSwitcher") && (content.includes("Mascot") || content.includes("PandaMascot")), "Expected dummy testimonials and ThemeSwitcher removed with Companion Panda rendered");
   });
 
   return suite;
