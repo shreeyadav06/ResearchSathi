@@ -435,7 +435,8 @@ export function CytoscapeGraph({
             <button
               type="button"
               onClick={togglePanMode}
-              title={panMode ? "Pointer Selection Mode [Space]" : "Pan Mode [Space]"}
+              title={panMode ? "Pointer Selection Mode [Space]" : "Pan Mode [Space]"}
+              aria-label={panMode ? "Pointer Selection Mode" : "Pan Mode"}
               className={`p-1.5 rounded-lg border transition-colors ${
                 panMode ? "bg-black text-white border-black" : "border-gray-200 hover:bg-gray-100 text-gray-700"
               }`}
@@ -447,7 +448,8 @@ export function CytoscapeGraph({
             <button
               type="button"
               onClick={handleRecenter}
-              title="Recenter Canvas [F]"
+              title="Recenter Canvas [F]"
+              aria-label="Recenter Canvas"
               className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-700 transition-colors"
             >
               <Maximize2 className="w-3.5 h-3.5" />
@@ -457,7 +459,8 @@ export function CytoscapeGraph({
             <button
               type="button"
               onClick={handleZoomIn}
-              title="Zoom In [+]"
+              title="Zoom In [+]"
+              aria-label="Zoom In"
               className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-700 transition-colors"
             >
               <ZoomIn className="w-3.5 h-3.5" />
@@ -467,7 +470,8 @@ export function CytoscapeGraph({
             <button
               type="button"
               onClick={handleZoomOut}
-              title="Zoom Out [-]"
+              title="Zoom Out [-]"
+              aria-label="Zoom Out"
               className="p-1.5 rounded-lg border border-gray-200 hover:bg-gray-100 text-gray-700 transition-colors"
             >
               <ZoomOut className="w-3.5 h-3.5" />

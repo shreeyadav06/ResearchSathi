@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
 
 export const metadata = {
-  title: "Log In | ResearchRabbit",
-  description: "Sign in to ResearchRabbit to access your academic collections and literature maps.",
+  title: "Log In | ResearchSathi",
+  description: "Sign in to ResearchSathi to access your academic collections and literature maps.",
 };
 
 export default function LoginPage() {

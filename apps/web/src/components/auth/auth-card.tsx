@@ -177,7 +177,7 @@ export function AuthCard({ mode }: AuthCardProps) {
             ? "Reset Your Password"
             : isSignup
             ? "Start Your Research Journey"
-            : "Welcome to ResearchRabbit"}
+            : "Welcome to ResearchSathi"}
         </h1>
         <p className="mt-1 text-xs text-gray-500">
           {isForgot
@@ -335,10 +335,11 @@ export function AuthCard({ mode }: AuthCardProps) {
         {isSignup && (
           <>
             <div>
-              <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+              <label htmlFor="auth-full-name" className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
                 Full Name
               </label>
               <input
+                id="auth-full-name"
                 type="text"
                 required
                 value={fullName}
@@ -348,10 +349,11 @@ export function AuthCard({ mode }: AuthCardProps) {
               />
             </div>
             <div>
-              <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+              <label htmlFor="auth-institution" className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
                 Academic Institution / Lab
               </label>
               <input
+                id="auth-institution"
                 type="text"
                 value={institution}
                 onChange={(e) => setInstitution(e.target.value)}
@@ -363,10 +365,11 @@ export function AuthCard({ mode }: AuthCardProps) {
         )}
 
         <div>
-          <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+          <label htmlFor="auth-email" className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
             Email Address
           </label>
           <input
+            id="auth-email"
             type="email"
             required
             value={email}
@@ -379,19 +382,20 @@ export function AuthCard({ mode }: AuthCardProps) {
         {!isForgot && (
           <div>
             <div className="flex items-center justify-between mb-1">
-              <label className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">
+              <label htmlFor="auth-password" className="text-[11px] font-bold text-gray-700 uppercase tracking-wider">
                 Password
               </label>
               {!isSignup && (
                 <Link
                   href="/forgot-password"
-                  className="text-[11px] text-gray-500 hover:text-black cursor-pointer font-medium"
+                  className="text-[11px] text-gray-600 hover:text-black cursor-pointer font-medium"
                 >
                   Forgot password?
                 </Link>
               )}
             </div>
             <input
+              id="auth-password"
               type="password"
               required
               value={password}
@@ -404,10 +408,11 @@ export function AuthCard({ mode }: AuthCardProps) {
 
         {isSignup && (
           <div>
-            <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+            <label htmlFor="auth-confirm-password" className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
               Confirm Password
             </label>
             <input
+              id="auth-confirm-password"
               type="password"
               required
               value={confirmPassword}
@@ -447,10 +452,10 @@ export function AuthCard({ mode }: AuthCardProps) {
       </form>
 
       {/* Footer Disclaimer */}
-      <p className="mt-6 text-center text-[11px] text-gray-400 leading-normal">
-        By continuing, you agree to ResearchRabbit&apos;s{" "}
-        <span className="underline hover:text-gray-600 cursor-pointer">Terms of Service</span> and{" "}
-        <span className="underline hover:text-gray-600 cursor-pointer">Privacy Policy</span>.
+      <p className="mt-6 text-center text-[11px] text-gray-600 leading-normal">
+        By continuing, you agree to ResearchSathi&apos;s{" "}
+        <span className="underline hover:text-black cursor-pointer">Terms of Service</span> and{" "}
+        <span className="underline hover:text-black cursor-pointer">Privacy Policy</span>.
       </p>
     </div>
   );

@@ -14,7 +14,6 @@ import {
   FolderOpen,
   X,
   ArrowRight,
-  Sparkles,
 } from "lucide-react";
 import type { Collection, Paper } from "@/types";
 
@@ -487,74 +486,73 @@ export function EmptyOnboarding({
             className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-[100]"
             onClick={() => setActiveGuide(null)}
           >
-          <div
-            className="w-full max-w-lg bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div>
-                <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold">
-                  <Sparkles className="w-3 h-3" />
-                  {GUIDE_CONTENT[activeGuide].eyebrow}
-                </span>
-                <h3 className="text-lg font-extrabold text-gray-950 mt-2">
-                  {GUIDE_CONTENT[activeGuide].title}
-                </h3>
-              </div>
-              <button
-                type="button"
-                onClick={() => setActiveGuide(null)}
-                className="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 hover:bg-gray-100"
-                aria-label="Close guide"
-              >
-                <X className="w-4 h-4" />
-              </button>
-            </div>
-
-            <p className="text-xs text-gray-600 leading-relaxed">
-              {GUIDE_CONTENT[activeGuide].summary}
-            </p>
-
-            <ol className="space-y-2.5 bg-slate-50 rounded-xl p-4 border border-gray-100">
-              {GUIDE_CONTENT[activeGuide].steps.map((step, i) => (
-                <li key={i} className="flex items-start gap-2.5 text-xs text-gray-800 leading-relaxed">
-                  <span className="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
-                    {i + 1}
+            <div
+              className="w-full max-w-lg bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
+              onClick={(e) => e.stopPropagation()}
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div>
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold">
+                    {GUIDE_CONTENT[activeGuide].eyebrow}
                   </span>
-                  <span>{step}</span>
-                </li>
-              ))}
-            </ol>
+                  <h3 className="text-lg font-extrabold text-gray-950 mt-2">
+                    {GUIDE_CONTENT[activeGuide].title}
+                  </h3>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setActiveGuide(null)}
+                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 hover:bg-gray-100"
+                  aria-label="Close guide"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
 
-            <div className="flex items-center justify-end gap-2 pt-2">
-              <button
-                type="button"
-                onClick={() => setActiveGuide(null)}
-                className="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
-              >
-                Close
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  const chosen = activeGuide;
-                  setActiveGuide(null);
-                  if (onSelectTutorial) {
-                    onSelectTutorial(chosen);
-                  } else if (chosen === "quickstart") {
-                    onSearch?.("Attention Is All You Need");
-                  }
-                }}
-                className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
-              >
-                <span>{GUIDE_CONTENT[activeGuide].actionLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </button>
+              <p className="text-xs text-gray-600 leading-relaxed">
+                {GUIDE_CONTENT[activeGuide].summary}
+              </p>
+
+              <ol className="space-y-2.5 bg-slate-50 rounded-xl p-4 border border-gray-100">
+                {GUIDE_CONTENT[activeGuide].steps.map((step, i) => (
+                  <li key={i} className="flex items-start gap-2.5 text-xs text-gray-800 leading-relaxed">
+                    <span className="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                      {i + 1}
+                    </span>
+                    <span>{step}</span>
+                  </li>
+                ))}
+              </ol>
+
+              <div className="flex items-center justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setActiveGuide(null)}
+                  className="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                >
+                  Close
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    const chosen = activeGuide;
+                    setActiveGuide(null);
+                    if (onSelectTutorial) {
+                      onSelectTutorial(chosen);
+                    } else if (chosen === "quickstart") {
+                      onSearch?.("Attention Is All You Need");
+                    }
+                  }}
+                  className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                >
+                  <span>{GUIDE_CONTENT[activeGuide].actionLabel}</span>
+                  <ArrowRight className="w-3.5 h-3.5" />
+                </button>
+              </div>
             </div>
-          </div>
-        </div>,
-        document.body
-      )}
+          </div>,
+          document.body
+        )}
     </div>
   );
 }

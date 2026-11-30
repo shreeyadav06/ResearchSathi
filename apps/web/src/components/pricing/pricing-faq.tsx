@@ -10,12 +10,12 @@ interface FAQItem {
 
 const FAQS: FAQItem[] = [
   {
-    question: "Is ResearchRabbit really completely free for individual researchers?",
+    question: "Is ResearchSathi really completely free for individual researchers?",
     answer:
       "Yes! All core research discovery features—unlimited searches, interactive Cytoscape citation networks, timeline views, personalized recommendations, and Zotero synchronization—remain 100% free forever for individual scholars, professors, clinicians, and graduate students.",
   },
   {
-    question: "How does ResearchRabbit sustain itself without charging researchers?",
+    question: "How does ResearchSathi sustain itself without charging researchers?",
     answer:
       "We provide enterprise and campus-wide licensing to university libraries, departmental research groups, and commercial R&D laboratories. These institutions pay for centralized SSO governance, campus impact analytics, and dedicated integration with internal repository archives.",
   },
@@ -27,7 +27,7 @@ const FAQS: FAQItem[] = [
   {
     question: "How do institutional and library licenses work?",
     answer:
-      "Institutions license ResearchRabbit for their entire faculty, postdoc, and student body. We configure automatic domain/IP range authorization or SAML 2.0 / Okta SSO, provide librarian training workshops, and surface anonymized departmental literature review trend dashboards.",
+      "Institutions license ResearchSathi for their entire faculty, postdoc, and student body. We configure automatic domain/IP range authorization or SAML 2.0 / Okta SSO, provide librarian training workshops, and surface anonymized departmental literature review trend dashboards.",
   },
   {
     question: "What happens to my collections if I graduate or change universities?",

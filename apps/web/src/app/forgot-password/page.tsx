@@ -2,8 +2,8 @@ import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
 
 export const metadata = {
-  title: "Reset Password | ResearchRabbit",
-  description: "Reset your ResearchRabbit password to recover your account.",
+  title: "Reset Password | ResearchSathi",
+  description: "Reset your ResearchSathi password to recover your account.",
 };
 
 export default function ForgotPasswordPage() {

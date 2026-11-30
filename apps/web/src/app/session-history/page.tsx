@@ -87,7 +87,7 @@ export default function SessionHistoryPage() {
       />
 
       {/* 2. Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
+      <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
@@ -119,9 +119,10 @@ export default function SessionHistoryPage() {
 
         {/* Search Input Toolbar */}
         <div className="flex items-center gap-2 bg-white border border-gray-300 rounded-xl px-3 py-2 w-full max-w-md shadow-sm">
-          <Search className="w-4 h-4 text-gray-400" />
+          <Search className="w-4 h-4 text-gray-400" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Search sessions by title or inquiry"
             placeholder="Search sessions by title or inquiry..."
             value={searchQuery}
             onChange={(e) => setSearchQuery(e.target.value)}
@@ -143,9 +144,9 @@ export default function SessionHistoryPage() {
                 </div>
 
                 <div className="flex flex-col gap-1">
-                  <h3 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug">
+                  <h2 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug">
                     {sess.title}
-                  </h3>
+                  </h2>
                   <div className="flex items-center gap-3 text-xs text-gray-500">
                     <span className="flex items-center gap-1 font-mono text-[11px]">
                       <Clock className="w-3 h-3 text-gray-400" />
@@ -168,8 +169,9 @@ export default function SessionHistoryPage() {
                 <button
                   type="button"
                   onClick={(e) => handleDeleteSession(sess.id, e)}
-                  className="p-2 rounded-lg text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors ml-2"
+                  className="p-2 rounded-lg text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors ml-2"
                   title="Delete session"
+                  aria-label={`Delete session ${sess.title}`}
                 >
                   <Trash2 className="w-4 h-4" />
                 </button>
@@ -177,7 +179,7 @@ export default function SessionHistoryPage() {
             </div>
           ))}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

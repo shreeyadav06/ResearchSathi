@@ -15,10 +15,35 @@ const jetbrainsMono = JetBrains_Mono({
   display: "swap",
 });
 
+const siteUrl = process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
+
 export const metadata: Metadata = {
+  metadataBase: new URL(siteUrl),
   title: "ResearchSathi | Multilingual Academic Research Assistant & Synthesis Engine",
   description:
     "Cross-lingual academic discovery, PDF matrix synthesis, citation graph exploration, and split-screen Overleaf TeX Live writing workspace.",
+  alternates: {
+    canonical: "/",
+  },
+  robots: {
+    index: true,
+    follow: true,
+  },
+  openGraph: {
+    title: "ResearchSathi | Multilingual Academic Research Assistant",
+    description:
+      "Cross-lingual academic discovery, literature synthesis, and split-screen Overleaf LaTeX studio.",
+    url: "/",
+    siteName: "ResearchSathi",
+    type: "website",
+    images: [{ url: "/mascot-panda.png", width: 512, height: 512, alt: "ResearchSathi" }],
+  },
+  twitter: {
+    card: "summary",
+    title: "ResearchSathi | Multilingual Academic Research Assistant",
+    description:
+      "Cross-lingual academic discovery, literature synthesis, and split-screen Overleaf LaTeX studio.",
+  },
   keywords: [
     "academic discovery",
     "literature review",

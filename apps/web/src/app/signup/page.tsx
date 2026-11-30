@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { AuthCard } from "@/components/auth/auth-card";
 
 export const metadata = {
-  title: "Sign Up Free | ResearchRabbit",
+  title: "Sign Up Free | ResearchSathi",
   description: "Create your free researcher account and explore interactive academic citation networks.",
 };
 

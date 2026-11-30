@@ -15,7 +15,7 @@ import {
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { getStoredUser, User } from "@/lib/auth";
+import { getStoredUser, logoutUser, User } from "@/lib/auth";
 
 export interface PrismaTask {
   id: string;
@@ -139,10 +139,10 @@ export default function PrismaTasksPage() {
   return (
     <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
       {/* 1. Global Navigation */}
-      <Navbar user={user} onLogout={() => router.push("/login")} />
+      <Navbar user={user} onLogout={() => { logoutUser(); router.push("/login"); }} />
 
       {/* 2. Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
+      <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
@@ -308,15 +308,16 @@ export default function PrismaTasksPage() {
                   e.stopPropagation();
                   handleDeleteTask(task.id);
                 }}
-                className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                 title="Delete task"
+                aria-label={`Delete task ${task.text}`}
               >
                 <Trash2 className="w-4 h-4" />
               </button>
             </div>
           ))}
         </div>
-      </div>
+      </main>
     </div>
   );
 }

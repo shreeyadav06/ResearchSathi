@@ -14,7 +14,7 @@ import {
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
-import { getStoredUser, User } from "@/lib/auth";
+import { getStoredUser, logoutUser, User } from "@/lib/auth";
 
 export default function ModelEvaluationPage() {
   const router = useRouter();
@@ -83,10 +83,10 @@ export default function ModelEvaluationPage() {
   return (
     <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
       {/* 1. Global Navigation */}
-      <Navbar user={user} onLogout={() => router.push("/login")} />
+      <Navbar user={user} onLogout={() => { logoutUser(); router.push("/login"); }} />
 
       {/* 2. Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
+      <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
@@ -154,9 +154,9 @@ export default function ModelEvaluationPage() {
         {/* Detailed Benchmark Table */}
         <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm flex flex-col gap-4">
           <div className="flex items-center justify-between">
-            <h3 className="font-bold text-base text-gray-950">
+            <h2 className="font-bold text-base text-gray-950">
               Model Performance Comparison Matrix
-            </h3>
+            </h2>
             <span className="text-xs text-gray-500">Evaluated on 1,400+ multilingual scientific blocks</span>
           </div>
 
@@ -198,7 +198,7 @@ export default function ModelEvaluationPage() {
             </table>
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

@@ -6,7 +6,7 @@ import { PricingFAQ } from "@/components/pricing/pricing-faq";
 import { Footer } from "@/components/landing/footer";
 
 export const metadata = {
-  title: "Pricing | ResearchRabbit",
+  title: "Pricing | ResearchSathi",
   description:
     "100% Free Forever for Individual Researchers. Transparent campus-wide and departmental institutional licensing.",
 };

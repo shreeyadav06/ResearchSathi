@@ -126,7 +126,7 @@ export function PricingTiers() {
 
         <div className="mt-10 pt-6 border-t border-gray-100">
           <a
-            href="mailto:institutions@researchrabbit.ai?subject=Institutional%20Inquiry%20for%20ResearchRabbit"
+            href="mailto:institutions@researchsathi.org?subject=Institutional%20Inquiry%20for%20ResearchSathi"
             className="w-full py-3 px-6 rounded-full border border-black hover:bg-gray-50 text-black font-bold text-xs sm:text-sm text-center block transition-all inline-flex items-center justify-center gap-1.5"
           >
             Request Institutional Demo <ArrowRight className="w-4 h-4" />

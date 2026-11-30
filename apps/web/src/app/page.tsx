@@ -82,7 +82,7 @@ export default function HomePage() {
 
 
           {/* Right Action Buttons */}
-          <div className="rr-nav-actions">
+          <nav className="rr-nav-actions" aria-label="Primary navigation">
             {currentUser ? (
               <>
                 <Link href="/projects" className="rr-btn-black">
@@ -205,7 +205,7 @@ export default function HomePage() {
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
-          </div>
+          </nav>
         </div>
 
         {/* Mobile Nav Drawer */}
@@ -274,6 +274,7 @@ export default function HomePage() {
       {/* =================================================================== */}
       {/* 2. Hero Section (Centered Layout with Panda Above Text)              */}
       {/* =================================================================== */}
+      <main>
       <section className="rs-hero">
         <div className="rr-container">
           {/* Living Panda Mascot Centered Above Headline */}
@@ -281,6 +282,7 @@ export default function HomePage() {
             <PandaMascot
               size={96}
               interactive={true}
+              priority={true}
             />
           </div>
 
@@ -331,9 +333,9 @@ export default function HomePage() {
                     CPU Extracted &lt;128ms
                   </span>
                 </div>
-                <h3 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
+                <h2 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
                   Attention Across Orthographies: Multilingual Dense Retrieval Invariance
-                </h3>
+                </h2>
                 <div className="rs-mockup-code">
                   Section: Empirical Methodology (p. 4){"\n"}
                   &ldquo;We evaluate bi-encoder cosine similarity under zero-shot transfer across Hindi, German, and English. Dense embeddings maintain an 89.2% alignment score.&rdquo;
@@ -354,9 +356,9 @@ export default function HomePage() {
                   </span>
                   <span className="text-[11px] text-gray-500 font-medium">IEEE Format</span>
                 </div>
-                <h3 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
+                <h2 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
                   Automated Literature Synthesis &amp; Matrix
-                </h3>
+                </h2>
                 <p className="text-[13px] text-gray-600 leading-relaxed mb-3">
                   Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
                   <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-xs font-mono font-semibold">
@@ -443,8 +445,9 @@ export default function HomePage() {
               href={appAuthDestination}
               className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
               title="Launch Guided Walkthrough"
+              aria-label="Launch Guided Walkthrough"
             >
-              <Play size={18} fill="currentColor" />
+              <Play size={18} fill="currentColor" aria-hidden="true" />
             </Link>
           </div>
         </div>
@@ -648,6 +651,7 @@ export default function HomePage() {
           </Link>
         </div>
       </div>
+      </main>
 
       {/* =================================================================== */}
       {/* 9. Minimalist Black Footer (Solid Black, Clean Typography)          */}
@@ -662,13 +666,13 @@ export default function HomePage() {
                   ResearchSathi<sup className="text-xs">™</sup>
                 </span>
               </div>
-              <p className="text-xs text-gray-400 max-w-xs leading-relaxed">
+              <p className="text-xs text-gray-300 max-w-xs leading-relaxed">
                 Follow your curiosity. Jump from what you know to what you need to know.
               </p>
             </div>
 
             <div className="rr-footer-col">
-              <h4>Product</h4>
+              <h2>Product</h2>
               <ul>
                 <li><Link href="/app">Discovery Canvas</Link></li>
                 <li><Link href="/split-academic-workspace">Overleaf TeX IDE</Link></li>
@@ -678,7 +682,7 @@ export default function HomePage() {
             </div>
 
             <div className="rr-footer-col">
-              <h4>Solutions for</h4>
+              <h2>Solutions for</h2>
               <ul>
                 <li><a href="#about">Universities</a></li>
                 <li><a href="#about">Institutions</a></li>
@@ -688,7 +692,7 @@ export default function HomePage() {
             </div>
 
             <div className="rr-footer-col">
-              <h4>Learn</h4>
+              <h2>Learn</h2>
               <ul>
                 <li><a href="#workflow">2-Min Tutorial</a></li>
                 <li><a href="#workflow">Zotero Sync</a></li>
@@ -698,12 +702,12 @@ export default function HomePage() {
             </div>
 
             <div className="rr-footer-col">
-              <h4>Help</h4>
+              <h2>Help</h2>
               <ul>
                 <li><a href="#about">Documentation</a></li>
                 <li><a href="#about">Privacy Policy</a></li>
                 <li><a href="#about">Terms of Service</a></li>
-                <li><a href="https://github.com/shreeyadav06/ResearchSathi" target="_blank" rel="noreferrer">GitHub</a></li>
+                <li><a href="https://github.com/shreeyadav06/ResearchSathi" target="_blank" rel="noopener noreferrer">GitHub</a></li>
               </ul>
             </div>
           </div>

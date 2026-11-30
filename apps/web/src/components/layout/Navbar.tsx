@@ -168,7 +168,7 @@ export function Navbar({
           title="Back to Landing Page"
         >
           <div className="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center p-0.5 group-hover:scale-105 transition-transform">
-            <PandaMascot size={28} interactive={false} />
+            <PandaMascot size={28} interactive={false} alt="" />
           </div>
           <span className="font-bold text-sm tracking-tight text-gray-950 hidden sm:inline">
             ResearchSathi
@@ -189,65 +189,65 @@ export function Navbar({
       {hideWorkspaceTools ? (
         <div className="flex-1" />
       ) : (
-      <div className="flex-1 max-w-xl mx-4 flex items-center justify-center gap-3">
-        {/* Search Bar */}
-        <div className="relative w-full max-w-md">
-          <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
-            {effectiveIsSearching ? (
-              <Loader2 className="w-3.5 h-3.5 text-teal-600 animate-spin" />
-            ) : (
-              <Search className="w-3.5 h-3.5 text-gray-400" />
+        <div className="flex-1 max-w-xl mx-4 flex items-center justify-center gap-3">
+          {/* Search Bar */}
+          <div className="relative w-full max-w-md">
+            <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
+              {effectiveIsSearching ? (
+                <Loader2 className="w-3.5 h-3.5 text-teal-600 animate-spin" />
+              ) : (
+                <Search className="w-3.5 h-3.5 text-gray-400" />
+              )}
+            </div>
+            <input
+              type="text"
+              aria-label="Search papers, authors, DOIs, or arXiv IDs"
+              value={internalSearchQuery}
+              onChange={handleQueryChange}
+              onKeyDown={handleSearchKeyDown}
+              placeholder="Search papers, authors, DOIs, arXiv IDs..."
+              className="w-full pl-9 pr-8 py-1.5 text-xs bg-gray-100 hover:bg-gray-150 focus:bg-white rounded-full border border-transparent focus:border-gray-300 focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all text-gray-900 placeholder:text-gray-500"
+            />
+            {internalSearchQuery && (
+              <button
+                type="button"
+                aria-label="Clear search query"
+                onClick={() => {
+                  setInternalSearchQuery("");
+                  onSearchChange?.("");
+                  workspaceCtx?.setSearchQuery?.("");
+                }}
+                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-500 hover:text-gray-700"
+              >
+                <span className="text-xs">&times;</span>
+              </button>
             )}
           </div>
-          <input
-            type="text"
-            value={internalSearchQuery}
-            onChange={handleQueryChange}
-            onKeyDown={handleSearchKeyDown}
-            placeholder="Search papers, authors, DOIs, arXiv IDs..."
-            className="w-full pl-9 pr-8 py-1.5 text-xs bg-gray-100 hover:bg-gray-150 focus:bg-white rounded-full border border-transparent focus:border-gray-300 focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all text-gray-900 placeholder:text-gray-400"
-          />
-          {internalSearchQuery && (
+
+          {/* Mode Toggle Switch (Search | Library) */}
+          <div className="hidden md:flex items-center p-0.5 bg-gray-100 rounded-full text-xs font-semibold shrink-0">
             <button
               type="button"
-              onClick={() => {
-                setInternalSearchQuery("");
-                onSearchChange?.("");
-                workspaceCtx?.setSearchQuery?.("");
-              }}
-              className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-400 hover:text-gray-600"
+              onClick={() => handleTabClick("search")}
+              className={`px-3 py-1 rounded-full transition-all ${internalTab === "search"
+                ? "bg-black text-white shadow-sm font-bold"
+                : "text-gray-600 hover:text-black"
+                }`}
             >
-              <span className="text-xs">×</span>
+              Search
             </button>
-          )}
-        </div>
-
-        {/* Mode Toggle Switch (Search | Library) */}
-        <div className="hidden md:flex items-center p-0.5 bg-gray-100 rounded-full text-xs font-semibold shrink-0">
-          <button
-            type="button"
-            onClick={() => handleTabClick("search")}
-            className={`px-3 py-1 rounded-full transition-all ${
-              internalTab === "search"
+            <button
+              type="button"
+              onClick={() => handleTabClick("library")}
+              className={`px-3 py-1 rounded-full transition-all ${internalTab === "library"
                 ? "bg-black text-white shadow-sm font-bold"
                 : "text-gray-600 hover:text-black"
-            }`}
-          >
-            Search
-          </button>
-          <button
-            type="button"
-            onClick={() => handleTabClick("library")}
-            className={`px-3 py-1 rounded-full transition-all ${
-              internalTab === "library"
-                ? "bg-black text-white shadow-sm font-bold"
-                : "text-gray-600 hover:text-black"
-            }`}
-          >
-            Library
-          </button>
+                }`}
+            >
+              Library
+            </button>
+          </div>
         </div>
-      </div>
       )}
 
       {/* RIGHT SECTION: LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
@@ -268,11 +268,10 @@ export function Navbar({
             <button
               type="button"
               onClick={handleAssistantClick}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${
-                isChatbotOpen
-                  ? "bg-teal-700 text-white shadow-rr-s ring-2 ring-teal-500/30"
-                  : "bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80"
-              }`}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${isChatbotOpen
+                ? "bg-teal-700 text-white shadow-rr-s ring-2 ring-teal-500/30"
+                : "bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80"
+                }`}
               title="Ask Research Assistant (AI Chatbot)"
             >
               <BotMessageSquare className="w-3.5 h-3.5 text-teal-700 shrink-0" />
@@ -294,6 +293,7 @@ export function Navbar({
               type="button"
               onClick={handleSettingsClick}
               title="Search & Graph Settings"
+              aria-label="Search and Graph Settings"
               className="p-1.5 rounded-full hover:bg-gray-100 text-gray-600 transition-colors"
             >
               <SlidersHorizontal className="w-4 h-4" />
@@ -306,6 +306,8 @@ export function Navbar({
           <button
             type="button"
             id="radix-ru"
+            aria-label="Open account menu"
+            aria-expanded={showUserDropdown}
             onClick={() => setShowUserDropdown(!showUserDropdown)}
             className="flex items-center gap-2 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
           >
@@ -314,6 +316,8 @@ export function Navbar({
               <img
                 src={user.avatarUrl}
                 alt={user.fullName || "User"}
+                width={28}
+                height={28}
                 className="w-7 h-7 rounded-full object-cover border border-teal-200 shadow-sm"
                 referrerPolicy="no-referrer"
               />

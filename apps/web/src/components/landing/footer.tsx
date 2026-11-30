@@ -128,9 +128,9 @@ export function Footer() {
         </div>
       </div>
 
-      <div className="max-w-6xl mx-auto mt-12 pt-8 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-500 gap-4">
+      <div className="max-w-6xl mx-auto mt-12 pt-8 border-t border-gray-800/80 flex flex-col sm:flex-row items-center justify-between text-xs text-gray-300 gap-4">
         <div>
-          © {new Date().getFullYear()} ResearchRabbit Clone. Independent academic discovery engine.
+          © {new Date().getFullYear()} ResearchSathi. Independent academic discovery engine.
         </div>
         <div className="flex items-center gap-4">
           <span>Free Forever for Researchers</span>

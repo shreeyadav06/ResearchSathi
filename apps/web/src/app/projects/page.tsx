@@ -124,7 +124,7 @@ export default function ProjectsPage() {
       />
 
       {/* 2. Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
+      <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
@@ -164,9 +164,10 @@ export default function ProjectsPage() {
         {/* Search & Filter Toolbar */}
         <div className="flex items-center justify-between gap-4">
           <div className="flex items-center gap-2 bg-white border border-gray-300 rounded-xl px-3 py-2 w-full max-w-sm shadow-sm">
-            <Search className="w-4 h-4 text-gray-400" />
+            <Search className="w-4 h-4 text-gray-400" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Filter workspaces"
               placeholder="Filter workspaces by title or tags..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
@@ -209,16 +210,8 @@ export default function ProjectsPage() {
             return (
               <div
                 key={proj.id}
-                role="button"
-                tabIndex={0}
                 onClick={() => handleOpenWorkspace(proj.id)}
-                onKeyDown={(e) => {
-                  if (e.key === "Enter" || e.key === " ") {
-                    e.preventDefault();
-                    handleOpenWorkspace(proj.id);
-                  }
-                }}
-                className="motion-card bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 flex flex-col justify-between cursor-pointer group focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+                className="motion-card bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 flex flex-col justify-between cursor-pointer group"
               >
                 <div>
                   {/* Card Top: Tags & Delete */}
@@ -238,7 +231,7 @@ export default function ProjectsPage() {
                       onClick={(e) => {
                         void handleDeleteProject(proj.id, e);
                       }}
-                      className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
                       title="Delete workspace"
                       aria-label={`Delete ${proj.title}`}
                     >
@@ -247,22 +240,31 @@ export default function ProjectsPage() {
                   </div>
 
                   {/* Card Title & Desc */}
-                  <h3 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug mb-2">
-                    {proj.title}
-                  </h3>
+                  <h2 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug mb-2">
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        e.stopPropagation();
+                        handleOpenWorkspace(proj.id);
+                      }}
+                      className="text-left focus-visible:outline-none focus-visible:underline"
+                    >
+                      {proj.title}
+                    </button>
+                  </h2>
                   <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
                     {proj.description}
                   </p>
                 </div>
 
                 {/* Card Footer: Papers & Date */}
-                <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-500">
+                <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
                   <div className="flex items-center gap-1.5 font-medium text-gray-700 tabular-nums">
-                    <BookOpen className="w-3.5 h-3.5 text-teal-600" />
+                    <BookOpen className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
                     <span>{proj.paperCount} saved items</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-gray-500 tabular-nums">
-                    <Calendar className="w-3 h-3" />
+                  <div className="flex items-center gap-1 text-[11px] text-gray-600 tabular-nums">
+                    <Calendar className="w-3 h-3" aria-hidden="true" />
                     <span>{formattedDate}</span>
                   </div>
                 </div>
@@ -271,18 +273,19 @@ export default function ProjectsPage() {
           })}
         </div>
         )}
-      </div>
+      </main>
 
       {/* Create Workspace Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 text-gray-900 flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-              <h3 className="font-bold text-base text-gray-950">Create Research Workspace</h3>
+              <h2 className="font-bold text-base text-gray-950">Create Research Workspace</h2>
               <button
                 type="button"
+                aria-label="Close create workspace modal"
                 onClick={() => setIsModalOpen(false)}
-                className="text-gray-400 hover:text-black p-1 rounded hover:bg-gray-100"
+                className="text-gray-500 hover:text-black p-1 rounded hover:bg-gray-100"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -290,8 +293,9 @@ export default function ProjectsPage() {
 
             <form onSubmit={handleCreateProject} className="flex flex-col gap-3.5 text-xs">
               <div>
-                <label className="font-semibold text-gray-700 block mb-1">Workspace Title *</label>
+                <label htmlFor="ws-title-input" className="font-semibold text-gray-700 block mb-1">Workspace Title *</label>
                 <input
+                  id="ws-title-input"
                   type="text"
                   required
                   placeholder="e.g. Cross-Lingual Knowledge Transfer in NLP"
@@ -302,8 +306,9 @@ export default function ProjectsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-gray-700 block mb-1">Description</label>
+                <label htmlFor="ws-desc-input" className="font-semibold text-gray-700 block mb-1">Description</label>
                 <textarea
+                  id="ws-desc-input"
                   rows={3}
                   placeholder="Summarize research objectives, methodology, or questions..."
                   value={newDesc}
@@ -313,10 +318,11 @@ export default function ProjectsPage() {
               </div>
 
               <div>
-                <label className="font-semibold text-gray-700 block mb-1">
+                <label htmlFor="ws-tags-input" className="font-semibold text-gray-700 block mb-1">
                   Tags (comma separated)
                 </label>
                 <input
+                  id="ws-tags-input"
                   type="text"
                   placeholder="NLP, Transformers, PRISMA"
                   value={newTags}

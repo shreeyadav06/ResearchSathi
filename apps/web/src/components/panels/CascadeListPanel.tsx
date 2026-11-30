@@ -47,6 +47,7 @@ export function CascadeListPanel({
         <button
           type="button"
           onClick={onClose}
+          aria-label="Close panel"
           className="p-1 rounded-lg hover:bg-gray-200 text-gray-500 hover:text-black transition-colors"
         >
           <X className="w-4 h-4" />
@@ -56,13 +57,14 @@ export function CascadeListPanel({
       {/* Quick Search in List */}
       <div className="p-3 border-b border-gray-100 bg-white">
         <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-xl text-xs">
-          <Search className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+          <Search className="w-3.5 h-3.5 text-gray-400 shrink-0" aria-hidden="true" />
           <input
             type="text"
+            aria-label="Filter listed papers"
             value={filterQuery}
             onChange={(e) => setFilterQuery(e.target.value)}
             placeholder="Filter these papers..."
-            className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400"
+            className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-500"
           />
         </div>
       </div>

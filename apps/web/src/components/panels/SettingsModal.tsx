@@ -78,7 +78,7 @@ export function SettingsModal({
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = `researchrabbit_backup_${Date.now()}.json`;
+    a.download = `researchsathi_backup_${Date.now()}.json`;
     a.click();
     URL.revokeObjectURL(url);
   };
@@ -89,13 +89,14 @@ export function SettingsModal({
         {/* Header */}
         <div className="p-5 border-b border-gray-200 bg-gray-50/50 flex items-center justify-between">
           <div className="flex items-center gap-2">
-            <Settings className="w-4 h-4 text-teal-600" />
-            <h3 className="text-base font-bold text-gray-950">Settings & Preferences</h3>
+            <Settings className="w-4 h-4 text-teal-600" aria-hidden="true" />
+            <h2 className="text-base font-bold text-gray-950">Settings & Preferences</h2>
           </div>
           <button
             type="button"
+            aria-label="Close settings modal"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-gray-200 text-gray-400 hover:text-black transition-colors"
+            className="p-1 rounded-lg hover:bg-gray-200 text-gray-500 hover:text-black transition-colors"
           >
             <X className="w-4 h-4" />
           </button>
@@ -137,10 +138,11 @@ export function SettingsModal({
           {activeTab === "preferences" && (
             <div className="flex flex-col gap-4">
               <div>
-                <label className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label htmlFor="settings-min-cite" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
                   Minimum Citation Threshold: {minCiteVal}
                 </label>
                 <input
+                  id="settings-min-cite"
                   type="range"
                   min="0"
                   max="1000"
@@ -149,7 +151,7 @@ export function SettingsModal({
                   onChange={(e) => setMinCiteVal(parseInt(e.target.value))}
                   className="w-full accent-teal-600 cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-gray-400 mt-1 font-mono">
+                <div className="flex justify-between text-[10px] text-gray-500 mt-1 font-mono">
                   <span>0 (All papers)</span>
                   <span>500</span>
                   <span>1000+</span>
@@ -158,12 +160,13 @@ export function SettingsModal({
 
               <div className="flex items-center justify-between py-2 border-y border-gray-100">
                 <div>
-                  <div className="text-xs font-bold text-gray-900">Open Access Only</div>
+                  <label htmlFor="settings-oa-only" className="text-xs font-bold text-gray-900 cursor-pointer">Open Access Only</label>
                   <div className="text-[11px] text-gray-500">
                     Prioritize papers with freely downloadable full-text PDFs
                   </div>
                 </div>
                 <input
+                  id="settings-oa-only"
                   type="checkbox"
                   checked={oaVal}
                   onChange={(e) => setOaVal(e.target.checked)}
