@@ -22,7 +22,7 @@ test.describe('Authentication and Onboarding Flows', () => {
     const emailInput = page.locator('input[type="email"], input[name="email"]');
     await expect(emailInput).toBeVisible();
 
-    const passwordInput = page.locator('input[type="password"]');
+    const passwordInput = page.locator('input[type="password"]').first();
     await expect(passwordInput).toBeVisible();
   });
 });
