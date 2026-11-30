@@ -296,6 +296,10 @@ def test_grounded_paper_authoring_without_fake_templates():
 
         report = synthesize_project_report(pid, topic="On-Device Retrieval", llm=_PaperLlm())
         src = report["source"]
+        assert r"\documentclass[conference]{IEEEtran}" in src
+        assert r"\begin{IEEEkeywords}" in src
+        assert r"\bibliographystyle{IEEEtran}" in src
+        assert "patel2025efficient" in (report.get("bib") or "")
         assert "sample2026research" not in src
         assert "BM25 Lexical Baseline" not in src
         assert r"\cite{patel2025efficient}" in src
@@ -430,3 +434,47 @@ def test_router_guards_and_detect_language():
         rep_res = client.get("/api/reports/doc-empty-secs-1", headers=headers)
     assert rep_res.status_code == 200
     assert rep_res.json()["data"]["abstract"] == "Abstract only."
+
+
+def test_process_ai_chat_outputs_latex_cite_and_bib():
+    from app.ai_author import process_ai_chat
+
+    pid = "unit-chat-cite-bib"
+    ref_detail = ReferenceDetail(
+        id="ref-chat-1",
+        projectId=pid,
+        filename="bench.pdf",
+        title="Low-Rank Adaptation Benchmarks",
+        authors=["Hu, E."],
+        year=2025,
+        abstract="LoRA reduces trainable parameters by 90% while preserving accuracy.",
+        totalPages=5,
+        languages=["EN"],
+        citeKey="hu2025lora",
+        status="ready",
+        counts=ReferenceCounts(),
+        blocks=[],
+        sections=[
+            {"id": "s1", "label": "Results", "page": 3, "content": "LoRA reduces trainable parameters by 90%."}
+        ],
+    )
+    save_reference(pid, ref_detail, pdf_bytes=b"%PDF-1.4")
+
+    class _ChatCiteLlm:
+        def chat(self, messages, max_new_tokens=450, temperature=0.1):
+            return "LoRA cuts trainable parameters by 90% [hu2025lora] and avoids [bogus2029]."
+
+    try:
+        res = process_ai_chat(
+            project_id=pid,
+            message="How much does LoRA reduce trainable parameters?",
+            llm=_ChatCiteLlm(),
+            retriever=None,
+        )
+        assert res["grounded"] is True
+        assert r"\cite{hu2025lora}" in res["reply"]
+        assert "bogus2029" not in res["reply"]
+        assert "hu2025lora" in (res.get("bib") or "")
+        assert any(c["citeKey"] == "hu2025lora" for c in res["citations"])
+    finally:
+        delete_reference(pid, "ref-chat-1")

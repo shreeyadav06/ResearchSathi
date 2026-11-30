@@ -271,12 +271,26 @@ check(
 );
 
 const splitPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/split-academic-workspace/page.tsx"), "utf-8");
+const overleafWsSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/OverleafWorkspace.tsx"), "utf-8");
+const latexSyncSrc = fs.readFileSync(path.join(WEB_ROOT, "src/utils/latexSync.ts"), "utf-8");
 const overleafCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/overleaf.css"), "utf-8");
 check(
   splitPageSrc.includes("overleaf.css") &&
   overleafCssSrc.includes(".ol-preview-header") &&
   overleafCssSrc.includes(".ol-ref-view-banner"),
   "Split Overleaf route statically loads overleaf.css and defines preview/reference header styles"
+);
+check(
+  projectApiSrc.includes("\\documentclass[conference]{IEEEtran}") &&
+  projectApiSrc.includes("\\bibliographystyle{IEEEtran}") &&
+  latexSyncSrc.includes("\\documentclass[conference]{IEEEtran}"),
+  "Frontend manuscript templates and latexSync strictly use IEEEtran architecture"
+);
+check(
+  overleafWsSrc.includes("syncAuthHeadersAsync") &&
+  overleafWsSrc.includes("loginAsGuest") &&
+  projectApiSrc.includes("/references/query"),
+  "OverleafWorkspace auto-bootstraps guest auth and projectApi exposes references/query"
 );
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
