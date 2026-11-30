@@ -1,0 +1,31 @@
+<svg viewBox="0 0 200 200" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <ellipse cx="102" cy="184" rx="46" ry="7" fill="var(--mascot-ink, #141413)" opacity="0.22"/>
+  <rect x="68" y="156" width="24" height="24" rx="10" fill="var(--mascot-ink, #141413)" stroke="var(--mascot-ink, #141413)" stroke-width="3.5"/>
+  <rect x="108" y="156" width="24" height="24" rx="10" fill="var(--mascot-ink, #141413)" stroke="var(--mascot-ink, #141413)" stroke-width="3.5"/>
+  <ellipse cx="100" cy="138" rx="44" ry="35" fill="var(--mascot-fur, #FFFFFF)" stroke="var(--mascot-ink, #141413)" stroke-width="3.8"/>
+  <path d="M60 122 C72 110, 128 110, 140 122 C136 134, 120 138, 100 138 C80 138, 64 134, 60 122 Z" fill="var(--mascot-ink, #141413)"/>
+  <path d="M62 126 C46 126, 36 116, 34 104" stroke="var(--mascot-ink, #141413)" stroke-width="19" stroke-linecap="round"/>
+  <circle cx="33" cy="100" r="10.5" fill="var(--mascot-ink, #141413)"/>
+  <ellipse cx="33" cy="101" rx="4.5" ry="3.8" fill="#FFFFFF"/>
+  <path d="M138 126 C154 126, 164 116, 166 104" stroke="var(--mascot-ink, #141413)" stroke-width="19" stroke-linecap="round"/>
+  <circle cx="167" cy="100" r="10.5" fill="var(--mascot-ink, #141413)"/>
+  <ellipse cx="167" cy="101" rx="4.5" ry="3.8" fill="#FFFFFF"/>
+  <path d="M68 106 Q100 120 132 106 L128 119 Q100 131 72 119 Z" fill="var(--mascot-accent, #C4452D)" stroke="var(--mascot-ink, #141413)" stroke-width="3.2" stroke-linejoin="round"/>
+  <circle cx="62" cy="48" r="17.5" fill="var(--mascot-ink, #141413)"/>
+  <circle cx="138" cy="48" r="17.5" fill="var(--mascot-ink, #141413)"/>
+  <ellipse cx="100" cy="78" rx="47" ry="38" fill="var(--mascot-fur, #FFFFFF)" stroke="var(--mascot-ink, #141413)" stroke-width="3.8"/>
+  <g transform="rotate(-14 100 36)">
+    <polygon points="100,14 142,30 100,44 58,30" fill="var(--mascot-ink, #141413)" stroke="var(--mascot-ink, #141413)" stroke-width="3" stroke-linejoin="round"/>
+    <path d="M76 37 L76 46 Q100 54 124 46 L124 37" fill="var(--mascot-ink, #141413)" stroke="var(--mascot-ink, #141413)" stroke-width="3"/>
+    <path d="M132 33 Q142 42 140 58" stroke="var(--mascot-accent, #C4452D)" stroke-width="3.5" stroke-linecap="round"/>
+    <circle cx="140" cy="60" r="4.5" fill="var(--mascot-accent, #C4452D)" stroke="var(--mascot-ink, #141413)" stroke-width="2"/>
+  </g>
+  <ellipse cx="80" cy="78" rx="15" ry="16" transform="rotate(-8 80 78)" fill="var(--mascot-ink, #141413)"/>
+  <ellipse cx="120" cy="78" rx="15" ry="16" transform="rotate(8 120 78)" fill="var(--mascot-ink, #141413)"/>
+  <circle cx="82.5" cy="76" r="5" fill="#FFFFFF"/>
+  <circle cx="117.5" cy="76" r="5" fill="#FFFFFF"/>
+  <circle cx="81" cy="77" r="2.3" fill="var(--mascot-ink, #141413)"/>
+  <circle cx="119" cy="77" r="2.3" fill="var(--mascot-ink, #141413)"/>
+  <ellipse cx="100" cy="90" rx="7" ry="4.6" fill="var(--mascot-ink, #141413)"/>
+  <path d="M91 101 Q96 97 100 100 Q104 103 109 98" stroke="var(--mascot-ink, #141413)" stroke-width="3.2" stroke-linecap="round"/>
+</svg>

@@ -2,7 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
-import { ThemeProvider } from "@/components/theme/ThemeProvider";
+import { FloatingMascotWidget } from "@/components/mascot/FloatingMascotWidget";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -22,7 +22,7 @@ export const metadata: Metadata = {
   metadataBase: new URL(siteUrl),
   title: "ResearchSathi | Multilingual Academic Research Assistant & Synthesis Engine",
   description:
-    "Cross-lingual academic discovery, PDF matrix synthesis, citation graph exploration, and split-screen Overleaf TeX Live writing workspace.",
+    "Cross-lingual academic discovery, PDF matrix synthesis, citation graph exploration, and split-screen Overleaf TeX writing workspace.",
   alternates: {
     canonical: "/",
   },
@@ -37,7 +37,7 @@ export const metadata: Metadata = {
     url: "/",
     siteName: "ResearchSathi",
     type: "website",
-    images: [{ url: "/mascot-panda.png", width: 512, height: 512, alt: "ResearchSathi" }],
+    images: [{ url: "/icons/icon-512.png", width: 512, height: 512, alt: "ResearchSathi" }],
   },
   twitter: {
     card: "summary",
@@ -56,12 +56,17 @@ export const metadata: Metadata = {
     "Tectonic",
   ],
   icons: {
-    icon: "/mascot-panda.png",
+    icon: [
+      { url: "/favicon.svg", type: "image/svg+xml" },
+      { url: "/icons/favicon-32.png", sizes: "32x32", type: "image/png" },
+      { url: "/icons/icon-512.png", sizes: "512x512", type: "image/png" },
+    ],
+    apple: [{ url: "/icons/apple-touch-icon-180.png", sizes: "180x180", type: "image/png" }],
   },
 };
 
 export const viewport: Viewport = {
-  themeColor: "#0f172a",
+  themeColor: "#EEE4D1",
   width: "device-width",
   initialScale: 1,
 };
@@ -72,16 +77,10 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="neo-brutalism" suppressHydrationWarning>
+    <html lang="en" data-theme="neo-brutalism">
       <body className={`min-h-screen font-sans antialiased ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("rs_ui_theme");if(t==="neo-brutalism"||t==="minimalist"||t==="dark-glass"){document.documentElement.dataset.theme=t;}}catch(e){}})();`,
-          }}
-        />
-        <ThemeProvider>
-          <SmoothScrollProvider>{children}</SmoothScrollProvider>
-        </ThemeProvider>
+        <SmoothScrollProvider>{children}</SmoothScrollProvider>
+        <FloatingMascotWidget />
       </body>
     </html>
   );
