@@ -6,6 +6,7 @@ import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 
 export function RabbitLogoGlyph({ className = "w-6 h-6" }: { className?: string }) {
   return <PandaMascot size={26} withHole={false} interactive={true} className={className} />;
@@ -58,6 +59,7 @@ export function StickyHeader() {
 
       {/* Right Action Cluster */}
       <div className="hidden md:flex items-center gap-3">
+        <ThemeSwitcher compact />
         <Link
           href="/login"
           className="px-3.5 py-1.5 text-xs font-semibold text-gray-700 hover:text-black hover:bg-gray-100 rounded-full transition-colors"
