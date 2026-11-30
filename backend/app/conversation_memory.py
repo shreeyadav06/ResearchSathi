@@ -124,27 +124,35 @@ class ConversationMemoryManager:
     def format_prompt_memory(
         self,
         recent_window: List[Dict[str, Any]],
-        semantic_excerpts: List[Dict[str, Any]]
+        semantic_excerpts: List[Dict[str, Any]],
+        max_total_chars: int = 1000,
     ) -> str:
-        """Constructs prompt context integrating recent dialogue and recalled memories."""
+        """Constructs compact, token-bounded prompt context integrating recent dialogue and recalled memories."""
         sections = []
 
+        def _trim(txt: str, limit: int = 240) -> str:
+            cleaned = re.sub(r"\s+", " ", txt or "").strip()
+            return cleaned if len(cleaned) <= limit else cleaned[:limit].rsplit(" ", 1)[0] + "..."
+
         if semantic_excerpts:
-            memory_lines = ["--- RELEVANT PAST CONVERSATION EXCERPTS ---"]
-            for exc in semantic_excerpts:
-                sender_label = "Researcher" if exc["sender"] == "user" else "Assistant"
+            memory_lines = ["PAST EXCERPTS:"]
+            for exc in semantic_excerpts[:3]:
+                sender_label = "User" if exc.get("sender") == "user" else "Assistant"
                 memory_lines.append(
-                    f"[{sender_label} at {exc['timestamp']}]: {exc['text']}"
+                    f"[{sender_label}]: {_trim(exc.get('text', ''), 200)}"
                 )
             sections.append("\n".join(memory_lines))
 
         if recent_window:
-            recent_lines = ["--- RECENT DIALOGUE TURNS ---"]
-            for msg in recent_window:
-                sender_label = "Researcher" if msg["sender"] == "user" else "Assistant"
+            recent_lines = ["RECENT TURNS:"]
+            for msg in recent_window[-4:]:
+                sender_label = "User" if msg.get("sender") == "user" else "Assistant"
                 recent_lines.append(
-                    f"[{sender_label}]: {msg['text']}"
+                    f"[{sender_label}]: {_trim(msg.get('text', ''), 240)}"
                 )
             sections.append("\n".join(recent_lines))
 
-        return "\n\n".join(sections)
+        combined = "\n\n".join(sections)
+        if len(combined) > max_total_chars:
+            return combined[-max_total_chars:]
+        return combined

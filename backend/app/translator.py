@@ -222,31 +222,36 @@ class AcademicTranslator:
 
         # Translation via generator LLM only when explicitly requested (to prevent blocking upload pipelines)
         translated_masked = None
-        if use_llm and self.generator_llm and hasattr(self.generator_llm, "model"):
+        if use_llm and self.generator_llm:
             try:
                 system_prompt = (
-                    "You are a professional academic translator specializing in scientific literature.\n"
-                    "Translate the following text accurately into English.\n"
-                    "CRITICAL REQUIREMENT: Do NOT modify, translate, or remove any token that looks like __MATH_ENTITY_N__.\n"
-                    "Preserve all formatting and tone."
+                    "Translate the scientific text accurately into English. "
+                    "Preserve every __MATH_ENTITY_N__ token verbatim. Output ONLY the translated text."
                 )
                 messages = [
                     {"role": "system", "content": system_prompt},
                     {"role": "user", "content": masked_text}
                 ]
-                tokenizer = self.generator_llm.tokenizer
-                prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
-                inputs = tokenizer(prompt_text, return_tensors="pt").to(self.generator_llm.device)
-
-                with torch.no_grad():
-                    output_tokens = self.generator_llm.model.generate(
-                        **inputs,
-                        max_new_tokens=len(masked_text) + 120,
+                if hasattr(self.generator_llm, "chat"):
+                    translated_masked = self.generator_llm.chat(
+                        messages,
+                        max_new_tokens=min(600, max(180, len(masked_text) // 2 + 80)),
                         temperature=0.1,
-                        do_sample=False
-                    )
-                gen_tokens = output_tokens[0][inputs.input_ids.shape[1]:]
-                translated_masked = tokenizer.decode(gen_tokens, skip_special_tokens=True).strip()
+                    ).strip()
+                elif torch is not None and hasattr(self.generator_llm, "tokenizer") and hasattr(self.generator_llm, "model"):
+                    tokenizer = self.generator_llm.tokenizer
+                    prompt_text = tokenizer.apply_chat_template(messages, tokenize=False, add_generation_prompt=True)
+                    inputs = tokenizer(prompt_text, return_tensors="pt").to(self.generator_llm.device)
+
+                    with torch.no_grad():
+                        output_tokens = self.generator_llm.model.generate(
+                            **inputs,
+                            max_new_tokens=len(masked_text) + 120,
+                            temperature=0.1,
+                            do_sample=False
+                        )
+                    gen_tokens = output_tokens[0][inputs.input_ids.shape[1]:]
+                    translated_masked = tokenizer.decode(gen_tokens, skip_special_tokens=True).strip()
             except Exception as e:
                 print(f"[AcademicTranslator] LLM translation fallback: {e}")
 
@@ -261,7 +266,7 @@ class AcademicTranslator:
             "translated_text": final_translated,
             "source_language": lang,
             "math_entities_preserved": len(placeholders),
-            "was_translated": bool(final_translated.strip().lower() != text.strip().lower())
+            "was_translated": final_translated.strip().lower() != text.strip().lower()
         }
 
     def _fallback_translate(self, masked_text: str, lang: str) -> str:

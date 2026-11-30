@@ -57,15 +57,29 @@ except Exception as _e:
     pass
 
 
-def get_paper_or_default(document_id: Optional[str] = None) -> Dict[str, Any]:
+def _owner_matches(paper: Dict[str, Any], owner_id: Optional[str]) -> bool:
+    """Enforces workspace isolation when an authenticated owner_id is supplied."""
+    if not owner_id:
+        return True
+    p_owner = str(paper.get("owner_id") or paper.get("user_id") or "").strip()
+    return not p_owner or p_owner == owner_id
+
+
+def get_paper_or_default(document_id: Optional[str] = None, owner_id: Optional[str] = None) -> Dict[str, Any]:
     """Retrieves target paper or falls back safely when database is empty."""
     if document_id and document_id in PAPER_DATABASE:
-        return PAPER_DATABASE[document_id]
-    non_draft = [p for k, p in PAPER_DATABASE.items() if k != "doc-draft" and not p.get("isDraft")]
+        cand = PAPER_DATABASE[document_id]
+        if _owner_matches(cand, owner_id):
+            return cand
+    non_draft = [
+        p for k, p in PAPER_DATABASE.items()
+        if not k.startswith("doc-draft") and not p.get("isDraft") and _owner_matches(p, owner_id)
+    ]
     if non_draft:
         return non_draft[0]
-    if PAPER_DATABASE:
-        return list(PAPER_DATABASE.values())[0]
+    owned = [p for p in PAPER_DATABASE.values() if _owner_matches(p, owner_id)]
+    if owned:
+        return owned[0]
     return {
         "id": document_id or "doc-workspace",
         "title": "Scholarly Research Workspace",
@@ -78,11 +92,16 @@ def get_paper_or_default(document_id: Optional[str] = None) -> Dict[str, Any]:
     }
 
 
-def get_reference_papers(reference_ids: Optional[List[str]] = None) -> List[Dict[str, Any]]:
-    """Returns all uploaded/ingested reference papers in PAPER_DATABASE (excluding editable draft)."""
+def get_reference_papers(
+    reference_ids: Optional[List[str]] = None,
+    owner_id: Optional[str] = None,
+) -> List[Dict[str, Any]]:
+    """Returns uploaded/ingested reference papers in PAPER_DATABASE (excluding drafts, scoped by owner)."""
     refs: List[Dict[str, Any]] = []
     for doc_id, paper in PAPER_DATABASE.items():
-        if doc_id == "doc-draft" or paper.get("isDraft"):
+        if doc_id.startswith("doc-draft") or paper.get("isDraft"):
+            continue
+        if not _owner_matches(paper, owner_id):
             continue
         if reference_ids and doc_id not in reference_ids:
             continue
@@ -94,7 +113,8 @@ def retrieve_corpus_evidence(
     query: str,
     top_k: int = 4,
     document_id: Optional[str] = None,
-    exclude_draft: bool = False
+    exclude_draft: bool = False,
+    owner_id: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
     Retrieves evidence chunks across PAPER_DATABASE using Hybrid Dense+BM25 when
@@ -105,13 +125,17 @@ def retrieve_corpus_evidence(
 
     if retriever_service is not None:
         try:
-            results = retriever_service.hybrid_retrieve(
+            raw_results = retriever_service.hybrid_retrieve(
                 query=query,
                 top_k=top_k,
                 document_id=document_id,
                 exclude_document_id=excl_id,
                 alpha=0.65
             )
+            results = [
+                r for r in raw_results
+                if _owner_matches(PAPER_DATABASE.get(r.get("document_id", ""), {}), owner_id)
+            ]
         except Exception as e:
             print(f"[Retriever] Hybrid retrieve fallback: {e}")
 
@@ -120,7 +144,9 @@ def retrieve_corpus_evidence(
     candidate_chunks: List[Dict[str, Any]] = []
 
     for doc_id, paper in PAPER_DATABASE.items():
-        if exclude_draft and (doc_id == "doc-draft" or paper.get("isDraft")):
+        if exclude_draft and (doc_id.startswith("doc-draft") or paper.get("isDraft")):
+            continue
+        if not _owner_matches(paper, owner_id):
             continue
         if document_id and document_id != "all" and doc_id != document_id:
             continue
@@ -169,9 +195,12 @@ def retrieve_corpus_evidence(
         candidate_chunks.sort(key=lambda x: x["score"], reverse=True)
         results = candidate_chunks[:top_k]
 
-    if exclude_draft and candidate_chunks:
+    max_results = max(top_k, 8)
+    if exclude_draft and candidate_chunks and len(results) < max_results:
         represented_docs = {r.get("document_id") for r in results}
         for ch in candidate_chunks:
+            if len(results) >= max_results:
+                break
             d_id = ch["document_id"]
             if d_id not in represented_docs:
                 results.append(ch)
@@ -244,6 +273,12 @@ if has_cuda:
             intent_service = CitationIntentClassifier()
         except Exception as e:
             print(f"[Server Startup] CitationIntentClassifier deferred: {e}")
+
+if intent_service is None and CitationIntentClassifier:
+    try:
+        intent_service = CitationIntentClassifier()
+    except Exception as e:
+        print(f"[Server Startup] CitationIntentClassifier CPU init: {e}")
 
 if verifier_service is None and ClaimVerifier:
     try:

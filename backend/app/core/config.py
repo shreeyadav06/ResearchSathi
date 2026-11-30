@@ -15,7 +15,7 @@ class Settings(BaseSettings):
     """Production runtime configuration for ResearchSathi academic engine."""
 
     model_config = SettingsConfigDict(
-        env_file=".env",
+        env_file=(".env", "../.env", "../../.env"),
         env_file_encoding="utf-8",
         extra="ignore",
         case_sensitive=False,
@@ -108,7 +108,7 @@ class Settings(BaseSettings):
         description="Google Gemini API key (leave blank until configured)",
     )
     GEMINI_MODEL: str = Field(
-        default="gemini-2.5-flash",
+        default="gemini-flash-lite-latest",
         description="Target Gemini model identifier",
     )
 
