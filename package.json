@@ -4,8 +4,9 @@
   "version": "1.0.0",
   "description": "ResearchSathi: Multilingual Academic Research Assistant & Split-Screen Writing Workspace",
   "scripts": {
-    "dev": "npm --prefix apps/web run dev",
-    "dev:all": "concurrently -k -p \"[{name}]\" -n \"BACKEND,WEB\" -c \"cyan.bold,green.bold\" \"npm run dev:backend\" \"npm run dev\"",
+    "dev": "node dev.js",
+    "dev:web": "npm --prefix apps/web run dev",
+    "dev:all": "node dev.js",
     "dev:runner": "node dev.js",
     "dev:backend": "powershell -ExecutionPolicy Bypass -File ./backend/run_backend.ps1",
     "build": "npm --prefix apps/web run build",

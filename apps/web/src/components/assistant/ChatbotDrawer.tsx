@@ -444,11 +444,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         pdfUrl: p.pdfUrl,
         paperUrl: p.paperUrl,
       }));
-      const res = await fetch("/api/chat/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        credentials: "include",
-        body: JSON.stringify({
+      const buildChatPayload = () =>
+        JSON.stringify({
           query: q,
           documentId: activePaper?.id || "all",
           sessionId: effectiveSessionId,
@@ -472,8 +469,27 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 sections: activePaper.sections || undefined,
               }
             : undefined,
-        }),
+        });
+
+      const chatBody = buildChatPayload();
+      let res = await fetch("/api/chat/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        credentials: "include",
+        body: chatBody,
       });
+
+      if (res.status === 401) {
+        const refreshedHeaders = await syncAuthHeadersAsync(true);
+        if (Object.keys(refreshedHeaders).length > 0) {
+          res = await fetch("/api/chat/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...refreshedHeaders },
+            credentials: "include",
+            body: chatBody,
+          });
+        }
+      }
 
       if (res.status === 401 || res.status === 403) {
         const errPayload = await res.json().catch(() => ({} as Record<string, any>));
@@ -584,14 +600,28 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           dispatchMascotState("idle");
         }
       } else {
-        throw new Error("Local fallback synthesis");
+        const errPayload = await res.json().catch(() => ({} as Record<string, any>));
+        const errDetail = String(errPayload?.detail || errPayload?.error || "").trim();
+        if (res.status === 503 || !errDetail) {
+          throw new Error(errDetail || "FastAPI backend offline");
+        }
+        dispatchMascotState("error", "AI request returned an error.", 4500);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-err-${Date.now()}`,
+            sender: "ai",
+            text: `AI Assistant error (${res.status}): ${errDetail}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
       }
     } catch {
       dispatchMascotState("error", "AI backend offline or key unavailable.", 4500);
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: "ai",
-        text: "No Gemini API key detected or the AI backend is offline. Set `GEMINI_API_KEY` in `.env` (or `backend/.env`) and ensure the backend server is running to activate the Gemini AI Assistant.",
+        text: "Cannot reach the AI backend on port 8000 (or `GEMINI_API_KEY` is missing). Run `npm run dev` to launch both frontend and FastAPI backend together.",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -615,7 +645,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         <div className="flex items-center gap-2.5 min-w-0">
           <PandaMascot size={30} withHole={false} interactive={true} state={isLoading ? "thinking" : "idle"} />
           <div className="min-w-0">
-            <h3 className="text-xs font-extrabold text-[#141413] leading-tight truncate uppercase tracking-wide">
+            <h3 className="text-xs font-bold text-[#141413] leading-tight truncate uppercase tracking-wide">
               ResearchSathi Copilot
             </h3>
             <p className="text-[10.5px] font-medium text-[#47453F] truncate">

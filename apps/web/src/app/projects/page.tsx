@@ -69,7 +69,7 @@ export default function ProjectsPage() {
     const cleanId = sanitizeWorkspaceId(projId);
     try {
       sessionStorage.setItem("rs_active_project_id", cleanId);
-    } catch {}
+    } catch { }
     router.push(`/app?workspace=${encodeURIComponent(cleanId)}`);
   };
 
@@ -132,11 +132,11 @@ export default function ProjectsPage() {
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-[3px] border-[#141413] pb-6">
           <div>
             <div className="flex flex-wrap items-center gap-2 mb-1.5">
-              <span className="px-2.5 py-0.5 border-2 border-[#141413] bg-[#EEE4D1] text-[11px] font-extrabold uppercase tracking-wider text-[#141413] shadow-[2px_2px_0_#141413]">
+              <span className="px-2.5 py-0.5 border-2 border-[#141413] bg-[#EEE4D1] text-[11px] font-bold uppercase tracking-wide text-[#141413] shadow-[2px_2px_0_#141413]">
                 Workspace Hub
               </span>
             </div>
-            <h1 className="text-2xl md:text-3xl font-extrabold text-[#141413] tracking-tight">
+            <h1 className="text-2xl md:text-3xl font-bold text-[#141413] tracking-tight">
               Your Research Workspaces
             </h1>
             <p className="text-sm text-[#47453F] font-medium mt-1">
@@ -187,7 +187,7 @@ export default function ProjectsPage() {
         {projects.length === 0 ? (
           <div className="nb-card bg-[#EEE4D1] p-10 text-center flex flex-col items-center justify-center gap-3">
             <Mascot state="error" size={96} alt="No workspaces yet" />
-            <h2 className="text-lg font-extrabold text-[#141413]">
+            <h2 className="text-lg font-bold text-[#141413]">
               Create your first research workspace
             </h2>
             <p className="text-xs text-[#47453F] font-medium max-w-md leading-relaxed">
@@ -212,7 +212,7 @@ export default function ProjectsPage() {
               <div
                 key={proj.id}
                 onClick={() => handleOpenWorkspace(proj.id)}
-                className="nb-card bg-[#EEE4D1] p-5 flex flex-col justify-between cursor-pointer group hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-all"
+                className="nb-card bg-[#EEE4D1] p-5 flex flex-col justify-between cursor-pointer group hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-transform"
               >
                 <div>
                   {/* Card Top: Tags & Delete */}
@@ -227,21 +227,27 @@ export default function ProjectsPage() {
                         </span>
                       ))}
                     </div>
-                    <button
-                      type="button"
-                      onClick={(e) => {
-                        void handleDeleteProject(proj.id, e);
-                      }}
-                      className="p-1.5 border border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] transition-colors cursor-pointer"
-                      title="Delete workspace"
-                      aria-label={`Delete ${proj.title}`}
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
+
+                    {/* Card Title & Desc */}
+                    <h2 className="text-base font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors leading-snug mb-2">
+                      <button
+                        type="button"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          handleOpenWorkspace(proj.id);
+                        }}
+                        className="text-left focus-visible:outline-none focus-visible:underline"
+                      >
+                        {proj.title}
+                      </button>
+                    </h2>
+                    <p className="text-xs text-[#47453F] font-medium line-clamp-2 leading-relaxed">
+                      {proj.description}
+                    </p>
                   </div>
 
                   {/* Card Title & Desc */}
-                  <h2 className="text-base font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors leading-snug mb-2">
+                  <h2 className="text-base font-bold text-[#141413] group-hover:text-[#C4452D] transition-colors leading-snug mb-2">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -264,15 +270,10 @@ export default function ProjectsPage() {
                     <BookOpen className="w-3.5 h-3.5 text-[#C4452D]" aria-hidden="true" />
                     <span>{proj.paperCount} saved items</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-[#47453F] font-semibold tabular-nums">
-                    <Calendar className="w-3 h-3" aria-hidden="true" />
-                    <span>{formattedDate}</span>
-                  </div>
                 </div>
-              </div>
-            );
-          })}
-        </div>
+              );
+            })}
+          </div>
         )}
       </main>
 
@@ -281,7 +282,7 @@ export default function ProjectsPage() {
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
           <div className="nb-card bg-[#EEE4D1] max-w-md w-full p-6 text-[#141413] flex flex-col gap-4 animate-in zoom-in-95 duration-150">
             <div className="flex items-center justify-between border-b-2 border-[#141413] pb-3">
-              <h2 className="font-extrabold text-base text-[#141413] uppercase tracking-wide">Create Research Workspace</h2>
+              <h2 className="font-bold text-base text-[#141413] uppercase tracking-wide">Create Research Workspace</h2>
               <button
                 type="button"
                 aria-label="Close create workspace modal"

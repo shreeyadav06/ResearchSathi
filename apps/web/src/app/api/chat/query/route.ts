@@ -25,18 +25,18 @@ export async function POST(req: NextRequest) {
       const data = await backendRes.json();
       return NextResponse.json(data);
     }
-    if (backendRes.status === 401 || backendRes.status === 403) {
-      const errData = await backendRes.json().catch(() => ({ detail: "Authentication required" }));
-      return NextResponse.json(errData, { status: backendRes.status });
-    }
+    const errData = await backendRes
+      .json()
+      .catch(() => ({ detail: `Backend returned HTTP ${backendRes.status}` }));
+    return NextResponse.json(errData, { status: backendRes.status });
   } catch {
-    // Backend offline: client-side synthesis triggers cleanly
+    // Backend offline: client-side fallback message triggers cleanly
   }
 
   return NextResponse.json(
     {
       error: "FastAPI backend offline",
-      detail: "Run `npm run dev:all` or `npm run dev:backend` to enable neural LLM assistant.",
+      detail: "Run `npm run dev` to start both frontend and FastAPI backend.",
     },
     { status: 503 }
   );

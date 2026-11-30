@@ -1689,12 +1689,12 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 .ol-pdf-page-card .textLayer ::selection {
-  background: rgba(13, 148, 136, 0.28);
+  background: rgba(196, 69, 45, 0.28);
   color: transparent;
 }
 
 .ol-pdf-page-card .textLayer ::-moz-selection {
-  background: rgba(13, 148, 136, 0.28);
+  background: rgba(196, 69, 45, 0.28);
   color: transparent;
 }
 

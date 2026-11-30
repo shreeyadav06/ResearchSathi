@@ -682,6 +682,9 @@ class ProjectApiService {
     referenceIds?: string[],
     inlineReferences?: any[]
   ): Promise<Job> {
+    if (!this.isBackendAlive) {
+      await this.checkBackendOnline(true);
+    }
     const data = await this.request<Job & { jobId?: string }>(
       `/projects/${encodeURIComponent(projectId)}/ai/synthesize-review`,
       {
@@ -781,6 +784,9 @@ class ProjectApiService {
     referenceIds?: string[],
     inlineReferences?: any[]
   ): Promise<Job> {
+    if (!this.isBackendAlive) {
+      await this.checkBackendOnline(true);
+    }
     const data = await this.request<Job & { jobId?: string }>(
       `/projects/${encodeURIComponent(projectId)}/ai/generate-report`,
       {
@@ -798,6 +804,9 @@ class ProjectApiService {
     referenceIds?: string[],
     topK: number = 8
   ): Promise<ReferenceQueryResponse> {
+    if (!this.isBackendAlive) {
+      await this.checkBackendOnline(true);
+    }
     return await this.request<ReferenceQueryResponse>(
       `/projects/${encodeURIComponent(projectId)}/references/query`,
       {
@@ -843,7 +852,7 @@ class ProjectApiService {
       }
       return {
         reply:
-          "Backend server on port 8000 is not reachable. Start the FastAPI backend (cd backend && venv\\Scripts\\python -m uvicorn app.main:app --port 8000) and retry.",
+          "Backend server on port 8000 is not reachable. Run `npm run dev` from the repository root to start both frontend and FastAPI backend, then retry.",
         citations: []
       };
     }

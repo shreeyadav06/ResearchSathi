@@ -8,7 +8,9 @@
     "start": "next start -p 3000",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
-    "test:m1": "node scripts/verify-module1.js"
+    "test:m1": "node scripts/verify-module1.js",
+    "sync:pdf-worker": "node -e \"require('fs').copyFileSync('node_modules/pdfjs-dist/build/pdf.worker.min.mjs', 'public/pdf.worker.min.mjs')\"",
+    "postinstall": "npm run sync:pdf-worker"
   },
   "dependencies": {
     "@codemirror/autocomplete": "^6.20.4",

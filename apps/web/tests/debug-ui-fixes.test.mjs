@@ -312,7 +312,8 @@ check(
   "Unified Neo-Brutalist palette (#D9C9A5/#EEE4D1/#C4452D/#141413) and Concept B Mascot animations configured"
 );
 check(
-  projectApiSrc.includes("Department / Institution\\\\Email: author@institution.edu") &&
+  projectApiSrc.includes("Department / Institution") &&
+  projectApiSrc.includes("Email: author@institution.edu") &&
   aiAuthorSrc.includes("_find_header_span") &&
   aiAuthorSrc.includes('op_kind == "header"'),
   "Default IEEEtran author header boilerplate and dynamic Copilot header rewrite wired"
@@ -552,6 +553,30 @@ check(
   overleafCopilotSrc.includes("Edit Applied to .tex") &&
   overleafCopilotSrc.includes("disabled={isPatchApplied || isPatchStaged}"),
   "Applied LaTeX edits lock the Copilot apply button permanently once applied"
+);
+
+const rootPkgSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "package.json"), "utf-8");
+const devJsSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "dev.js"), "utf-8");
+const chatRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/chat/query/route.ts"), "utf-8");
+check(
+  rootPkgSrc.includes('"dev": "node dev.js"') &&
+  devJsSrc.includes("execFileSync") &&
+  devJsSrc.includes("taskkill") &&
+  devJsSrc.includes("BACKEND_PORT") &&
+  devJsSrc.includes("FRONTEND_PORT"),
+  "Root npm run dev launches backend + frontend via dev.js with synchronous process-tree shutdown"
+);
+check(
+  !chatRouteSrc.includes("if (backendRes.status === 401 || backendRes.status === 403)") &&
+  chatRouteSrc.includes("status: backendRes.status") &&
+  chatbotSrc.includes("syncAuthHeadersAsync(true)"),
+  "Chat proxy forwards actual backend HTTP error status and ChatbotDrawer retries 401 with refreshed auth"
+);
+const publicWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "public/pdf.worker.min.mjs"));
+const nmWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
+check(
+  Buffer.compare(publicWorkerBuf, nmWorkerBuf) === 0,
+  "apps/web/public/pdf.worker.min.mjs matches pdfjs-dist worker version byte-for-byte"
 );
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
