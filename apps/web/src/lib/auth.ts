@@ -156,46 +156,63 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
-export async function syncAuthHeadersAsync(): Promise<Record<string, string>> {
-  const headers: Record<string, string> = typeof window !== "undefined"
-    ? { "X-Device-Id": getOrCreateDeviceId() }
-    : {};
+export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promise<Record<string, string>> {
+  const deviceId = typeof window !== "undefined" ? getOrCreateDeviceId() : "";
+  const headers: Record<string, string> = deviceId ? { "X-Device-Id": deviceId } : {};
   const fbToken = await getCurrentFirebaseToken();
   if (fbToken) {
     headers["Authorization"] = `Bearer ${fbToken}`;
     return headers;
   }
   const user = getStoredUser();
-  if (!user) return headers;
-  if (user.apiToken) {
+  if (!forceRefresh && user?.apiToken) {
     headers["Authorization"] = `Bearer ${user.apiToken}`;
     return headers;
   }
-  if (user.isGuest) {
-    try {
-      const res = await fetch("/api/auth/guest", {
-        method: "POST",
-        headers: { "X-Device-Id": getOrCreateDeviceId() },
-        credentials: "include",
-      });
-      if (res.ok) {
-        const data = await res.json();
-        if (data.token) {
-          const updated: User = {
-            ...user,
-            id: data.uid || user.id,
-            apiToken: data.token,
-            guestExpiresAt: data.expiresAt || user.guestExpiresAt,
-          };
-          setStoredUser(updated);
-          headers["Authorization"] = `Bearer ${data.token}`;
+  try {
+    const res = await fetch("/api/auth/guest", {
+      method: "POST",
+      headers: deviceId ? { "X-Device-Id": deviceId } : {},
+      credentials: "include",
+    });
+    if (res.ok) {
+      const data = await res.json();
+      if (data.token) {
+        const now = Date.now();
+        const expiresAtMs = data.expiresAt
+          ? (data.expiresAt < 1e12 ? Math.round(data.expiresAt * 1000) : data.expiresAt)
+          : now + ONE_HOUR_MS;
+        if (typeof window !== "undefined") {
+          localStorage.setItem(
+            GUEST_WINDOW_KEY,
+            JSON.stringify({ windowStart: expiresAtMs - ONE_HOUR_MS, expiresAt: expiresAtMs })
+          );
         }
-      } else if (res.status === 403) {
-        logoutUser();
+        const updated: User = user
+          ? {
+              ...user,
+              apiToken: data.token,
+              guestExpiresAt: user.isGuest ? expiresAtMs : user.guestExpiresAt,
+            }
+          : {
+              id: data.uid || `guest_${now}`,
+              email: "guest@researchsathi.org",
+              fullName: "Guest",
+              institution: "Open Science Initiative",
+              createdAt: new Date().toISOString(),
+              isGuest: true,
+              guestExpiresAt: expiresAtMs,
+              apiToken: data.token,
+              authProvider: "guest",
+            };
+        setStoredUser(updated);
+        headers["Authorization"] = `Bearer ${data.token}`;
       }
-    } catch {
-      // Backend offline
+    } else if (res.status === 403 && user?.isGuest) {
+      logoutUser();
     }
+  } catch {
+    // Backend offline
   }
   return headers;
 }
@@ -376,7 +393,9 @@ export async function loginAsGuest(): Promise<User> {
 
     if (res.ok) {
       const data = await res.json();
-      const expiresAtMs = data.expiresAt || now + ONE_HOUR_MS;
+      const expiresAtMs = data.expiresAt
+        ? (data.expiresAt < 1e12 ? Math.round(data.expiresAt * 1000) : data.expiresAt)
+        : now + ONE_HOUR_MS;
       const windowData = {
         windowStart: expiresAtMs - ONE_HOUR_MS,
         expiresAt: expiresAtMs,

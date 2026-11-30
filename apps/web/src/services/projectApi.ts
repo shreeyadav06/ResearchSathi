@@ -106,24 +106,28 @@ class ProjectApiService {
     return this.isBackendAlive;
   }
 
-  private async getAuthHeaders(): Promise<Record<string, string>> {
+  private async getAuthHeaders(forceRefresh: boolean = false): Promise<Record<string, string>> {
     try {
-      return await syncAuthHeadersAsync();
+      return await syncAuthHeadersAsync(forceRefresh);
     } catch (err) {
       console.warn("[ProjectAPI] Auth token error:", err);
       return {};
     }
   }
 
-  private async request<T>(endpoint: string, options: RequestInit = {}): Promise<T> {
+  private async request<T>(
+    endpoint: string,
+    options: RequestInit = {},
+    _retried: boolean = false
+  ): Promise<T> {
     const isOnline = await this.checkBackendOnline();
     if (!isOnline) {
       throw new Error("Client offline mode active (zero GPU)");
     }
-    const authHeaders = await this.getAuthHeaders();
+    const authHeaders = await this.getAuthHeaders(_retried);
     const headers = new Headers(options.headers || {});
     for (const [k, v] of Object.entries(authHeaders)) {
-      if (!headers.has(k)) {
+      if (!headers.has(k) || (_retried && k.toLowerCase() === "authorization")) {
         headers.set(k, v);
       }
     }
@@ -133,6 +137,16 @@ class ProjectApiService {
       headers,
       credentials: "include"
     });
+
+    if (res.status === 401 && !_retried) {
+      const refreshed = await this.getAuthHeaders(true);
+      if (refreshed["Authorization"]) {
+        const retryHeaders = new Headers(options.headers || {});
+        retryHeaders.delete("Authorization");
+        retryHeaders.delete("authorization");
+        return this.request<T>(endpoint, { ...options, headers: retryHeaders }, true);
+      }
+    }
 
     if (!res.ok) {
       let errorMsg = `HTTP ${res.status}: ${res.statusText}`;
