@@ -242,7 +242,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             topic=clean_query,
             reference_papers=ref_papers,
             retrieved_contexts=retrieved_chunks,
-            generator_service=state.generator_service,
+            generator_service=llm,
             style="ieee",
             instructions=clean_query
         )

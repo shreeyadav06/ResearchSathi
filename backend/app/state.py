@@ -14,15 +14,34 @@ from app.scraper_service import AcademicScraperService
 from app.paper_ingestion import scan_and_ingest_local_papers
 from app.gemini_client import GeminiAssistant, is_gemini_configured
 
-def tokenize_for_bm25(text: str) -> List[str]:
-    return [w.lower() for w in re.findall(r'\b[a-zA-Z0-9_-]+\b', text)]
+try:
+    from app.classifier import SectionClassifier
+except Exception:
+    SectionClassifier = None
 
-SectionClassifier = None
-SemanticRetriever = None
+try:
+    from app.retriever import SemanticRetriever, tokenize_for_bm25
+except Exception:
+    SemanticRetriever = None
+    def tokenize_for_bm25(text: str) -> List[str]:
+        return [w.lower() for w in re.findall(r'\b[a-zA-Z0-9_-]+\b', text)]
+
+try:
+    from app.generator import synthesize_multilingual_research_paper
+except Exception:
+    synthesize_multilingual_research_paper = None
+
 LiteratureAssistant = None
-synthesize_multilingual_research_paper = None
-ClaimVerifier = None
-CitationIntentClassifier = None
+
+try:
+    from app.verifier import ClaimVerifier
+except Exception:
+    ClaimVerifier = None
+
+try:
+    from app.intent_classifier import CitationIntentClassifier
+except Exception:
+    CitationIntentClassifier = None
 
 
 # Shared in-memory corpus database
@@ -182,18 +201,60 @@ def retrieve_corpus_evidence(
 
 
 # ---------------------------------------------------------------------------
-# AI & Service Initializations (Gemini API — offline local PyTorch models removed)
+# Hardware & Service Initializations
+# (XLM-RoBERTa + MiniLM + DeBERTa + IntentClassifier active; Qwen2.5 replaced by Gemini API)
 # ---------------------------------------------------------------------------
+try:
+    import importlib
+    _torch = importlib.import_module("torch")
+    has_cuda = bool(_torch.cuda.is_available()) or os.environ.get("ENABLE_HEAVY_MODELS") == "1"
+except Exception:
+    has_cuda = False
+
 classifier_service = None
 retriever_service = None
 verifier_service = None
 intent_service = None
 generator_service = GeminiAssistant() if is_gemini_configured() else None
 
+if has_cuda:
+    if SectionClassifier:
+        try:
+            classifier_path = "./saved_classifier" if os.path.exists("./saved_classifier") else "xlm-roberta-base"
+            classifier_service = SectionClassifier(model_path=classifier_path)
+        except Exception as e:
+            print(f"[Server Startup] SectionClassifier deferred: {e}")
+
+    if SemanticRetriever:
+        try:
+            retriever_service = SemanticRetriever()
+            for doc_id, paper in PAPER_DATABASE.items():
+                retriever_service.index_paper(doc_id, paper["sections"], paper_metadata=paper)
+        except Exception as e:
+            print(f"[Server Startup] SemanticRetriever deferred: {e}")
+
+    if ClaimVerifier:
+        try:
+            verifier_service = ClaimVerifier()
+        except Exception as e:
+            print(f"[Server Startup] ClaimVerifier deferred: {e}")
+
+    if CitationIntentClassifier:
+        try:
+            intent_service = CitationIntentClassifier()
+        except Exception as e:
+            print(f"[Server Startup] CitationIntentClassifier deferred: {e}")
+
+if verifier_service is None and ClaimVerifier:
+    try:
+        verifier_service = ClaimVerifier()
+    except Exception as e:
+        print(f"[Server Startup] ClaimVerifier init: {e}")
+
 if generator_service is not None:
     print(f"[Server Startup] Gemini AI Agent active ({generator_service.model}).")
 else:
-    print("[Server Startup] No Gemini API key detected (GEMINI_API_KEY is empty). Offline models disabled.")
+    print("[Server Startup] No Gemini API key detected (GEMINI_API_KEY is empty). Qwen disabled; Gemini ready.")
 
 
 def get_llm_service() -> Optional[GeminiAssistant]:
@@ -208,6 +269,9 @@ def get_llm_service() -> Optional[GeminiAssistant]:
 
 
 memory_manager = ConversationMemoryManager()
+if retriever_service:
+    memory_manager.set_embed_fn(retriever_service.encode_text)
+
 translator_service = AcademicTranslator(generator_llm=generator_service)
 web_verifier_engine = ScholarlyVerifier()
 paper_exporter_service = AcademicPaperExporter()
