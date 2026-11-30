@@ -109,27 +109,19 @@ def test_grounded_report_generation_structure():
     report = synthesize_project_report(pid, topic="Advances in Academic Retrieval")
     source = report["source"]
 
-    # Verify all 8 structural requirements:
-    # 1. Title & Abstract
+    # Verify structural requirements of the two-column grounded manuscript:
     assert r"\maketitle" in source
     assert r"\begin{abstract}" in source
-    # 2. Table of Contents
-    assert r"\tableofcontents" in source
-    # 3. List of Tables
-    assert r"\listoftables" in source
-    # 4. List of Figures
-    assert r"\listoffigures" in source
-    # 5. Nomenclature
-    assert "Nomenclature" in source
-    # 6. Main Chapters (IMRaD)
-    assert r"\chapter{Introduction}" in source
-    assert r"\chapter{Methods}" in source
-    assert r"\chapter{Results}" in source
-    assert r"\chapter{Discussion}" in source
-    # 7. Conclusion & Future Work
-    assert r"\chapter{Conclusion and Future Work}" in source
-    # 8. References / Bibliography
+    assert r"\section{Introduction}" in source
+    assert r"\section{Related Work}" in source
+    assert r"\section{Methodology}" in source
+    assert r"\section{Results}" in source
+    assert r"\section{Discussion}" in source
+    assert r"\section{Conclusion}" in source
     assert r"\bibliography{refs}" in source
+    assert "sample2026research" not in source
+    assert r"\begin{table}" in source
+    assert "Evaluation Metrics" in source
 
     # Verify citation of seeded paper
     assert r"\cite{vaswani2026contrastive}" in source
@@ -139,9 +131,18 @@ def test_grounded_report_generation_structure():
 
 
 def test_ai_direct_authoring_edit_ops():
+    class _StubLlm:
+        def chat(self, messages, max_new_tokens=700, temperature=0.15):
+            return "Expanded methodology and introduction citing empirical findings accurately."
+
     pid = "test-proj-author"
     source = r"\documentclass{report}\begin{document}\chapter{Introduction}Initial text.\chapter{Results}Results text.\end{document}"
-    edit_res = process_ai_edit(pid, instruction="Expand the Introduction with recent findings", source=source)
+
+    no_llm = process_ai_edit(pid, instruction="Expand the Introduction with recent findings", source=source, llm=None)
+    assert no_llm.ops == []
+    assert "GEMINI_API_KEY" in no_llm.explanation
+
+    edit_res = process_ai_edit(pid, instruction="Expand the Introduction with recent findings", source=source, llm=_StubLlm())
     assert len(edit_res.ops) > 0
     assert edit_res.ops[0]["op"] in ["replace_section", "insert_after_section", "replace_document", "replace_range"]
     assert edit_res.explanation != ""

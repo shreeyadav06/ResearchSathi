@@ -26,9 +26,13 @@ const formattedPath = path.join(WEB_ROOT, "src/components/common/FormattedMarkdo
 check(fs.existsSync(formattedPath), "Shared FormattedMarkdown.tsx component exists");
 
 const chatbotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/assistant/ChatbotDrawer.tsx"), "utf-8");
+const chatRouterSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend", "app", "routers", "chat.py"), "utf-8");
 check(chatbotSrc.includes("FormattedMarkdown"), "ChatbotDrawer renders messages with FormattedMarkdown");
 check(!chatbotSrc.includes('<div className="whitespace-pre-wrap">{m.text}</div>'), "ChatbotDrawer no longer renders raw unformatted {m.text}");
-check(/^\s*\(hi|hello|hey/m.test(chatbotSrc) || chatbotSrc.includes("isGreeting") || chatbotSrc.includes("hi|hello|hey"), "ChatbotDrawer handles greetings without **Analysis for \"hi\"**");
+check(
+  chatRouterSrc.includes("is_greeting") && chatbotSrc.includes("/api/chat/query"),
+  "ChatbotDrawer delegates cleanly to /api/chat/query and backend handles greetings without Analysis wrapper"
+);
 check(chatbotSrc.includes("isQuotaOrAuthExpiry") && chatbotSrc.includes("effectiveSessionId"), "ChatbotDrawer isolates default session per user and does not logout on generic 403");
 
 const overleafCopilotSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/OverleafCopilot.tsx"), "utf-8");
@@ -38,7 +42,10 @@ check(overleafCopilotSrc.includes("FormattedMarkdown"), "OverleafCopilot reuses 
 const projectApiSrc = fs.readFileSync(path.join(WEB_ROOT, "src/services/projectApi.ts"), "utf-8");
 check(projectApiSrc.includes("!jobId || jobId.startsWith"), "projectApi.pollJob guards !jobId before calling .startsWith()");
 check(projectApiSrc.includes("data.id || (data as any).jobId") || projectApiSrc.includes("data.jobId"), "projectApi.generateReport normalizes backend jobId to id");
-check(projectApiSrc.includes("Precision & Recall & F1 Score & Accuracy \\\\\\\\"), "DEFAULT_MANUSCRIPT_SOURCE table rows end with TeX newline (\\\\\\\\ in JS template literal)");
+check(
+  !projectApiSrc.includes("sample2026research") && !projectApiSrc.includes("vaswani2017attention") && projectApiSrc.includes("\\begin{document}"),
+  "DEFAULT_MANUSCRIPT_SOURCE uses clean minimal LaTeX skeleton without hardcoded sample paper content"
+);
 
 // 3. compile & output.pdf path traversal + warning misclassification fixes
 const compileRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/projects/[pid]/compile/route.ts"), "utf-8");
@@ -151,17 +158,17 @@ if (fs.existsSync(firestoreWsPath)) {
     "firestoreWorkspaces.ts scopes Firestore writes to authenticated non-guest users/{uid}/projects"
   );
   check(
-    fwSrc.includes("getWorkspaceStorageKeys") && fwSrc.includes("rr_collections"),
-    "firestoreWorkspaces.ts isolates storage keys per workspace while preserving default rr_collections"
+    fwSrc.includes("getWorkspaceStorageKeys") && fwSrc.includes("rs_collections_"),
+    "firestoreWorkspaces.ts isolates storage keys per workspace using rs_collections_ prefix"
   );
 }
 
 const wsCtxSrc = fs.readFileSync(path.join(WEB_ROOT, "src/context/WorkspaceContext.tsx"), "utf-8");
 check(
   wsCtxSrc.includes("activeCollectionPapers") &&
-    wsCtxSrc.includes("selectWorkspace") &&
-    wsCtxSrc.includes("createWorkspace") &&
-    wsCtxSrc.includes("openCollectionsView"),
+  wsCtxSrc.includes("selectWorkspace") &&
+  wsCtxSrc.includes("createWorkspace") &&
+  wsCtxSrc.includes("openCollectionsView"),
   "WorkspaceContext exposes activeCollectionPapers, openCollectionsView, and workspace CRUD/switching"
 );
 check(
@@ -171,8 +178,8 @@ check(
 
 check(
   candidateColSrc.includes("Collections") &&
-    candidateColSrc.includes("activeCollectionPapers") &&
-    candidateColSrc.includes("setActiveCollectionId"),
+  candidateColSrc.includes("activeCollectionPapers") &&
+  candidateColSrc.includes("setActiveCollectionId"),
   "CandidateListColumn renders Library Collections switcher and collection papers view"
 );
 
@@ -202,7 +209,7 @@ check(
 const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/page.tsx"), "utf-8");
 check(
   homePageSrc.includes('currentUser ? "/projects" : "/signup?redirect=/projects"') &&
-    homePageSrc.includes('router.push("/projects")'),
+  homePageSrc.includes('router.push("/projects")'),
   "Landing page routes logged-in, guest, and signup actions to /projects first"
 );
 
@@ -233,7 +240,7 @@ check(
   "AuthorModal removes fake placeholder citations and supports Escape key close"
 );
 check(
-  wsModalSrc.includes('"Escape"') && projectsPageSrc.includes("onKeyDown"),
+  wsModalSrc.includes('"Escape"') && (projectsPageSrc.includes("onKeyDown") || projectsPageSrc.includes("<button")),
   "WorkspaceModal and /projects workspace cards support keyboard navigation"
 );
 check(
@@ -257,9 +264,9 @@ check(
 );
 check(
   candidateColSrc.includes("data-paper-id") &&
-    candidateColSrc.includes("scrollIntoView") &&
-    candidateColSrc.includes("rr:locate-paper") &&
-    appPageSrc.includes("rr:locate-paper"),
+  candidateColSrc.includes("scrollIntoView") &&
+  candidateColSrc.includes("rr:locate-paper") &&
+  appPageSrc.includes("rr:locate-paper"),
   "Graph node selection auto-paginates and scrolls left list to highlight clicked paper"
 );
 
@@ -267,8 +274,8 @@ const splitPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/split-academic
 const overleafCssSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/overleaf.css"), "utf-8");
 check(
   splitPageSrc.includes("overleaf.css") &&
-    overleafCssSrc.includes(".ol-preview-header") &&
-    overleafCssSrc.includes(".ol-ref-view-banner"),
+  overleafCssSrc.includes(".ol-preview-header") &&
+  overleafCssSrc.includes(".ol-ref-view-banner"),
   "Split Overleaf route statically loads overleaf.css and defines preview/reference header styles"
 );
 

@@ -55,7 +55,7 @@ def test_chat_topic_pagination_and_download_for_reading_list(tmp_path):
     fake_pdf = tmp_path / "nlp_paper_1.pdf"
     fake_pdf.write_bytes(b"%PDF-1.4\n%fake test pdf\n")
 
-    def fake_ingest(paper_dict, paper_database, retriever_service=None, translator=None, download_pdf=True):
+    def fake_ingest(paper_dict, paper_database, retriever_service=None, translator=None, download_pdf=True, owner_id=""):
         doc_id = "scraped_nlp_1"
         entry = {
             "id": doc_id,
@@ -79,8 +79,8 @@ def test_chat_topic_pagination_and_download_for_reading_list(tmp_path):
     with patch.object(state.scraper_bot_service, "search_papers", return_value=sample) as mock_search, \
          patch.object(state.scraper_bot_service, "ingest_scraped_paper", side_effect=fake_ingest) as mock_ingest:
 
-        # 1. Topic query ("nlp") -> shows papers 1-5 with links and prompts
-        r1 = client.post("/api/chat/query", json={"query": "nlp", "sessionId": "test-rl-sess"}, headers=headers)
+        # 1. Explicit search/scrape query ("find papers about nlp") -> shows papers 1-5 with links and prompts
+        r1 = client.post("/api/chat/query", json={"query": "find papers about nlp", "sessionId": "test-rl-sess"}, headers=headers)
         assert r1.status_code == 200
         d1 = r1.json()["data"]
         assert "Showing **1–5**" in d1["text"]

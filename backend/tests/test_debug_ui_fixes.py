@@ -35,7 +35,8 @@ def test_claim_verifier_init_has_os_imported():
     assert v is not None
 
 
-def test_generate_report_job_completes_without_keyerror():
+def test_generate_report_job_completes_without_keyerror(monkeypatch):
+    monkeypatch.setattr(state, "get_llm_service", lambda: None)
     headers = _get_guest_headers("dev-report-job", "ua-report-job")
     res = client.post(
         "/api/projects/test-p0-report/ai/generate-report",
@@ -136,18 +137,14 @@ def test_empty_corpus_chat_and_verify_do_not_hallucinate():
 
 
 def test_parser_health_reflects_actual_llm_availability(monkeypatch):
-    import httpx
+    monkeypatch.setattr(state, "get_llm_service", lambda: None)
     monkeypatch.setattr(state, "generator_service", None)
 
-    def _offline(*args, **kwargs):
-        raise httpx.ConnectError("offline")
-
-    monkeypatch.setattr(httpx, "get", _offline)
     res = client.get("/api/health/parsers")
     assert res.status_code == 200
     data = res.json()
     assert data["llm"]["ok"] is False
-    assert data["llm"]["backend"] == "offline"
+    assert data["llm"]["backend"] in ("offline", "gemini-unconfigured")
 
 
 def test_guest_quota_1hr_expiry_and_24hr_reset():
