@@ -15,6 +15,7 @@ import { MOCK_PAPERS, getPaperById } from "@/lib/mock-data";
 import { searchAcademicLiterature, ingestPapersToWorkspace } from "@/lib/apiAdapter";
 import { getStoredUser } from "@/lib/auth";
 import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
+import { reorderItems } from "@/utils/referenceOrder";
 import {
   PaperNote,
   WorkspaceRecord,
@@ -70,6 +71,7 @@ export interface WorkspaceContextType extends WorkspaceState {
   setActiveCollectionId: (id: string | null) => void;
   toggleReadingList: (paperOrId: string | Paper) => void;
   addToReadingList: (paper: Paper) => void;
+  reorderReadingList: (fromIndex: number, toIndex: number) => void;
   toggleCollection: (paperOrId: string | Paper, collectionId: string) => void;
   savePapersToCollection: (papers: (string | Paper)[], collectionId: string) => number;
   createCollection: (name: string) => string | undefined;
@@ -819,6 +821,16 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
     [saveReadingList]
   );
 
+  const reorderReadingList = useCallback(
+    (fromIndex: number, toIndex: number) => {
+      const nextIds = reorderItems(readingListIdsRef.current, fromIndex, toIndex);
+      if (nextIds !== readingListIdsRef.current) {
+        saveReadingList(nextIds);
+      }
+    },
+    [saveReadingList]
+  );
+
   // View switchers
   const openReadingList = useCallback(() => {
     setActiveView("reading-list");
@@ -1092,6 +1104,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveCollectionId,
       toggleReadingList,
       addToReadingList,
+      reorderReadingList,
       toggleCollection,
       savePapersToCollection,
       createCollection,
@@ -1162,6 +1175,7 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
       setActiveCollectionId,
       toggleReadingList,
       addToReadingList,
+      reorderReadingList,
       toggleCollection,
       savePapersToCollection,
       createCollection,

@@ -156,27 +156,58 @@ export function getAuthHeaders(): Record<string, string> {
   return headers;
 }
 
+let inFlightAuthSync: Promise<Record<string, string>> | null = null;
+
+function isTokenFresh(token?: string): boolean {
+  if (!token || !token.includes(".")) return false;
+  try {
+    const parts = token.split(".");
+    if (parts.length < 2) return false;
+    const payload = JSON.parse(atob(parts[1].replace(/-/g, "+").replace(/_/g, "/")));
+    if (!payload?.exp) return true;
+    return Number(payload.exp) * 1000 - Date.now() > 60_000;
+  } catch {
+    return true;
+  }
+}
+
 export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promise<Record<string, string>> {
   const deviceId = typeof window !== "undefined" ? getOrCreateDeviceId() : "";
   const headers: Record<string, string> = deviceId ? { "X-Device-Id": deviceId } : {};
   const user = getStoredUser();
 
-  if (!forceRefresh || (user && !user.isGuest && user.authProvider !== "guest")) {
-    const fbToken = await getCurrentFirebaseToken(forceRefresh);
-    if (fbToken) {
-      headers["Authorization"] = `Bearer ${fbToken}`;
+  if (!forceRefresh && user?.apiToken) {
+    const isGuestUser = Boolean(user.isGuest || user.authProvider === "guest");
+    if (isGuestUser || isTokenFresh(user.apiToken)) {
+      headers["Authorization"] = `Bearer ${user.apiToken}`;
       return headers;
     }
   }
-  if (!forceRefresh && user?.apiToken) {
-    headers["Authorization"] = `Bearer ${user.apiToken}`;
-    return headers;
+
+  if (!forceRefresh && inFlightAuthSync) {
+    return inFlightAuthSync;
   }
-  if (!(user && !user.isGuest && user.authProvider !== "guest")) {
-    // Only guests or unauthenticated sessions should mint a guest token
-  } else {
-    return headers;
-  }
+
+  const runSync = async (): Promise<Record<string, string>> => {
+    const activeUser = getStoredUser() || user;
+    const isNonGuestUser = Boolean(activeUser && !activeUser.isGuest && activeUser.authProvider !== "guest");
+    if (!forceRefresh || isNonGuestUser) {
+      const fbToken = await getCurrentFirebaseToken(forceRefresh);
+      if (fbToken) {
+        if (activeUser) setStoredUser({ ...activeUser, apiToken: fbToken });
+        headers["Authorization"] = `Bearer ${fbToken}`;
+        return headers;
+      }
+    }
+    if (!forceRefresh && activeUser?.apiToken) {
+      headers["Authorization"] = `Bearer ${activeUser.apiToken}`;
+      return headers;
+    }
+    if (!(user && !user.isGuest && user.authProvider !== "guest") && !isNonGuestUser) {
+      // Only guests or unauthenticated sessions should mint a guest token
+    } else {
+      return headers;
+    }
 
   const fetchGuestToken = async (url: string): Promise<Response> => {
     const controller = new AbortController();
@@ -243,13 +274,22 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
         setStoredUser(updated);
         headers["Authorization"] = `Bearer ${data.token}`;
       }
-    } else if (res && res.status === 403 && user?.isGuest) {
+    } else if (res && res.status === 403 && activeUser?.isGuest) {
       logoutUser();
     }
   } catch {
     // Backend offline
   }
   return headers;
+  };
+
+  if (forceRefresh) {
+    return runSync();
+  }
+  inFlightAuthSync = runSync().finally(() => {
+    inFlightAuthSync = null;
+  });
+  return inFlightAuthSync;
 }
 
 export function getStoredUser(): User | null {

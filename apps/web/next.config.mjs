@@ -56,6 +56,9 @@ const nextConfig = {
   env: loadRootEnvFallbacks(),
   distDir: process.env.NEXT_DIST_DIR || ".next",
   outputFileTracingRoot: __dirname,
+  experimental: {
+    optimizePackageImports: ["lucide-react", "firebase", "cytoscape"],
+  },
   reactStrictMode: true,
   compress: true,
   poweredByHeader: false,

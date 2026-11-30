@@ -1246,24 +1246,29 @@ def extract_metadata_and_text(
         except Exception:
             pass
 
-        if is_long_or_heavy:
+        import importlib.util
+        has_odl = importlib.util.find_spec("opendataloader_pdf") is not None
+        has_mineru = importlib.util.find_spec("mineru") is not None
+
+        if is_long_or_heavy and has_odl:
             try:
                 res = extract_with_opendataloader(pdf_bytes, filename=filename)
             except Exception as e:
-                logger.warning(f"[PDFParser] Auto opendataloader-pdf notice: {e}. Falling back to mineru.")
-                try:
-                    res = extract_with_mineru(pdf_bytes, filename=filename)
-                except Exception as me:
-                    res = extract_with_cpu_safe(pdf_bytes, filename=filename)
-        else:
+                logger.warning(f"[PDFParser] Auto opendataloader-pdf notice: {e}. Falling back to cpu safe parser.")
+                res = extract_with_mineru(pdf_bytes, filename=filename) if has_mineru else extract_with_cpu_safe(pdf_bytes, filename=filename)
+        elif has_mineru:
             try:
                 res = extract_with_mineru(pdf_bytes, filename=filename)
             except Exception as e:
-                logger.warning(f"[PDFParser] Auto MinerU notice: {e}. Falling back to opendataloader-pdf.")
-                try:
-                    res = extract_with_opendataloader(pdf_bytes, filename=filename)
-                except Exception as oe:
-                    res = extract_with_cpu_safe(pdf_bytes, filename=filename)
+                logger.warning(f"[PDFParser] Auto MinerU notice: {e}. Falling back to cpu safe parser.")
+                res = extract_with_opendataloader(pdf_bytes, filename=filename) if has_odl else extract_with_cpu_safe(pdf_bytes, filename=filename)
+        elif has_odl:
+            try:
+                res = extract_with_opendataloader(pdf_bytes, filename=filename)
+            except Exception:
+                res = extract_with_cpu_safe(pdf_bytes, filename=filename)
+        else:
+            res = extract_with_cpu_safe(pdf_bytes, filename=filename)
 
     if res:
         ast_cache.set(content_hash, res)

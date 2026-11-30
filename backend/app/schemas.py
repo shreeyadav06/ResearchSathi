@@ -169,3 +169,7 @@ class ReferenceQueryRequest(BaseModel):
     question: str = Field(..., min_length=1, max_length=10000)
     referenceIds: Optional[List[str]] = None
     topK: int = Field(8, ge=1, le=20)
+
+
+class ReferenceOrderRequest(BaseModel):
+    referenceIds: List[str] = Field(..., max_length=200)

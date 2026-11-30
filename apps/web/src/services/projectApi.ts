@@ -13,6 +13,7 @@ import {
 } from "../types/project";
 import { parsePdfClientSide } from "./pdfExtractor";
 import { compileLatexToBlobUrl } from "./latexPdfGenerator";
+import { orderItemsByIds } from "../utils/referenceOrder";
 
 function sha1Short(str: string): string {
   let hash = 0;
@@ -87,33 +88,48 @@ class ProjectApiService {
   private isBackendAlive: boolean = false;
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
+  private inFlightHealthCheck: Promise<boolean> | null = null;
+  private inFlightRefs: Record<string, Promise<ReferenceSummary[]> | undefined> = {};
 
   async checkBackendOnline(forceRefresh: boolean = false): Promise<boolean> {
     const now = Date.now();
-    const cacheTtlMs = this.isBackendAlive ? 10000 : 3000;
+    const cacheTtlMs = this.isBackendAlive ? 60000 : 3000;
     if (!forceRefresh && now - this.lastBackendCheckTime < cacheTtlMs) {
       return this.isBackendAlive;
     }
-    try {
-      const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 3500);
-      const res = await fetch(`${this.baseUrl}/health/parsers`, {
-        method: "GET",
-        signal: controller.signal
-      });
-      clearTimeout(timeoutId);
-      if (res.ok) {
-        const data = await res.json().catch(() => ({}));
-        this.isBackendAlive = data?.online !== false;
-      } else {
+    if (!forceRefresh && this.inFlightHealthCheck) {
+      return this.inFlightHealthCheck;
+    }
+    const checkPromise = (async () => {
+      try {
+        const controller = new AbortController();
+        const timeoutId = setTimeout(() => controller.abort(), 3500);
+        const res = await fetch(`${this.baseUrl}/health/parsers`, {
+          method: "GET",
+          signal: controller.signal
+        });
+        clearTimeout(timeoutId);
+        if (res.ok) {
+          const data = await res.json().catch(() => ({}));
+          this.isBackendAlive = data?.online !== false;
+        } else {
+          this.isBackendAlive = false;
+        }
+      } catch {
         this.isBackendAlive = false;
       }
-    } catch {
-      this.isBackendAlive = false;
+      this.lastBackendCheckTime = Date.now();
+      this.backendOffline = !this.isBackendAlive;
+      return this.isBackendAlive;
+    })();
+    this.inFlightHealthCheck = checkPromise;
+    try {
+      return await checkPromise;
+    } finally {
+      if (this.inFlightHealthCheck === checkPromise) {
+        this.inFlightHealthCheck = null;
+      }
     }
-    this.lastBackendCheckTime = now;
-    this.backendOffline = !this.isBackendAlive;
-    return this.isBackendAlive;
   }
 
   private async getAuthHeaders(forceRefresh: boolean = false): Promise<Record<string, string>> {
@@ -431,15 +447,56 @@ class ProjectApiService {
   }
 
   async getReferences(projectId: string): Promise<ReferenceSummary[]> {
-    try {
-      const data = await this.request<{ references: ReferenceSummary[] }>(
-        `/projects/${encodeURIComponent(projectId)}/references`
-      );
-      if (data && data.references) return data.references;
-    } catch {
-      // Backend offline, fallback to client-cached references
+    const existing = this.inFlightRefs[projectId];
+    if (existing) {
+      return existing;
     }
-    return this.getClientReferences(projectId);
+    const fetchPromise = (async () => {
+      try {
+        const data = await this.request<{ references: ReferenceSummary[] }>(
+          `/projects/${encodeURIComponent(projectId)}/references`
+        );
+        if (data && data.references) return data.references;
+      } catch {
+        // Backend offline, fallback to client-cached references
+      }
+      return this.getClientReferences(projectId);
+    })();
+    this.inFlightRefs[projectId] = fetchPromise;
+    try {
+      return await fetchPromise;
+    } finally {
+      if (this.inFlightRefs[projectId] === fetchPromise) {
+        delete this.inFlightRefs[projectId];
+      }
+    }
+  }
+
+  async reorderReferences(
+    projectId: string,
+    referenceIds: string[]
+  ): Promise<{ references: ReferenceSummary[]; bib: string }> {
+    try {
+      const data = await this.request<{ references: ReferenceSummary[]; bib: string }>(
+        `/projects/${encodeURIComponent(projectId)}/references/order`,
+        {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ referenceIds }),
+        }
+      );
+      if (data && Array.isArray(data.references)) {
+        return data;
+      }
+    } catch {
+      // Backend offline fallback: persist order locally
+    }
+    const ordered = orderItemsByIds(this.getClientReferences(projectId), referenceIds);
+    this.clientRefs[projectId] = ordered;
+    try {
+      localStorage.setItem(`rs_refs_${projectId}`, JSON.stringify(ordered));
+    } catch {}
+    return { references: ordered, bib: this.getClientManuscript(projectId).bib || "" };
   }
 
   async getReferenceDetail(projectId: string, refId: string): Promise<ReferenceDetail> {

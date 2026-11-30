@@ -631,3 +631,152 @@ def test_two_stage_publication_ieee_report_uses_full_reference_evidence_and_pres
     assert "smith2024sparse" in report["bib"] and "patel2025verify" in report["bib"]
 
 
+def test_from_scraped_fast_metadata_save_and_background_pdf_hydration():
+    import time
+    import shutil
+    import uuid
+    from unittest.mock import patch
+    from fastapi import BackgroundTasks
+    from app.ingestion.storage import get_project_dir
+    import app.state as state
+
+    pid = f"test-fast-scrape-{uuid.uuid4().hex[:8]}"
+    hdrs = _guest_headers(pid)
+    papers = [
+        {
+            "title": "Autonomous Marine Debris Collector",
+            "authors": ["Roy, A.", "Lee, K."],
+            "year": 2025,
+            "doi": "10.1000/ocean1",
+            "abstract": "Autonomous underwater vessel path planning.",
+            "pdfUrl": "https://arxiv.org/pdf/2501.00001.pdf",
+            "source": "arXiv",
+        },
+        {
+            "title": "Vision-Guided Aqua Bot",
+            "authors": ["Das, P."],
+            "year": 2024,
+            "doi": "10.1000/ocean2",
+            "abstract": "Stereo vision for coastal cleanup.",
+            "pdfUrl": "https://arxiv.org/pdf/2401.00002.pdf",
+            "source": "arXiv",
+        },
+    ]
+
+    queued_tasks = []
+
+    def _capture_task(self, func, *args, **kwargs):
+        queued_tasks.append((func, args, kwargs))
+
+    try:
+        t0 = time.perf_counter()
+        with (
+            patch.object(BackgroundTasks, "add_task", _capture_task),
+            patch.object(
+                state.scraper_bot_service.downloader,
+                "download_single",
+                side_effect=AssertionError("from-scraped must not block synchronously on remote PDF downloads"),
+            ),
+        ):
+            res = client.post(
+                f"/api/projects/{pid}/references/from-scraped",
+                json={"papers": papers, "downloadPdf": True},
+                headers=hdrs,
+            )
+        elapsed = time.perf_counter() - t0
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["count"] == 2
+        assert elapsed < 1.5, f"Expected fast <1.5s metadata response, took {elapsed:.2f}s"
+        assert "bib" in data and "@" in data["bib"]
+        assert len(queued_tasks) >= 1, "Expected background PDF hydration task to be queued"
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+def test_reference_reorder_and_delete_syncs_storage_and_bib():
+    import shutil
+    import uuid
+    from app.ingestion.storage import get_project_dir
+
+    pid = f"test-ref-ord-{uuid.uuid4().hex[:8]}"
+    hdrs = _guest_headers(pid)
+    for idx, (rid, key, title) in enumerate([
+        ("ref-1", "alpha2023first", "Alpha First Paper"),
+        ("ref-2", "beta2024second", "Beta Second Paper"),
+        ("ref-3", "gamma2025third", "Gamma Third Paper"),
+    ]):
+        save_reference(
+            pid,
+            ReferenceDetail(
+                id=rid,
+                projectId=pid,
+                filename=f"{rid}.pdf",
+                title=title,
+                authors=[key.title()],
+                year=2023 + idx,
+                abstract=f"Abstract {idx}",
+                citeKey=key,
+                status="ready",
+            ),
+        )
+
+    try:
+        ord_res = client.put(
+            f"/api/projects/{pid}/references/order",
+            json={"referenceIds": ["ref-3", "ref-1", "ref-2"]},
+            headers=hdrs,
+        )
+        assert ord_res.status_code == 200, ord_res.text
+        ordered_refs = ord_res.json().get("references") or []
+        assert [r["id"] for r in ordered_refs] == ["ref-3", "ref-1", "ref-2"]
+
+        list_res = client.get(f"/api/projects/{pid}/references", headers=hdrs)
+        assert list_res.status_code == 200
+        assert [r["id"] for r in list_res.json()["references"]] == ["ref-3", "ref-1", "ref-2"]
+
+        del_res = client.delete(f"/api/projects/{pid}/references/ref-1", headers=hdrs)
+        assert del_res.status_code == 200
+        assert "alpha2023first" not in (del_res.json().get("bib") or "")
+
+        after_del = client.get(f"/api/projects/{pid}/references", headers=hdrs).json()["references"]
+        assert [r["id"] for r in after_del] == ["ref-3", "ref-2"]
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+def test_search_papers_runs_providers_concurrently():
+    import time
+    from unittest.mock import patch
+    from app.scraper_service import AcademicScraperService
+    from scrap.scraper import ResearchPaper
+
+    svc = AcademicScraperService()
+
+    def _slow_obj(label):
+        def _fn(query, limit=3, start_year=None, end_year=None):
+            time.sleep(0.30)
+            return [ResearchPaper(title=f"{label} Paper", authors=["A."], year=2025, venue=label, abstract="abs", source=label)]
+        return _fn
+
+    def _slow_dict(label):
+        def _fn(query, limit=3, start_year=None, end_year=None):
+            time.sleep(0.30)
+            return [{"title": f"{label} Dict", "authors": ["B."], "year": 2025, "venue": label, "abstract": "abs", "source": label}]
+        return _fn
+
+    with (
+        patch.object(svc.arxiv, "search", side_effect=_slow_obj("arXiv")),
+        patch("app.scraper_service._search_openalex", side_effect=_slow_dict("OpenAlex")),
+        patch("app.scraper_service._search_crossref", side_effect=_slow_dict("Crossref")),
+        patch.object(svc.semantic_scholar, "search", side_effect=_slow_obj("S2")),
+        patch.object(svc.google_scholar, "search", return_value=[]),
+    ):
+        t0 = time.perf_counter()
+        out = svc.search_papers("ocean cleaner robot", source="all", limit=6)
+        elapsed = time.perf_counter() - t0
+        assert len(out) >= 4
+        assert elapsed < 0.85, f"Expected parallel provider search (<0.85s << 1.2s sequential), took {elapsed:.2f}s"
+
+
+

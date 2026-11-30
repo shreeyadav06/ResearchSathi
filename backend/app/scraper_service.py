@@ -207,22 +207,35 @@ class AcademicScraperService:
                 raw_items.append(d)
 
         if src == "all":
-            per_source = max(3, (capped_limit + 2) // 3)
-            for fn in (
-                lambda: _collect_objs(self.arxiv.search(query, limit=per_source, start_year=start_year, end_year=end_year)),
-                lambda: raw_items.extend(_search_openalex(query, limit=per_source, start_year=start_year, end_year=end_year)),
-                lambda: raw_items.extend(_search_crossref(query, limit=per_source, start_year=start_year, end_year=end_year)),
-                lambda: _collect_objs(self.semantic_scholar.search(query, limit=per_source, start_year=start_year, end_year=end_year)),
-            ):
-                try:
-                    fn()
-                except Exception as e:
-                    print(f"[ScraperService] Source search note: {e}")
+            from concurrent.futures import ThreadPoolExecutor
 
-            if len(raw_items) < capped_limit:
+            per_source = max(3, (capped_limit + 2) // 3)
+
+            def _fetch_arxiv() -> List[Dict[str, Any]]:
+                return [{**p.to_dict(), "has_pdf": p.has_pdf} for p in self.arxiv.search(query, limit=per_source, start_year=start_year, end_year=end_year)]
+
+            def _fetch_s2() -> List[Dict[str, Any]]:
+                return [{**p.to_dict(), "has_pdf": p.has_pdf} for p in self.semantic_scholar.search(query, limit=per_source, start_year=start_year, end_year=end_year)]
+
+            providers = [
+                _fetch_arxiv,
+                lambda: _search_openalex(query, limit=per_source, start_year=start_year, end_year=end_year),
+                lambda: _search_crossref(query, limit=per_source, start_year=start_year, end_year=end_year),
+                _fetch_s2,
+            ]
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                futures = [pool.submit(fn) for fn in providers]
+                for fut in futures:
+                    try:
+                        res_list = fut.result(timeout=12)
+                        if isinstance(res_list, list):
+                            raw_items.extend(res_list)
+                    except Exception as e:
+                        print(f"[ScraperService] Source search note: {e}")
+
+            if not raw_items:
                 try:
-                    rem = max(1, capped_limit - len(raw_items))
-                    _collect_objs(self.google_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
+                    _collect_objs(self.google_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
                 except Exception as e:
                     print(f"[ScraperService] Google Scholar search note: {e}")
         else:
@@ -262,6 +275,7 @@ class AcademicScraperService:
         translator=None,
         download_pdf: bool = True,
         owner_id: str = "",
+        index_retriever: bool = True,
     ) -> Dict[str, Any]:
         """
         Downloads the open-access PDF for a scraped paper (if available and requested)
@@ -391,7 +405,7 @@ class AcademicScraperService:
         except Exception:
             pass
 
-        if retriever_service is not None:
+        if index_retriever and retriever_service is not None:
             try:
                 retriever_service.index_paper(doc_id, paper_data["sections"], paper_metadata=paper_data)
             except Exception as e:
@@ -408,6 +422,7 @@ class AcademicScraperService:
         translator=None,
         download_pdf: bool = True,
         owner_id: str = "",
+        index_retriever: bool = True,
     ) -> Dict[str, Any]:
         """
         Persists a scraped paper into workspace project references (`data/projects/{pid}/references/`)
@@ -455,6 +470,7 @@ class AcademicScraperService:
             translator=translator,
             download_pdf=can_fetch_pdf,
             owner_id=owner_id,
+            index_retriever=index_retriever,
         )
 
         pdf_bytes: Optional[bytes] = None
@@ -518,7 +534,7 @@ class AcademicScraperService:
             sections=secs,
         )
         save_reference(clean_pid, ref_detail, pdf_bytes=pdf_bytes)
-        if retriever_service is not None and secs:
+        if index_retriever and retriever_service is not None and secs:
             try:
                 retriever_service.index_paper(
                     ref_id,
@@ -537,6 +553,119 @@ class AcademicScraperService:
             "deduplicated": False,
             "downloadedPdf": bool(pdf_bytes),
         }
+
+    def hydrate_scraped_reference_pdf(
+        self,
+        project_id: str,
+        ref_id: str,
+        paper_dict: Dict[str, Any],
+        paper_database: Optional[Dict[str, Dict[str, Any]]] = None,
+        retriever_service=None,
+        translator=None,
+        owner_id: str = "",
+    ) -> bool:
+        """
+        Downloads and parses the open-access PDF for a previously fast-saved reference in
+        the background, upgrading stored PDF bytes, extracted sections, and retriever vectors.
+        """
+        from app.ingestion.schema import ReferenceBlock, ReferenceCounts
+        from app.ingestion.storage import get_reference_detail, save_reference
+
+        clean_pid = sanitize_identifier(project_id)
+        detail = get_reference_detail(clean_pid, ref_id)
+        if not detail:
+            return False
+
+        pdf_url = str(paper_dict.get("pdf_url") or paper_dict.get("pdfUrl") or "").strip()
+        if not pdf_url or not is_ssrf_safe_url(pdf_url):
+            if retriever_service is not None and detail.sections:
+                try:
+                    retriever_service.index_paper(
+                        ref_id,
+                        detail.sections,
+                        paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
+                    )
+                except Exception:
+                    pass
+            return False
+
+        rp = ResearchPaper(
+            title=detail.title,
+            authors=detail.authors,
+            year=detail.year or 2026,
+            venue=str(paper_dict.get("venue") or paper_dict.get("source") or "arXiv"),
+            abstract=detail.abstract,
+            citations=paper_dict.get("citations"),
+            paper_url=str(paper_dict.get("paper_url") or paper_dict.get("paperUrl") or ""),
+            pdf_url=pdf_url,
+            source=str(paper_dict.get("source") or "arXiv"),
+        )
+        ok, path_or_err, _ = self.downloader.download_single(rp)
+        if not ok or not os.path.exists(path_or_err):
+            if retriever_service is not None and detail.sections:
+                try:
+                    retriever_service.index_paper(
+                        ref_id,
+                        detail.sections,
+                        paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
+                    )
+                except Exception:
+                    pass
+            return False
+
+        with open(path_or_err, "rb") as f:
+            pdf_bytes = f.read()
+        parsed = extract_metadata_and_text(pdf_bytes, filename=os.path.basename(path_or_err), technique="auto")
+        parsed = enrich_multilingual_paper(parsed, translator=translator)
+        secs = parsed.get("sections") or detail.sections or []
+        blocks = [
+            ReferenceBlock(
+                id=f"blk-{i + 1}",
+                type="text",
+                page=int(s.get("page") or 1),
+                section=str(s.get("label") or s.get("title") or "Body"),
+                text=str(s.get("translated_content") or s.get("content") or ""),
+            )
+            for i, s in enumerate(secs)
+            if (s.get("translated_content") or s.get("content") or "").strip()
+        ]
+        detail.sections = secs
+        detail.blocks = blocks
+        detail.totalPages = int(parsed.get("totalPages") or detail.totalPages or 1)
+        detail.languages = parsed.get("languages") or detail.languages or ["EN"]
+        detail.counts = ReferenceCounts(
+            tables=sum(len(s.get("tables") or []) for s in secs),
+        )
+        detail.fileUrl = f"/api/projects/{clean_pid}/references/{ref_id}/file"
+        save_reference(clean_pid, detail, pdf_bytes=pdf_bytes)
+
+        if paper_database is not None:
+            paper_database[ref_id] = {
+                "id": ref_id,
+                "projectId": clean_pid,
+                "title": detail.title,
+                "author": ", ".join(detail.authors),
+                "authors": detail.authors,
+                "year": detail.year or 2026,
+                "doi": detail.doi or "",
+                "abstract": detail.abstract,
+                "translated_abstract": detail.abstract,
+                "sections": secs,
+                "languages": detail.languages,
+                "citeKey": detail.citeKey,
+                "localFilePath": path_or_err,
+                "owner_id": owner_id,
+            }
+        if retriever_service is not None and secs:
+            try:
+                retriever_service.index_paper(
+                    ref_id,
+                    secs,
+                    paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
+                )
+            except Exception:
+                pass
+        return True
 
     def export_scraped_results(self, papers_dicts: List[Dict[str, Any]], fmt: str = "json") -> str:
         """Exports scraped papers via Exporter to CSV or JSON in ./data/papers/."""

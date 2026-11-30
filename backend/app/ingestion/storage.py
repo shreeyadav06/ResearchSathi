@@ -70,6 +70,36 @@ def get_reference_detail(project_id: str, ref_id: str) -> Optional[ReferenceDeta
         return None
 
 
+def get_reference_order_path(project_id: str) -> str:
+    return os.path.join(get_references_dir(project_id), "order.json")
+
+
+def load_reference_order(project_id: str) -> List[str]:
+    path = get_reference_order_path(project_id)
+    if not os.path.exists(path):
+        return []
+    try:
+        with open(path, "r", encoding="utf-8") as f:
+            data = json.load(f)
+        if isinstance(data, list):
+            return [str(x) for x in data if x]
+    except Exception:
+        pass
+    return []
+
+
+def save_reference_order(project_id: str, ordered_ids: List[str]) -> List[str]:
+    clean = []
+    seen = set()
+    for rid in ordered_ids or []:
+        s = str(rid or "").strip()
+        if s and s not in seen:
+            seen.add(s)
+            clean.append(s)
+    atomic_write_text(get_reference_order_path(project_id), json.dumps(clean, indent=2))
+    return clean
+
+
 def list_project_references(project_id: str) -> List[ReferenceSummary]:
     rdir = get_references_dir(project_id)
     summaries: List[ReferenceSummary] = []
@@ -91,8 +121,12 @@ def list_project_references(project_id: str) -> List[ReferenceSummary]:
             except Exception as e:
                 print(f"[Storage] Error reading summary for {rid}: {e}")
 
-    # Sort descending by creation date
+    # Sort descending by creation date, then apply explicit user order if persisted
     summaries.sort(key=lambda x: x.createdAt, reverse=True)
+    explicit_order = load_reference_order(project_id)
+    if explicit_order:
+        rank = {rid: idx for idx, rid in enumerate(explicit_order)}
+        summaries.sort(key=lambda x: (0, rank[x.id]) if x.id in rank else (1, 0))
     return summaries
 
 
@@ -101,6 +135,9 @@ def delete_reference(project_id: str, ref_id: str) -> bool:
     if os.path.exists(rdir):
         try:
             shutil.rmtree(rdir)
+            order = load_reference_order(project_id)
+            if ref_id in order:
+                save_reference_order(project_id, [rid for rid in order if rid != ref_id])
             return True
         except Exception as e:
             print(f"[Storage] Failed to delete reference {ref_id}: {e}")

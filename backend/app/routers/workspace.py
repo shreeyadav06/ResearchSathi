@@ -7,7 +7,8 @@ import json
 import time
 import logging
 from typing import List, Dict, Any, Optional
-from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
+from concurrent.futures import ThreadPoolExecutor
+from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth import require_workspace_user
@@ -18,6 +19,7 @@ from app.ingestion.storage import (
     list_project_references,
     get_reference_detail,
     delete_reference,
+    save_reference_order,
     get_ref_pdf_path,
     get_ref_assets_dir,
     get_project_dir
@@ -26,7 +28,10 @@ from app.ingestion.jobs import create_job, get_job, get_job_owner, update_job, r
 from app.latex_compiler import compile_manuscript
 from app.manuscript_manager import (
     ensure_reference_entries,
+    get_manuscript_bib_path,
     get_or_create_manuscript,
+    merge_bib,
+    parse_bib_entries,
     update_manuscript,
     generate_project_bib
 )
@@ -41,6 +46,7 @@ from app.schemas import (
     AiEditRequest,
     AiChatRequest,
     GenerateReportJobRequest,
+    ReferenceOrderRequest,
     ReferenceQueryRequest,
     ScrapedReferencesImportRequest,
 )
@@ -201,16 +207,73 @@ def get_project_references(pid: str, user: Dict[str, Any] = Depends(require_work
     return {"references": refs}
 
 
+@router.put("/api/projects/{pid}/references/order")
+def reorder_project_references(
+    pid: str,
+    payload: ReferenceOrderRequest,
+    user: Dict[str, Any] = Depends(require_workspace_user),
+):
+    """Persists custom reference ordering and regenerates refs.bib in the new order."""
+    clean_pid = _resolve_owned_project_id(pid, user)
+    save_reference_order(clean_pid, payload.referenceIds)
+    ordered_refs = list_project_references(clean_pid)
+    bib_path = get_manuscript_bib_path(clean_pid)
+    existing_bib = ""
+    if os.path.exists(bib_path):
+        try:
+            with open(bib_path, "r", encoding="utf-8") as f:
+                existing_bib = f.read()
+        except OSError:
+            existing_bib = ""
+    new_bib = merge_bib(existing_bib, generate_project_bib(clean_pid))
+    if os.path.exists(bib_path):
+        try:
+            atomic_write_text(bib_path, new_bib)
+        except OSError:
+            pass
+    return {"references": ordered_refs, "bib": new_bib}
+
+
+def _hydrate_scraped_refs_background(
+    project_id: str,
+    items: List[tuple],
+    owner_id: str,
+) -> None:
+    """Downloads open-access PDFs and parses full layout chunks in the background."""
+    def _one(pair):
+        rid, paper = pair
+        try:
+            state.scraper_bot_service.hydrate_scraped_reference_pdf(
+                project_id=project_id,
+                ref_id=rid,
+                paper_dict=paper,
+                paper_database=state.PAPER_DATABASE,
+                retriever_service=state.retriever_service,
+                translator=state.translator_service,
+                owner_id=owner_id,
+            )
+        except Exception as exc:
+            logging.getLogger(__name__).warning(f"[BackgroundHydration] {rid} note: {exc}")
+
+    with ThreadPoolExecutor(max_workers=3) as pool:
+        list(pool.map(_one, items))
+
+
 @router.post("/api/projects/{pid}/references/from-scraped")
 def import_scraped_references_to_project(
     pid: str,
     payload: ScrapedReferencesImportRequest,
+    background_tasks: BackgroundTasks,
     user: Dict[str, Any] = Depends(require_workspace_user),
 ):
-    """Persists scraped papers directly into project references and updates refs.bib."""
+    """
+    Fast metadata + abstract + BibTeX persistence (<150ms) for scraped papers,
+    queueing full PDF downloads and chunk indexing cleanly in background tasks.
+    """
     clean_pid = _resolve_owned_project_id(pid, user)
     uid = str(user.get("uid") or "")
     saved_refs: List[Dict[str, Any]] = []
+    hydration_items: List[tuple] = []
     synced_bib = ""
     for paper in payload.papers:
         if not isinstance(paper, dict):
@@ -221,19 +284,26 @@ def import_scraped_references_to_project(
             paper_database=state.PAPER_DATABASE,
             retriever_service=state.retriever_service,
             translator=state.translator_service,
-            download_pdf=payload.downloadPdf,
+            download_pdf=False,
             owner_id=uid,
+            index_retriever=False,
         )
-        if ing.get("reference"):
-            saved_refs.append(ing["reference"])
+        ref_obj = ing.get("reference")
+        if ref_obj:
+            saved_refs.append(ref_obj)
+            if payload.downloadPdf and not ing.get("deduplicated"):
+                hydration_items.append((ref_obj["id"], dict(paper)))
         if ing.get("bib"):
             synced_bib = ing["bib"]
+    if payload.downloadPdf and hydration_items:
+        background_tasks.add_task(_hydrate_scraped_refs_background, clean_pid, hydration_items, uid)
     if not synced_bib:
         synced_bib = ensure_reference_entries(clean_pid, None)
     return {
         "references": saved_refs,
         "bib": synced_bib,
         "count": len(saved_refs),
+        "hydratingCount": len(hydration_items),
     }
 
 
@@ -305,12 +375,33 @@ def get_project_reference_asset(
 def remove_project_reference(pid: str, rid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
+    existing_detail = get_reference_detail(clean_pid, clean_rid)
+    removed_key = existing_detail.citeKey if existing_detail else ""
     ok = delete_reference(clean_pid, clean_rid)
     if not ok:
         raise HTTPException(status_code=404, detail="Reference could not be deleted or not found.")
     if clean_rid in state.PAPER_DATABASE:
         del state.PAPER_DATABASE[clean_rid]
-    return {"ok": True}
+
+    bib_path = get_manuscript_bib_path(clean_pid)
+    existing_bib = ""
+    if os.path.exists(bib_path):
+        try:
+            with open(bib_path, "r", encoding="utf-8") as f:
+                existing_bib = f.read()
+        except OSError:
+            existing_bib = ""
+    if removed_key and existing_bib:
+        entries = parse_bib_entries(existing_bib)
+        entries.pop(removed_key, None)
+        existing_bib = "\n".join(entries.values())
+    new_bib = merge_bib(existing_bib, generate_project_bib(clean_pid))
+    if os.path.exists(bib_path):
+        try:
+            atomic_write_text(bib_path, new_bib)
+        except OSError:
+            pass
+    return {"ok": True, "bib": new_bib}
 
 
 @router.get("/api/projects/{pid}/manuscript")

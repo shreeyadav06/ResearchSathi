@@ -413,5 +413,38 @@ check(
   "cross-lingual-model-evaluation/page.tsx uses tabular-nums, calm neutral/teal accents, and honest Reference baseline provenance"
 );
 
+// 16. Reference Delete/Reorder & Performance Waterfalls Eliminated
+const refOrderPath = path.join(WEB_ROOT, "src/utils/referenceOrder.ts");
+check(fs.existsSync(refOrderPath), "Shared src/utils/referenceOrder.ts helper exists for chatbot reference reordering");
+
+const pkgJsonSrc = fs.readFileSync(path.join(WEB_ROOT, "package.json"), "utf-8");
+check(
+  pkgJsonSrc.includes("--turbopack") && nextCfgSrc.includes("optimizePackageImports"),
+  "Next.js dev script uses --turbopack and next.config.mjs optimizes heavy package imports"
+);
+check(
+  authTsSrc.includes("inFlightAuthSync") && projectApiSrc.includes("inFlightHealthCheck") && projectApiSrc.includes("inFlightRefs"),
+  "auth.ts and projectApi.ts deduplicate concurrent auth/health/reference requests"
+);
+check(
+  overleafWsSrc.includes("bootstrappedKeyRef") && overleafWsSrc.includes("user?.id"),
+  "OverleafWorkspace deduplicates workspace/manuscript/reference initial fetches across auth state refresh"
+);
+check(
+  overleafCopilotSrc.includes("deleteReference") &&
+  overleafCopilotSrc.includes("reorderReferences") &&
+  overleafCopilotSrc.includes("Remove reference") &&
+  overleafCopilotSrc.includes("Move reference up") &&
+  overleafCopilotSrc.includes("mergeReferences"),
+  "OverleafCopilot supports deleting, reordering, and zero-refetch merging of reference papers"
+);
+check(
+  chatbotSrc.includes("reorderItems") &&
+  chatbotSrc.includes("deleteReference") &&
+  chatbotSrc.includes("Remove reference") &&
+  chatbotSrc.includes("Move reference up"),
+  "ChatbotDrawer supports deleting and reordering reference papers"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -138,10 +138,11 @@ export const OverleafWorkspace: React.FC = () => {
 
   const [readingListCount, setReadingListCount] = useState<number>(0);
   const [workspaceDisplayTitle, setWorkspaceDisplayTitle] = useState<string>("");
+  const bootstrappedKeyRef = useRef<string>("");
 
   // Extract project ID from URL if available & load once auth session is ready
   useEffect(() => {
-    if (!user) return;
+    if (!user?.id) return;
     let cancelled = false;
     const uid = getCurrentFirebaseUid() || user.id;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
@@ -151,6 +152,12 @@ export const OverleafWorkspace: React.FC = () => {
       pid = localList[0].id;
     }
     const resolvedPid = pid || "manuscript";
+    const bootKey = `${uid}:${resolvedPid}`;
+    if (bootstrappedKeyRef.current === bootKey && useManuscriptStore.getState().source) {
+      return;
+    }
+    bootstrappedKeyRef.current = bootKey;
+
     const matchedWs = localList.find((w) => w.id === resolvedPid);
     setWorkspaceDisplayTitle(matchedWs?.title || resolvedPid);
 
@@ -166,13 +173,14 @@ export const OverleafWorkspace: React.FC = () => {
     } catch {}
 
     const loadWorkspace = async () => {
-      await syncAuthHeadersAsync(!user.apiToken);
+      if (!user.apiToken) {
+        await syncAuthHeadersAsync(false);
+      }
       if (cancelled) return;
       const alreadySame = useManuscriptStore.getState().projectId === resolvedPid;
       setProjectId(resolvedPid);
       if (alreadySame) {
-        await loadManuscript(resolvedPid);
-        await loadReferences();
+        await Promise.all([loadManuscript(resolvedPid), loadReferences()]);
       }
     };
     loadWorkspace();
@@ -180,7 +188,7 @@ export const OverleafWorkspace: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [user, setProjectId, loadManuscript, loadReferences]);
+  }, [user?.id, user?.apiToken, setProjectId, loadManuscript, loadReferences]);
 
   // Auto-reset to 50/50 equal halves whenever a reference is selected or parsed
   useEffect(() => {

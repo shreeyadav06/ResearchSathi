@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { projectApi, DEFAULT_MANUSCRIPT_SOURCE } from "../services/projectApi";
 import { latexToSections } from "../utils/latexSync";
+import { reorderItems } from "../utils/referenceOrder";
 import {
   CompileDiagnostic,
   AiEditResponse,
@@ -59,6 +60,8 @@ interface ManuscriptState {
   rejectPendingPatch: () => void;
 
   loadReferences: () => Promise<void>;
+  mergeReferences: (incomingRefs: ReferenceSummary[]) => void;
+  reorderReferences: (fromIndex: number, toIndex: number) => Promise<void>;
   selectReference: (refId: string | null) => Promise<void>;
   deleteReference: (refId: string) => Promise<void>;
   ensureCitationInBib: (ref: ReferenceSummary) => string;
@@ -503,6 +506,40 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     }
   },
 
+  mergeReferences: (incomingRefs: ReferenceSummary[]) => {
+    if (!Array.isArray(incomingRefs) || incomingRefs.length === 0) return;
+    set((state) => {
+      const merged = [...state.references];
+      for (const item of incomingRefs) {
+        const idx = merged.findIndex((r) => r.id === item.id);
+        if (idx >= 0) {
+          merged[idx] = item;
+        } else {
+          merged.push(item);
+        }
+      }
+      return { references: merged };
+    });
+  },
+
+  reorderReferences: async (fromIndex: number, toIndex: number) => {
+    const { projectId, references } = get();
+    const reordered = reorderItems(references, fromIndex, toIndex);
+    if (reordered === references) return;
+    set({ references: reordered });
+    try {
+      const res = await projectApi.reorderReferences(
+        projectId,
+        reordered.map((r) => r.id)
+      );
+      if (res.bib) {
+        get().updateBib(res.bib, true);
+      }
+    } catch (err) {
+      console.warn("[ManuscriptStore] reorderReferences error:", err);
+    }
+  },
+
   selectReference: async (refId: string | null) => {
     const { projectId } = get();
     if (!refId) {
@@ -519,13 +556,21 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   },
 
   deleteReference: async (refId: string) => {
-    const { projectId } = get();
+    const { projectId, references, bib, selectedReferenceId } = get();
+    const target = references.find((r) => r.id === refId);
+    const nextRefs = references.filter((r) => r.id !== refId);
+    set({
+      references: nextRefs,
+      ...(selectedReferenceId === refId ? { selectedReferenceId: null, activeReferenceDetail: null } : {}),
+    });
+    if (target?.citeKey && bib) {
+      const escKey = target.citeKey.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const entryRe = new RegExp(`(?:^|\\n)@\\w+\\s*\\{\\s*${escKey}\\s*,[\\s\\S]*?(?=\\n@\\w+\\s*\\{|$)`, "g");
+      const prunedBib = bib.replace(entryRe, "").trim();
+      get().updateBib(prunedBib ? `${prunedBib}\n` : "", true);
+    }
     try {
       await projectApi.deleteReference(projectId, refId);
-      await get().loadReferences();
-      if (get().selectedReferenceId === refId) {
-        set({ selectedReferenceId: null, activeReferenceDetail: null });
-      }
     } catch (err) {
       console.warn("[ManuscriptStore] deleteReference error:", err);
     }

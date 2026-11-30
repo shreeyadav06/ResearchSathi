@@ -16,6 +16,9 @@ import {
   BookmarkPlus,
   Check,
   ChevronDown,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
 } from "lucide-react";
 import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { CitationReference } from "@/types/project";
@@ -47,6 +50,9 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     source,
     references,
     loadReferences,
+    mergeReferences,
+    reorderReferences,
+    deleteReference,
     setPendingPatch,
     mergeBib,
     selectReference
@@ -69,6 +75,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   const [selectedRefIds, setSelectedRefIds] = useState<string[]>([]);
   const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
   const [savedCardKeys, setSavedCardKeys] = useState<Record<string, boolean>>({});
+  const [savingCardKeys, setSavingCardKeys] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
 
@@ -104,19 +111,33 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     return () => window.removeEventListener("rs:ask-copilot", onAskCopilot as EventListener);
   }, [isOpen, onToggle]);
 
+  const getOrderedSelectedIds = () =>
+    references.filter((r) => selectedRefIds.includes(r.id)).map((r) => r.id);
+
   const getSelectedInlineRefs = () =>
     references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id));
 
   const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
     if (!papers || papers.length === 0) return;
+    const targetKeys = papers.map((p, idx) => `${cardPrefix}-${p?.title || idx}`);
+    setSavingCardKeys((prev) => {
+      const next = { ...prev };
+      targetKeys.forEach((k) => {
+        next[k] = true;
+      });
+      return next;
+    });
     try {
       const res = await projectApi.importScrapedReferences(projectId, papers, true);
       if (res.bib) mergeBib(res.bib);
-      await loadReferences();
+      if (Array.isArray(res.references) && res.references.length > 0) {
+        mergeReferences(res.references);
+        setSelectedRefIds((prev) => Array.from(new Set([...prev, ...res.references.map((r) => r.id)])));
+      }
       setSavedCardKeys((prev) => {
         const next = { ...prev };
-        papers.forEach((p, idx) => {
-          next[`${cardPrefix}-${p?.title || idx}`] = true;
+        targetKeys.forEach((k) => {
+          next[k] = true;
         });
         return next;
       });
@@ -138,6 +159,14 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           text: `Could not save reference: ${err?.message || "Unknown error"}`,
         },
       ]);
+    } finally {
+      setSavingCardKeys((prev) => {
+        const next = { ...prev };
+        targetKeys.forEach((k) => {
+          delete next[k];
+        });
+        return next;
+      });
     }
   };
 
@@ -252,13 +281,14 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     setIsTyping(true);
 
     try {
+      const orderedIds = getOrderedSelectedIds();
       const inlineRefs = getSelectedInlineRefs();
       const resp = await projectApi.aiChat(
         projectId,
         textToSend,
         source,
         currentSelection,
-        selectedRefIds.length > 0 ? selectedRefIds : undefined,
+        orderedIds.length > 0 ? orderedIds : undefined,
         inlineRefs.length > 0 ? inlineRefs : undefined
       );
 
@@ -266,7 +296,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         mergeBib(resp.bib);
       }
       if (Array.isArray(resp.savedReferences) && resp.savedReferences.length > 0) {
-        loadReferences().catch(() => {});
+        mergeReferences(resp.savedReferences);
       }
 
       const aiMsg: Message = {
@@ -288,7 +318,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           projectId,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
-          resp.action.referenceIds || (selectedRefIds.length > 0 ? selectedRefIds : undefined),
+          resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),
           resp.action.inlineReferences || (inlineRefs.length > 0 ? inlineRefs : undefined)
         );
         const jobId = job.id || (job as any).jobId;
@@ -319,7 +349,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           projectId,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
-          resp.action.referenceIds || (selectedRefIds.length > 0 ? selectedRefIds : undefined),
+          resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),
           resp.action.inlineReferences || (inlineRefs.length > 0 ? inlineRefs : undefined)
         );
         const jobId = job.id || (job as any).jobId;
@@ -429,6 +459,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
                 {m.scrapedPapers.slice(0, 6).map((p: any, idx: number) => {
                   const cardKey = `${m.id}-${p?.title || idx}`;
                   const isSaved = Boolean(savedCardKeys[cardKey]);
+                  const isSaving = Boolean(savingCardKeys[cardKey]);
                   const authorLabel = Array.isArray(p?.authors)
                     ? p.authors.slice(0, 2).map((a: any) => (typeof a === "string" ? a : a?.name)).filter(Boolean).join(", ")
                     : p?.author || "Author";
@@ -440,11 +471,12 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
                       </div>
                       <button
                         type="button"
+                        disabled={isSaving}
                         onClick={() => handleSaveScrapedPapers([p], m.id)}
                         className={`ol-scrape-save-btn ${isSaved ? "saved" : ""}`}
                       >
-                        {isSaved ? <Check size={11} /> : <BookmarkPlus size={11} />}
-                        <span>{isSaved ? "Saved as Reference" : "Save as Reference"}</span>
+                        {isSaving ? <Loader2 size={11} className="spin" /> : isSaved ? <Check size={11} /> : <BookmarkPlus size={11} />}
+                        <span>{isSaving ? "Saving..." : isSaved ? "Saved as Reference" : "Save as Reference"}</span>
                       </button>
                     </div>
                   );
@@ -529,27 +561,65 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               No reference PDFs indexed yet. Upload a PDF or scrape papers above.
             </div>
           ) : (
-            <div style={{ maxHeight: "110px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px" }}>
-              {references.map((r) => {
+            <div style={{ maxHeight: "140px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "3px" }}>
+              {references.map((r, idx) => {
                 const checked = selectedRefIds.includes(r.id);
                 return (
-                  <label
-                    key={r.id}
-                    style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", color: "var(--ol-text-primary)", cursor: "pointer" }}
-                  >
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelectedRefIds((prev) =>
-                          prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
-                        )
-                      }
-                    />
-                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-                      {r.title} ({r.citeKey})
-                    </span>
-                  </label>
+                  <div key={r.id} className="ol-ref-picker-row">
+                    <label
+                      style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", color: "var(--ol-text-primary)", cursor: "pointer", minWidth: 0, flex: 1 }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedRefIds((prev) =>
+                            prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
+                          )
+                        }
+                      />
+                      <span style={{ fontSize: "9.5px", color: "var(--ol-text-muted)", flexShrink: 0 }}>
+                        {idx + 1}.
+                      </span>
+                      <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                        {r.title} ({r.citeKey})
+                      </span>
+                    </label>
+                    <div className="ol-ref-row-actions">
+                      <button
+                        type="button"
+                        className="ol-ref-row-btn"
+                        disabled={idx === 0}
+                        onClick={() => reorderReferences(idx, idx - 1)}
+                        title="Move reference up"
+                        aria-label={`Move reference up: ${r.title}`}
+                      >
+                        <ArrowUp size={10} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ol-ref-row-btn"
+                        disabled={idx === references.length - 1}
+                        onClick={() => reorderReferences(idx, idx + 1)}
+                        title="Move reference down"
+                        aria-label={`Move reference down: ${r.title}`}
+                      >
+                        <ArrowDown size={10} />
+                      </button>
+                      <button
+                        type="button"
+                        className="ol-ref-row-btn danger"
+                        onClick={() => {
+                          setSelectedRefIds((prev) => prev.filter((id) => id !== r.id));
+                          deleteReference(r.id);
+                        }}
+                        title="Remove reference"
+                        aria-label={`Remove reference: ${r.title}`}
+                      >
+                        <Trash2 size={10} />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
             </div>

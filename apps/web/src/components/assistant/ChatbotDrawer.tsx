@@ -20,8 +20,12 @@ import {
   Upload,
   BookmarkPlus,
   ChevronDown,
+  ArrowUp,
+  ArrowDown,
+  Trash2,
 } from "lucide-react";
 import { sectionsToLatex } from "@/utils/latexSync";
+import { reorderItems } from "@/utils/referenceOrder";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
@@ -78,7 +82,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   widthPx,
 }) => {
   const router = useRouter();
-  const { addToReadingList, openReadingList, readingListPapers, currentWorkspaceId } = useWorkspace();
+  const { addToReadingList, openReadingList, readingListPapers, currentWorkspaceId, toggleReadingList, reorderReadingList } = useWorkspace();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
@@ -99,6 +103,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   const [showRefPicker, setShowRefPicker] = useState(false);
   const [isUploadingPdf, setIsUploadingPdf] = useState(false);
   const [savedCardKeys, setSavedCardKeys] = useState<Record<string, boolean>>({});
+  const [savingCardKeys, setSavingCardKeys] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pdfUploadInputRef = useRef<HTMLInputElement>(null);
 
@@ -194,22 +199,63 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
   const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
     if (!papers || papers.length === 0) return;
-    papers.forEach((p, idx) => addToReadingList(toReadingListPaper(p, idx)));
-    const imported = await projectApi.importScrapedReferences(activeProjectId, papers, true);
-    const updatedRefs = await projectApi.getReferences(activeProjectId).catch(() => projectRefs);
-    if (Array.isArray(updatedRefs)) {
-      setProjectRefs(updatedRefs);
-      const newIds = imported.references.map((r) => r.id);
-      setSelectedRefIds((prev) => Array.from(new Set([...prev, ...newIds])));
-    }
-    setSavedCardKeys((prev) => {
+    const targetKeys = papers.map((p, idx) => `${cardPrefix}-${p?.title || idx}`);
+    setSavingCardKeys((prev) => {
       const next = { ...prev };
-      papers.forEach((p, idx) => {
-        next[`${cardPrefix}-${p?.title || idx}`] = true;
+      targetKeys.forEach((k) => {
+        next[k] = true;
       });
       return next;
     });
-    openReadingList();
+    papers.forEach((p, idx) => addToReadingList(toReadingListPaper(p, idx)));
+    try {
+      const imported = await projectApi.importScrapedReferences(activeProjectId, papers, true);
+      if (Array.isArray(imported.references) && imported.references.length > 0) {
+        setProjectRefs((prev) => {
+          const merged = [...prev];
+          for (const item of imported.references) {
+            const existingIdx = merged.findIndex((r) => r.id === item.id);
+            if (existingIdx >= 0) merged[existingIdx] = item;
+            else merged.push(item);
+          }
+          return merged;
+        });
+        const newIds = imported.references.map((r) => r.id);
+        setSelectedRefIds((prev) => Array.from(new Set([...prev, ...newIds])));
+      }
+      setSavedCardKeys((prev) => {
+        const next = { ...prev };
+        targetKeys.forEach((k) => {
+          next[k] = true;
+        });
+        return next;
+      });
+      openReadingList();
+    } finally {
+      setSavingCardKeys((prev) => {
+        const next = { ...prev };
+        targetKeys.forEach((k) => {
+          delete next[k];
+        });
+        return next;
+      });
+    }
+  };
+
+  const handleReorderProjectRef = async (fromIndex: number, toIndex: number) => {
+    const next = reorderItems(projectRefs, fromIndex, toIndex);
+    if (next === projectRefs) return;
+    setProjectRefs(next);
+    await projectApi.reorderReferences(
+      activeProjectId,
+      next.map((r) => r.id)
+    ).catch(() => {});
+  };
+
+  const handleDeleteProjectRef = async (refId: string) => {
+    setProjectRefs((prev) => prev.filter((r) => r.id !== refId));
+    setSelectedRefIds((prev) => prev.filter((id) => id !== refId));
+    await projectApi.deleteReference(activeProjectId, refId).catch(() => {});
   };
 
   const handleRunWebScrape = async (customQuery?: string) => {
@@ -341,6 +387,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         sessionId === "default-session" && activeUser?.id
           ? `default-${activeUser.id.replace(/[^a-zA-Z0-9_-]/g, "")}`
           : sessionId;
+      const orderedSelectedIds = projectRefs
+        .filter((r) => selectedRefIds.includes(r.id))
+        .map((r) => r.id);
       const inlineReferences = (readingListPapers || []).map((p) => ({
         id: p.id,
         title: p.title,
@@ -361,7 +410,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           documentId: activePaper?.id || "all",
           sessionId: effectiveSessionId,
           projectId: activeProjectId,
-          referenceIds: selectedRefIds.length > 0 ? selectedRefIds : undefined,
+          referenceIds: orderedSelectedIds.length > 0 ? orderedSelectedIds : undefined,
           inlineReferences: inlineReferences.length > 0 ? inlineReferences : undefined,
           mode: "qa",
           documentContext: activePaper
@@ -628,6 +677,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   {m.scrapedPapers.slice(0, 6).map((p: any, idx: number) => {
                     const cardKey = `${m.id}-${p?.title || idx}`;
                     const isSaved = Boolean(savedCardKeys[cardKey]);
+                    const isSaving = Boolean(savingCardKeys[cardKey]);
                     const authorLabel = Array.isArray(p?.authors)
                       ? p.authors.slice(0, 2).map((a: any) => (typeof a === "string" ? a : a?.name)).filter(Boolean).join(", ")
                       : p?.author || "Author";
@@ -641,6 +691,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                         </div>
                         <button
                           type="button"
+                          disabled={isSaving}
                           onClick={() => handleSaveScrapedPapers([p], m.id)}
                           className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
                             isSaved
@@ -648,8 +699,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                               : "bg-gray-50 text-gray-700 border-gray-200 hover:border-teal-400 hover:text-teal-700"
                           }`}
                         >
-                          {isSaved ? <Check size={10} /> : <BookmarkPlus size={10} />}
-                          <span>{isSaved ? "Saved to Refs" : "Save as Reference"}</span>
+                          {isSaving ? <Loader2 size={10} className="animate-spin" /> : isSaved ? <Check size={10} /> : <BookmarkPlus size={10} />}
+                          <span>{isSaving ? "Saving..." : isSaved ? "Saved to Refs" : "Save as Reference"}</span>
                         </button>
                       </div>
                     );
@@ -784,27 +835,95 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             <div className="text-[11px] text-gray-500">Upload PDFs or save scraped papers to ground drafting.</div>
           ) : (
             <div className="space-y-1">
-              {projectRefs.map((ref) => {
+              {projectRefs.map((ref, idx) => {
                 const checked = selectedRefIds.includes(ref.id);
                 return (
-                  <label key={ref.id} className="flex items-center gap-1.5 text-[11px] text-gray-700 cursor-pointer">
-                    <input
-                      type="checkbox"
-                      checked={checked}
-                      onChange={() =>
-                        setSelectedRefIds((prev) =>
-                          prev.includes(ref.id) ? prev.filter((id) => id !== ref.id) : [...prev, ref.id]
-                        )
-                      }
-                    />
-                    <span className="truncate">{ref.title} ({ref.citeKey})</span>
-                  </label>
+                  <div key={ref.id} className="flex items-center justify-between gap-1.5 py-0.5 px-1 rounded hover:bg-gray-100/80 transition-colors">
+                    <label className="flex items-center gap-1.5 text-[11px] text-gray-700 cursor-pointer min-w-0 flex-1">
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        onChange={() =>
+                          setSelectedRefIds((prev) =>
+                            prev.includes(ref.id) ? prev.filter((id) => id !== ref.id) : [...prev, ref.id]
+                          )
+                        }
+                      />
+                      <span className="text-[10px] text-gray-400 shrink-0 tabular-nums">{idx + 1}.</span>
+                      <span className="truncate">{ref.title} ({ref.citeKey})</span>
+                    </label>
+                    <div className="flex items-center gap-0.5 shrink-0">
+                      <button
+                        type="button"
+                        disabled={idx === 0}
+                        onClick={() => handleReorderProjectRef(idx, idx - 1)}
+                        className="p-0.5 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 transition-colors"
+                        title="Move reference up"
+                        aria-label={`Move reference up: ${ref.title}`}
+                      >
+                        <ArrowUp size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        disabled={idx === projectRefs.length - 1}
+                        onClick={() => handleReorderProjectRef(idx, idx + 1)}
+                        className="p-0.5 rounded text-gray-400 hover:text-gray-700 disabled:opacity-30 transition-colors"
+                        title="Move reference down"
+                        aria-label={`Move reference down: ${ref.title}`}
+                      >
+                        <ArrowDown size={11} />
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteProjectRef(ref.id)}
+                        className="p-0.5 rounded text-gray-400 hover:text-red-600 transition-colors"
+                        title="Remove reference"
+                        aria-label={`Remove reference: ${ref.title}`}
+                      >
+                        <Trash2 size={11} />
+                      </button>
+                    </div>
+                  </div>
                 );
               })}
-              {readingListPapers.map((p) => (
-                <div key={`rl-${p.id}`} className="flex items-center gap-1.5 text-[11px] text-teal-800">
-                  <BookOpen size={11} className="shrink-0" />
-                  <span className="truncate">{p.title} ({p.year})</span>
+              {readingListPapers.map((p, idx) => (
+                <div key={`rl-${p.id}`} className="flex items-center justify-between gap-1.5 py-0.5 px-1 rounded hover:bg-gray-100/80 transition-colors text-[11px] text-teal-800">
+                  <div className="flex items-center gap-1.5 min-w-0 flex-1">
+                    <BookOpen size={11} className="shrink-0" />
+                    <span className="text-[10px] text-teal-600 shrink-0 tabular-nums">{idx + 1}.</span>
+                    <span className="truncate">{p.title} ({p.year})</span>
+                  </div>
+                  <div className="flex items-center gap-0.5 shrink-0">
+                    <button
+                      type="button"
+                      disabled={idx === 0}
+                      onClick={() => reorderReadingList(idx, idx - 1)}
+                      className="p-0.5 rounded text-teal-600/70 hover:text-teal-900 disabled:opacity-30 transition-colors"
+                      title="Move reference up"
+                      aria-label={`Move reference up: ${p.title}`}
+                    >
+                      <ArrowUp size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={idx === readingListPapers.length - 1}
+                      onClick={() => reorderReadingList(idx, idx + 1)}
+                      className="p-0.5 rounded text-teal-600/70 hover:text-teal-900 disabled:opacity-30 transition-colors"
+                      title="Move reference down"
+                      aria-label={`Move reference down: ${p.title}`}
+                    >
+                      <ArrowDown size={11} />
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => toggleReadingList(p.id)}
+                      className="p-0.5 rounded text-teal-600/70 hover:text-red-600 transition-colors"
+                      title="Remove reference"
+                      aria-label={`Remove reference: ${p.title}`}
+                    >
+                      <Trash2 size={11} />
+                    </button>
+                  </div>
                 </div>
               ))}
             </div>

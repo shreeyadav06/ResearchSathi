@@ -25,7 +25,13 @@ router = APIRouter(tags=["verification"])
 def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
     paper = state.get_paper_or_default(payload.documentId)
-    if paper.get("id") == "doc-workspace":
+    has_indexed_corpus = bool(state.PAPER_DATABASE) and paper.get("id") != "doc-workspace" and (
+        payload.documentId in state.PAPER_DATABASE or any(
+            not k.startswith("doc-draft") and not p.get("isDraft")
+            for k, p in state.PAPER_DATABASE.items()
+        )
+    )
+    if not has_indexed_corpus:
         return {
             "success": True,
             "data": {
@@ -61,14 +67,26 @@ def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depen
         premises = [{"text": abstract, "page": 1, "section": "ABSTRACT"}] if abstract else []
         verification_result = state.verifier_service.verify_claim(payload.hypothesis, premises)
     else:
+        ev = state.retrieve_corpus_evidence(
+            query=payload.hypothesis,
+            top_k=3,
+            document_id=payload.documentId,
+            owner_id=str(user.get("uid") or ""),
+        )
+        best = ev[0] if ev else {}
+        best_text = str(best.get("raw_text") or paper.get("translated_abstract") or paper.get("abstract") or "").strip()
+        hyp_tokens = set(state.tokenize_for_bm25(payload.hypothesis))
+        prem_tokens = set(state.tokenize_for_bm25(best_text))
+        overlap = (len(hyp_tokens & prem_tokens) / max(1, len(hyp_tokens))) if hyp_tokens and prem_tokens else 0.0
+        status_label = "ENTAILED" if overlap >= 0.45 else "NEUTRAL"
         verification_result = {
-            "status": "ENTAILED",
-            "confidence": 0.924,
-            "best_premise": paper.get("abstract", "")[:150],
-            "source_page": 1,
-            "source_section": "ABSTRACT",
-            "source_line_id": "p1-L1-L10",
-            "bbox": [72.0, 72.0, 540.0, 720.0]
+            "status": status_label,
+            "confidence": round(min(0.95, max(0.15, overlap)), 3) if best_text else 0.0,
+            "best_premise": best_text[:180] if best_text else "No matching premise found in indexed corpus.",
+            "source_page": int(best.get("page") or 1),
+            "source_section": str(best.get("section") or "ABSTRACT"),
+            "source_line_id": best.get("source_line_id"),
+            "bbox": best.get("bbox"),
         }
 
     return {"success": True, "data": verification_result}
