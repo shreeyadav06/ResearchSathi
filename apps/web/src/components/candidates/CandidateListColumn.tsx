@@ -23,6 +23,7 @@ import {
   Trash2,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
+import { Mascot } from "@/components/mascot/Mascot";
 
 /* -------------------------------------------------------------------------- */
 /*                                SUBCOMPONENTS                               */
@@ -812,40 +813,38 @@ export function CandidateListColumn({
                 <button
                   type="button"
                   onClick={openSearchView}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                  className="nb-btn nb-btn-primary mt-2 px-3 py-1.5 text-xs"
                 >
                   Explore Literature
                 </button>
               </div>
             ) : (
-              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
-                  <Bookmark className="w-6 h-6 stroke-[1.8]" />
-                </div>
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-[#47453F]">
+                <Mascot state="idle" size={64} alt="Empty reading list" />
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-gray-800">
+                  <p className="text-xs font-extrabold text-[#141413]">
                     Your reading list is empty
                   </p>
-                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                  <p className="text-[11px] text-[#47453F] max-w-[240px] leading-relaxed">
                     Save papers while exploring by clicking &ldquo;Save&rdquo; on any article detail panel to access them here.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={openSearchView}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                  className="nb-btn nb-btn-primary mt-2 px-3 py-1.5 text-xs"
                 >
                   Explore Literature
                 </button>
               </div>
             )
           ) : (
-            <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
-              <Search className="w-6 h-6 text-gray-300" />
-              <p className="text-xs font-semibold text-gray-600">
+            <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-[#47453F]">
+              <Mascot state="error" size={72} alt="No matching articles" />
+              <p className="text-xs font-extrabold text-[#141413]">
                 No candidate articles found.
               </p>
-              <p className="text-[11px] text-gray-400 max-w-[220px]">
+              <p className="text-[11px] text-[#47453F] max-w-[220px]">
                 Try searching for title keywords or DOI to discover related literature.
               </p>
             </div>

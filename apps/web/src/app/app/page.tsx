@@ -67,6 +67,7 @@ import {
 } from "@/lib/mock-data";
 
 import { getStoredUser, logoutUser, getGuestUsageStatus, subscribeToAuth, User } from "@/lib/auth";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 
 /*
 
@@ -469,6 +470,14 @@ function DashboardContent() {
 
   }, [searchResults.length, columns.candidateListOpen, activeView]);
 
+  useEffect(() => {
+    if (isSearching) {
+      dispatchMascotState("loading", "Searching scholarly databases...", 10000);
+    } else if (columns.candidateListOpen && searchResults.length === 0 && activeView === "search") {
+      dispatchMascotState("error", "No matching papers found. Try broader keywords.", 4000);
+    }
+  }, [isSearching, columns.candidateListOpen, searchResults.length, activeView]);
+
   const showOnboarding =
     activeView !== "reading-list" &&
     !isSearching &&
@@ -705,7 +714,7 @@ function DashboardContent() {
 
   return (
 
-    <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col bg-[#D9C9A5] text-[#141413] overflow-hidden font-sans">
 
       {/* 1. Header (Fixed 46px ResearchRabbit Navbar) */}
 
@@ -774,14 +783,14 @@ function DashboardContent() {
             <div className="flex-1 h-full overflow-y-auto" data-lenis-prevent>
               {workspacesLoaded && workspaces.length === 0 && (
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-                  <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-teal-950">
+                  <div className="border-2 border-[#141413] bg-[#EEE4D1] shadow-[3px_3px_0_#141413] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#141413]">
                     <span>
                       <strong>No active workspace yet.</strong> Create a workspace to save collections and manuscripts across sessions.
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowWorkspaceModal(true)}
-                      className="px-3 py-1 rounded-lg bg-black hover:bg-gray-800 text-white font-semibold"
+                      className="nb-btn nb-btn-primary px-3 py-1 text-xs"
                     >
                       Create Workspace
                     </button>

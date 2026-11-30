@@ -4,36 +4,33 @@ import { Github, Twitter, Linkedin, ExternalLink } from "lucide-react";
 
 export function Footer() {
   return (
-    <footer className="bg-[#111111] text-gray-300 border-t border-gray-800 py-16 px-4 sm:px-6 lg:px-8">
+    <footer className="bg-[#EEE4D1] text-[#2c2822] border-t-[3px] border-[#141413] py-14 px-4 sm:px-6 lg:px-8">
       <div className="max-w-6xl mx-auto grid grid-cols-1 md:grid-cols-12 gap-10">
         {/* Brand Column (Span 4) */}
         <div className="md:col-span-4 flex flex-col gap-4">
-          <Link href="/" className="flex items-center gap-2.5 text-white">
-            <div className="w-8 h-8 rounded-lg bg-[#e2f3ea] flex items-center justify-center p-0.5 overflow-hidden">
-              <PandaMascot size={28} withHole={false} interactive={true} />
-            </div>
+          <Link href="/" className="flex items-center gap-2.5 text-[#141413]">
+            <PandaMascot size={30} variant="logo" interactive={true} decorative />
             <span className="text-base font-extrabold tracking-tight">ResearchSathi</span>
           </Link>
-          <p className="text-xs text-gray-400 leading-relaxed max-w-sm">
-            Re-imagining academic research discovery through interactive literature graphs,
-            citation networks, and personalized recommendations.
+          <p className="text-xs text-[#2c2822] font-medium leading-relaxed max-w-sm">
+            Academic discovery, reference PDF ingestion, and IEEEtran LaTeX authoring studio.
           </p>
-          <div className="flex items-center gap-3 text-gray-400 pt-2">
+          <div className="flex items-center gap-2 text-[#141413] pt-1">
             <a
               href="https://twitter.com"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="Twitter"
-              className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors"
+              className="nb-icon-btn p-1.5"
             >
               <Twitter className="w-4 h-4" />
             </a>
             <a
-              href="https://github.com"
+              href="https://github.com/shreeyadav06/ResearchSathi"
               target="_blank"
               rel="noopener noreferrer"
               aria-label="GitHub"
-              className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors"
+              className="nb-icon-btn p-1.5"
             >
               <Github className="w-4 h-4" />
             </a>
@@ -42,7 +39,7 @@ export function Footer() {
               target="_blank"
               rel="noopener noreferrer"
               aria-label="LinkedIn"
-              className="p-1.5 rounded-lg hover:bg-white/10 hover:text-white transition-colors"
+              className="nb-icon-btn p-1.5"
             >
               <Linkedin className="w-4 h-4" />
             </a>
@@ -50,13 +47,13 @@ export function Footer() {
         </div>
 
         {/* Links Column 1: Product (Span 2) */}
-        <div className="md:col-span-2 flex flex-col gap-3">
-          <span className="text-xs font-bold uppercase tracking-wider text-white">Product</span>
-          <Link href="/#features" className="text-xs text-gray-400 hover:text-white transition-colors">
+        <div className="md:col-span-2 flex flex-col gap-2.5">
+          <span className="text-xs font-extrabold uppercase tracking-wider text-[#141413]">Product</span>
+          <Link href="/app" className="text-xs font-bold text-[#2c2822] hover:text-[#C4452D] transition-colors">
             Citation Graphs
           </Link>
-          <Link href="/#features" className="text-xs text-gray-400 hover:text-white transition-colors">
-            Timeline View
+          <Link href="/split-academic-workspace" className="text-xs font-bold text-[#2c2822] hover:text-[#C4452D] transition-colors">
+            IEEEtran Studio
           </Link>
           <Link href="/pricing" className="text-xs text-gray-400 hover:text-white transition-colors">
             Pricing Plans

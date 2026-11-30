@@ -28,6 +28,7 @@ import {
 import { sectionsToLatex } from "@/utils/latexSync";
 import { reorderItems } from "@/utils/referenceOrder";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
 import { DRAWER_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
@@ -419,6 +420,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) handleInputChange("");
     setIsLoading(true);
+    dispatchMascotState("thinking", "Formulating your scholarly answer...", 10000);
 
     try {
       // Attempt backend call to FastAPI /api/chat/query
@@ -576,10 +578,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               : undefined,
         };
         setMessages((prev) => [...prev, aiMsg]);
+        if (data.draftManuscript || data.action === "add_to_reading_list_batch" || data.action === "add_to_reading_list") {
+          dispatchMascotState("celebrating", "Ready to inspect!", 3200);
+        } else {
+          dispatchMascotState("idle");
+        }
       } else {
         throw new Error("Local fallback synthesis");
       }
     } catch {
+      dispatchMascotState("error", "AI backend offline or key unavailable.", 4500);
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: "ai",
@@ -599,18 +607,18 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       style={widthPx ? { width: `${widthPx}px` } : undefined}
       className={`${
         widthPx ? "shrink-0" : "w-[310px] 2xl:w-[365px] min-w-[290px] max-w-[384px] shrink-0"
-      } h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl`}
+      } h-full bg-[#EEE4D1] border-l-[3px] border-[#141413] flex flex-col z-30 shadow-[-4px_0_0_#141413]`}
       aria-label="ResearchSathi Chatbot Drawer"
     >
       {/* 1. Drawer Header */}
-      <div className="h-14 px-4 border-b border-gray-200/80 flex items-center justify-between bg-stone-50/80 shrink-0">
+      <div className="h-14 px-4 border-b-[3px] border-[#141413] flex items-center justify-between bg-[#EEE4D1] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <PandaMascot size={30} withHole={false} interactive={true} />
+          <PandaMascot size={30} withHole={false} interactive={true} state={isLoading ? "thinking" : "idle"} />
           <div className="min-w-0">
-            <h3 className="text-xs font-semibold text-gray-900 leading-tight truncate">
+            <h3 className="text-xs font-extrabold text-[#141413] leading-tight truncate uppercase tracking-wide">
               ResearchSathi Copilot
             </h3>
-            <p className="text-[10.5px] text-gray-500 truncate">
+            <p className="text-[10.5px] font-medium text-[#47453F] truncate">
               Scholar Assistant · Type / for commands
             </p>
           </div>
@@ -619,7 +627,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-lg hover:bg-gray-200/80 text-gray-500 hover:text-gray-800 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
+          className="nb-icon-btn w-7 h-7"
           title="Close Copilot"
           aria-label="Close Copilot"
         >
@@ -629,14 +637,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
       {/* 2. Active Paper Context Pill */}
       {activePaper && (
-        <div className="px-3 py-2 bg-teal-50/60 border-b border-teal-100/80 flex items-center gap-2 text-[11px] text-teal-900 shrink-0">
-          <FileText size={13} className="text-teal-600 shrink-0" />
-          <span className="truncate font-medium">Focus: {activePaper.title}</span>
+        <div className="px-3 py-2 bg-[#FFFFFF] border-b-2 border-[#141413] flex items-center gap-2 text-[11px] text-[#141413] shrink-0">
+          <FileText size={13} className="text-[#C4452D] shrink-0" />
+          <span className="truncate font-bold">Focus: {activePaper.title}</span>
         </div>
       )}
 
       {/* 3. Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs bg-[#D9C9A5]">
         {messages.map((m) => (
           <div
             key={m.id}
@@ -647,10 +655,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             )}
             <div className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
             <div
-              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm ${
+              className={`max-w-[88%] px-3.5 py-2.5 text-xs leading-relaxed border-2 border-[#141413] ${
                 m.sender === "user"
-                  ? "bg-teal-600 text-white rounded-tr-none"
-                  : "bg-gray-50 border border-gray-200 text-gray-800 rounded-tl-none"
+                  ? "bg-[#C4452D] text-[#FFFFFF] shadow-[3px_3px_0_#141413]"
+                  : "bg-[#FFFFFF] text-[#141413] shadow-[3px_3px_0_#141413]"
               }`}
             >
               <FormattedMarkdown text={m.text} />
@@ -785,7 +793,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                     } catch {}
                     router.push("/split-academic-workspace");
                   }}
-                  className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold transition-colors"
+                  className="nb-btn nb-btn-primary mt-2.5 px-2.5 py-1.5 text-[11px]"
                 >
                   <FileCode2 size={12} />
                   <span>Load Paper in Overleaf IDE</span>

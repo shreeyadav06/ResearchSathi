@@ -81,7 +81,7 @@ export default function ModelEvaluationPage() {
   ];
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col bg-[#D9C9A5] text-[#141413] overflow-hidden font-sans">
       {/* 1. Global Navigation */}
       <Navbar user={user} onLogout={() => { logoutUser(); router.push("/login"); }} />
 

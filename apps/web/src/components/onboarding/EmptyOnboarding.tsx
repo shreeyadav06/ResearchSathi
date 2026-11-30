@@ -121,47 +121,47 @@ export function EmptyOnboarding({
       {/* ========================================================= */}
       {/* HERO BANNER: "Follow your curiosity"                       */}
       {/* ========================================================= */}
-      <div className="relative overflow-hidden rounded-2xl bg-[#f8fafc] border border-gray-200 p-6 sm:p-8 md:p-10 shadow-xs">
+      <div className="relative overflow-hidden rounded-[6px] bg-[#EEE4D1] border-[3px] border-[#141413] p-6 sm:p-8 md:p-10 shadow-[5px_5px_0_#141413]">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
-          {/* Left Illustration: Cute Interactive Panda Mascot */}
-          <div className="shrink-0 w-36 sm:w-44 md:w-52 h-36 sm:h-44 md:h-48 flex items-center justify-center">
-            <PandaMascot size={140} withHole={true} interactive={true} />
+          {/* Left Illustration: Concept B Panda Mascot */}
+          <div className="shrink-0 w-36 sm:w-44 md:w-48 h-36 sm:h-44 md:h-44 bg-[#D9C9A5] border-[2.5px] border-[#141413] rounded-[6px] shadow-[4px_4px_0_#141413] flex items-center justify-center p-2">
+            <PandaMascot size={140} variant="full" state="waving" interactive={true} />
           </div>
 
           {/* Right Content */}
           <div className="flex-1 w-full text-left">
-            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-gray-950 tracking-tight">
+            <h1 className="text-2xl sm:text-3xl md:text-4xl font-extrabold text-[#141413] tracking-tight">
               Follow your curiosity
             </h1>
-            <p className="text-sm sm:text-base text-gray-700 font-normal mt-1.5 leading-relaxed">
+            <p className="text-sm sm:text-base text-[#2c2822] font-semibold mt-1.5 leading-relaxed">
               Jump from what you know, to what you need to know
             </p>
 
             {/* Search Pill + Browse Library Action Row */}
             <div className="mt-6 flex flex-col sm:flex-row sm:items-center gap-3 sm:gap-4">
-              {/* Search Pill Form */}
+              {/* Search Form */}
               <div className="flex-1 max-w-xl">
                 <form
                   onSubmit={handleSearchSubmit}
-                  className="bg-black text-white rounded-full flex items-center px-4 py-2 sm:py-2.5 shadow-md focus-within:ring-2 focus-within:ring-gray-400 transition-all"
+                  className="bg-[#FFFFFF] text-[#141413] border-[2.5px] border-[#141413] rounded-[6px] shadow-[3px_3px_0_#141413] flex items-center px-3 py-1.5 focus-within:outline focus-within:outline-2 focus-within:outline-[#C4452D]"
                 >
-                  <Search className="w-4 h-4 text-gray-400 shrink-0 mr-2.5" />
+                  <Search className="w-4 h-4 text-[#141413] shrink-0 mr-2.5" />
                   <input
                     type="text"
                     value={query}
                     onChange={(e) => setQuery(e.target.value)}
                     placeholder="Title, DOI, or keywords..."
-                    className="bg-transparent border-none outline-none text-xs sm:text-sm text-white placeholder:text-gray-400 w-full"
+                    className="bg-transparent border-none outline-none text-xs sm:text-sm text-[#141413] font-semibold placeholder:text-[#5c5549] w-full"
                   />
                   <button
                     type="submit"
-                    className="bg-white hover:bg-gray-100 text-black text-xs font-bold rounded-full px-4 py-1.5 transition-colors shrink-0 ml-2"
+                    className="nb-btn nb-btn-primary text-xs px-4 py-1.5 shrink-0 ml-2"
                   >
                     Search
                   </button>
                 </form>
-                <p className="text-[11px] sm:text-xs text-gray-600 mt-1 pl-4">
-                  Search for new articles using keywords / titles
+                <p className="text-[11px] sm:text-xs font-semibold text-[#4A443A] mt-1.5 pl-1">
+                  Search for new articles using keywords or titles
                 </p>
               </div>
 

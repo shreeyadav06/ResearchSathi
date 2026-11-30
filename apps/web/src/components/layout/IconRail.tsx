@@ -51,44 +51,38 @@ export const IconRail: React.FC<IconRailProps> = ({
 
   return (
     <aside
-      className="w-14 h-full bg-white border-r border-gray-200 flex flex-col items-center py-3 select-none shrink-0 z-30"
+      className="w-14 h-full bg-[#EEE4D1] border-r-[2.5px] border-[#141413] flex flex-col items-center py-3 select-none shrink-0 z-30"
       aria-label="Workspace Navigation Rail"
     >
       {/* 1. Primary Navigation Group */}
-      <div className="flex flex-col items-center gap-2 w-full px-2 mt-1">
+      <div className="flex flex-col items-center gap-2.5 w-full px-2 mt-1">
         {/* Discovery Canvas */}
         <button
           type="button"
           onClick={handleCanvasClick}
-          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative group ${
+          className={`nb-icon-btn w-10 h-10 flex items-center justify-center relative group ${
             pathname === "/app" && !isReadingListActive
-              ? "bg-teal-50 text-teal-700 font-semibold"
-              : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              ? "!bg-[#C4452D] !text-[#FFFFFF]"
+              : ""
           }`}
           title="Discovery Canvas & Graph"
           aria-label="Discovery Canvas"
         >
-          <Compass size={20} strokeWidth={1.8} />
-          {pathname === "/app" && !isReadingListActive && (
-            <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-teal-600 rounded-r-full" />
-          )}
+          <Compass size={20} strokeWidth={2.2} />
           <span className="sr-only">Discovery Canvas</span>
         </button>
 
         {/* Overleaf LaTeX Workspace */}
         <Link
           href="/split-academic-workspace"
-          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative group ${
+          className={`nb-icon-btn w-10 h-10 flex items-center justify-center relative group ${
             pathname === "/split-academic-workspace"
-              ? "bg-teal-50 text-teal-700 font-semibold"
-              : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              ? "!bg-[#C4452D] !text-[#FFFFFF]"
+              : ""
           }`}
           title="Overleaf LaTeX Workspace"
         >
-          <FileCode2 size={20} strokeWidth={1.8} />
-          {pathname === "/split-academic-workspace" && (
-            <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-teal-600 rounded-r-full" />
-          )}
+          <FileCode2 size={20} strokeWidth={2.2} />
           <span className="sr-only">Overleaf LaTeX Workspace</span>
         </Link>
 
@@ -96,19 +90,16 @@ export const IconRail: React.FC<IconRailProps> = ({
         <button
           type="button"
           onClick={handleReadingListClick}
-          className={`w-10 h-10 flex items-center justify-center rounded-xl transition-all relative group ${
+          className={`w-10 h-10 flex items-center justify-center border-2 transition-all relative group cursor-pointer ${
             isReadingListActive
-              ? "bg-teal-50 text-teal-700 font-semibold"
-              : "text-gray-500 hover:text-gray-900 hover:bg-gray-100"
+              ? "bg-[#C4452D] text-[#FFFFFF] border-[#141413] shadow-[2px_2px_0_#141413]"
+              : "bg-[#FFFFFF] text-[#141413] border-[#141413] hover:bg-[#D9C9A5] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413]"
           }`}
           title={`Library: Reading List (${readingListCount}) & Collections`}
         >
-          <Bookmark size={19} strokeWidth={1.8} />
-          {isReadingListActive && (
-            <span className="absolute left-0 top-2 bottom-2 w-0.5 bg-teal-600 rounded-r-full" />
-          )}
+          <Bookmark size={18} strokeWidth={2.2} />
           {readingListCount > 0 && (
-            <span className="absolute top-1.5 right-1.5 min-w-[14px] h-[14px] px-0.5 rounded-full bg-teal-600 text-[9px] font-bold text-white flex items-center justify-center tabular-nums">
+            <span className="absolute -top-1.5 -right-1.5 min-w-[16px] h-[16px] px-1 border border-[#141413] bg-[#C4452D] text-[9px] font-bold text-[#FFFFFF] flex items-center justify-center tabular-nums">
               {readingListCount}
             </span>
           )}
@@ -122,11 +113,11 @@ export const IconRail: React.FC<IconRailProps> = ({
             if (onOpenWorkspaces) onOpenWorkspaces();
             else router.push("/projects");
           }}
-          className="w-10 h-10 flex items-center justify-center rounded-xl text-gray-500 hover:text-gray-900 hover:bg-gray-100 transition-colors"
+          className="w-10 h-10 flex items-center justify-center border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#D9C9A5] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413] transition-all cursor-pointer"
           title="Workspaces (Create / Switch)"
           aria-label="Open Workspaces"
         >
-          <FolderKanban size={19} strokeWidth={1.8} />
+          <FolderKanban size={18} strokeWidth={2.2} />
           <span className="sr-only">Workspaces</span>
         </button>
       </div>

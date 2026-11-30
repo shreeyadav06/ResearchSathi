@@ -25,6 +25,7 @@ import {
 import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { CitationReference } from "@/types/project";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
 import { OVERLEAF_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
@@ -324,6 +325,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     }
 
     setIsTyping(true);
+    dispatchMascotState("thinking", "Copilot is analyzing your manuscript...", 10000);
 
     try {
       const orderedIds = getOrderedSelectedIds();
@@ -388,6 +390,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               suggestedEdit: patch,
             },
           ]);
+          dispatchMascotState("celebrating", "Literature review synthesized!", 3500);
         }
       } else if (resp.action?.type === "generate_report") {
         const job = await projectApi.generateReport(
@@ -418,9 +421,13 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               suggestedEdit: patch,
             },
           ]);
+          dispatchMascotState("celebrating", "Grounded manuscript draft ready!", 3800);
         }
+      } else {
+        dispatchMascotState("idle");
       }
     } catch (err: any) {
+      dispatchMascotState("error", "Copilot hit a communication error.", 4500);
       setMessages((prev) => [
         ...prev,
         {
@@ -442,7 +449,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       {/* Header */}
       <div className="ol-copilot-header">
         <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-          <PandaMascot size={24} interactive={false} />
+          <PandaMascot size={24} interactive={false} state={isTyping ? "thinking" : "idle"} />
           <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
             <span style={{ fontWeight: 600, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
             <span style={{ fontSize: "10px", fontWeight: 500, color: "var(--ol-text-muted)", lineHeight: 1.15 }}>

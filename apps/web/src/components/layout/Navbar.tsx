@@ -13,7 +13,6 @@ import {
   BotMessageSquare,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { User as UserType } from "@/lib/auth";
 
@@ -160,25 +159,23 @@ export function Navbar({
   };
 
   return (
-    <header className="h-12 border-b border-gray-200 bg-white px-4 flex items-center justify-between z-30 select-none shrink-0">
+    <header className="h-[52px] border-b-[3px] border-[#141413] bg-[#EEE4D1] px-4 flex items-center justify-between z-30 select-none shrink-0">
       {/* LEFT SECTION: Brand Logo Link */}
       <div className="flex items-center gap-3">
         <Link
           href="/"
-          className="flex items-center gap-1.5 text-gray-900 hover:text-black transition-colors group"
+          className="flex items-center gap-2 text-[#141413] hover:text-[#C4452D] transition-colors group"
           title="Back to Landing Page"
         >
-          <div className="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center p-0.5 group-hover:scale-105 transition-transform">
-            <PandaMascot size={28} interactive={false} alt="" />
-          </div>
-          <span className="font-bold text-sm tracking-tight text-gray-950 hidden sm:inline">
+          <PandaMascot size={32} variant="logo" decorative />
+          <span className="font-extrabold text-base tracking-tight text-[#141413] leading-none hidden sm:inline">
             ResearchSathi
           </span>
         </Link>
         {!hideWorkspaceTools && workspaceCtx?.currentWorkspace && (
           <Link
             href="/projects"
-            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 hover:text-gray-900 transition-colors max-w-[160px] truncate"
+            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-[4px] border-[2px] border-[#141413] text-[11px] font-extrabold text-[#141413] bg-[#FFFFFF] hover:bg-[#D9C9A5] transition-colors max-w-[160px] truncate"
             title="Manage Workspaces"
           >
             {workspaceCtx.currentWorkspace}
@@ -195,9 +192,9 @@ export function Navbar({
           <div className="relative w-full max-w-md">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               {effectiveIsSearching ? (
-                <Loader2 className="w-3.5 h-3.5 text-teal-600 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 text-[#C4452D] animate-spin" />
               ) : (
-                <Search className="w-3.5 h-3.5 text-gray-400" />
+                <Search className="w-3.5 h-3.5 text-[#141413]" />
               )}
             </div>
             <input
@@ -207,7 +204,7 @@ export function Navbar({
               onChange={handleQueryChange}
               onKeyDown={handleSearchKeyDown}
               placeholder="Search papers, authors, DOIs, arXiv IDs..."
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-gray-100 hover:bg-gray-150 focus:bg-white rounded-full border border-transparent focus:border-gray-300 focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all text-gray-900 placeholder:text-gray-500"
+              className="nb-input w-full pl-9 pr-8 py-1.5 text-xs placeholder:text-[#5c5549]"
             />
             {internalSearchQuery && (
               <button
@@ -218,21 +215,21 @@ export function Navbar({
                   onSearchChange?.("");
                   workspaceCtx?.setSearchQuery?.("");
                 }}
-                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-500 hover:text-gray-700"
+                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[#141413] hover:text-[#C4452D]"
               >
-                <span className="text-xs">&times;</span>
+                <span className="text-xs font-bold">&times;</span>
               </button>
             )}
           </div>
 
           {/* Mode Toggle Switch (Search | Library) */}
-          <div className="hidden md:flex items-center p-0.5 bg-gray-100 rounded-full text-xs font-semibold shrink-0">
+          <div className="hidden md:flex items-center p-0.5 bg-[#FFFFFF] border-[2px] border-[#141413] rounded-[5px] text-xs font-extrabold shrink-0">
             <button
               type="button"
               onClick={() => handleTabClick("search")}
-              className={`px-3 py-1 rounded-full transition-all ${internalTab === "search"
-                ? "bg-black text-white shadow-sm font-bold"
-                : "text-gray-600 hover:text-black"
+              className={`px-3 py-1 rounded-[3px] transition-colors ${internalTab === "search"
+                ? "bg-[#C4452D] text-[#FFFFFF] font-extrabold"
+                : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
             >
               Search
@@ -240,9 +237,9 @@ export function Navbar({
             <button
               type="button"
               onClick={() => handleTabClick("library")}
-              className={`px-3 py-1 rounded-full transition-all ${internalTab === "library"
-                ? "bg-black text-white shadow-sm font-bold"
-                : "text-gray-600 hover:text-black"
+              className={`px-3 py-1 rounded-[3px] transition-colors ${internalTab === "library"
+                ? "bg-[#C4452D] text-[#FFFFFF] font-extrabold"
+                : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
             >
               Library
@@ -251,18 +248,17 @@ export function Navbar({
         </div>
       )}
 
-      {/* RIGHT SECTION: Theme Switcher + LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
+      {/* RIGHT SECTION: LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
       <div className="flex items-center gap-2">
-        <ThemeSwitcher compact className="hidden lg:inline-flex" />
         {!hideWorkspaceTools && (
           <>
             {/* Overleaf LaTeX Suite Trigger */}
             <Link
               href="/split-academic-workspace"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-all shadow-sm"
+              className="nb-btn nb-btn-surface px-3 py-1.5 text-xs"
               title="Open Overleaf LaTeX Scholarly Editor"
             >
-              <Code2 className="w-3.5 h-3.5 text-emerald-700" />
+              <Code2 className="w-3.5 h-3.5 text-[#C4452D]" />
               <span className="hidden sm:inline">LaTeX Suite</span>
             </Link>
 
@@ -270,13 +266,13 @@ export function Navbar({
             <button
               type="button"
               onClick={handleAssistantClick}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${isChatbotOpen
-                ? "bg-teal-700 text-white shadow-rr-s ring-2 ring-teal-500/30"
-                : "bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80"
+              className={`nb-btn px-3 py-1.5 text-xs ${isChatbotOpen
+                ? "nb-btn-primary"
+                : "nb-btn-surface"
                 }`}
               title="Ask Research Assistant (AI Chatbot)"
             >
-              <BotMessageSquare className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+              <BotMessageSquare className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Assistant</span>
             </button>
 
@@ -284,7 +280,7 @@ export function Navbar({
             <button
               type="button"
               onClick={handleExportShareClick}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-gray-700 hover:text-black hover:bg-gray-100 border border-gray-200 transition-colors"
+              className="hidden sm:flex nb-btn nb-btn-surface px-3 py-1.5 text-xs"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Export / Share</span>
@@ -296,7 +292,7 @@ export function Navbar({
               onClick={handleSettingsClick}
               title="Search & Graph Settings"
               aria-label="Search and Graph Settings"
-              className="p-1.5 rounded-full hover:bg-gray-100 text-gray-600 transition-colors"
+              className="nb-icon-btn p-1.5"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>

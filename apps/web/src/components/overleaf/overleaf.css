@@ -3,120 +3,31 @@
    Pure CSS without Tailwind dependencies. Matches ResearchSathi academic theme.
    ========================================================================== */
 
-/* --- Overleaf IDE Theme Tokens (Academic Light Default) --- */
-:root {
-  --ol-bg-topbar: #fafaf9;
-  --ol-bg-header: #fafaf9;
-  --ol-bg-filetree: #f5f5f4;
-  --ol-bg-editor: #ffffff;
-  --ol-bg-preview: #ebe7e0;
-  --ol-bg-copilot: #fafaf9;
-  --ol-border: #e7e5e4;
-  --ol-border-subtle: rgba(0, 0, 0, 0.07);
-  --ol-text-primary: #1c1917;
-  --ol-text-main: #1c1917;
-  --ol-text-secondary: #57534e;
-  --ol-text-muted: #78716c;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #0284c7;
-  --ol-accent-primary: #0284c7;
-  --ol-accent-purple: #7c3aed;
-  --ol-accent-amber: #d97706;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(0, 0, 0, 0.04);
-  --ol-active-bg: rgba(0, 0, 0, 0.08);
-  --ol-gutter-bg: #f5f5f4;
-  --ol-gutter-hover: #0284c7;
-}
-
-[data-theme="dark"], body.dark, .dark {
-  --ol-bg-topbar: #18181b;
-  --ol-bg-filetree: #202024;
-  --ol-bg-editor: #1c1c1f;
-  --ol-bg-preview: #141416;
-  --ol-bg-copilot: #202024;
-  --ol-border: #2e2e33;
-  --ol-border-subtle: rgba(255, 255, 255, 0.08);
-  --ol-text-primary: #f4f4f5;
-  --ol-text-secondary: #a1a1aa;
-  --ol-text-muted: #71717a;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #38bdf8;
-  --ol-accent-purple: #a78bfa;
-  --ol-accent-amber: #f59e0b;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(255, 255, 255, 0.06);
-  --ol-active-bg: rgba(255, 255, 255, 0.12);
-  --ol-gutter-bg: #1c1c1f;
-  --ol-gutter-hover: #38bdf8;
-}
-
+/* --- Overleaf IDE Theme Tokens (Strict Neo-Brutalism) --- */
+:root,
 html[data-theme="neo-brutalism"] {
-  --ol-bg-topbar: #EFE5D1;
-  --ol-bg-header: #EFE5D1;
+  --ol-bg-topbar: #EEE4D1;
+  --ol-bg-header: #EEE4D1;
   --ol-bg-filetree: #E5D6BC;
-  --ol-bg-editor: #FAF6EE;
-  --ol-bg-preview: #DCC9A9;
-  --ol-bg-copilot: #EFE5D1;
+  --ol-bg-editor: #FFFFFF;
+  --ol-bg-preview: #D9C9A5;
+  --ol-bg-copilot: #EEE4D1;
   --ol-border: #141413;
   --ol-border-subtle: rgba(20, 20, 19, 0.25);
   --ol-text-primary: #141413;
   --ol-text-main: #141413;
   --ol-text-secondary: #3C372E;
   --ol-text-muted: #5A5347;
-  --ol-accent-green: #4E6851;
-  --ol-accent-blue: #4E6851;
-  --ol-accent-primary: #4E6851;
+  --ol-accent-green: #15803D;
+  --ol-accent-blue: #C4452D;
+  --ol-accent-primary: #C4452D;
+  --ol-accent-purple: #141413;
+  --ol-accent-amber: #B45309;
   --ol-accent-red: #B83A2D;
-  --ol-hover-bg: rgba(78, 104, 81, 0.12);
-  --ol-active-bg: rgba(78, 104, 81, 0.22);
+  --ol-hover-bg: rgba(20, 20, 19, 0.08);
+  --ol-active-bg: rgba(196, 69, 45, 0.14);
   --ol-gutter-bg: #E5D6BC;
-  --ol-gutter-hover: #4E6851;
-}
-
-html[data-theme="dark-glass"] {
-  --ol-bg-topbar: #0f172a;
-  --ol-bg-header: #0f172a;
-  --ol-bg-filetree: #131c31;
-  --ol-bg-editor: #0b1120;
-  --ol-bg-preview: #090d16;
-  --ol-bg-copilot: #131c31;
-  --ol-border: rgba(148, 163, 184, 0.25);
-  --ol-border-subtle: rgba(148, 163, 184, 0.15);
-  --ol-text-primary: #f8fafc;
-  --ol-text-main: #f8fafc;
-  --ol-text-secondary: #cbd5e1;
-  --ol-text-muted: #94a3b8;
-  --ol-accent-green: #34d399;
-  --ol-accent-blue: #38bdf8;
-  --ol-accent-primary: #38bdf8;
-  --ol-accent-red: #f97316;
-  --ol-hover-bg: rgba(56, 189, 248, 0.12);
-  --ol-active-bg: rgba(56, 189, 248, 0.2);
-  --ol-gutter-bg: #111827;
-  --ol-gutter-hover: #38bdf8;
-}
-
-[data-theme="dark"], body.dark {
-  --ol-bg-topbar: #141416;
-  --ol-bg-filetree: #1c1c1f;
-  --ol-bg-editor: #18181b;
-  --ol-bg-preview: #202024;
-  --ol-bg-copilot: #1c1c1f;
-  --ol-border: #2e2e33;
-  --ol-border-subtle: rgba(255, 255, 255, 0.08);
-  --ol-text-primary: #f4f4f5;
-  --ol-text-secondary: #a1a1aa;
-  --ol-text-muted: #71717a;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #e04f33;
-  --ol-accent-purple: #a78bfa;
-  --ol-accent-amber: #f59e0b;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(255, 255, 255, 0.06);
-  --ol-active-bg: rgba(224, 79, 51, 0.20);
-  --ol-gutter-bg: #1c1c1f;
-  --ol-gutter-hover: #e04f33;
+  --ol-gutter-hover: #C4452D;
 }
 
 /* --- Master Overleaf IDE Container --- */
@@ -134,9 +45,9 @@ html[data-theme="dark-glass"] {
 
 /* --- Overleaf Top IDE Toolbar --- */
 .ol-toolbar {
-  height: 48px;
+  height: 52px;
   background-color: var(--ol-bg-topbar);
-  border-bottom: 1px solid var(--ol-border);
+  border-bottom: 3px solid var(--ol-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -159,21 +70,28 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 6px;
-  background: var(--ol-hover-bg);
+  border-radius: 0;
+  background: #FFFFFF;
   color: var(--ol-text-primary) !important;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
-  border: 1px solid var(--ol-border);
+  border: 2px solid var(--ol-border);
+  box-shadow: 2px 2px 0 #141413;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-back-btn:hover {
-  background: var(--ol-active-bg);
+  background: #D9C9A5;
   color: var(--ol-text-primary) !important;
-  border-color: var(--ol-border);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
+}
+
+.ol-back-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 .ol-project-title-wrapper {
@@ -184,7 +102,7 @@ html[data-theme="dark-glass"] {
 
 .ol-project-title {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--ol-text-primary) !important;
   letter-spacing: -0.2px;
 }
@@ -194,45 +112,30 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 12px;
+  border-radius: 0;
+  border: 1.5px solid #141413;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .ol-save-badge.saved {
-  background: rgba(16, 185, 129, 0.15);
-  color: #047857;
-}
-
-[data-theme="dark"] .ol-save-badge.saved {
-  color: #34d399;
+  background: #FFFFFF;
+  color: #141413;
 }
 
 .ol-save-badge.saving {
-  background: rgba(59, 130, 246, 0.15);
-  color: #1d4ed8;
-}
-
-[data-theme="dark"] .ol-save-badge.saving {
-  color: #60a5fa;
+  background: #EEE4D1;
+  color: #141413;
 }
 
 .ol-save-badge.unsaved {
-  background: rgba(245, 158, 11, 0.15);
-  color: #b45309;
-}
-
-[data-theme="dark"] .ol-save-badge.unsaved {
-  color: #fbbf24;
+  background: #FEF3C7;
+  color: #92400E;
 }
 
 .ol-save-badge.conflict {
-  background: rgba(239, 68, 68, 0.15);
-  color: #b91c1c;
-}
-
-[data-theme="dark"] .ol-save-badge.conflict {
-  color: #f87171;
+  background: #FEE2E2;
+  color: #991B1B;
 }
 
 /* Primary Action Buttons */
@@ -241,20 +144,26 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border-radius: 6px;
-  background: #10b981;
-  color: #ffffff;
+  border-radius: 0;
+  background: #C4452D;
+  color: #FFFFFF;
   font-size: 12.5px;
-  font-weight: 600;
-  border: none;
+  font-weight: 800;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  transition: all 0.15s ease;
+  box-shadow: 3px 3px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-recompile-btn:hover:not(:disabled) {
-  background: #059669;
-  transform: translateY(-0.5px);
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #141413;
+}
+
+.ol-recompile-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #141413;
 }
 
 .ol-recompile-btn:disabled {
@@ -267,37 +176,26 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 13px;
-  border-radius: 6px;
-  background: #1e293b;
-  color: #f8fafc;
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 12px;
-  font-weight: 500;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-weight: 700;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 2px 2px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-report-btn:hover:not(:disabled) {
-  background: #0f172a;
-  border-color: rgba(255, 255, 255, 0.22);
-  transform: translateY(-0.5px);
+  background: #D9C9A5;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
 }
 
 .ol-report-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.99);
-}
-
-[data-theme="light"] .ol-report-btn {
-  background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-[data-theme="light"] .ol-report-btn:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 .ol-report-btn:disabled {
@@ -311,38 +209,26 @@ html[data-theme="dark-glass"] {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 6px;
-  background: transparent;
-  color: #111827;
-  border: 1px solid transparent;
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
+  border: 2px solid #141413;
   cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-[data-theme="dark"] .ol-icon-btn {
-  color: #e5e7eb;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-icon-btn:hover {
-  background: var(--ol-hover-bg);
-  color: #000000;
-}
-
-[data-theme="dark"] .ol-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: #D9C9A5;
+  color: #141413;
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 #141413;
 }
 
 .ol-icon-btn.active {
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e !important;
-  border-color: rgba(13, 148, 136, 0.34);
-}
-
-[data-theme="dark"] .ol-icon-btn.active {
-  background: rgba(45, 212, 191, 0.18);
-  color: #2dd4bf !important;
-  border-color: rgba(45, 212, 191, 0.38);
+  background: #C4452D;
+  color: #FFFFFF !important;
+  border-color: #141413;
+  box-shadow: 2px 2px 0 #141413;
 }
 
 /* --- Main IDE Body --- */
@@ -1287,32 +1173,8 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 .ol-slash-cmd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  font-weight: 600;
-  color: #0f766e;
-}
-
-[data-theme="dark"] .ol-slash-cmd,
-body.dark .ol-slash-cmd,
-.dark .ol-slash-cmd,
-[data-theme="dark"] .ol-citation-pill,
-body.dark .ol-citation-pill,
-.dark .ol-citation-pill,
-[data-theme="dark"] .ol-apply-edit-btn,
-body.dark .ol-apply-edit-btn,
-.dark .ol-apply-edit-btn,
-[data-theme="dark"] .ol-copilot-active-cmd,
-body.dark .ol-copilot-active-cmd,
-.dark .ol-copilot-active-cmd {
-  color: #2dd4bf;
-}
-
-[data-theme="dark"] .ol-quick-chip:hover,
-[data-theme="dark"] .ol-quick-chip.active,
-[data-theme="dark"] .ol-cmd-chip:hover,
-[data-theme="dark"] .ol-copilot-tool-btn:hover,
-[data-theme="dark"] .ol-copilot-tool-btn.active {
-  color: #2dd4bf;
-  border-color: #14b8a6;
+  font-weight: 700;
+  color: #C4452D;
 }
 
 .ol-slash-arg {
@@ -1342,22 +1204,23 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 9999px;
-  background: var(--ol-bg-editor);
-  color: var(--ol-text-primary);
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 11px;
-  font-weight: 500;
-  border: 1px solid var(--ol-border);
+  font-weight: 700;
+  border: 1.5px solid #141413;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .ol-quick-chip:hover,
 .ol-quick-chip.active {
-  border-color: #0d9488;
-  color: #0f766e;
+  background: #C4452D;
+  border-color: #141413;
+  color: #FFFFFF;
   background: rgba(13, 148, 136, 0.08);
 }
 
@@ -1600,20 +1463,21 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 8px;
   padding: 8px 18px;
-  border-radius: 7px;
-  background: #10b981;
-  color: #ffffff;
+  border-radius: 0;
+  background: #C4452D;
+  color: #FFFFFF;
   font-size: 13px;
-  font-weight: 600;
-  border: none;
+  font-weight: 800;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
-  transition: all 0.15s ease;
+  box-shadow: 3px 3px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-empty-recompile-btn:hover:not(:disabled) {
-  background: #059669;
-  transform: translateY(-1px);
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #141413;
 }
 
 .ol-empty-recompile-btn:disabled {
@@ -1688,8 +1552,8 @@ body.dark .ol-copilot-active-cmd,
 /* --- Floating Status Toast Notifications --- */
 .ol-toast-container {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 24px;
+  right: 148px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1703,13 +1567,13 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
-  border-radius: 8px;
-  background: #1e1e24;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  border-radius: 0;
+  background: #EEE4D1;
+  border: 2px solid #141413;
+  color: #141413;
   font-size: 12px;
-  font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-weight: 700;
+  box-shadow: 4px 4px 0 #141413;
   animation: slideInUp 0.18s ease-out;
 }
 
@@ -1719,19 +1583,19 @@ body.dark .ol-copilot-active-cmd,
 }
 
 .ol-toast.success {
-  border-left: 3px solid #10b981;
+  border-left: 6px solid #15803D;
 }
 
 .ol-toast.error {
-  border-left: 3px solid #ef4444;
+  border-left: 6px solid #C4452D;
 }
 
 .ol-toast.info {
-  border-left: 3px solid #3b82f6;
+  border-left: 6px solid #141413;
 }
 
 .ol-toast.warning {
-  border-left: 3px solid #f59e0b;
+  border-left: 6px solid #B45309;
 }
 
 /* Inline Code in Copilot */

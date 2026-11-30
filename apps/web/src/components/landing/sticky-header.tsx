@@ -6,18 +6,13 @@ import { usePathname } from "next/navigation";
 import { Menu, X } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
 import { PandaMascot } from "@/components/common/PandaMascot";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
-
-export function RabbitLogoGlyph({ className = "w-6 h-6" }: { className?: string }) {
-  return <PandaMascot size={26} withHole={false} interactive={true} className={className} />;
-}
 
 export function StickyHeader() {
   const pathname = usePathname();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
 
   return (
-    <header className="sticky top-0 z-50 h-[46px] bg-[#fafaf9]/90 backdrop-blur-md border-b border-[#e5e5e5] px-4 sm:px-6 lg:px-8 flex items-center justify-between">
+    <header className="sticky top-0 z-50 h-[54px] bg-[#EEE4D1] border-b-[3px] border-[#141413] px-4 sm:px-6 lg:px-8 flex items-center justify-between">
       {/* Brand Cluster */}
       <div className="flex items-center gap-8">
         <Link
@@ -25,10 +20,8 @@ export function StickyHeader() {
           className="flex items-center gap-2.5 group transition-transform active:scale-95"
           aria-label="ResearchSathi Homepage"
         >
-          <div className="w-8 h-8 rounded-lg bg-[#e2f3ea] flex items-center justify-center p-0.5 overflow-hidden shadow-sm">
-            <PandaMascot size={28} withHole={false} interactive={true} />
-          </div>
-          <span className="text-base font-extrabold tracking-tight text-gray-950">
+          <PandaMascot size={32} variant="logo" interactive={true} decorative />
+          <span className="text-base font-extrabold tracking-tight text-[#141413] leading-none">
             {APP_CONFIG.appName}
           </span>
         </Link>
@@ -36,18 +29,16 @@ export function StickyHeader() {
         {/* Desktop Nav Links */}
         <nav className="hidden md:flex items-center gap-6" aria-label="Main Navigation">
           {APP_CONFIG.navLinks.map((link) => {
-            const isActive =
-              link.href === pathname ||
-              (link.href.startsWith("/#") && pathname === "/" && false);
+            const isActive = link.href === pathname;
 
             return (
               <Link
                 key={link.label}
                 href={link.href}
-                className={`text-xs font-semibold transition-colors ${
+                className={`text-xs font-extrabold transition-colors ${
                   isActive
-                    ? "text-black border-b-2 border-black pb-0.5"
-                    : "text-gray-600 hover:text-black"
+                    ? "text-[#C4452D] border-b-2 border-[#C4452D] pb-0.5"
+                    : "text-[#141413] hover:text-[#C4452D]"
                 }`}
               >
                 {link.label}
@@ -58,23 +49,22 @@ export function StickyHeader() {
       </div>
 
       {/* Right Action Cluster */}
-      <div className="hidden md:flex items-center gap-3">
-        <ThemeSwitcher compact />
+      <div className="hidden md:flex items-center gap-2.5">
         <Link
           href="/login"
-          className="px-3.5 py-1.5 text-xs font-semibold text-gray-700 hover:text-black hover:bg-gray-100 rounded-full transition-colors"
+          className="nb-btn nb-btn-surface px-3.5 py-1.5 text-xs"
         >
           Log In
         </Link>
         <Link
           href="/signup"
-          className="px-4 py-1.5 text-xs font-bold text-white bg-black hover:bg-gray-800 rounded-full shadow-sm transition-all"
+          className="nb-btn nb-btn-primary px-4 py-1.5 text-xs"
         >
           Sign Up Free
         </Link>
         <Link
           href="/app"
-          className="px-4 py-1.5 text-xs font-bold text-emerald-800 bg-[#e2f3ea] hover:bg-[#d1eedd] rounded-full border border-emerald-300 transition-colors"
+          className="nb-btn nb-btn-dark px-4 py-1.5 text-xs"
         >
           Open App
         </Link>
@@ -95,13 +85,13 @@ export function StickyHeader() {
 
       {/* Mobile Dropdown Panel */}
       {mobileMenuOpen && (
-        <div className="absolute top-[46px] left-0 w-full bg-[#fafaf9] border-b border-gray-200 p-4 shadow-lg flex flex-col gap-3 md:hidden animate-in slide-in-from-top-2 duration-150">
+        <div className="absolute top-[54px] left-0 w-full bg-[#EEE4D1] border-b-[3px] border-[#141413] p-4 shadow-[0_4px_0_#141413] flex flex-col gap-3 md:hidden animate-in slide-in-from-top-2 duration-150">
           {APP_CONFIG.navLinks.map((link) => (
             <Link
               key={link.label}
               href={link.href}
               onClick={() => setMobileMenuOpen(false)}
-              className="text-sm font-semibold text-gray-800 hover:text-black py-1 border-b border-gray-100"
+              className="text-sm font-bold text-[#141413] hover:text-[#C4452D] py-1.5 border-b border-[#141413]/20"
             >
               {link.label}
             </Link>
@@ -110,14 +100,14 @@ export function StickyHeader() {
             <Link
               href="/login"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-2 text-xs font-semibold text-gray-700 hover:bg-gray-100 rounded-lg"
+              className="nb-btn w-full text-center py-2 text-xs"
             >
               Log In
             </Link>
             <Link
               href="/signup"
               onClick={() => setMobileMenuOpen(false)}
-              className="w-full text-center py-2 text-xs font-bold text-white bg-black hover:bg-gray-800 rounded-lg shadow-sm"
+              className="nb-btn nb-btn-primary w-full text-center py-2 text-xs"
             >
               Sign Up Free
             </Link>

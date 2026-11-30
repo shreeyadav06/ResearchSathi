@@ -16,8 +16,8 @@ import {
   GitBranch,
   Terminal,
 } from "lucide-react";
-import { PandaMascot } from "@/components/common/PandaMascot";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
+import { Mascot } from "@/components/mascot/Mascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { getStoredUser, logoutUser, loginAsGuest, User } from "@/lib/auth";
 import "@/components/landing/LandingPage.css";
 
@@ -66,18 +66,16 @@ export default function HomePage() {
       <header className="rr-nav">
         <div className="rr-container rr-nav-inner">
           <Link href="/" className="rr-logo group" title="ResearchSathi Home">
-            <PandaMascot size={32} interactive={true} />
+            <Mascot variant="logo" size={34} interactive={true} decorative />
             <span className="rr-logo-text">ResearchSathi</span>
           </Link>
 
           <nav className="rr-nav-actions" aria-label="Primary navigation">
-            <ThemeSwitcher compact className="hidden sm:inline-flex" />
-
             {currentUser ? (
               <>
                 <Link href="/projects" className="rr-btn-black">
                   <span>Workspace</span>
-                  <ArrowRight size={14} className="ml-1.5" />
+                  <ArrowRight size={14} />
                 </Link>
 
                 <div className="rr-profile-wrapper" ref={dropdownRef}>
@@ -101,25 +99,25 @@ export default function HomePage() {
 
                   {profileDropdownOpen && (
                     <div className="rr-profile-dropdown" role="menu">
-                      <div className="p-2.5 rounded mb-1.5 border border-[var(--rs-border)] bg-[var(--rs-surface-alt)]">
-                        <div className="text-xs font-bold text-[var(--rs-ink)]">
+                      <div className="p-2.5 rounded-[4px] mb-1.5 border-[2px] border-[#141413] bg-[#FFFFFF]">
+                        <div className="text-xs font-extrabold text-[#141413]">
                           {currentUser.fullName || "Scholar Researcher"}
                         </div>
-                        <div className="text-[11px] text-[var(--rs-muted)] truncate mt-0.5">
+                        <div className="text-[11px] font-semibold text-[#4A443A] truncate mt-0.5">
                           {currentUser.email || "scholar@researchsathi.org"}
                         </div>
                       </div>
 
                       <Link
                         href="/app"
-                        className="flex items-center gap-2.5 p-2 rounded text-xs font-semibold text-[var(--rs-ink)] hover:bg-[var(--rs-surface-alt)] transition-colors"
+                        className="flex items-center gap-2.5 p-2 rounded-[4px] text-xs font-bold text-[#141413] hover:bg-[#FFFFFF] transition-colors"
                         onClick={() => setProfileDropdownOpen(false)}
                         role="menuitem"
                       >
                         <Compass size={16} className="shrink-0" />
                         <div>
                           <div>Discovery Canvas</div>
-                          <div className="text-[10px] font-normal text-[var(--rs-muted)]">
+                          <div className="text-[10px] font-semibold text-[#4A443A]">
                             Citation graph &amp; literature collection
                           </div>
                         </div>
@@ -127,25 +125,25 @@ export default function HomePage() {
 
                       <Link
                         href="/split-academic-workspace"
-                        className="flex items-center gap-2.5 p-2 rounded text-xs font-semibold text-[var(--rs-ink)] hover:bg-[var(--rs-surface-alt)] transition-colors"
+                        className="flex items-center gap-2.5 p-2 rounded-[4px] text-xs font-bold text-[#141413] hover:bg-[#FFFFFF] transition-colors"
                         onClick={() => setProfileDropdownOpen(false)}
                         role="menuitem"
                       >
                         <FileCode2 size={16} className="shrink-0" />
                         <div>
                           <div>IEEEtran TeX IDE</div>
-                          <div className="text-[10px] font-normal text-[var(--rs-muted)]">
+                          <div className="text-[10px] font-semibold text-[#4A443A]">
                             Split manuscript &amp; Tectonic compiler
                           </div>
                         </div>
                       </Link>
 
-                      <div className="h-px bg-[var(--rs-border)] my-1.5 opacity-30" />
+                      <div className="h-[2px] bg-[#141413] my-1.5" />
 
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="flex items-center gap-2 w-full p-2 rounded text-xs font-semibold text-[var(--rs-highlight)] hover:bg-[var(--rs-surface-alt)] transition-colors text-left cursor-pointer"
+                        className="flex items-center gap-2 w-full p-2 rounded-[4px] text-xs font-extrabold text-[#C4452D] hover:bg-[#FFFFFF] transition-colors text-left cursor-pointer"
                         role="menuitem"
                       >
                         <LogOut size={14} />
@@ -156,15 +154,18 @@ export default function HomePage() {
                 </div>
               </>
             ) : (
-              <div className="flex items-center gap-2">
+              <div className="hidden sm:flex items-center gap-2">
                 <button
                   type="button"
                   onClick={async () => {
                     try {
+                      dispatchMascotState("loading", "Starting 1-hour guest session...", 2500);
                       const guest = await loginAsGuest();
                       setCurrentUser(guest);
+                      dispatchMascotState("celebrating", "Guest workspace ready!");
                       router.push("/projects");
                     } catch {
+                      dispatchMascotState("error", "Guest quota reached. Please sign in.");
                       router.push("/login?reason=guest_expired");
                     }
                   }}
@@ -184,9 +185,10 @@ export default function HomePage() {
 
             <button
               type="button"
-              className="md:hidden p-1.5 rounded border border-[var(--rs-border)] text-[var(--rs-ink)]"
+              className="sm:hidden nb-icon-btn p-1.5"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle Navigation Menu"
+              aria-expanded={mobileMenuOpen}
             >
               {mobileMenuOpen ? <X size={20} /> : <Menu size={20} />}
             </button>
@@ -194,17 +196,14 @@ export default function HomePage() {
         </div>
 
         {mobileMenuOpen && (
-          <div className="md:hidden border-t border-[var(--rs-border)] bg-[var(--rs-surface)] p-4 space-y-3">
-            <div className="pb-2">
-              <ThemeSwitcher />
-            </div>
-            <a href="#workspace-modules" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+          <div className="sm:hidden border-t-[2.5px] border-[#141413] bg-[#EEE4D1] p-4 space-y-3">
+            <a href="#workspace-modules" className="block text-sm font-extrabold text-[#141413]" onClick={() => setMobileMenuOpen(false)}>
               Modules
             </a>
-            <a href="#workflow" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+            <a href="#workflow" className="block text-sm font-extrabold text-[#141413]" onClick={() => setMobileMenuOpen(false)}>
               Architecture
             </a>
-            <Link href="/pricing" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+            <Link href="/pricing" className="block text-sm font-extrabold text-[#141413]" onClick={() => setMobileMenuOpen(false)}>
               Plans
             </Link>
             <div className="pt-2 flex flex-col gap-2">
@@ -260,7 +259,15 @@ export default function HomePage() {
         <section className="rs-hero">
           <div className="rr-container">
             <div className="rs-hero-mascot-wrapper">
-              <PandaMascot size={96} interactive={true} priority={true} />
+              <div className="rs-hero-mascot-badge">
+                <Mascot
+                  variant="full"
+                  state="waving"
+                  size={104}
+                  interactive={true}
+                  alt="ResearchSathi Companion Panda waving hello"
+                />
+              </div>
             </div>
 
             <h1 className="rs-hero-title">
@@ -293,15 +300,15 @@ export default function HomePage() {
 
               <div className="rs-mockup-grid">
                 <div className="rs-mockup-panel">
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="rs-mockup-badge">
                       <BookOpen size={12} /> PDF Layout &amp; Section Extraction
                     </span>
-                    <span className="text-[11px] font-mono text-[var(--rs-muted)]">
+                    <span className="text-[11px] font-mono font-bold text-[#4A443A]">
                       /api/projects/{"{pid}"}/references/query
                     </span>
                   </div>
-                  <h2 className="text-[15px] font-bold mb-2">
+                  <h2 className="text-[15px] font-extrabold mb-2">
                     Grounded Reference Q&amp;A
                   </h2>
                   <div className="rs-mockup-code">
@@ -311,15 +318,15 @@ export default function HomePage() {
                 </div>
 
                 <div className="rs-mockup-panel">
-                  <div className="flex items-center justify-between mb-3">
+                  <div className="flex flex-wrap items-center justify-between gap-2 mb-3">
                     <span className="rs-mockup-badge">
                       <FileText size={12} /> IEEEtran Conference Template
                     </span>
-                    <span className="text-[11px] font-mono text-[var(--rs-muted)]">
+                    <span className="text-[11px] font-mono font-bold text-[#4A443A]">
                       main.tex + refs.bib
                     </span>
                   </div>
-                  <h2 className="text-[15px] font-bold mb-2">
+                  <h2 className="text-[15px] font-extrabold mb-2">
                     Dynamic Header &amp; Citation Authoring
                   </h2>
                   <div className="rs-mockup-code">
@@ -340,7 +347,7 @@ export default function HomePage() {
                   <GitBranch size={16} />
                   <span>Citation Graph Discovery</span>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                <p className="text-xs leading-relaxed text-[#2c2822] font-medium">
                   Explore reference networks from seed queries across arXiv and Semantic Scholar with interactive graph clustering and workspace collections.
                 </p>
               </div>
@@ -355,7 +362,7 @@ export default function HomePage() {
                   <Layers size={16} />
                   <span>Batched Literature Synthesis</span>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                <p className="text-xs leading-relaxed text-[#2c2822] font-medium">
                   Synthesize comparative literature review sections across uploaded project PDFs with SHA-256 response caching and verified BibTeX keys.
                 </p>
               </div>
@@ -370,7 +377,7 @@ export default function HomePage() {
                   <Terminal size={16} />
                   <span>Copilot Header &amp; Section Edits</span>
                 </div>
-                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                <p className="text-xs leading-relaxed text-[#2c2822] font-medium">
                   Use /rewrite, /cite, and /generate-report to update document titles, author affiliations, abstracts, and IMRaD sections cleanly.
                 </p>
               </div>
@@ -394,11 +401,11 @@ export default function HomePage() {
               </Link>
             </div>
             <div className="rr-feature-preview motion-card">
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--rs-border)]">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b-[2px] border-[#141413]">
                 <span className="font-extrabold text-sm">BibTeX &amp; Reference Sync</span>
                 <span className="rs-mockup-badge">Synced</span>
               </div>
-              <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+              <p className="text-xs leading-relaxed text-[#2c2822] font-medium">
                 Each uploaded PDF generates a canonical citation key in refs.bib and exposes structured excerpts to Copilot Q&amp;A without leaving the split editor.
               </p>
             </div>
@@ -406,11 +413,11 @@ export default function HomePage() {
 
           <div className="rr-feature-row">
             <div className="rr-feature-preview motion-card order-2 md:order-1">
-              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--rs-border)]">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b-[2px] border-[#141413]">
                 <span className="font-extrabold text-sm">Tectonic Build Pipeline</span>
                 <span className="rs-mockup-badge">IEEEtran</span>
               </div>
-              <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+              <p className="text-xs leading-relaxed text-[#2c2822] font-medium">
                 Sandboxed LaTeX compilation blocks unsafe TeX primitives and compiles multi-pass IEEEtran + BibTeX manuscripts directly to PDF preview.
               </p>
             </div>
@@ -430,12 +437,12 @@ export default function HomePage() {
         <div className="rr-container">
           <div className="rr-cta-banner motion-card">
             <div className="flex items-center gap-4">
-              <PandaMascot size={48} interactive={true} />
+              <Mascot variant="full" state="reading" size={68} interactive={true} decorative />
               <span className="rr-banner-text">
                 Open a workspace and compile your next IEEE manuscript.
               </span>
             </div>
-            <Link href={appAuthDestination} className="rr-btn-black py-3 px-7 text-sm">
+            <Link href={appAuthDestination} className="rr-btn-black py-3 px-7 text-sm shrink-0">
               Open Workspace
             </Link>
           </div>
@@ -447,13 +454,13 @@ export default function HomePage() {
         <div className="rr-container">
           <div className="rr-footer-grid">
             <div>
-              <div className="flex items-center gap-2 mb-3">
-                <PandaMascot size={28} interactive={false} />
-                <span className="font-extrabold text-[var(--rs-ink)] text-lg tracking-tight">
+              <div className="flex items-center gap-2.5 mb-3">
+                <Mascot variant="logo" size={30} decorative />
+                <span className="font-extrabold text-[#141413] text-lg tracking-tight">
                   ResearchSathi
                 </span>
               </div>
-              <p className="text-xs text-[var(--rs-muted)] max-w-xs leading-relaxed">
+              <p className="text-xs text-[#2c2822] font-medium max-w-xs leading-relaxed">
                 Scholarly discovery, reference ingestion, and IEEEtran LaTeX authoring workspace.
               </p>
             </div>
