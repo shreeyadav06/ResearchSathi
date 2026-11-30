@@ -32,6 +32,7 @@ interface ManuscriptState {
   setAutoCompile: (enabled: boolean) => void;
 
   pendingPatch: AiEditResponse | null;
+  appliedPatches: AiEditResponse[];
   sourcePast: string[];
   sourceFuture: string[];
   bibPast: string[];
@@ -166,6 +167,7 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   setAutoCompile: (enabled: boolean) => set({ autoCompile: enabled }),
 
   pendingPatch: null,
+  appliedPatches: [],
   sourcePast: [],
   sourceFuture: [],
   bibPast: [],
@@ -476,15 +478,23 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   },
 
   setPendingPatch: (patch: AiEditResponse | null) => {
+    if (patch && get().appliedPatches.includes(patch)) return;
     set({ pendingPatch: patch });
   },
 
   applyPendingPatch: () => {
-    const { source, pendingPatch } = get();
+    const { source, pendingPatch, appliedPatches } = get();
     if (!pendingPatch || !pendingPatch.ops) return;
+    if (appliedPatches.includes(pendingPatch)) {
+      set({ pendingPatch: null });
+      return;
+    }
 
     const newSource = applyEditOps(source, pendingPatch.ops);
-    set({ pendingPatch: null });
+    set({
+      pendingPatch: null,
+      appliedPatches: [...appliedPatches, pendingPatch],
+    });
     get().updateSource(newSource, true);
     // Immediate compile after applying AI patch
     setTimeout(() => {

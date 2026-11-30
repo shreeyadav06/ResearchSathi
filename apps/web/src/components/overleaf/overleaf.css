@@ -1000,10 +1000,21 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
 }
 
-.ol-apply-edit-btn:hover {
+.ol-apply-edit-btn:hover:not(:disabled) {
   background: rgba(13, 148, 136, 0.18);
   border-color: #0d9488;
   color: #115e59;
+}
+
+.ol-apply-edit-btn:disabled {
+  opacity: 0.68;
+  cursor: not-allowed;
+}
+
+.ol-apply-edit-btn.applied {
+  background: rgba(16, 185, 129, 0.12);
+  border-color: rgba(16, 185, 129, 0.35);
+  color: #047857;
 }
 
 .ol-apply-edit-btn:focus-visible,

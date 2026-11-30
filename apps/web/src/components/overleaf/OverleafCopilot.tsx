@@ -59,6 +59,8 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     mergeReferences,
     reorderReferences,
     deleteReference,
+    pendingPatch,
+    appliedPatches,
     setPendingPatch,
     mergeBib,
     selectReference
@@ -536,15 +538,27 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             )}
 
             {/* Apply Code to Editor button */}
-            {m.suggestedEdit && (
-              <button
-                onClick={() => setPendingPatch(m.suggestedEdit)}
-                className="ol-apply-edit-btn"
-              >
-                <FileCode2 size={13} />
-                <span>Review & Apply Edit to .tex</span>
-              </button>
-            )}
+            {m.suggestedEdit && (() => {
+              const isPatchApplied = appliedPatches.includes(m.suggestedEdit);
+              const isPatchStaged = !isPatchApplied && pendingPatch === m.suggestedEdit;
+              return (
+                <button
+                  type="button"
+                  disabled={isPatchApplied || isPatchStaged}
+                  onClick={() => setPendingPatch(m.suggestedEdit)}
+                  className={`ol-apply-edit-btn ${isPatchApplied ? "applied" : ""}`}
+                >
+                  {isPatchApplied ? <Check size={13} /> : <FileCode2 size={13} />}
+                  <span>
+                    {isPatchApplied
+                      ? "Edit Applied to .tex"
+                      : isPatchStaged
+                      ? "Staged in Editor Banner"
+                      : "Review & Apply Edit to .tex"}
+                  </span>
+                </button>
+              );
+            })()}
           </div>
         ))}
 

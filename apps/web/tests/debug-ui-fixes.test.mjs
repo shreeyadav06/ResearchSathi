@@ -520,6 +520,14 @@ check(
   overleafCopilotSrc.includes("widthPx"),
   "OverleafWorkspace wires ResizeHandle for resizing OverleafCopilot panel width"
 );
+const manuscriptStoreSrc = fs.readFileSync(path.join(WEB_ROOT, "src/store/manuscriptStore.ts"), "utf-8");
+check(
+  manuscriptStoreSrc.includes("appliedPatches") &&
+  overleafCopilotSrc.includes("appliedPatches") &&
+  overleafCopilotSrc.includes("Edit Applied to .tex") &&
+  overleafCopilotSrc.includes("disabled={isPatchApplied || isPatchStaged}"),
+  "Applied LaTeX edits lock the Copilot apply button permanently once applied"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
