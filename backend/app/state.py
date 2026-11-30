@@ -6,7 +6,6 @@ Provides clean singleton access to the document corpus and ML pipelines.
 import os
 import re
 import sys
-import threading
 from typing import List, Optional, Dict, Any
 from app.conversation_memory import ConversationMemoryManager
 from app.translator import AcademicTranslator
@@ -16,7 +15,16 @@ from app.scraper_service import AcademicScraperService
 from app.paper_ingestion import scan_and_ingest_local_papers
 from app.gemini_client import GeminiAssistant, is_gemini_configured
 
-_LOAD_LOCAL_ML = os.environ.get("LOAD_LOCAL_ML_MODELS") == "1"
+try:
+    from dotenv import load_dotenv
+    from pathlib import Path
+    _ROOT_DIR = Path(__file__).resolve().parent.parent.parent
+    load_dotenv(_ROOT_DIR / ".env", override=False)
+    load_dotenv(_ROOT_DIR / "backend" / ".env", override=False)
+except Exception:
+    pass
+
+_LOAD_LOCAL_ML = os.environ.get("DISABLE_LOCAL_ML_MODELS", "").strip().lower() not in ("1", "true", "yes")
 
 if _LOAD_LOCAL_ML:
     try:
@@ -244,7 +252,7 @@ def retrieve_corpus_evidence(
 
 # ---------------------------------------------------------------------------
 # Hardware & Service Initializations
-# (Fast lightweight CPU mode by default via Gemini API; set LOAD_LOCAL_ML_MODELS=1 to opt in to local PyTorch models)
+# (Eager local ML loading enabled by default; set DISABLE_LOCAL_ML_MODELS=1 locally to skip heavy models)
 # ---------------------------------------------------------------------------
 has_cuda = False
 if _LOAD_LOCAL_ML:
@@ -269,7 +277,7 @@ scraper_bot_service = AcademicScraperService()
 
 
 def _init_ml_services_and_corpus() -> None:
-    """Initializes local PyTorch NLP pipelines only when LOAD_LOCAL_ML_MODELS=1."""
+    """Eagerly initializes local PyTorch NLP pipelines unless DISABLE_LOCAL_ML_MODELS=1 is set."""
     global classifier_service, retriever_service, verifier_service, intent_service
     if not _LOAD_LOCAL_ML:
         return
@@ -312,18 +320,11 @@ def _init_ml_services_and_corpus() -> None:
             for doc_id, paper in list(PAPER_DATABASE.items()):
                 retriever_service.index_paper(doc_id, paper.get("sections", []), paper_metadata=paper)
         except Exception as e:
-            print(f"[Server Startup] Deferred corpus indexing note: {e}")
+            print(f"[Server Startup] Corpus indexing note: {e}")
 
 
 if _LOAD_LOCAL_ML:
-    if os.environ.get("TESTING") == "1":
-        _init_ml_services_and_corpus()
-    else:
-        threading.Thread(
-            target=_init_ml_services_and_corpus,
-            name="rs-ml-warmup",
-            daemon=True,
-        ).start()
+    _init_ml_services_and_corpus()
 
 if generator_service is not None:
     print(f"[Server Startup] Gemini AI Agent active ({generator_service.model}).")

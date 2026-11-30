@@ -779,4 +779,16 @@ def test_search_papers_runs_providers_concurrently():
         assert elapsed < 0.85, f"Expected parallel provider search (<0.85s << 1.2s sequential), took {elapsed:.2f}s"
 
 
+def test_local_ml_eager_by_default_and_disabled_via_env():
+    import pathlib
+    state_src = pathlib.Path(__file__).resolve().parents[1].joinpath("app", "state.py").read_text(encoding="utf-8")
+    assert 'DISABLE_LOCAL_ML_MODELS' in state_src
+    assert 'not in ("1", "true", "yes")' in state_src
+    assert '_init_ml_services_and_corpus()' in state_src
+    import app.state as state
+    assert state._LOAD_LOCAL_ML is False
+    assert state.verifier_service is None
+
+
+
 
