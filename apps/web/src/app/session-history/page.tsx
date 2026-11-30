@@ -97,7 +97,7 @@ export default function SessionHistoryPage() {
                 Audit Trail & Sessions
               </span>
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-950 tracking-tight">
+            <h1 className="text-2xl font-semibold text-gray-950 tracking-tight">
               Research Discussions & Session History
             </h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -109,7 +109,7 @@ export default function SessionHistoryPage() {
             <button
               type="button"
               onClick={handleCreateNew}
-              className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
+              className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors"
             >
               <Plus className="w-4 h-4" />
               <span>New Discussion</span>
@@ -136,7 +136,7 @@ export default function SessionHistoryPage() {
             <div
               key={sess.id}
               onClick={() => router.push(`/app?session=${encodeURIComponent(sess.id)}`)}
-              className="bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 shadow-sm transition-all flex items-center justify-between gap-4 cursor-pointer group"
+              className="bg-white border border-gray-200 hover:border-teal-600 rounded-2xl p-5 shadow-sm transition-colors flex items-center justify-between gap-4 cursor-pointer group"
             >
               <div className="flex items-start gap-4 flex-1">
                 <div className="w-10 h-10 rounded-xl bg-teal-50 text-teal-700 flex items-center justify-center shrink-0 mt-0.5 group-hover:scale-105 transition-transform">

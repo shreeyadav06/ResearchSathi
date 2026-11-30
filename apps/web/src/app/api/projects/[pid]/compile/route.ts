@@ -10,6 +10,25 @@ function getSourceHash(source: string): string {
 
 const SAFE_PID_RE = /^[a-zA-Z0-9_-]+$/;
 
+const DANGEROUS_TEX_PATTERNS: Array<[RegExp, string]> = [
+  [/\\write18\b/i, "Prohibited TeX command: \\write18"],
+  [/\\immediate\s*\\write/i, "Prohibited TeX command: \\immediate\\write"],
+  [/\\openout\b/i, "Prohibited TeX command: \\openout"],
+  [/\\openin\b/i, "Prohibited TeX command: \\openin"],
+  [/\\catcode\b/i, "Prohibited TeX command: \\catcode"],
+  [/\\read\b/i, "Prohibited TeX command: \\read"],
+  [/\\verbatiminput\b/i, "Prohibited TeX command: \\verbatiminput"],
+  [/\\csname\s*write18/i, "Prohibited TeX command: \\csname write18"],
+  [/\\(?:input|include|includegraphics)\s*(?:\[[^\]]*\])?\s*\{[^}]*(?:\.\.[/\\]|~|\/etc\/|\/proc\/|[A-Za-z]:\\)/i, "Prohibited file traversal path inside TeX include"],
+];
+
+function findDangerousTexViolation(source: string): string | null {
+  for (const [pattern, desc] of DANGEROUS_TEX_PATTERNS) {
+    if (pattern.test(source)) return desc;
+  }
+  return null;
+}
+
 function resolveContainedPath(baseDir: string, ...segments: string[]): string | null {
   const base = path.resolve(baseDir);
   const target = path.resolve(base, ...segments);
@@ -119,6 +138,22 @@ export async function POST(
     if (!source.trim()) {
       return NextResponse.json(
         { ok: false, message: "LaTeX source text must not be empty" },
+        { status: 400 }
+      );
+    }
+
+    const violation = findDangerousTexViolation(source);
+    if (violation) {
+      return NextResponse.json(
+        {
+          ok: false,
+          pdfUrl: null,
+          sourceHash: getSourceHash(source),
+          log: `SECURITY BLOCK: ${violation}`,
+          diagnostics: [{ line: 1, severity: "error", message: `Security violation: ${violation}` }],
+          engine: "tectonic",
+          durationMs: Date.now() - startTime,
+        },
         { status: 400 }
       );
     }

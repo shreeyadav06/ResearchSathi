@@ -60,12 +60,16 @@ def get_source_hash(source: str) -> str:
 
 def parse_diagnostics(log_text: str) -> List[CompileDiagnostic]:
     diagnostics: List[CompileDiagnostic] = []
-    # Pattern for TeX line errors, e.g. "main.tex:42: Undefined control sequence"
+    # Pattern for TeX line diagnostics, e.g. "main.tex:42: Undefined control sequence" or "main.tex:42: Underfull \hbox"
     pattern = re.compile(r'(?:[a-zA-Z0-9_\-\.]+\.tex):(\d+):\s*(.+)', re.MULTILINE)
     for match in pattern.finditer(log_text):
         line_num = int(match.group(1))
         msg = match.group(2).strip()
-        diagnostics.append(CompileDiagnostic(line=line_num, severity="error", message=msg))
+        is_warn = bool(
+            re.match(r"^(?:Underfull|Overfull)\s+\\[hv]box\b", msg)
+            or re.search(r"\b(?:LaTeX|Package|Class)\b.*\bWarning:", msg)
+        )
+        diagnostics.append(CompileDiagnostic(line=line_num, severity="warning" if is_warn else "error", message=msg))
 
     # Pattern for "! LaTeX Error: ... on input line 42"
     pattern2 = re.compile(r'!\s+(?:LaTeX Error:\s*)?(.+?)(?:\s+on input line (\d+))?$', re.MULTILINE)

@@ -97,8 +97,11 @@ def assemble_reference_entries(
             "languageName": LANGUAGE_LABELS.get(lang_code, lang_code),
             "abstract": abstract_en.strip(),
             "originalAbstract": (paper.get("abstract") or "").strip(),
-            "methodSnippet": method_snippet.strip()[:420],
-            "findingsSnippet": findings_snippet.strip()[:420],
+            "methodSnippet": method_snippet.strip()[:2000],
+            "findingsSnippet": findings_snippet.strip()[:2000],
+            "sections": secs,
+            "blocks": paper.get("blocks", []),
+            "citeKey": paper.get("citeKey") or "",
             "page": first_sec.get("page", 1),
             "section": first_sec.get("label") or first_sec.get("title") or "1. INTRODUCTION",
             "orientation": paper.get("orientation", "portrait"),
@@ -121,10 +124,13 @@ def assemble_reference_entries(
             "doi": ctx.get("doi") or f"10.1000/{doc_id}",
             "language": lang_code,
             "languageName": LANGUAGE_LABELS.get(lang_code, lang_code),
-            "abstract": (ctx.get("raw_text") or "").strip()[:400],
-            "originalAbstract": (ctx.get("raw_text") or "").strip()[:400],
-            "methodSnippet": (ctx.get("raw_text") or "").strip()[:400],
-            "findingsSnippet": (ctx.get("raw_text") or "").strip()[:400],
+            "abstract": (ctx.get("raw_text") or "").strip()[:1200],
+            "originalAbstract": (ctx.get("raw_text") or "").strip()[:1200],
+            "methodSnippet": (ctx.get("raw_text") or "").strip()[:1200],
+            "findingsSnippet": (ctx.get("raw_text") or "").strip()[:1200],
+            "sections": [{"label": str(ctx.get("section") or "Body"), "page": ctx.get("page", 1), "content": (ctx.get("raw_text") or "").strip()}],
+            "blocks": [],
+            "citeKey": "",
             "page": ctx.get("page", 1),
             "section": ctx.get("section", "1. INTRODUCTION"),
             "orientation": ctx.get("orientation", "portrait"),
@@ -132,6 +138,53 @@ def assemble_reference_entries(
         })
 
     return entries
+
+
+def _build_reference_details_for_synthesis(
+    reference_papers: List[Dict[str, Any]],
+    ref_entries: List[Dict[str, Any]],
+) -> List[Any]:
+    """Converts assembled chat reference entries into deduplicated ReferenceDetail objects with stable citeKeys."""
+    from app.synthesis import _inline_to_detail
+
+    raw_by_id = {
+        str(p.get("id") or p.get("document_id") or ""): p
+        for p in (reference_papers or [])
+        if (p.get("id") or p.get("document_id"))
+    }
+    details: List[Any] = []
+    used_keys = set()
+    for idx, entry in enumerate(ref_entries):
+        doc_id = str(entry.get("documentId") or f"ref-{idx + 1}")
+        raw_p = raw_by_id.get(doc_id, {})
+        explicit_key = (entry.get("citeKey") or raw_p.get("citeKey") or "").strip()
+        if not explicit_key:
+            authors_val = entry.get("authors") or raw_p.get("authors") or "author"
+            first_author = authors_val[0] if isinstance(authors_val, list) and authors_val else str(authors_val).split(",")[0]
+            lead_tok = re.sub(r"[^a-z0-9]", "", first_author.lower())[:12] or "author"
+            year_tok = str(entry.get("year") or raw_p.get("year") or 2026)
+            title_tok = re.sub(r"[^a-z0-9]", "", str(entry.get("paperTitle") or "study").lower().split()[0])[:12] or "study"
+            explicit_key = f"{lead_tok}{year_tok}{title_tok}"
+        base_key = re.sub(r"[^a-zA-Z0-9_-]", "", explicit_key) or f"ref{idx + 1}"
+        unique_key = base_key
+        suffix = 2
+        while unique_key in used_keys:
+            unique_key = f"{base_key}_{suffix}"
+            suffix += 1
+        used_keys.add(unique_key)
+
+        item = {
+            "id": doc_id,
+            "title": entry.get("paperTitle") or raw_p.get("title") or "Untitled Reference",
+            "authors": raw_p.get("authors") or entry.get("authors") or [],
+            "year": entry.get("year") or raw_p.get("year") or 2026,
+            "doi": entry.get("doi") or raw_p.get("doi") or "",
+            "citeKey": unique_key,
+            "abstract": entry.get("abstract") or raw_p.get("abstract") or "",
+            "sections": entry.get("sections") or raw_p.get("sections") or [],
+        }
+        details.append(_inline_to_detail(item, idx))
+    return details
 
 
 def synthesize_multilingual_research_paper(
@@ -317,49 +370,39 @@ def synthesize_multilingual_research_paper(
     else:
         conclusion_content = f"This study synthesized the core principles and empirical findings for {paper_title} [1]."
 
-    # If Gemini / LLM service is active, generate genuine authored research paper prose in 1 compact call
+    # Synthesize publication-grade IEEEtran manuscript using shared two-stage pipeline
+    from app.report_generator import _llm_paper_sections, assemble_ieee_manuscript
+
+    ref_details = _build_reference_details_for_synthesis(reference_papers, ref_entries)
     llm_authored: Optional[Dict[str, str]] = None
     if generator_service is not None and hasattr(generator_service, "chat"):
         try:
-            ref_summaries = []
-            for r in ref_entries[:8]:
-                snip = (r["findingsSnippet"] or r["abstract"] or r["methodSnippet"])[:320]
-                ref_summaries.append(f"[{r['cit_id']}] {r['paperTitle']} ({r['authors']}, {r['year']}): {snip}")
-            cite_rule = (
-                f"Cite ONLY using bracketed IDs {', '.join('[' + str(r['cit_id']) + ']' for r in ref_entries)} grounded in the excerpts."
-                if ref_entries
-                else "No reference PDFs uploaded yet: draft original academic prose clearly and mark [Citation Needed] where empirical evidence should be attached. Do NOT invent DOIs or fake studies."
+            llm_authored = _llm_paper_sections(
+                generator_service,
+                paper_title,
+                instructions or f"Draft a publication-ready {style.upper()} research paper synthesizing every reference.",
+                ref_details,
             )
-            sys_prompt = (
-                "You are an expert academic researcher authoring a structured manuscript. "
-                f"{cite_rule} Concise formal English, no emojis, no markdown fences. "
-                "Return ONLY valid JSON with keys: abstract, introduction, related_work, methodology, results, conclusion."
-            )
-            usr_prompt = (
-                f"Title: {paper_title}\n"
-                f"Style: {style}\n"
-                f"Instructions: {instructions or 'Write a rigorous research paper draft.'}\n"
-                f"References:\n" + ("\n".join(ref_summaries) if ref_summaries else "(none)")
-            )
-            raw_json = generator_service.chat(
-                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": usr_prompt}],
-                max_new_tokens=1500,
-                temperature=0.2,
-            ).strip()
-            cleaned_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_json)
-            parsed = json.loads(cleaned_json)
-            if isinstance(parsed, dict):
-                llm_authored = {str(k): str(v) for k, v in parsed.items() if v}
         except Exception as e:
-            print(f"[ResearchPaperSynthesizer] Gemini single-call authoring fallback: {e}")
+            print(f"[ResearchPaperSynthesizer] Gemini two-stage authoring fallback: {e}")
+
+    assembled = assemble_ieee_manuscript(
+        paper_title,
+        llm_authored,
+        ref_details,
+        existing_bib="",
+    )
 
     if llm_authored:
-        abstract_text = llm_authored.get("abstract", abstract_text)
-        intro_content = llm_authored.get("introduction", intro_content)
-        lit_content = llm_authored.get("related_work", lit_content)
-        method_content = llm_authored.get("methodology", method_content)
-        results_content = llm_authored.get("results", results_content)
-        conclusion_content = llm_authored.get("conclusion", conclusion_content)
+        s_secs = assembled["sanitized_sections"]
+        abstract_text = s_secs.get("abstract") or abstract_text
+        intro_content = s_secs.get("introduction") or intro_content
+        lit_content = s_secs.get("related_work") or lit_content
+        method_content = s_secs.get("methodology") or method_content
+        results_content = s_secs.get("results") or results_content
+        disc_part = s_secs.get("discussion") or ""
+        conc_part = s_secs.get("conclusion") or ""
+        conclusion_content = "\n\n".join(p for p in (disc_part, conc_part) if p.strip()) or conclusion_content
 
     # Section 6: References Bibliography
     bib_lines = []
@@ -399,16 +442,20 @@ def synthesize_multilingual_research_paper(
         f"**Abstract:** *{abstract_text}*"
     ]
     for sec in sections:
-        md_parts.append(f"## {sec['title']}\n{str(sec.get('content') or '')}")
+        readable = re.sub(r"\\subsection\*?\{([^}]+)\}", r"### \1", str(sec.get("content") or ""))
+        md_parts.append(f"## {sec['title']}\n{readable}")
     markdown_output = "\n\n".join(md_parts)
 
     return {
         "title": paper_title,
         "abstract": abstract_text,
+        "keywords": assembled["keywords"],
         "sections": sections,
         "citations": citations,
         "html": html_output,
         "markdown": markdown_output,
+        "latexSource": assembled["source"],
+        "bib": assembled["bib"],
         "languagesUsed": langs_represented,
         "referenceCount": len(ref_entries)
     }

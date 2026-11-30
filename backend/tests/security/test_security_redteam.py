@@ -108,3 +108,46 @@ def test_idor_chat_session_protection():
         headers={"Authorization": f"Bearer {token_bob}"}
     )
     assert bob_del.status_code == 403
+
+
+def test_dev_unverified_jwt_blocked_outside_dev_and_testing(monkeypatch):
+    """Verify DEV_ALLOW_UNVERIFIED_JWT=1 is ignored when ENVIRONMENT!=development or TESTING!=1."""
+    import jwt
+    import app.auth as auth_mod
+
+    fake_token = jwt.encode({"uid": "attacker-uid", "email": "evil@attacker.test"}, "untrusted", algorithm="HS256")
+    monkeypatch.setenv("DEV_ALLOW_UNVERIFIED_JWT", "1")
+    monkeypatch.setattr(auth_mod, "FIREBASE_API_KEY", "")
+
+    monkeypatch.setenv("ENVIRONMENT", "production")
+    monkeypatch.setenv("TESTING", "1")
+    res_prod = client.get("/api/chat/sessions", headers={"Authorization": f"Bearer {fake_token}"})
+    assert res_prod.status_code == 401
+
+    monkeypatch.setenv("ENVIRONMENT", "development")
+    monkeypatch.setenv("TESTING", "0")
+    res_no_test = client.get("/api/chat/sessions", headers={"Authorization": f"Bearer {fake_token}"})
+    assert res_no_test.status_code == 401
+
+
+def test_document_upload_rejects_non_pdf_magic_bytes():
+    """Verify /api/documents/upload rejects .pdf files whose magic bytes do not begin with %PDF-."""
+    guest = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": "redteam-upload-check", "User-Agent": "ua-redteam"},
+    )
+    assert guest.status_code == 200
+    hdrs = {
+        "Authorization": f"Bearer {guest.json()['token']}",
+        "X-Device-Id": "redteam-upload-check",
+        "User-Agent": "ua-redteam",
+    }
+    spoof_bytes = b"<html><body><script>alert('xss')</script>not a pdf payload</body></html>" * 2
+    assert len(spoof_bytes) >= 50
+    res = client.post(
+        "/api/documents/upload",
+        files={"file": ("spoofed.pdf", spoof_bytes, "application/pdf")},
+        headers=hdrs,
+    )
+    assert res.status_code == 400
+    assert "pdf" in res.json().get("detail", "").lower()

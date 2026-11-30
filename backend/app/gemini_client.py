@@ -174,12 +174,12 @@ class GeminiAssistant:
                 raw_contents.append({"role": "user", "parts": [{"text": content}]})
 
         contents = _merge_consecutive_contents(raw_contents)
-        # Bound total input payload to prevent free-tier token spikes (~18k chars max)
+        # Bound total input payload while giving multi-paper drafting calls enough headroom (~28k chars)
         total_chars = sum(len(c["parts"][0]["text"]) for c in contents)
-        if total_chars > 18000 and len(contents) > 1:
+        if total_chars > 32000 and len(contents) > 1:
             contents = [contents[0]] + contents[-2:]
-        if contents and len(contents[-1]["parts"][0]["text"]) > 16000:
-            contents[-1]["parts"][0]["text"] = contents[-1]["parts"][0]["text"][:16000]
+        if contents and len(contents[-1]["parts"][0]["text"]) > 28000:
+            contents[-1]["parts"][0]["text"] = contents[-1]["parts"][0]["text"][:28000]
 
         base_payload: Dict[str, Any] = {
             "contents": contents,
@@ -191,7 +191,7 @@ class GeminiAssistant:
         }
         if system_parts:
             base_payload["systemInstruction"] = {
-                "parts": [{"text": "\n\n".join(system_parts)[:4000]}]
+                "parts": [{"text": "\n\n".join(system_parts)[:6000]}]
             }
 
         models_chain = self._model_candidates()

@@ -347,6 +347,7 @@ def test_import_scraped_references_endpoint_persists_bib_and_isolates_owner():
         shutil.rmtree(get_project_dir(pid), ignore_errors=True)
 
 
+
 def test_route_intent_and_synthesize_report_inline_references():
     from app.ai_author import route_intent
 
@@ -413,5 +414,220 @@ def test_copilot_routes_nl_paper_drafting_and_download_persists_project_ref():
         assert "bib" in res and "ColBERTv3" in res["bib"]
     finally:
         shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+def test_two_stage_ieeetran_publication_draft_and_safe_latex_sanitizer():
+    import json
+    import shutil
+    import uuid
+    from app.ingestion.storage import get_project_dir
+
+    pid = f"test-pub-draft-{uuid.uuid4().hex[:8]}"
+    refs = [
+        ReferenceDetail(
+            id="ref-p1",
+            projectId=pid,
+            filename="paper1.pdf",
+            title="Dense Passage Retrieval via Contrastive Distillation",
+            authors=["Karpukhin, V.", "Oguz, B."],
+            year=2024,
+            doi="10.18653/1",
+            abstract="Introduces dual-encoder DPR with hard negatives.",
+            citeKey="karpukhin2024dense",
+            status="ready",
+            sections=[
+                {"id": "s1", "label": "Methodology", "page": 2, "content": "Uses in-batch contrastive InfoNCE objective with tau=0.05."},
+                {"id": "s2", "label": "Results", "page": 4, "content": "Achieves 78.4% Top-20 accuracy on Natural Questions."},
+            ],
+        ),
+        ReferenceDetail(
+            id="ref-p2",
+            projectId=pid,
+            filename="paper2.pdf",
+            title="ColBERTv2 Late Interaction Multi-Vector Indexing",
+            authors=["Santhanam, K."],
+            year=2025,
+            doi="10.18653/2",
+            abstract="Residual compression cuts multi-vector index size by 6x.",
+            citeKey="santhanam2025colbertv2",
+            status="ready",
+            sections=[
+                {"id": "s1", "label": "Methodology", "page": 3, "content": "Applies 2-bit centroid residual quantization over MaxSim operators."},
+                {"id": "s2", "label": "Results", "page": 6, "content": "Reaches 82.1% MRR@10 on MS MARCO at 1.9 GB index."},
+            ],
+        ),
+        ReferenceDetail(
+            id="ref-p3",
+            projectId=pid,
+            filename="paper3.pdf",
+            title="Graph-Aware Cross-Lingual Verification for Scientific Synthesis",
+            authors=["Patel, R.", "Lin, M."],
+            year=2026,
+            doi="10.18653/3",
+            abstract="Enforces graph-grounded NLI entailment checks during academic drafting.",
+            citeKey="patel2026graph",
+            status="ready",
+            counts=ReferenceCounts(tables=1),
+            blocks=[
+                ReferenceBlock(
+                    type="table",
+                    page=5,
+                    caption="Verification Faithfulness Comparison",
+                    rows=[["System", "Faithfulness"], ["Baseline", "0.74"], ["GraphNLI", "0.93"]],
+                )
+            ],
+            sections=[
+                {"id": "s1", "label": "Methodology", "page": 3, "content": "Combines citation graph traversal with DeBERTa NLI filtering."},
+                {"id": "s2", "label": "Results", "page": 5, "content": "Reduces unsupported claims from 26% to 7% across 300 papers."},
+            ],
+        ),
+    ]
+    for r in refs:
+        save_reference(pid, r, pdf_bytes=b"%PDF-1.4")
+
+    recorded_calls = []
+
+    class _TwoStagePubLlm:
+        def chat(self, messages, max_new_tokens=600, temperature=0.2):
+            recorded_calls.append({"messages": messages, "max_new_tokens": max_new_tokens})
+            if len(recorded_calls) == 1:
+                return json.dumps({
+                    "title": "Unified Graph-Verified Late-Interaction Retrieval for Multilingual Synthesis",
+                    "keywords": "Dense Retrieval, Late Interaction, NLI Verification, Scientific Synthesis",
+                    "abstract": "We unify contrastive dual encoders \\cite{karpukhin2024dense}, residual late interaction \\cite{santhanam2025colbertv2}, and graph NLI verification \\cite{patel2026graph} in a reproducible pipeline.",
+                    "introduction": "Scientific retrieval requires high recall and factual grounding \\cite{karpukhin2024dense, patel2026graph}.\n\n\\subsection{Research Gap and Contributions}\nCombining residual quantization \\cite{santhanam2025colbertv2} with DeBERTa NLI closes faithfulness gaps.",
+                    "related_work": "Prior dense encoders \\cite{karpukhin2024dense} trade fine-grained token alignment, which ColBERTv2 \\cite{santhanam2025colbertv2} restores and GraphNLI \\cite{patel2026graph} verifies.",
+                    "methodology": "Let $s(q, d) = \\sum_{i} \\max_{j} E_{q_i} \\cdot E_{d_j}$ denote MaxSim \\cite{santhanam2025colbertv2} regularized with InfoNCE $\\tau = 0.05$ \\cite{karpukhin2024dense}.\\write18{rm -rf /} Also avoid \\cite{fakekey999}.",
+                })
+            return json.dumps({
+                "results": "\\subsection{Comparative Empirical Benchmarks}\nDistilled DPR attains 78.4\\% Top-20 \\cite{karpukhin2024dense}, ColBERTv2 reaches 82.1\\% MRR@10 \\cite{santhanam2025colbertv2}, and GraphNLI achieves 0.93 faithfulness \\cite{patel2026graph}.",
+                "comparison_table_latex": "\\begin{table}[htbp]\\centering\\caption{Comparative Synthesis Across Reference Systems}\\label{tab:synthesis_comp}\\begin{tabular}{lll}\\toprule System & Mechanism & Reported Metric \\\\\\midrule DPR \\cite{karpukhin2024dense} & InfoNCE ($\\tau=0.05$) & 78.4\\% Top-20 \\\\\\\\ ColBERTv2 \\cite{santhanam2025colbertv2} & Residual MaxSim & 82.1\\% MRR@10 \\\\\\\\ GraphNLI \\cite{patel2026graph} & Graph + DeBERTa & 0.93 Faithfulness \\\\\\bottomrule\\end{tabular}\\end{table}",
+                "discussion": "\\subsection{Trade-Offs and Limitations}\nMulti-vector indexing adds memory overhead (~1.9 GB) \\cite{santhanam2025colbertv2} while NLI verification adds inference latency \\cite{patel2026graph}.",
+                "conclusion": "Unifying dense contrastive distillation, compressed late interaction, and graph entailment yields publication-ready synthesis across all three studies \\cite{karpukhin2024dense, santhanam2025colbertv2, patel2026graph}.",
+            })
+
+    try:
+        report = synthesize_project_report(
+            pid,
+            topic="Unified Verified Retrieval",
+            instructions="Draft a publication-ready IEEE conference manuscript from all 3 references.",
+            llm=_TwoStagePubLlm(),
+        )
+        assert len(recorded_calls) == 2
+        assert all(c["max_new_tokens"] >= 3500 for c in recorded_calls)
+        prompt_blob = json.dumps(recorded_calls[0]["messages"])
+        assert "IEEEtran" in prompt_blob
+        assert "tau=0.05" in prompt_blob
+        assert "1.9 GB" in prompt_blob
+        assert "300 papers" in prompt_blob
+
+        src = report["source"]
+        assert r"\documentclass[conference]{IEEEtran}" in src
+        assert r"\subsection{Research Gap and Contributions}" in src
+        assert r"\textbackslash{}subsection" not in src
+        assert r"\write18" not in src
+        assert "fakekey999" not in src
+        assert r"\cite{karpukhin2024dense}" in src
+        assert r"\cite{santhanam2025colbertv2}" in src
+        assert r"\cite{patel2026graph}" in src
+        assert "tab:synthesis_comp" in src
+
+        compiled = compile_manuscript(pid, source=src, bib=report["bib"])
+        assert compiled.ok is True
+        assert [d for d in compiled.diagnostics if d.severity == "error"] == []
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+
+def test_two_stage_publication_ieee_report_uses_full_reference_evidence_and_preserves_latex():
+    three_refs = [
+        {
+            "id": "r1",
+            "citeKey": "smith2024sparse",
+            "title": "Sparse Lexical-Dense Hybrid Retrieval",
+            "authors": ["Smith, A."],
+            "year": 2024,
+            "abstract": "Proposes SPLADE-v3 learned sparse expansion.",
+            "sections": [
+                {"label": "Methodology", "page": 3, "content": "Introduces FLOPS regularizer lambda_f = 0.01 over masked LM heads."},
+                {"label": "Results", "page": 6, "content": "Achieves 41.2 nDCG@10 on BEIR across 13 zero-shot datasets."},
+            ],
+        },
+        {
+            "id": "r2",
+            "citeKey": "chen2025graph",
+            "title": "Graph Citation Reranking for Scientific Papers",
+            "authors": ["Chen, L."],
+            "year": 2025,
+            "abstract": "Reranks passages via bipartite paper-citation attention.",
+            "sections": [
+                {"label": "Architecture", "page": 4, "content": "Two-hop GAT aggregator over co-citation neighbors reduces drift."},
+                {"label": "Evaluation", "page": 7, "content": "Improves Recall@5 by 7.8 points over BM25 baseline."},
+            ],
+        },
+        {
+            "id": "r3",
+            "citeKey": "patel2025verify",
+            "title": "NLI Claim Verification in Scientific Drafting",
+            "authors": ["Patel, R."],
+            "year": 2025,
+            "abstract": "Detects unsupported numeric claims using premise-entailment.",
+            "sections": [
+                {"label": "Methods", "page": 2, "content": "DeBERTa-v3 cross-encoder scores sentence-level entailment probabilities."},
+                {"label": "Results", "page": 5, "content": "Cuts hallucinated citation rate from 14.3% to 1.9%."},
+            ],
+        },
+    ]
+
+    class _TwoStageStubLlm:
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, messages, max_new_tokens=600, temperature=0.2):
+            self.calls.append({"messages": messages, "max_new_tokens": max_new_tokens})
+            if len(self.calls) == 1:
+                return (
+                    '{"title": "Unified Grounded Scientific Retrieval and Drafting", '
+                    '"keywords": "IEEEtran, Scientific Retrieval, Claim Verification", '
+                    '"abstract": "We synthesize sparse expansion [smith2024sparse], graph reranking [chen2025graph], and claim verification [patel2025verify].", '
+                    '"introduction": "\\\\subsection{Motivation}\\nModern scientific retrieval faces sparsity gaps \\\\cite{smith2024sparse} and citation drift \\\\cite{chen2025graph}.", '
+                    '"related_work": "Prior systems combine lexical scoring [smith2024sparse] with NLI verification [patel2025verify] while dropping [fakehallucinated99].", '
+                    '"methodology": "\\\\subsection{Unified Formulation}\\nGiven objective $\\\\mathcal{L}_{\\\\text{align}}$, entailment filtering ensures faithfulness \\\\cite{patel2025verify} \\\\write18{whoami}."}'
+                )
+            return (
+                '{"results": "\\\\subsection{Empirical Comparison}\\nHybrid ranking reaches 41.2 nDCG@10 \\\\cite{smith2024sparse} with +7.8 Recall@5 \\\\cite{chen2025graph}.", '
+                '"comparison_table_latex": "", '
+                '"discussion": "\\\\subsection{Trade-offs and Limitations}\\nClaim verification cuts unsupported assertions to 1.9% \\\\cite{patel2025verify}.", '
+                '"conclusion": "Integrating all three paradigms produces publication-grade grounded synthesis \\\\cite{smith2024sparse, chen2025graph, patel2025verify}."}'
+            )
+
+    llm = _TwoStageStubLlm()
+    report = synthesize_project_report(
+        "unit-pub-ieee-3refs",
+        topic="Unified Grounded Scientific Retrieval",
+        instructions="Draft a publication-ready IEEE research paper comparing all 3 references",
+        inline_references=three_refs,
+        llm=llm,
+    )
+    assert len(llm.calls) == 2
+    assert all(c["max_new_tokens"] >= 3500 for c in llm.calls)
+    first_prompt = "\n".join(m["content"] for m in llm.calls[0]["messages"])
+    assert "IEEEtran" in first_prompt
+    assert "FLOPS regularizer lambda_f = 0.01" in first_prompt
+    assert "DeBERTa-v3 cross-encoder" in first_prompt
+
+    src = report["source"]
+    assert r"\subsection{Problem Formulation}" not in src  # only real subsection name from output
+    assert r"\subsection{Motivation}" in src
+    assert r"\subsection{Unified Formulation}" in src
+    assert r"\mathcal{L}_{\text{align}}" in src
+    assert r"\textbackslash" not in src
+    assert r"\write18" not in src
+    assert "fakehallucinated99" not in src
+    assert r"\cite{smith2024sparse}" in src
+    assert r"\cite{chen2025graph}" in src
+    assert r"\cite{patel2025verify}" in src
+    assert "smith2024sparse" in report["bib"] and "patel2025verify" in report["bib"]
 
 

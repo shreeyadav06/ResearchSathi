@@ -152,7 +152,7 @@ export default function PrismaTasksPage() {
                 PRISMA 2020 Protocol
               </span>
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-950 tracking-tight">
+            <h1 className="text-2xl font-semibold text-gray-950 tracking-tight">
               Systematic Review & PRISMA Task Checklist
             </h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -163,9 +163,9 @@ export default function PrismaTasksPage() {
           <div className="flex items-center gap-3">
             <Link
               href="/split-academic-workspace"
-              className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all"
+              className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors"
             >
-              <Code2 className="w-4 h-4 text-emerald-400" />
+              <Code2 className="w-4 h-4 text-teal-100" />
               <span>Sync with Overleaf Draft</span>
             </Link>
           </div>
@@ -175,14 +175,14 @@ export default function PrismaTasksPage() {
         <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-xs font-bold uppercase tracking-wider text-gray-500">
-                Checklist Completion
+              <span className="text-xs font-medium text-gray-500">
+                Checklist completion
               </span>
-              <div className="text-2xl font-extrabold text-gray-950 mt-0.5">
+              <div className="text-2xl font-semibold text-gray-950 mt-0.5 tabular-nums">
                 {completedCount} of {tasks.length} items completed ({progressPercent}%)
               </div>
             </div>
-            <div className="w-12 h-12 rounded-full border-4 border-teal-500 flex items-center justify-center font-extrabold text-sm text-teal-700 bg-teal-50">
+            <div className="w-12 h-12 rounded-full border-4 border-teal-600 flex items-center justify-center font-semibold text-sm text-teal-700 bg-teal-50 tabular-nums">
               {progressPercent}%
             </div>
           </div>
@@ -190,7 +190,7 @@ export default function PrismaTasksPage() {
           {/* Progress Bar */}
           <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
             <div
-              className="bg-teal-600 h-full rounded-full transition-all duration-300"
+              className="bg-teal-700 h-full rounded-full transition-[width] duration-300"
               style={{ width: `${progressPercent}%` }}
             />
           </div>
@@ -204,13 +204,13 @@ export default function PrismaTasksPage() {
             placeholder="Add new systematic review or methodology task..."
             value={newTaskText}
             onChange={(e) => setNewTaskText(e.target.value)}
-            className="flex-1 p-2.5 bg-gray-50 rounded-xl border border-gray-300 focus:border-black outline-none text-xs text-gray-900 w-full"
+            className="flex-1 p-2.5 bg-gray-50 rounded-xl border border-gray-300 focus:border-teal-700 outline-none text-xs text-gray-900 w-full"
           />
 
           <select
             value={selectedCategory}
             onChange={(e) => setSelectedCategory(e.target.value as any)}
-            className="p-2.5 bg-gray-50 rounded-xl border border-gray-300 focus:border-black outline-none text-xs font-semibold text-gray-700 shrink-0"
+            className="p-2.5 bg-gray-50 rounded-xl border border-gray-300 focus:border-teal-700 outline-none text-xs font-medium text-gray-700 shrink-0"
           >
             <option value="Methodology">Methodology</option>
             <option value="Evaluation">Evaluation</option>
@@ -222,7 +222,7 @@ export default function PrismaTasksPage() {
 
           <button
             type="submit"
-            className="px-4 py-2.5 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shrink-0 flex items-center gap-1.5 shadow-sm w-full md:w-auto justify-center"
+            className="px-4 py-2.5 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shrink-0 flex items-center gap-1.5 shadow-sm w-full md:w-auto justify-center transition-colors"
           >
             <Plus className="w-4 h-4" />
             <span>Add Task</span>
@@ -237,9 +237,9 @@ export default function PrismaTasksPage() {
                 key={m}
                 type="button"
                 onClick={() => setFilterMode(m)}
-                className={`px-3 py-1 rounded-lg font-semibold capitalize transition-all ${
+                className={`px-3 py-1 rounded-lg font-medium capitalize transition-colors ${
                   filterMode === m
-                    ? "bg-black text-white shadow-sm"
+                    ? "bg-teal-700 text-white shadow-sm"
                     : "bg-white text-gray-600 hover:bg-gray-100 border border-gray-200"
                 }`}
               >
@@ -248,7 +248,7 @@ export default function PrismaTasksPage() {
             ))}
           </div>
 
-          <span className="text-gray-500 font-medium">Showing {filteredTasks.length} tasks</span>
+          <span className="text-gray-500 font-medium tabular-nums">Showing {filteredTasks.length} tasks</span>
         </div>
 
         {/* Task Cards List */}
@@ -257,7 +257,7 @@ export default function PrismaTasksPage() {
             <div
               key={task.id}
               onClick={() => handleToggleTask(task.id)}
-              className={`p-4 rounded-xl border transition-all cursor-pointer flex items-center justify-between gap-4 ${
+              className={`p-4 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-4 ${
                 task.completed
                   ? "bg-gray-50/80 border-gray-200 text-gray-400"
                   : "bg-white border-gray-200 hover:border-teal-500 text-gray-900 shadow-sm"

@@ -345,8 +345,12 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
         except Exception as rest_exc:
             logger.warning(f"Firebase Identity Toolkit verification failed: {rest_exc}")
 
-    # Cryptographic validation check: reject unverified JWTs unless explicit local test flag set
-    allow_dev_unverified = os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"
+    # Cryptographic validation check: reject unverified JWTs unless explicit local dev+test flags set
+    allow_dev_unverified = (
+        os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"
+        and os.getenv("TESTING") == "1"
+        and os.getenv("ENVIRONMENT", "development").lower() == "development"
+    )
     if allow_dev_unverified:
         logger.warning("[SECURITY] DEV_ALLOW_UNVERIFIED_JWT enabled: decoding token without signature verification.")
         try:

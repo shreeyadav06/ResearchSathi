@@ -56,6 +56,8 @@ interface ChatMessage {
     title: string;
     abstract: string;
     sections: Array<{ title: string; content: string }>;
+    latexSource?: string;
+    bib?: string;
   };
   scrapedPapers?: any[];
 }
@@ -564,7 +566,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               {/* Inline Citations & NLI Entailment Badges */}
               {m.citations && m.citations.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-gray-200/70 flex flex-col gap-1.5">
-                  <div className="flex items-center gap-1 text-[10px] font-semibold text-gray-500 uppercase tracking-wider">
+                  <div className="flex items-center gap-1 text-[11px] font-medium text-gray-600">
                     <ShieldCheck size={11} className="text-teal-600" />
                     <span>Attributed Citations ({m.citations.length})</span>
                   </div>
@@ -611,7 +613,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               {m.scrapedPapers && m.scrapedPapers.length > 0 && (
                 <div className="mt-2.5 pt-2 border-t border-gray-200/70 space-y-2">
                   <div className="flex items-center justify-between gap-2">
-                    <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                    <span className="text-[11px] font-medium text-gray-600">
                       Scraped Literature ({m.scrapedPapers.length})
                     </span>
                     <button
@@ -661,15 +663,19 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   type="button"
                   onClick={async () => {
                     const pid = activeProjectId || "manuscript";
-                    const latex = sectionsToLatex(
-                      m.draftManuscript!.title,
-                      m.draftManuscript!.abstract,
-                      (m.draftManuscript!.sections || []).map((s) => ({
-                        title: s.title,
-                        content: s.content,
-                      }))
-                    );
-                    await projectApi.saveManuscript(pid, latex).catch(() => {});
+                    const backendLatex = m.draftManuscript!.latexSource || "";
+                    const latex = backendLatex.includes("\\documentclass")
+                      ? backendLatex
+                      : sectionsToLatex(
+                          m.draftManuscript!.title,
+                          m.draftManuscript!.abstract,
+                          (m.draftManuscript!.sections || []).map((s) => ({
+                            title: s.title,
+                            content: s.content,
+                          }))
+                        );
+                    const bib = m.draftManuscript!.bib || "";
+                    await projectApi.saveManuscript(pid, latex, bib).catch(() => {});
                     try {
                       sessionStorage.setItem("rs_active_project_id", pid);
                       localStorage.setItem(
@@ -677,7 +683,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                         JSON.stringify({
                           projectId: pid,
                           source: latex,
-                          bib: "",
+                          bib,
                           version: 1,
                           updatedAt: new Date().toISOString(),
                         })
@@ -771,7 +777,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       {/* Collapsible Active References Picker */}
       {showRefPicker && (
         <div className="px-3 py-2 border-t border-gray-200 bg-stone-50 max-h-36 overflow-y-auto space-y-1 shrink-0">
-          <div className="text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
+          <div className="text-[11px] font-medium text-gray-600">
             Project & Uploaded References ({selectedRefIds.length}/{projectRefs.length + readingListPapers.length})
           </div>
           {projectRefs.length === 0 && readingListPapers.length === 0 ? (
@@ -886,7 +892,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             onChange={(e) => setInput(e.target.value)}
             aria-label="Ask ResearchSathi Copilot"
             placeholder={activePaper ? `Ask about "${activePaper.title.slice(0, 24)}..."` : "Ask Copilot anything..."}
-            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-1.5 focus:ring-teal-500 focus:bg-white transition-all"
+            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-1.5 focus:ring-teal-500 focus:bg-white transition-colors"
           />
           <button
             type="submit"

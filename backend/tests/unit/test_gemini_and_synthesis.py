@@ -690,3 +690,106 @@ def test_chat_query_unifies_uploaded_and_scraped_refs_and_returns_recommendation
             assert "Inline Scraped Transformer Study" in seen_titles
     finally:
         shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+def test_synthesize_multilingual_paper_ieee_two_stage_and_latex_bib_output():
+    long_filler = "Baseline retrieval encoders process document passages sequentially across shard boundaries. " * 5  # ~450 chars
+    three_papers = [
+        {
+            "id": "p-dense-1",
+            "title": "Contrastive Passage Encoding at Scale",
+            "author": "Karpukhin, V.",
+            "year": 2024,
+            "doi": "10.18653/p1",
+            "citeKey": "karpukhin2024contrastive",
+            "abstract": "Dense passage encoder with hard negative distillation.",
+            "languages": ["EN"],
+            "sections": [
+                {"label": "Methodology", "page": 2, "content": long_filler + "Key mechanism marker: tau=0.05 InfoNCE objective."},
+                {"label": "Results", "page": 5, "content": "Achieves 78.4% Top-20 recall on Natural Questions."},
+            ],
+        },
+        {
+            "id": "p-colbert-2",
+            "title": "Compressed Late Interaction Retrieval",
+            "author": "Santhanam, K.",
+            "year": 2025,
+            "doi": "10.18653/p2",
+            "citeKey": "santhanam2025compressed",
+            "abstract": "2-bit residual centroid compression for token-level scoring.",
+            "languages": ["EN"],
+            "sections": [
+                {"label": "Methodology", "page": 3, "content": "Applies 2-bit residual MaxSim compression."},
+                {"label": "Results", "page": 6, "content": long_filler + "Reaches 82.1% MRR@10 on MS MARCO at 1.9 GB."},
+            ],
+        },
+        {
+            "id": "p-verify-3",
+            "title": "NLI Entailment Filtering for Scientific Claims",
+            "author": "Patel, R.",
+            "year": 2026,
+            "doi": "10.18653/p3",
+            "citeKey": "patel2026nli",
+            "abstract": "Cross-encoder verification removes hallucinated citations.",
+            "languages": ["EN"],
+            "sections": [
+                {"label": "Methods", "page": 2, "content": "DeBERTa-v3 sentence entailment scorer."},
+                {"label": "Evaluation", "page": 4, "content": long_filler + "Cuts unsupported claim rate from 14.3% to 1.9%."},
+            ],
+        },
+    ]
+
+    calls = []
+
+    class _TwoStageChatLlm:
+        def chat(self, messages, max_new_tokens=600, temperature=0.2):
+            calls.append({"messages": messages, "max_new_tokens": max_new_tokens})
+            if len(calls) == 1:
+                return json.dumps({
+                    "title": "Unified Contrastive Late-Interaction Scientific Synthesis",
+                    "keywords": "IEEEtran, Dense Retrieval, Late Interaction, Entailment Verification",
+                    "abstract": "Unifies dual encoders \\cite{karpukhin2024contrastive}, residual MaxSim \\cite{santhanam2025compressed}, and NLI filtering \\cite{patel2026nli}.",
+                    "introduction": "Grounds scholarly synthesis \\cite{karpukhin2024contrastive}.\n\n\\subsection{Motivation}\nSolves sparsity and verification gaps \\cite{patel2026nli}.",
+                    "related_work": "Builds on \\cite{karpukhin2024contrastive, santhanam2025compressed} and rejects \\cite{nonexistent999}.",
+                    "methodology": "Optimize InfoNCE $\\tau=0.05$ with residual MaxSim \\cite{santhanam2025compressed} \\write18{id}.",
+                })
+            return json.dumps({
+                "results": "\\subsection{Quantitative Comparison}\nAttains 82.1\\% MRR@10 \\cite{santhanam2025compressed} and 1.9\\% error rate \\cite{patel2026nli}.",
+                "comparison_table_latex": "\\begin{table}[htbp]\\centering\\caption{System Comparison}\\label{tab:chat_comp}\\begin{tabular}{lll}\\toprule Method & Core Idea & Result \\\\\\midrule DPR \\cite{karpukhin2024contrastive} & InfoNCE & 78.4\\% Top-20 \\\\ ColBERTv2 \\cite{santhanam2025compressed} & MaxSim & 82.1\\% MRR@10 \\\\ Verify \\cite{patel2026nli} & NLI & 1.9\\% Error \\\\\\bottomrule\\end{tabular}\\end{table}",
+                "discussion": "Memory footprint remains ~1.9 GB while verification cuts drift \\cite{patel2026nli}.",
+                "conclusion": "Produces compilable publication-grade IEEEtran manuscripts \\cite{karpukhin2024contrastive, santhanam2025compressed, patel2026nli}.",
+            })
+
+    res = synthesize_multilingual_research_paper(
+        topic="Unified Scientific Retrieval",
+        reference_papers=three_papers,
+        retrieved_contexts=[],
+        generator_service=_TwoStageChatLlm(),
+        style="ieee",
+        instructions="Draft a publication-ready IEEE research paper citing all 3 references.",
+    )
+    assert len(calls) == 2
+    assert all(c["max_new_tokens"] >= 3500 for c in calls)
+    stage1_prompt = json.dumps(calls[0]["messages"])
+    assert "IEEEtran" in stage1_prompt
+    assert "tau=0.05 InfoNCE objective" in stage1_prompt
+    assert "82.1% MRR@10" in stage1_prompt
+    assert "1.9%" in stage1_prompt
+
+    latex_src = res.get("latexSource") or ""
+    bib_src = res.get("bib") or ""
+    assert r"\documentclass[conference]{IEEEtran}" in latex_src
+    assert r"\bibliographystyle{IEEEtran}" in latex_src
+    assert r"\subsection{Motivation}" in latex_src
+    assert r"\write18" not in latex_src
+    assert "nonexistent999" not in latex_src
+    assert r"\cite{karpukhin2024contrastive}" in latex_src
+    assert r"\cite{santhanam2025compressed}" in latex_src
+    assert r"\cite{patel2026nli}" in latex_src
+    assert "tab:chat_comp" in latex_src
+    assert "karpukhin2024contrastive" in bib_src
+    assert "santhanam2025compressed" in bib_src
+    assert "patel2026nli" in bib_src
+    assert len(res.get("sections") or []) >= 5
+    assert "# " in (res.get("markdown") or "")
+

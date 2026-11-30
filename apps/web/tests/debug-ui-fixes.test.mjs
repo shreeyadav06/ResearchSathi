@@ -367,6 +367,51 @@ check(
   chatbotSrc.includes("inlineReferences"),
   "ChatbotDrawer passes referenceIds/inlineReferences and persists drafted LaTeX via projectApi.saveManuscript"
 );
+check(
+  chatbotSrc.includes("latexSource") &&
+  chatbotSrc.includes("projectApi.saveManuscript(pid, latex, bib)") &&
+  chatbotSrc.includes("draftManuscript!.bib"),
+  "ChatbotDrawer preserves backend IEEEtran latexSource and refs.bib when loading draft into Overleaf IDE"
+);
+
+// 14. Phase 2 VibeSec Hardening
+const scraperPdfRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/scraper/pdf/[docId]/route.ts"), "utf-8");
+check(
+  compileRouteSrc.includes("write18") && compileRouteSrc.includes("catcode"),
+  "compile/route.ts blocks dangerous LaTeX primitives before calling tectonic"
+);
+check(
+  !scraperPdfRouteSrc.includes("${err?.message}") && !scraperPdfRouteSrc.includes("err?.message"),
+  "scraper/pdf/[docId]/route.ts avoids leaking internal error messages in HTTP 500 responses"
+);
+check(
+  nextCfgSrc.includes("Content-Security-Policy") &&
+  nextCfgSrc.includes("frame-ancestors 'self'") &&
+  nextCfgSrc.includes("object-src 'none'"),
+  "next.config.mjs defines Content-Security-Policy framing and plugin restrictions"
+);
+
+// 15. Phase 2 UI Unslop Polish (font-extrabold / transition-all / uppercase tracking-wider removal & honest labels)
+const unslopTargets = [
+  "src/app/cross-lingual-model-evaluation/page.tsx",
+  "src/app/corpus-search/page.tsx",
+  "src/app/extracted-prisma-tasks/page.tsx",
+  "src/app/projects/page.tsx",
+  "src/app/session-history/page.tsx",
+  "src/components/assistant/ChatbotDrawer.tsx",
+];
+for (const relPath of unslopTargets) {
+  const fileSrc = fs.readFileSync(path.join(WEB_ROOT, relPath), "utf-8");
+  check(
+    !/font-extrabold|transition-all|uppercase\s+tracking-wider|tracking-wider\s+uppercase/.test(fileSrc),
+    `${relPath} avoids AI-slop weight/transition/tracking classes (font-extrabold, transition-all, uppercase tracking-wider)`
+  );
+}
+const evalPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/cross-lingual-model-evaluation/page.tsx"), "utf-8");
+check(
+  evalPageSrc.includes("tabular-nums") && evalPageSrc.includes("Reference baseline") && !evalPageSrc.includes("bg-purple-100"),
+  "cross-lingual-model-evaluation/page.tsx uses tabular-nums, calm neutral/teal accents, and honest Reference baseline provenance"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

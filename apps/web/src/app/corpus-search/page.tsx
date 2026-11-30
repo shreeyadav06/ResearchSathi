@@ -201,7 +201,7 @@ export default function CorpusSearchPage() {
                 Multilingual Corpus
               </span>
             </div>
-            <h1 className="text-2xl font-extrabold text-gray-950 tracking-tight">
+            <h1 className="text-2xl font-semibold text-gray-950 tracking-tight">
               Academic Corpus & Document Search
             </h1>
             <p className="text-sm text-gray-600 mt-1">
@@ -222,9 +222,9 @@ export default function CorpusSearchPage() {
               type="button"
               disabled={isUploading}
               onClick={() => fileInputRef.current?.click()}
-              className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-all disabled:opacity-50"
+              className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors disabled:opacity-50"
             >
-              <UploadCloud className="w-4 h-4 text-emerald-400" />
+              <UploadCloud className="w-4 h-4 text-teal-100" />
               <span>{isUploading ? "Indexing..." : "Upload Academic PDF"}</span>
             </button>
           </div>
@@ -232,8 +232,8 @@ export default function CorpusSearchPage() {
 
         {/* Upload Success Alert */}
         {uploadMessage && (
-          <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2 animate-in fade-in-50">
-            <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+          <div className="p-3 rounded-xl bg-teal-50 border border-teal-200 text-teal-900 text-xs font-semibold flex items-center gap-2">
+            <CheckCircle2 className="w-4 h-4 text-teal-700 shrink-0" />
             <span>{uploadMessage}</span>
           </div>
         )}
@@ -241,7 +241,7 @@ export default function CorpusSearchPage() {
         {/* Search & Language Filter Strip */}
         <div className="flex flex-col gap-4">
           {/* Search Box */}
-          <div className="flex items-center gap-2 bg-white border border-gray-300 focus-within:border-black rounded-xl px-4 py-3 shadow-sm transition-all">
+          <div className="flex items-center gap-2 bg-white border border-gray-300 focus-within:border-teal-700 rounded-xl px-4 py-3 shadow-sm transition-colors">
             <Search className="w-5 h-5 text-gray-400 shrink-0" aria-hidden="true" />
             <input
               type="text"
@@ -255,7 +255,7 @@ export default function CorpusSearchPage() {
 
           {/* Language Selector Pills */}
           <div className="flex flex-wrap items-center gap-2">
-            <span className="text-xs text-gray-500 font-semibold mr-1 flex items-center gap-1">
+            <span className="text-xs text-gray-500 font-medium mr-1 flex items-center gap-1">
               <Filter className="w-3.5 h-3.5" /> Language:
             </span>
             {languages.map((lang) => (
@@ -263,9 +263,9 @@ export default function CorpusSearchPage() {
                 key={lang.code}
                 type="button"
                 onClick={() => setSelectedLang(lang.code)}
-                className={`px-3 py-1 rounded-full text-xs font-semibold transition-all ${
+                className={`px-3 py-1 rounded-full text-xs font-medium transition-colors ${
                   selectedLang === lang.code
-                    ? "bg-black text-white shadow-sm"
+                    ? "bg-teal-700 text-white shadow-sm"
                     : "bg-white text-gray-700 hover:bg-gray-100 border border-gray-200"
                 }`}
               >
@@ -277,7 +277,7 @@ export default function CorpusSearchPage() {
 
         {/* Document Results List */}
         <div className="flex flex-col gap-4">
-          <div className="flex items-center justify-between text-xs text-gray-500 font-medium">
+          <div className="flex items-center justify-between text-xs text-gray-500 font-medium tabular-nums">
             <span>Found {filteredPapers.length} indexed scientific publications</span>
           </div>
 
@@ -285,7 +285,7 @@ export default function CorpusSearchPage() {
             {filteredPapers.map((paper) => (
               <div
                 key={paper.id}
-                className="bg-white border border-gray-200 hover:border-gray-400 rounded-2xl p-5 shadow-sm transition-all flex flex-col md:flex-row md:items-center justify-between gap-4"
+                className="bg-white border border-gray-200 hover:border-teal-600 rounded-2xl p-5 shadow-sm transition-colors flex flex-col md:flex-row md:items-center justify-between gap-4"
               >
                 <div className="flex flex-col gap-1.5 flex-1">
                   <div className="flex items-center gap-2">

@@ -108,8 +108,8 @@ async def upload_document(
 
     try:
         contents = await read_bounded_upload(file)
-        if len(contents) < 50:
-            raise HTTPException(status_code=400, detail="Uploaded file is empty or corrupted.")
+        if len(contents) < 50 or not contents.startswith(b"%PDF-"):
+            raise HTTPException(status_code=400, detail="Uploaded file must be a valid PDF starting with %PDF-.")
 
         parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
         parsed = enrich_multilingual_paper(parsed, translator=state.translator_service)

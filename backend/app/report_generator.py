@@ -12,7 +12,14 @@ from typing import Any, Dict, List, Optional
 
 from app.ingestion.schema import ReferenceDetail
 from app.ingestion.storage import get_reference_detail, list_project_references
-from app.manuscript_manager import PAPER_PREAMBLE, ensure_reference_entries, paper_front_matter
+from app.latex_compiler import DANGEROUS_TEX_COMMANDS, sanitize_and_validate_latex
+from app.ai_author import sanitize_and_verify_citations, validate_and_repair_latex_braces
+from app.manuscript_manager import (
+    PAPER_PREAMBLE,
+    ensure_reference_entries,
+    format_reference_bib_entry,
+    paper_front_matter,
+)
 from app.synthesis import latex_escape_text
 
 
@@ -21,33 +28,147 @@ def escape_latex(text: str) -> str:
     return latex_escape_text(text)
 
 
-def _sanitized_cite_only(text: str, valid_keys: List[str]) -> str:
-    """Escapes prose safely while allowing only validated \\cite{key} commands."""
+def sanitize_safe_latex_body(text: str, valid_keys: List[str], allow_tabular: bool = False) -> str:
+    """
+    Sanitizes LLM-authored LaTeX section prose: strips prohibited TeX primitives,
+    normalizes `[key]` / `\\cite{key}` strictly to `valid_keys`, preserves safe
+    IEEEtran commands (`\\subsection`, math, equations, formatting), escapes stray prose
+    symbols (`%`, `#`, ungrouped `&`/`_`), and repairs brace/environment balance.
+    """
     if not text:
         return ""
-    valid = set(valid_keys)
+
+    out = text.strip()
+    # Strip prohibited dangerous TeX primitives
+    for pattern, _ in DANGEROUS_TEX_COMMANDS:
+        out = pattern.sub("", out)
+    # Catch standalone dangerous primitives without arguments
+    out = re.sub(r"\\(?:immediate|write18|openout|openin|catcode|read|verbatiminput)\b(?:\{[^}]*\})?", "", out, flags=re.I)
+
+    # Convert [key] or [k1, k2] bracket markers into \cite{...} before protecting macros
+    valid_set = set(valid_keys)
+
+    def _bracket_repl(m: "re.Match[str]") -> str:
+        raw_inner = m.group(1)
+        keys = [k.strip() for k in re.split(r"[,;]", raw_inner) if k.strip()]
+        if all(re.fullmatch(r"\d+", k) for k in keys):
+            return m.group(0)
+        good = [k for k in keys if k in valid_set]
+        return f"~\\cite{{{', '.join(good)}}}" if good else ""
+
+    out = re.sub(r"(?<!\\)\[([A-Za-z0-9_:\-]+(?:\s*[,;]\s*[A-Za-z0-9_:\-]+)*)\]", _bracket_repl, out)
+    out = sanitize_and_verify_citations(out, valid_keys)
+
+    # Strip document-level wrappers if LLM included preamble/document commands inside a section
+    out = re.sub(
+        r"\\(?:documentclass|usepackage|begin\{document\}|end\{document\}|bibliographystyle|bibliography|maketitle|IEEEpeerreviewmaketitle)(?:\[[^\]]*\])?(?:\{[^}]*\})?",
+        "",
+        out,
+    )
+
+    # Stash protected LaTeX math and safe structural commands before escaping bare prose _, %, #, &
     stashed: List[str] = []
 
-    def _stash_cite(m: "re.Match[str]") -> str:
-        keys = [k.strip() for k in m.group(1).split(",") if k.strip() in valid]
-        if not keys:
-            return ""
-        stashed.append(",".join(keys))
-        return f"@@CITE{len(stashed) - 1}@@"
+    def _stash(val: str) -> str:
+        stashed.append(val)
+        return f"@@LATEXSAFE{len(stashed) - 1}@@"
 
-    def _stash_bracket(m: "re.Match[str]") -> str:
-        keys = [k.strip() for k in re.split(r"[,;]", m.group(1)) if k.strip() in valid]
-        if not keys:
-            return ""
-        stashed.append(",".join(keys))
-        return f"@@CITE{len(stashed) - 1}@@"
+    if allow_tabular:
+        tabular_re = re.compile(r"\\begin\{(tabular\*?|table\*?)\}[\s\S]*?\\end\{\1\}", re.M)
+        out = tabular_re.sub(lambda m: _stash(m.group(0)), out)
 
-    tmp = re.sub(r"~?\\cite[a-z]*\*?\{([^}]*)\}", _stash_cite, text)
-    tmp = re.sub(r"\[([A-Za-z0-9_:\-]+(?:\s*[,;]\s*[A-Za-z0-9_:\-]+)*)\]", _stash_bracket, tmp)
-    escaped = latex_escape_text(tmp)
-    for idx, keys in enumerate(stashed):
-        escaped = escaped.replace(f"@@CITE{idx}@@", f"~\\cite{{{keys}}}")
-    return escaped
+    math_env_re = re.compile(
+        r"\\begin\{(equation\*?|align\*?|gather\*?|multline\*?|eqnarray\*?)\}[\s\S]*?\\end\{\1\}",
+        re.M,
+    )
+    out = math_env_re.sub(lambda m: _stash(m.group(0)), out)
+    out = re.sub(r"\$\$[\s\S]*?\$\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)|(?<!\\)\$[^$\n]+?(?<!\\)\$", lambda m: _stash(m.group(0)), out)
+    out = re.sub(
+        r"\\(?:cite[a-zA-Z]*\*?|ref|eqref|pageref|label|url)\b(?:\[[^\]]*\])?\{[^}]*\}",
+        lambda m: _stash(m.group(0)),
+        out,
+    )
+
+    # Escape stray prose special chars while avoiding already escaped symbols
+    out = re.sub(r"(?<!\\)%", r"\\%", out)
+    out = re.sub(r"(?<!\\)#", r"\\#", out)
+    if not allow_tabular:
+        out = re.sub(r"(?<!\\)&", r"\\&", out)
+    out = re.sub(r"(?<!\\)_", r"\\_", out)
+
+    for idx, val in enumerate(stashed):
+        out = out.replace(f"@@LATEXSAFE{idx}@@", val)
+
+    out = re.sub(r"[ \t]+([.,;:])", r"\1", out)
+    return validate_and_repair_latex_braces(out).strip()
+
+
+def _sanitized_cite_only(text: str, valid_keys: List[str]) -> str:
+    """Backward-compatible wrapper around sanitize_safe_latex_body."""
+    return sanitize_safe_latex_body(text, valid_keys, allow_tabular=False)
+
+
+def build_reference_dossier(ref_details: List[ReferenceDetail], max_total_chars: int = 16000) -> str:
+    """
+    Formats extracted reference papers (Abstract, Methodology, Results/Evaluation, Discussion,
+    and structured tables/equations) into a rich prompt dossier for multi-paper IEEE synthesis.
+    """
+    if not ref_details:
+        return "(none)"
+    per_budget = max(1400, min(5000, max_total_chars // len(ref_details)))
+    blocks: List[str] = []
+    for ref in ref_details[:10]:
+        parts: List[str] = []
+        authors_str = ", ".join(ref.authors[:3]) if ref.authors else "Scholarly Author"
+        parts.append(
+            f"[{ref.citeKey}] Title: {ref.title} ({authors_str}, {ref.year or 2026}"
+            + (f", DOI: {ref.doi}" if ref.doi else "")
+            + ")"
+        )
+        if (ref.abstract or "").strip():
+            parts.append(f"  Abstract: {re.sub(r'\s+', ' ', ref.abstract).strip()[:900]}")
+
+        # Prioritize Method, Results, Discussion, then any remaining sections
+        ordered_secs = sorted(
+            ref.sections or [],
+            key=lambda s: (
+                0 if re.search(r"method|model|arch|approach|algorithm|design", str(s.get("label") or s.get("title") or ""), re.I)
+                else 1 if re.search(r"result|eval|experim|finding|ablat|perf", str(s.get("label") or s.get("title") or ""), re.I)
+                else 2
+            ),
+        )
+        sec_budget = max(400, (per_budget - 500) // max(1, min(len(ordered_secs), 5)))
+        used = sum(len(x) for x in parts)
+        for sec in ordered_secs:
+            if used >= per_budget:
+                break
+            lbl = (sec.get("label") or sec.get("title") or "Section").strip()
+            body = re.sub(r"\s+", " ", str(sec.get("translated_content") or sec.get("content") or "")).strip()
+            if not body:
+                continue
+            clip = body[: min(sec_budget, per_budget - used)]
+            line = f"  Section [{lbl}]: {clip}"
+            parts.append(line)
+            used += len(line)
+
+        for blk in (ref.blocks or []):
+            if used >= per_budget:
+                break
+            btype = getattr(blk, "type", "") or ""
+            if btype == "table" and getattr(blk, "rows", None):
+                rows_txt = " ; ".join(" | ".join(row) for row in blk.rows[:5])
+                cap = getattr(blk, "caption", None) or "Extracted Table"
+                line = f"  Table ({cap}): {rows_txt[:500]}"
+                parts.append(line)
+                used += len(line)
+            elif btype == "equation":
+                eq = (getattr(blk, "latex", None) or getattr(blk, "text", None) or "").strip()
+                if eq:
+                    line = f"  Equation: {eq[:240]}"
+                    parts.append(line)
+                    used += len(line)
+        blocks.append("\n".join(parts))
+    return "\n\n".join(blocks)
 
 
 def _build_extracted_table_latex(ref_details: List[ReferenceDetail]) -> tuple[str, int]:
@@ -92,74 +213,251 @@ def _build_extracted_table_latex(ref_details: List[ReferenceDetail]) -> tuple[st
     return table_latex, len(extracted_tables)
 
 
+def _parse_json_dict(raw: str) -> Optional[Dict[str, Any]]:
+    """Extracts a JSON object from LLM output, tolerating markdown fences and raw newlines."""
+    if not raw:
+        return None
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw.strip())
+    for candidate in (cleaned, cleaned[cleaned.find("{"):cleaned.rfind("}") + 1] if "{" in cleaned and "}" in cleaned else ""):
+        if not candidate:
+            continue
+        for strict in (True, False):
+            try:
+                parsed = json.loads(candidate, strict=strict)
+                if isinstance(parsed, dict):
+                    return parsed
+            except json.JSONDecodeError:
+                continue
+    return None
+
+
 def _llm_paper_sections(
     llm: Any,
     report_title: str,
     instructions: str,
     ref_details: List[ReferenceDetail],
 ) -> Optional[Dict[str, str]]:
-    """Generates grounded manuscript sections in a single compact Gemini call."""
+    """
+    Generates a full publication-grade IEEEtran two-column research manuscript via
+    two focused Gemini calls (Front-Matter + Methodology, then Empirical Results +
+    Comparative Table + Discussion + Conclusion), while preserving single-call
+    compatibility when Stage 1 already supplies every section key.
+    """
     cite_keys = [r.citeKey for r in ref_details if r.citeKey]
-    budget = max(250, min(550, 3600 // max(1, len(ref_details)))) if ref_details else 0
-    ref_blocks = []
-    for r in ref_details[:10]:
-        snippet = (r.abstract or "").strip()
-        if not snippet and r.sections:
-            snippet = (r.sections[0].get("content") or "").strip()
-        ref_blocks.append(
-            f"[{r.citeKey}] {r.title} ({', '.join(r.authors[:2]) or 'Author'}, {r.year or 2026}): {snippet[:budget]}"
-        )
+    dossier = build_reference_dossier(ref_details, max_total_chars=16000)
 
     cite_rule = (
-        f"Cite ONLY using \\cite{{key}} or [key] from: {', '.join(cite_keys)}."
+        f"Cite ONLY verified keys via \\cite{{key}} from: {', '.join(cite_keys)}. Never invent keys or metrics."
         if cite_keys
-        else "No reference PDFs uploaded: do NOT invent citations or metrics."
+        else "No reference papers supplied: write a rigorous research framework without fabricating citations or empirical numbers."
     )
-    system = (
-        "Draft a publication-grade IEEE conference research paper in JSON. "
-        f"{cite_rule} Plain academic prose (no LaTeX preamble, no markdown fences, no emojis). "
-        "Return ONLY JSON with keys: title, keywords, abstract, introduction, related_work, methodology, results, discussion, conclusion."
+    ieee_context = (
+        "Target venue & template: IEEE conference two-column format (\\documentclass[conference]{IEEEtran}, "
+        "\\begin{IEEEkeywords}, numbered \\section headings, \\subsection{...} subheadings, \\bibliographystyle{IEEEtran}). "
+        "Synthesize ALL provided references deeply—compare assumptions, formulations, equations, benchmarks, and findings; "
+        "do NOT produce thin stubs or bullet-only summaries. "
+        "Do NOT include \\documentclass, \\usepackage, \\begin{document}, \\end{document}, \\write18, or markdown code fences."
     )
-    user = (
+    base_inst = instructions or "Draft a complete, publication-ready comparative IEEE research paper synthesizing every reference."
+
+    sys_stage1 = (
+        "You are an expert IEEE scholarly co-author writing Stage 1 (Front Matter & Methodology) of a peer-reviewed manuscript.\n"
+        f"{ieee_context}\n{cite_rule}\n"
+        "You may use \\subsection{...}, \\textbf{...}, \\emph{...}, inline/display math ($...$), and \\cite{key} inside section values.\n"
+        "Return ONLY valid JSON with keys: title, keywords, abstract, introduction, related_work, methodology."
+    )
+    usr_stage1 = (
         f"Topic/Title: {report_title}\n"
-        f"Instructions: {instructions or 'Write a cohesive scholarly paper grounded in the references.'}\n"
-        f"References:\n" + ("\n".join(ref_blocks) if ref_blocks else "(none)")
+        f"Instructions: {base_inst}\n"
+        f"Reference Count: {len(ref_details)}\n"
+        f"Allowed Cite Keys: {', '.join(cite_keys) if cite_keys else '(none)'}\n\n"
+        f"Reference Dossier:\n{dossier}"
     )
-    raw = llm.chat(
-        [{"role": "system", "content": system}, {"role": "user", "content": user}],
-        max_new_tokens=1600,
+    raw1 = llm.chat(
+        [{"role": "system", "content": sys_stage1}, {"role": "user", "content": usr_stage1}],
+        max_new_tokens=4096,
         temperature=0.2,
-    ).strip()
-    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
-    try:
-        data = json.loads(cleaned)
-        return data if isinstance(data, dict) else None
-    except json.JSONDecodeError:
-        return None
+    )
+    stage1 = _parse_json_dict(raw1) or {}
+
+    # Single-call bypass when caller/model already returned results & conclusion in Stage 1
+    if stage1.get("results") and stage1.get("conclusion"):
+        return {k: (v if isinstance(v, str) else ", ".join(map(str, v)) if isinstance(v, list) else "") for k, v in stage1.items()}
+
+    sys_stage2 = (
+        "You are an expert IEEE scholarly co-author writing Stage 2 (Results, Comparison Table, Discussion & Conclusion) "
+        "continuing the exact IEEEtran manuscript from Stage 1.\n"
+        f"{ieee_context}\n{cite_rule}\n"
+        "Use \\subsection{...} and grounded quantitative figures strictly from the Reference Dossier. "
+        "For `comparison_table_latex`, output either empty string \"\" (if <=1 paper) or ONE valid booktabs LaTeX table "
+        "(\\begin{table}[htbp]...\\begin{tabular}{...}...\\end{tabular}\\end{table}) comparing ONLY verified methods and reported metrics with \\cite{key}.\n"
+        "Return ONLY valid JSON with keys: results, comparison_table_latex, discussion, conclusion."
+    )
+    prior_ctx = (
+        f"Draft Title: {stage1.get('title') or report_title}\n"
+        f"Stage 1 Methodology Excerpt: {str(stage1.get('methodology') or '')[:900]}"
+    )
+    usr_stage2 = (
+        f"Topic/Title: {report_title}\n"
+        f"Instructions: {base_inst}\n"
+        f"{prior_ctx}\n"
+        f"Allowed Cite Keys: {', '.join(cite_keys) if cite_keys else '(none)'}\n\n"
+        f"Reference Dossier:\n{dossier}"
+    )
+    raw2 = llm.chat(
+        [{"role": "system", "content": sys_stage2}, {"role": "user", "content": usr_stage2}],
+        max_new_tokens=4096,
+        temperature=0.2,
+    )
+    stage2 = _parse_json_dict(raw2) or {}
+
+    merged: Dict[str, str] = {}
+    for k in ("title", "keywords", "abstract", "introduction", "related_work", "methodology", "results", "comparison_table_latex", "discussion", "conclusion"):
+        val = stage2.get(k) if k in stage2 else stage1.get(k, "")
+        if isinstance(val, list):
+            val = ", ".join(str(x) for x in val if x)
+        merged[k] = str(val or "").strip()
+
+    if any(merged.get(k) for k in ("abstract", "introduction", "methodology", "results", "conclusion")):
+        return merged
+    return None
 
 
 def _format_inline_bib(details: List[ReferenceDetail], existing_bib: str) -> str:
-    """Appends minimal BibTeX entries for inline references absent from existing refs.bib."""
+    """Appends BibTeX entries for inline references absent from existing refs.bib via format_reference_bib_entry."""
     existing_keys = set(re.findall(r"@\w+\{([^,\s]+)", existing_bib or ""))
     extras: List[str] = []
     for d in details:
         if not d.citeKey or d.citeKey in existing_keys:
             continue
         existing_keys.add(d.citeKey)
-        authors_str = " and ".join(d.authors) if d.authors else "Scholarly Author"
-        title_clean = (d.title or "Untitled Reference").replace("{", "").replace("}", "")
-        year_val = d.year or 2026
-        extras.append(
-            f"@misc{{{d.citeKey},\n"
-            f"  author = {{{authors_str}}},\n"
-            f"  title = {{{{{title_clean}}}}},\n"
-            f"  year = {{{year_val}}}\n"
-            f"}}"
-        )
+        extras.append(format_reference_bib_entry(d))
     if not extras:
         return existing_bib
     base = (existing_bib or "").rstrip()
     return (base + "\n\n" + "\n\n".join(extras)).strip() + "\n"
+
+
+def assemble_ieee_manuscript(
+    report_title: str,
+    llm_sections: Optional[Dict[str, str]],
+    ref_details: List[ReferenceDetail],
+    existing_bib: str = "",
+) -> Dict[str, Any]:
+    """
+    Shared assembly helper for two-column IEEEtran LaTeX manuscripts.
+    Sanitizes all LLM-authored LaTeX bodies, validates comparison tables,
+    generates grounded comparative fallbacks when LLM sections are absent,
+    and formats refs.bib entries without duplication.
+    """
+    cite_keys = [r.citeKey for r in ref_details if r.citeKey]
+    table_latex, table_count = _build_extracted_table_latex(ref_details)
+
+    if llm_sections:
+        final_title = latex_escape_text(llm_sections.get("title") or report_title)
+        raw_kw = llm_sections.get("keywords") or ""
+        if isinstance(raw_kw, list):
+            raw_kw = ", ".join(x for x in raw_kw if x)
+        keywords_tex = latex_escape_text(raw_kw.strip()) or "Research Synthesis, Literature Review, Automated Analysis"
+        abstract_tex = sanitize_safe_latex_body(llm_sections.get("abstract") or "", cite_keys)
+        intro_tex = sanitize_safe_latex_body(llm_sections.get("introduction") or "", cite_keys)
+        related_tex = sanitize_safe_latex_body(llm_sections.get("related_work") or "", cite_keys)
+        method_tex = sanitize_safe_latex_body(llm_sections.get("methodology") or "", cite_keys)
+        results_tex = sanitize_safe_latex_body(llm_sections.get("results") or "", cite_keys)
+        discussion_tex = sanitize_safe_latex_body(llm_sections.get("discussion") or "", cite_keys)
+        conclusion_tex = sanitize_safe_latex_body(llm_sections.get("conclusion") or "", cite_keys)
+
+        comp_raw = llm_sections.get("comparison_table_latex") or ""
+        if comp_raw.strip():
+            comp_sanitized = sanitize_safe_latex_body(comp_raw, cite_keys, allow_tabular=True)
+            has_table_env = "\\begin{table" in comp_sanitized and "\\end{table}" in comp_sanitized
+            has_tabular_env = "\\begin{tabular" in comp_sanitized and "\\end{tabular}" in comp_sanitized
+            sec_err = sanitize_and_validate_latex(comp_sanitized)
+            if has_table_env and has_tabular_env and not sec_err:
+                table_latex = (table_latex + "\n\n" + comp_sanitized).strip() if table_latex else comp_sanitized
+                table_count += 1
+    else:
+        final_title = latex_escape_text(report_title)
+        keywords_tex = "Research Synthesis, Literature Review, Automated Analysis"
+        if ref_details:
+            ref_tags = ", ".join(f"\\cite{{{k}}}" for k in cite_keys)
+            abstract_tex = (
+                f"This manuscript synthesizes {len(ref_details)} workspace reference studies ({ref_tags}) "
+                f"investigating {latex_escape_text(report_title)}, contrasting methodological formulations, empirical protocols, and observed trade-offs."
+            )
+            intro_parts = []
+            related_parts = []
+            method_parts = []
+            results_parts = []
+            for ref in ref_details:
+                k = ref.citeKey
+                t = latex_escape_text(ref.title)
+                abs_snip = latex_escape_text((ref.abstract or "Investigated domain methods.")[:500])
+                intro_parts.append(f"\\subsection{{{t}}}\nIn \\textit{{{t}}}~\\cite{{{k}}}, the authors investigate: {abs_snip}")
+                related_parts.append(f"Study~\\cite{{{k}}} ({ref.year or 2026}) examines {latex_escape_text(ref.title)}.")
+
+                m_sec = [s for s in ref.sections if re.search(r"method|model|approach|architecture|algorithm", str(s.get("label") or s.get("title") or ""), re.I)]
+                if m_sec:
+                    method_parts.append(f"Methodological formulation in~\\cite{{{k}}}: {latex_escape_text(str(m_sec[0].get('content') or '')[:600])}")
+                r_sec = [s for s in ref.sections if re.search(r"result|finding|evaluation|experim|performance", str(s.get("label") or s.get("title") or ""), re.I)]
+                if r_sec:
+                    results_parts.append(f"Reported empirical findings in~\\cite{{{k}}}: {latex_escape_text(str(r_sec[0].get('content') or '')[:600])}")
+
+            intro_tex = "\n\n".join(intro_parts) or "Problem formulation and background motivation."
+            related_tex = " ".join(related_parts) or f"This section relates prior studies {ref_tags}."
+            method_tex = "\n\n".join(method_parts) or f"Comparative synthesis over extracted methodology sections across {ref_tags}."
+            results_tex = "\n\n".join(results_parts) or f"Extracted empirical findings across reference studies {ref_tags}."
+            discussion_tex = (
+                f"\\subsection{{Cross-Study Comparison and Limitations}}\n"
+                f"Across {ref_tags}, architectural complexity, retrieval precision, and computational budgets exhibit direct design trade-offs."
+            )
+            conclusion_tex = f"Summary of grounded contributions across {len(ref_details)} reference papers ({ref_tags})."
+        else:
+            abstract_tex = f"Research manuscript draft on {latex_escape_text(report_title)}."
+            intro_tex = f"This section introduces the research problem and motivation for {latex_escape_text(report_title)}."
+            related_tex = "Upload reference PDFs to synthesize grounded literature comparisons."
+            method_tex = "Outline the proposed methodology, dataset, and evaluation protocol."
+            results_tex = "Report quantitative and qualitative results."
+            discussion_tex = "Interpret empirical findings and discuss study limitations."
+            conclusion_tex = "Summarize contributions and future research directions."
+
+    bib_block = "\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n"
+    bib_text = _format_inline_bib(ref_details, existing_bib)
+
+    full_latex = (
+        PAPER_PREAMBLE
+        + f"\n\\title{{{final_title}}}\n"
+        + "\\author{\\IEEEauthorblockN{Research Author}\n"
+        + "\\IEEEauthorblockA{ResearchSathi Academic Workspace}}\n\n"
+        + "\\begin{document}\n\n"
+        + paper_front_matter(abstract_tex, keywords_tex)
+        + "\n\\section{Introduction}\n\\label{sec:introduction}\n" + intro_tex + "\n\n"
+        + "\\section{Related Work}\n\\label{sec:related-work}\n" + related_tex + "\n\n"
+        + "\\section{Methodology}\n\\label{sec:methodology}\n" + method_tex + "\n\n"
+        + "\\section{Results}\n\\label{sec:results}\n" + results_tex + ("\n\n" + table_latex if table_latex else "") + "\n\n"
+        + "\\section{Discussion}\n\\label{sec:discussion}\n" + discussion_tex + "\n\n"
+        + "\\section{Conclusion}\n\\label{sec:conclusion}\n" + conclusion_tex + "\n"
+        + bib_block
+        + "\n\\end{document}\n"
+    )
+
+    return {
+        "source": full_latex,
+        "bib": bib_text,
+        "keywords": keywords_tex,
+        "sanitized_sections": {
+            "abstract": abstract_tex,
+            "introduction": intro_tex,
+            "related_work": related_tex,
+            "methodology": method_tex,
+            "results": results_tex,
+            "discussion": discussion_tex,
+            "conclusion": conclusion_tex,
+            "table_latex": table_latex,
+        },
+        "citations": cite_keys,
+        "tableCount": table_count,
+    }
 
 
 def synthesize_project_report(
@@ -171,9 +469,9 @@ def synthesize_project_report(
     inline_references: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
-    Generates a grounded two-column LaTeX academic paper/report from project references
+    Generates a grounded two-column IEEEtran LaTeX academic paper/report from project references
     (uploaded PDFs + saved scraped papers + optional inline Reading List references).
-    Uses Gemini when available; falls back cleanly to extractive prose without fake citations.
+    Uses two-stage Gemini synthesis when available; falls back cleanly to comparative prose without fake citations.
     """
     references = list_project_references(project_id)
     if reference_ids:
@@ -217,7 +515,6 @@ def synthesize_project_report(
     else:
         report_title = "Scholarly Research Manuscript"
 
-    cite_keys = [r.citeKey for r in ref_details if r.citeKey]
     llm_sections = None
     if llm is not None:
         try:
@@ -225,84 +522,16 @@ def synthesize_project_report(
         except Exception as e:
             print(f"[ReportGenerator] Gemini fallback to extractive synthesis: {e}")
 
-    table_latex, table_count = _build_extracted_table_latex(ref_details)
-
-    if llm_sections:
-        final_title = latex_escape_text(llm_sections.get("title") or report_title)
-        raw_kw = llm_sections.get("keywords") or ""
-        if isinstance(raw_kw, list):
-            raw_kw = ", ".join(str(x) for x in raw_kw if x)
-        keywords_tex = latex_escape_text(str(raw_kw or "").strip()) or "Research Synthesis, Literature Review, Automated Analysis"
-        abstract_tex = _sanitized_cite_only(llm_sections.get("abstract") or "", cite_keys)
-        intro_tex = _sanitized_cite_only(llm_sections.get("introduction") or "", cite_keys)
-        related_tex = _sanitized_cite_only(llm_sections.get("related_work") or "", cite_keys)
-        method_tex = _sanitized_cite_only(llm_sections.get("methodology") or "", cite_keys)
-        results_tex = _sanitized_cite_only(llm_sections.get("results") or "", cite_keys)
-        discussion_tex = _sanitized_cite_only(llm_sections.get("discussion") or "", cite_keys)
-        conclusion_tex = _sanitized_cite_only(llm_sections.get("conclusion") or "", cite_keys)
-    else:
-        final_title = latex_escape_text(report_title)
-        keywords_tex = "Research Synthesis, Literature Review, Automated Analysis"
-        if ref_details:
-            ref_tags = ", ".join(f"~\\cite{{{k}}}" for k in cite_keys)
-            abstract_tex = (
-                f"This manuscript synthesizes {len(ref_details)} workspace reference study/studies ({ref_tags}) "
-                f"focused on {latex_escape_text(report_title)}."
-            )
-            intro_parts = []
-            method_parts = []
-            results_parts = []
-            for ref in ref_details:
-                k = ref.citeKey
-                t = latex_escape_text(ref.title)
-                abs_snip = latex_escape_text((ref.abstract or "Investigated domain methods.")[:300])
-                intro_parts.append(f"In \\textit{{{t}}}~\\cite{{{k}}}, the authors report: {abs_snip}")
-
-                m_sec = [s for s in ref.sections if re.search(r"method|model|approach|architecture", s.get("label", ""), re.I)]
-                if m_sec:
-                    method_parts.append(f"Methodological details from~\\cite{{{k}}}: {latex_escape_text(m_sec[0].get('content', '')[:320])}")
-                r_sec = [s for s in ref.sections if re.search(r"result|finding|evaluation|performance", s.get("label", ""), re.I)]
-                if r_sec:
-                    results_parts.append(f"Reported findings in~\\cite{{{k}}}: {latex_escape_text(r_sec[0].get('content', '')[:320])}")
-
-            intro_tex = "\n\n".join(intro_parts) or "Problem formulation and background motivation."
-            related_tex = f"This section relates prior studies {ref_tags}."
-            method_tex = "\n\n".join(method_parts) or "Comparative synthesis over extracted methodology sections."
-            results_tex = "\n\n".join(results_parts) or "Extracted empirical findings across reference studies."
-            discussion_tex = "Trade-offs, scope constraints, and methodological assumptions observed across the surveyed papers."
-            conclusion_tex = f"Summary of grounded contributions across {len(ref_details)} reference paper(s) {ref_tags}."
-        else:
-            abstract_tex = f"Research manuscript draft on {latex_escape_text(report_title)}."
-            intro_tex = f"This section introduces the research problem and motivation for {latex_escape_text(report_title)}."
-            related_tex = "Upload reference PDFs to synthesize grounded literature comparisons."
-            method_tex = "Outline the proposed methodology, dataset, and evaluation protocol."
-            results_tex = "Report quantitative and qualitative results."
-            discussion_tex = "Interpret empirical findings and discuss study limitations."
-            conclusion_tex = "Summarize contributions and future research directions."
-
-    bib_block = "\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n"
-    bib_text = _format_inline_bib(ref_details, ensure_reference_entries(project_id, None))
-
-    full_latex = (
-        PAPER_PREAMBLE
-        + f"\n\\title{{{final_title}}}\n"
-        + "\\author{\\IEEEauthorblockN{Research Author}\n"
-        + "\\IEEEauthorblockA{ResearchSathi Academic Workspace}}\n\n"
-        + "\\begin{document}\n\n"
-        + paper_front_matter(abstract_tex, keywords_tex)
-        + "\n\\section{Introduction}\n\\label{sec:introduction}\n" + intro_tex + "\n\n"
-        + "\\section{Related Work}\n\\label{sec:related-work}\n" + related_tex + "\n\n"
-        + "\\section{Methodology}\n\\label{sec:methodology}\n" + method_tex + "\n\n"
-        + "\\section{Results}\n\\label{sec:results}\n" + (table_latex + "\n" if table_latex else "") + results_tex + "\n\n"
-        + "\\section{Discussion}\n\\label{sec:discussion}\n" + discussion_tex + "\n\n"
-        + "\\section{Conclusion}\n\\label{sec:conclusion}\n" + conclusion_tex + "\n"
-        + bib_block
-        + "\n\\end{document}\n"
+    assembled = assemble_ieee_manuscript(
+        report_title,
+        llm_sections,
+        ref_details,
+        existing_bib=ensure_reference_entries(project_id, None),
     )
 
     return {
-        "source": full_latex,
-        "bib": bib_text,
+        "source": assembled["source"],
+        "bib": assembled["bib"],
         "title": report_title,
         "sections": [
             "Introduction",
@@ -312,9 +541,9 @@ def synthesize_project_report(
             "Discussion",
             "Conclusion",
         ],
-        "citations": cite_keys,
-        "citationsCount": len(cite_keys),
+        "citations": assembled["citations"],
+        "citationsCount": len(assembled["citations"]),
         "referenceCount": len(ref_details),
-        "tableCount": table_count,
+        "tableCount": assembled["tableCount"],
         "figureCount": 0,
     }

@@ -34,7 +34,7 @@ export async function GET(
         "Content-Disposition": `inline; filename="${docId}.pdf"`,
       },
     });
-  } catch (err: any) {
-    return new NextResponse(`Error proxying PDF: ${err?.message}`, { status: 500 });
+  } catch {
+    return new NextResponse("Error proxying PDF", { status: 500 });
   }
 }
