@@ -80,12 +80,13 @@ class ProjectApiService {
 
   async checkBackendOnline(forceRefresh: boolean = false): Promise<boolean> {
     const now = Date.now();
-    if (!forceRefresh && now - this.lastBackendCheckTime < 10000) {
+    const cacheTtlMs = this.isBackendAlive ? 10000 : 3000;
+    if (!forceRefresh && now - this.lastBackendCheckTime < cacheTtlMs) {
       return this.isBackendAlive;
     }
     try {
       const controller = new AbortController();
-      const timeoutId = setTimeout(() => controller.abort(), 1500);
+      const timeoutId = setTimeout(() => controller.abort(), 3500);
       const res = await fetch(`${this.baseUrl}/health/parsers`, {
         method: "GET",
         signal: controller.signal
@@ -635,6 +636,9 @@ class ProjectApiService {
     selection?: { from: number; to: number; text: string }
   ): Promise<AiChatResponse> {
     try {
+      if (!this.isBackendAlive) {
+        await this.checkBackendOnline(true);
+      }
       return await this.request<AiChatResponse>(
         `/projects/${encodeURIComponent(projectId)}/ai/chat`,
         {
@@ -657,7 +661,8 @@ class ProjectApiService {
         };
       }
       return {
-        reply: `No Gemini API key detected or the backend on port 8000 is disconnected. Start the backend server and configure GEMINI_API_KEY in .env to enable the Gemini AI Copilot.`,
+        reply:
+          "Backend server on port 8000 is not reachable. Start the FastAPI backend (cd backend && venv\\Scripts\\python -m uvicorn app.main:app --port 8000) and retry.",
         citations: []
       };
     }
