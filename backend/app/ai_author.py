@@ -153,6 +153,10 @@ _EDIT_VERB = r"(update|edit|modify|rewrite|rephrase|paraphrase|expand|shorten|co
 _EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
 _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review)\b", re.I)
 _APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
+_REPORT_NL_RE = re.compile(
+    r"\b(write|draft|create|generate|author)\s+(?:a\s+|an\s+|the\s+|full\s+|complete\s+|grounded\s+)?(?:research\s+paper|manuscript|full\s+paper|paper)\b",
+    re.I,
+)
 
 _RECOMMEND_RE = re.compile(
     r"\b(scrape|recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me|show\s+me|show|list)\b.{0,35}\b(papers?|articles?|literature|publications?|references?|studies)\b|"
@@ -334,6 +338,8 @@ def route_intent(message: str) -> Tuple[str, str, str]:
         return "apply_synthesis", "", text
     if _SYNTH_RE.search(text):
         return "synthesize", "", text
+    if _REPORT_NL_RE.search(text):
+        return "report", "", text
     if _RECOMMEND_RE.search(text):
         return "recommend", "", text
     low = text.lower()
@@ -628,6 +634,9 @@ def process_ai_chat(
     retriever: Any = None,
     scraper: Any = None,
     session_key: Optional[str] = None,
+    reference_ids: Optional[List[str]] = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
+    owner_id: str = "",
 ) -> Dict[str, Any]:
     """
     Intent-routed copilot reply. Returns
@@ -635,7 +644,9 @@ def process_ai_chat(
     `action` ({type: synthesize|generate_report, ...}) is executed as a background job by the API layer.
     """
     refs = [r for r in list_project_references(project_id) if r.status != "error"]
+    inline_count = len(inline_references or []) if inline_references else 0
     n_refs = len(refs)
+    effective_ref_count = n_refs + (inline_count if n_refs == 0 else 0)
     intent, command, argument = route_intent(message)
     base: Dict[str, Any] = {"citations": [], "suggestedEdit": None, "intent": intent, "grounded": False, "referenceCount": n_refs}
     search_cache_key = session_key or project_id
@@ -651,22 +662,35 @@ def process_ai_chat(
         active_scraper = scraper or AcademicScraperService()
         import app.state as _st
         downloaded_msgs = []
+        saved_refs = []
+        synced_bib = ""
         for p in valid_picks:
-            ingested = active_scraper.ingest_scraped_paper(
+            persisted = active_scraper.ingest_scraped_paper_to_project(
                 paper_dict=p,
+                project_id=project_id,
                 paper_database=_st.PAPER_DATABASE,
                 retriever_service=retriever,
                 download_pdf=True,
+                owner_id=owner_id,
             )
-            has_local = bool(ingested.get("localFilePath"))
+            ref_obj = persisted.get("reference") or {}
+            if ref_obj:
+                saved_refs.append(ref_obj)
+            if persisted.get("bib"):
+                synced_bib = persisted["bib"]
+            has_local = bool(persisted.get("downloadedPdf"))
             downloaded_msgs.append(
-                f"- **{ingested.get('title')}** ({'PDF downloaded & indexed' if has_local else 'Metadata indexed; open-access PDF unavailable'})"
+                f"- **{ref_obj.get('title') or p.get('title')}** (`{ref_obj.get('citeKey', 'ref')}` - "
+                f"{'PDF downloaded & added to Project References' if has_local else 'Saved to Project References & refs.bib'})"
             )
         return {
             **base,
             "intent": "download",
             "grounded": True,
-            "reply": "**Processed Paper Selection:**\n" + "\n".join(downloaded_msgs),
+            "bib": synced_bib,
+            "savedReferences": saved_refs,
+            "referenceCount": n_refs + len(saved_refs),
+            "reply": "**Saved to Project References:**\n" + "\n".join(downloaded_msgs),
         }
 
     if _COPILOT_NEXT_RE.match(message or ""):
@@ -683,6 +707,7 @@ def process_ai_chat(
             **base,
             "intent": "recommend",
             "grounded": True,
+            "recommendations": page_p,
             "reply": format_paper_recommendations(prev.get("topic", ""), page_p, start_index=next_offset + 1, has_more=(next_offset + 5) < len(all_p)),
         }
 
@@ -702,18 +727,30 @@ def process_ai_chat(
                 "suggestedEdit": edit.model_dump(), "citations": [{"citeKey": k, "refId": "", "page": 1, "snippet": ""} for k in stored.get("citations", [])]}
 
     if intent == "synthesize":
-        if n_refs == 0:
+        if effective_ref_count == 0:
             return {**base, "reply": NO_PAPERS_GUIDANCE}
         topic_arg = argument if command else ""
-        return {**base, "reply": f"Synthesizing a literature review from your {n_refs} indexed paper(s). "
+        return {**base, "reply": f"Synthesizing a literature review from your {effective_ref_count} indexed/selected reference(s). "
                                  "The result will appear here in the chat; your manuscript will not be changed unless you choose to insert it.",
-                "action": {"type": "synthesize", "topic": topic_arg, "instructions": topic_arg or message}}
+                "action": {
+                    "type": "synthesize",
+                    "topic": topic_arg,
+                    "instructions": topic_arg or message,
+                    "referenceIds": reference_ids,
+                    "inlineReferences": inline_references,
+                }}
 
     if intent == "report":
-        topic_clean = re.sub(r"^(?:synthesize\s+complete\s+grounded\s+imrad\s+manuscript|write\s+(?:a\s+)?research\s+paper\s*(?:on|about)?)\s*", "", argument or "", flags=re.I).strip()
-        return {**base, "reply": f"Generating a grounded research paper draft{' on ' + topic_clean if topic_clean else ''} ({n_refs} workspace reference(s)). "
+        topic_clean = re.sub(r"^(?:synthesize\s+complete\s+grounded\s+imrad\s+manuscript|(?:please\s+)?(?:write|draft|create|generate|author)\s+(?:a\s+|an\s+|the\s+|full\s+|complete\s+|grounded\s+)?(?:research\s+paper|manuscript|full\s+paper|paper)\s*(?:on|about|regarding|for|:)?)\s*", "", argument or message or "", flags=re.I).strip()
+        return {**base, "reply": f"Generating a grounded research paper draft{' on ' + topic_clean if topic_clean else ''} ({effective_ref_count} workspace/selected reference(s)). "
                                  "When ready, review the diff before inserting into the editor.",
-                "action": {"type": "generate_report", "topic": topic_clean, "instructions": argument or message}}
+                "action": {
+                    "type": "generate_report",
+                    "topic": topic_clean,
+                    "instructions": argument or message,
+                    "referenceIds": reference_ids,
+                    "inlineReferences": inline_references,
+                }}
 
     # ---- paper recommendation / scraper intent -----------------------------------------
     if intent == "recommend":
@@ -800,9 +837,28 @@ def process_ai_chat(
 
     evidence: List[Dict[str, Any]] = []
     if n_refs > 0 and not _GREETING_RE.match(message):
-        evidence, _ = _collect_evidence(project_id, message, retriever, k=6)
+        evidence, _ = _collect_evidence(project_id, message, retriever, k=6, reference_ids=reference_ids)
+    elif inline_references and not _GREETING_RE.match(message):
+        from app.synthesis import _inline_to_detail
 
-    status = f"PROJECT STATUS: {n_refs} reference paper(s) indexed."
+        for idx, item in enumerate(inline_references[:6]):
+            if not isinstance(item, dict):
+                continue
+            d = _inline_to_detail(item, idx)
+            snippet = (d.abstract or d.title or "").strip()
+            if snippet:
+                evidence.append({
+                    "citeKey": d.citeKey,
+                    "refId": d.id,
+                    "title": d.title,
+                    "text": snippet,
+                    "section": "Abstract",
+                    "page": 1,
+                    "score": 0.5,
+                })
+
+    eff_count = max(n_refs, len(evidence) if inline_references else 0)
+    status = f"PROJECT STATUS: {eff_count} reference paper(s) indexed."
     if evidence:
         ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 750)}" for e in evidence)
         grounding = (
@@ -811,7 +867,7 @@ def process_ai_chat(
             "If the evidence does not answer the question, say so plainly. "
             "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx
         )
-    elif n_refs > 0:
+    elif eff_count > 0:
         grounding = "No specific evidence was retrieved for this message. Answer clearly, accurately, and informatively using broad scientific knowledge. Do not invent fake citations."
     else:
         grounding = (

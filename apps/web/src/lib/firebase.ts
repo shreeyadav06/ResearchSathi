@@ -19,13 +19,13 @@ import {
 } from "firebase/firestore";
 
 const firebaseConfig = {
-  apiKey: process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "",
-  authDomain: process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "",
-  projectId: process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "",
-  storageBucket: process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "",
-  messagingSenderId: process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "",
-  appId: process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "",
-  measurementId: process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "",
+  apiKey: (process.env.NEXT_PUBLIC_FIREBASE_API_KEY || "").trim(),
+  authDomain: (process.env.NEXT_PUBLIC_FIREBASE_AUTH_DOMAIN || "").trim(),
+  projectId: (process.env.NEXT_PUBLIC_FIREBASE_PROJECT_ID || "").trim(),
+  storageBucket: (process.env.NEXT_PUBLIC_FIREBASE_STORAGE_BUCKET || "").trim(),
+  messagingSenderId: (process.env.NEXT_PUBLIC_FIREBASE_MESSAGING_SENDER_ID || "").trim(),
+  appId: (process.env.NEXT_PUBLIC_FIREBASE_APP_ID || "").trim(),
+  measurementId: (process.env.NEXT_PUBLIC_FIREBASE_MEASUREMENT_ID || "").trim(),
 };
 
 export const isFirebaseConfigured = Boolean(
@@ -64,8 +64,15 @@ export const googleProvider = new GoogleAuthProvider();
 googleProvider.setCustomParameters({ prompt: "select_account" });
 
 export async function signInWithGooglePopup(): Promise<UserCredential> {
+  if (!isFirebaseConfigured) {
+    throw new Error(
+      "Firebase Google login is not configured. Check NEXT_PUBLIC_FIREBASE_API_KEY and NEXT_PUBLIC_FIREBASE_PROJECT_ID."
+    );
+  }
   const authInstance = getAuthInstance();
-  return await signInWithPopup(authInstance, googleProvider);
+  const provider = new GoogleAuthProvider();
+  provider.setCustomParameters({ prompt: "select_account" });
+  return await signInWithPopup(authInstance, provider);
 }
 
 export async function signInWithEmail(email: string, pass: string): Promise<UserCredential> {
@@ -97,7 +104,7 @@ export async function logoutFirebase(): Promise<void> {
   }
 }
 
-export async function getCurrentFirebaseToken(): Promise<string | null> {
+export async function getCurrentFirebaseToken(forceRefresh: boolean = false): Promise<string | null> {
   if (typeof window === "undefined" || !isFirebaseConfigured) return null;
   try {
     const authInstance = auth || getAuthInstance();
@@ -106,7 +113,7 @@ export async function getCurrentFirebaseToken(): Promise<string | null> {
     }
     const current = authInstance.currentUser;
     if (current) {
-      return await current.getIdToken();
+      return await current.getIdToken(forceRefresh);
     }
   } catch {
     return null;

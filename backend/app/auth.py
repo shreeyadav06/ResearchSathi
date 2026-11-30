@@ -323,6 +323,19 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                         _ID_TOKEN_CACHE[token_hash] = (min(exp, now + 300.0), verified_user)
                     return verified_user
             elif lookup_res.status_code in (400, 401, 403):
+                err_msg = ""
+                try:
+                    err_msg = str(
+                        (lookup_res.json().get("error") or {}).get("message") or ""
+                    )
+                except Exception:
+                    err_msg = ""
+                if "API_KEY_INVALID" in err_msg:
+                    logger.error("Backend FIREBASE_API_KEY rejected by Identity Toolkit (%s).", err_msg)
+                    raise HTTPException(
+                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                        detail="Server Firebase API key configuration error (API_KEY_INVALID). Check FIREBASE_API_KEY in .env.",
+                    )
                 raise HTTPException(
                     status_code=status.HTTP_401_UNAUTHORIZED,
                     detail="Invalid or expired Firebase ID token.",

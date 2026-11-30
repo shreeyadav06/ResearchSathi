@@ -273,3 +273,145 @@ def test_reference_query_endpoint_and_idor(monkeypatch):
     finally:
         delete_reference(pid, "ref-q-1")
 
+
+def test_import_scraped_references_endpoint_persists_bib_and_isolates_owner():
+    import uuid
+    import shutil
+    from app.ingestion.storage import get_project_dir
+
+    pid = f"test-scrape-import-{uuid.uuid4().hex[:8]}"
+    owner_client = TestClient(app)
+    other_client = TestClient(app)
+
+    owner_hdrs = _guest_headers(f"imp-o-{pid}")
+    other_hdrs = _guest_headers(f"imp-x-{pid}")
+
+    # Bind project ownership
+    ms = owner_client.get(f"/api/projects/{pid}/manuscript", headers=owner_hdrs)
+    assert ms.status_code == 200
+
+    # Cross-owner IDOR blocked with 403
+    idor = other_client.post(
+        f"/api/projects/{pid}/references/from-scraped",
+        json={"papers": [{"title": "Cross Owner Paper", "authors": ["Bob"], "year": 2025}], "downloadPdf": False},
+        headers=other_hdrs,
+    )
+    assert idor.status_code == 403
+
+    try:
+        res = owner_client.post(
+            f"/api/projects/{pid}/references/from-scraped",
+            json={
+                "papers": [
+                    {
+                        "title": "Grounded Neural Summarization via Crossref",
+                        "authors": ["Alice Mercer", "Bob Lin"],
+                        "year": 2025,
+                        "venue": "ACL",
+                        "doi": "10.18653/v1/2025.acl-long.10",
+                        "abstract": "Investigates faithful scientific drafting grounded in citation graphs.",
+                        "source": "Crossref",
+                    }
+                ],
+                "downloadPdf": False,
+            },
+            headers=owner_hdrs,
+        )
+        assert res.status_code == 200, res.text
+        data = res.json()
+        assert data["count"] == 1
+        assert len(data["references"]) == 1
+        assert "mercer2025" in data["references"][0]["citeKey"]
+        assert "mercer2025" in data["bib"]
+
+        # Re-importing the exact same DOI/title does not duplicate
+        res2 = owner_client.post(
+            f"/api/projects/{pid}/references/from-scraped",
+            json={
+                "papers": [
+                    {
+                        "title": "Grounded Neural Summarization via Crossref",
+                        "authors": ["Alice Mercer"],
+                        "year": 2025,
+                        "doi": "10.18653/v1/2025.acl-long.10",
+                        "abstract": "Duplicate check.",
+                    }
+                ],
+                "downloadPdf": False,
+            },
+            headers=owner_hdrs,
+        )
+        assert res2.status_code == 200
+        assert len(list_project_references(pid)) == 1
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+
+def test_route_intent_and_synthesize_report_inline_references():
+    from app.ai_author import route_intent
+
+    assert route_intent("/rewrite Make concise")[0] == "edit"
+    assert route_intent("/expand Add ablation")[0] == "edit"
+    assert route_intent("/cite Ground claim")[0] == "edit"
+    assert route_intent("/generate-report Transformers")[0] == "report"
+    assert route_intent("Write a research paper on multilingual retrieval")[0] == "report"
+    assert route_intent("Scrape 3 arxiv papers on RAG")[0] == "recommend"
+
+    inline = [
+        {
+            "id": "ext-1",
+            "citeKey": "lee2025graph",
+            "title": "Citation Graph Decoding for Scholarly Drafting",
+            "authors": ["Lee, H."],
+            "year": 2025,
+            "abstract": "Demonstrates 18% fewer hallucinated citations using neighborhood decoding.",
+        }
+    ]
+    report = synthesize_project_report(
+        "empty-inline-unit-proj",
+        topic="Citation Graph Decoding",
+        inline_references=inline,
+    )
+    assert r"\cite{lee2025graph}" in report["source"]
+    assert "lee2025graph" in (report.get("bib") or "")
+
+
+
+def test_copilot_routes_nl_paper_drafting_and_download_persists_project_ref():
+    import uuid
+    import shutil
+    from app.ai_author import _COPILOT_SEARCH_STATE, route_intent
+    from app.ingestion.storage import get_project_dir
+
+    intent, _, _ = route_intent("Write a research paper on dense retrieval using my uploaded papers")
+    assert intent == "report"
+
+    pid = f"test-cp-dl-{uuid.uuid4().hex[:8]}"
+    _COPILOT_SEARCH_STATE[f"sess_{pid}"] = {
+        "topic": "dense retrieval",
+        "offset": 0,
+        "papers": [{
+            "title": "ColBERTv3 Late Interaction Scaling",
+            "authors": ["Khattab, O."],
+            "year": 2025,
+            "venue": "arXiv",
+            "doi": "10.48550/arXiv.2502.99999",
+            "abstract": "Compressed late interaction vectors cut index footprint by 4x.",
+            "paper_url": "https://arxiv.org/abs/2502.99999",
+            "pdf_url": "",
+            "source": "arXiv",
+        }],
+    }
+    try:
+        res = process_ai_chat(
+            project_id=pid,
+            message="download 1",
+            session_key=f"sess_{pid}",
+        )
+        assert res["intent"] == "download"
+        assert len(list_project_references(pid)) == 1
+        assert "bib" in res and "ColBERTv3" in res["bib"]
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)
+
+

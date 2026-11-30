@@ -54,6 +54,8 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
         if (isCancelled) return;
 
         const viewport = page.getViewport({ scale });
+        const dpr = typeof window !== "undefined" ? (window.devicePixelRatio || 1) : 1;
+        const outputScale = Math.min(2.5, Math.max(dpr, 2));
         const w = Math.round(viewport.width);
         const h = Math.round(viewport.height);
 
@@ -62,14 +64,17 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
         const canvas = canvasRef.current;
         if (!canvas) return;
 
-        canvas.width = w;
-        canvas.height = h;
+        canvas.width = Math.max(1, Math.floor(w * outputScale));
+        canvas.height = Math.max(1, Math.floor(h * outputScale));
         const context = canvas.getContext("2d");
         if (!context) return;
+        context.imageSmoothingEnabled = true;
+        context.imageSmoothingQuality = "high";
 
         renderTask = page.render({
           canvasContext: context,
-          viewport
+          viewport,
+          transform: [outputScale, 0, 0, outputScale, 0, 0]
         });
 
         await renderTask.promise;
@@ -198,7 +203,7 @@ export const OverleafPreview: React.FC = () => {
     const el = scrollportRef.current;
     if (!el || el.clientWidth <= 80) return 0.7;
     const raw = (el.clientWidth - 48) / 595;
-    return Math.max(0.45, Math.min(1.2, Math.round(raw * 20) / 20));
+    return Math.max(0.45, Math.min(1.4, Math.round(raw * 20) / 20));
   };
 
   useEffect(() => {

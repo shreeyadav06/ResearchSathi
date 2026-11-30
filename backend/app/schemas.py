@@ -23,6 +23,12 @@ class ChatQueryRequest(BaseModel):
     language: Optional[str] = Field("auto", max_length=32)
     mode: Optional[str] = Field("qa", max_length=64)  # "qa" or "authoring"
     documentContext: Optional[Dict[str, Any]] = None
+    projectId: Optional[str] = Field(None, max_length=256)
+    referenceIds: Optional[List[str]] = None
+    inlineReferences: Optional[List[Dict[str, Any]]] = None
+    projectId: Optional[str] = Field(None, max_length=256)
+    referenceIds: Optional[List[str]] = None
+    inlineReferences: Optional[List[Dict[str, Any]]] = None
 
 
 class CreateSessionRequest(BaseModel):
@@ -136,6 +142,7 @@ class GenerateReportJobRequest(BaseModel):
     topic: Optional[str] = Field(None, max_length=2000)
     instructions: Optional[str] = Field(None, max_length=10000)
     referenceIds: Optional[List[str]] = None
+    inlineReferences: Optional[List[Dict[str, Any]]] = None
 
 
 class AiChatRequest(BaseModel):
@@ -143,11 +150,18 @@ class AiChatRequest(BaseModel):
     source: Optional[str] = Field(None, max_length=500000)
     selection: Optional[Dict[str, Any]] = None
     sessionId: Optional[str] = Field(None, max_length=256)
+    referenceIds: Optional[List[str]] = None
+    inlineReferences: Optional[List[Dict[str, Any]]] = None
 
 
 class ScraperIngestRequest(BaseModel):
     paper: Optional[Dict[str, Any]] = None
     papers: Optional[List[Dict[str, Any]]] = None
+    downloadPdf: bool = True
+
+
+class ScrapedReferencesImportRequest(BaseModel):
+    papers: List[Dict[str, Any]] = Field(..., min_length=1, max_length=20)
     downloadPdf: bool = True
 
 

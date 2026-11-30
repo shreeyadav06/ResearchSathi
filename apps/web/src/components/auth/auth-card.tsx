@@ -254,6 +254,14 @@ export function AuthCard({ mode }: AuthCardProps) {
                   setErrorMsg("Google sign-in was cancelled.");
                 } else if (err?.code === "auth/cancelled-popup-request") {
                   // Another popup request was triggered
+                } else if (err?.code === "auth/invalid-api-key") {
+                  setErrorMsg(
+                    "Firebase API key was rejected (auth/invalid-api-key). Check NEXT_PUBLIC_FIREBASE_API_KEY in apps/web/.env.local."
+                  );
+                } else if (err?.code === "auth/unauthorized-domain") {
+                  setErrorMsg(
+                    "This hostname is not authorized for Google Sign-In (auth/unauthorized-domain). Add it in Firebase Console -> Authentication -> Settings -> Authorized domains."
+                  );
                 } else {
                   setErrorMsg(err?.message || "Google sign-in failed. Please try again.");
                 }

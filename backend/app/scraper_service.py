@@ -8,9 +8,13 @@ into the ResearchSathi backend corpus, multilingual translator, and hybrid
 dense/BM25 retriever.
 """
 
+import hashlib
 import os
+import re
 import time
 from typing import List, Dict, Any, Optional
+
+import httpx
 
 from scrap.scraper import (
     ResearchPaper,
@@ -22,6 +26,148 @@ from scrap.scraper import (
 )
 from app.pdf_parser import extract_metadata_and_text
 from app.paper_ingestion import ensure_local_papers_dir, enrich_multilingual_paper
+from app.security_utils import is_ssrf_safe_url, sanitize_identifier
+
+
+def _strip_tags(text: str) -> str:
+    return re.sub(r"<[^>]+>", "", text or "").replace("\n", " ").strip()
+
+
+def _decode_inverted_index(idx: Optional[Dict[str, List[int]]]) -> str:
+    if not idx or not isinstance(idx, dict):
+        return ""
+    max_pos = -1
+    for positions in idx.values():
+        if isinstance(positions, list) and positions:
+            max_pos = max(max_pos, max(positions))
+    if max_pos < 0 or max_pos > 4000:
+        return ""
+    words = [""] * (max_pos + 1)
+    for word, positions in idx.items():
+        if not isinstance(positions, list):
+            continue
+        for pos in positions:
+            if 0 <= pos < len(words):
+                words[pos] = str(word)
+    return " ".join(w for w in words if w).strip()
+
+
+def _search_openalex(
+    query: str,
+    limit: int = 5,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    try:
+        params: Dict[str, Any] = {
+            "search": query,
+            "per-page": max(1, min(limit, 15)),
+        }
+        if start_year and end_year:
+            params["filter"] = f"publication_year:{start_year}-{end_year}"
+        elif start_year:
+            params["filter"] = f"publication_year:>={start_year}"
+        res = httpx.get(
+            "https://api.openalex.org/works",
+            params=params,
+            timeout=8.0,
+            headers={"User-Agent": "ResearchSathi/1.0"},
+        )
+        if res.status_code != 200:
+            return []
+        out: List[Dict[str, Any]] = []
+        for w in (res.json().get("results") or []):
+            title = (w.get("title") or "").strip()
+            if not title:
+                continue
+            authors = [
+                (a.get("author") or {}).get("display_name")
+                for a in (w.get("authorships") or [])
+                if (a.get("author") or {}).get("display_name")
+            ]
+            loc = w.get("primary_location") or {}
+            src = (loc.get("source") or {}).get("display_name") or "OpenAlex"
+            pdf_url = loc.get("pdf_url") or ((w.get("open_access") or {}).get("oa_url")) or ""
+            doi = (w.get("doi") or "").replace("https://doi.org/", "").strip()
+            paper_url = loc.get("landing_page_url") or (f"https://doi.org/{doi}" if doi else w.get("id") or "")
+            out.append({
+                "title": title,
+                "authors": authors or ["Unknown Author"],
+                "year": w.get("publication_year") or 2025,
+                "venue": src,
+                "abstract": _decode_inverted_index(w.get("abstract_inverted_index")),
+                "citations": int(w.get("cited_by_count") or 0),
+                "paper_url": paper_url,
+                "pdf_url": pdf_url,
+                "doi": doi,
+                "source": "OpenAlex",
+                "has_pdf": bool(pdf_url),
+            })
+        return out
+    except Exception as e:
+        print(f"[ScraperService] OpenAlex search note: {e}")
+        return []
+
+
+def _search_crossref(
+    query: str,
+    limit: int = 5,
+    start_year: Optional[int] = None,
+    end_year: Optional[int] = None,
+) -> List[Dict[str, Any]]:
+    try:
+        params: Dict[str, Any] = {
+            "query": query,
+            "rows": max(1, min(limit, 15)),
+        }
+        if start_year:
+            flt = f"from-pub-date:{start_year}-01-01"
+            if end_year:
+                flt += f",until-pub-date:{end_year}-12-31"
+            params["filter"] = flt
+        res = httpx.get(
+            "https://api.crossref.org/works",
+            params=params,
+            timeout=8.0,
+            headers={"User-Agent": "ResearchSathi/1.0 (mailto:team@researchsathi.org)"},
+        )
+        if res.status_code != 200:
+            return []
+        out: List[Dict[str, Any]] = []
+        items = ((res.json().get("message") or {}).get("items")) or []
+        for item in items:
+            raw_titles = item.get("title") or []
+            title = (raw_titles[0] if raw_titles else "").strip()
+            if not title:
+                continue
+            authors = [
+                f"{a.get('given', '')} {a.get('family', '')}".strip()
+                for a in (item.get("author") or [])
+                if a.get("family") or a.get("given")
+            ]
+            date_parts = ((item.get("published") or {}).get("date-parts") or [[]])[0]
+            year = int(date_parts[0]) if date_parts else 2025
+            venue = (item.get("container-title") or ["Crossref"])[0] or "Crossref"
+            doi = (item.get("DOI") or "").strip()
+            pdf_links = [lk.get("URL") for lk in (item.get("link") or []) if isinstance(lk, dict) and "pdf" in str(lk.get("content-type", "")).lower()]
+            pdf_url = pdf_links[0] if pdf_links else ""
+            out.append({
+                "title": _strip_tags(title),
+                "authors": authors or ["Unknown Author"],
+                "year": year,
+                "venue": venue,
+                "abstract": _strip_tags(item.get("abstract") or ""),
+                "citations": int(item.get("is-referenced-by-count") or 0),
+                "paper_url": item.get("URL") or (f"https://doi.org/{doi}" if doi else ""),
+                "pdf_url": pdf_url,
+                "doi": doi,
+                "source": "Crossref",
+                "has_pdf": bool(pdf_url),
+            })
+        return out
+    except Exception as e:
+        print(f"[ScraperService] Crossref search note: {e}")
+        return []
 
 
 class AcademicScraperService:
@@ -47,58 +193,61 @@ class AcademicScraperService:
         end_year: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         """
-        Searches arXiv, Semantic Scholar, and/or Google Scholar for academic papers
-        using balanced source quotas when `source="all"`.
+        Searches arXiv, OpenAlex, Crossref, Semantic Scholar, and/or Google Scholar
+        for academic papers using balanced quotas when `source="all"`.
         """
         src = (source or "arxiv").lower().strip()
-        papers: List[ResearchPaper] = []
+        raw_items: List[Dict[str, Any]] = []
         capped_limit = max(1, min(limit, 30))
 
+        def _collect_objs(objs: List[ResearchPaper]) -> None:
+            for p in objs:
+                d = p.to_dict()
+                d["has_pdf"] = p.has_pdf
+                raw_items.append(d)
+
         if src == "all":
-            per_source = max(3, (capped_limit + 1) // 2)
-            try:
-                papers.extend(self.arxiv.search(query, limit=per_source, start_year=start_year, end_year=end_year))
-            except Exception as e:
-                print(f"[ScraperService] arXiv search note: {e}")
-
-            try:
-                papers.extend(self.semantic_scholar.search(query, limit=per_source, start_year=start_year, end_year=end_year))
-            except Exception as e:
-                print(f"[ScraperService] Semantic Scholar search note: {e}")
-
-            if len(papers) < capped_limit:
+            per_source = max(3, (capped_limit + 2) // 3)
+            for fn in (
+                lambda: _collect_objs(self.arxiv.search(query, limit=per_source, start_year=start_year, end_year=end_year)),
+                lambda: raw_items.extend(_search_openalex(query, limit=per_source, start_year=start_year, end_year=end_year)),
+                lambda: raw_items.extend(_search_crossref(query, limit=per_source, start_year=start_year, end_year=end_year)),
+                lambda: _collect_objs(self.semantic_scholar.search(query, limit=per_source, start_year=start_year, end_year=end_year)),
+            ):
                 try:
-                    rem = max(1, capped_limit - len(papers))
-                    papers.extend(self.google_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
+                    fn()
+                except Exception as e:
+                    print(f"[ScraperService] Source search note: {e}")
+
+            if len(raw_items) < capped_limit:
+                try:
+                    rem = max(1, capped_limit - len(raw_items))
+                    _collect_objs(self.google_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
                 except Exception as e:
                     print(f"[ScraperService] Google Scholar search note: {e}")
         else:
-            if src == "arxiv":
-                try:
-                    papers.extend(self.arxiv.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
-                except Exception as e:
-                    print(f"[ScraperService] arXiv search note: {e}")
-            elif src == "semantic_scholar":
-                try:
-                    papers.extend(self.semantic_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
-                except Exception as e:
-                    print(f"[ScraperService] Semantic Scholar search note: {e}")
-            elif src == "google_scholar":
-                try:
-                    papers.extend(self.google_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
-                except Exception as e:
-                    print(f"[ScraperService] Google Scholar search note: {e}")
+            try:
+                if src == "arxiv":
+                    _collect_objs(self.arxiv.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                elif src == "openalex":
+                    raw_items.extend(_search_openalex(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                elif src == "crossref":
+                    raw_items.extend(_search_crossref(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                elif src == "semantic_scholar":
+                    _collect_objs(self.semantic_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                elif src == "google_scholar":
+                    _collect_objs(self.google_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+            except Exception as e:
+                print(f"[ScraperService] {src} search note: {e}")
 
-        # Deduplicate by normalized title
         unique_results: List[Dict[str, Any]] = []
         seen_titles = set()
-        for p in papers:
-            norm_title = (p.title or "").strip().lower()
+        for item in raw_items:
+            norm_title = (item.get("title") or "").strip().lower()
             if not norm_title or norm_title in seen_titles:
                 continue
             seen_titles.add(norm_title)
-            item = p.to_dict()
-            item["has_pdf"] = p.has_pdf
+            item["has_pdf"] = bool(item.get("pdf_url"))
             unique_results.append(item)
             if len(unique_results) >= capped_limit:
                 break
@@ -249,6 +398,145 @@ class AcademicScraperService:
                 print(f"[ScraperService] Retriever indexing note: {e}")
 
         return paper_data
+
+    def ingest_scraped_paper_to_project(
+        self,
+        paper_dict: Dict[str, Any],
+        project_id: str,
+        paper_database: Optional[Dict[str, Dict[str, Any]]] = None,
+        retriever_service=None,
+        translator=None,
+        download_pdf: bool = True,
+        owner_id: str = "",
+    ) -> Dict[str, Any]:
+        """
+        Persists a scraped paper into workspace project references (`data/projects/{pid}/references/`)
+        and updates `refs.bib` + `PAPER_DATABASE` so both Copilot Q&A and LaTeX paper synthesis can cite it.
+        Deduplicates by normalized title or DOI.
+        """
+        from app.ingestion.schema import ReferenceDetail, ReferenceCounts, ReferenceBlock
+        from app.ingestion.storage import list_project_references, save_reference
+        from app.ingestion.router import generate_cite_key
+        from app.manuscript_manager import ensure_reference_entries
+
+        clean_pid = sanitize_identifier(project_id)
+        title = (paper_dict.get("title") or "Scraped Academic Paper").strip()
+        norm_title = re.sub(r"\s+", " ", title.lower()).strip()
+        raw_doi = (paper_dict.get("doi") or "").replace("https://doi.org/", "").strip()
+        norm_doi = raw_doi.lower()
+
+        existing_refs = list_project_references(clean_pid)
+        for ref in existing_refs:
+            ref_title = re.sub(r"\s+", " ", (ref.title or "").lower()).strip()
+            ref_doi = (ref.doi or "").replace("https://doi.org/", "").strip().lower()
+            if (norm_title and ref_title == norm_title) or (norm_doi and ref_doi and ref_doi == norm_doi):
+                bib = ensure_reference_entries(clean_pid, None)
+                return {
+                    "reference": ref.model_dump(),
+                    "bib": bib,
+                    "deduplicated": True,
+                    "downloadedPdf": False,
+                }
+
+        # Enforce SSRF validation before attempting external PDF fetch
+        safe_dict = dict(paper_dict)
+        candidate_pdf = str(safe_dict.get("pdf_url") or safe_dict.get("pdfUrl") or "").strip()
+        can_fetch_pdf = bool(download_pdf and candidate_pdf and is_ssrf_safe_url(candidate_pdf))
+        if can_fetch_pdf:
+            safe_dict["pdf_url"] = candidate_pdf
+        else:
+            safe_dict["pdf_url"] = ""
+
+        db_target = paper_database if paper_database is not None else {}
+        paper_data = self.ingest_scraped_paper(
+            paper_dict=safe_dict,
+            paper_database=db_target,
+            retriever_service=retriever_service,
+            translator=translator,
+            download_pdf=can_fetch_pdf,
+            owner_id=owner_id,
+        )
+
+        pdf_bytes: Optional[bytes] = None
+        local_pdf = paper_data.get("localFilePath")
+        if local_pdf and os.path.exists(local_pdf):
+            try:
+                with open(local_pdf, "rb") as f:
+                    pdf_bytes = f.read()
+            except OSError:
+                pdf_bytes = None
+
+        auth_raw = safe_dict.get("authors") or safe_dict.get("author") or paper_data.get("author") or []
+        if isinstance(auth_raw, str):
+            authors_list = [a.strip() for a in auth_raw.split(",") if a.strip()]
+        elif isinstance(auth_raw, list):
+            authors_list = [
+                str(a.get("name") if isinstance(a, dict) else a).strip()
+                for a in auth_raw
+                if a
+            ]
+        else:
+            authors_list = ["Scholarly Author"]
+
+        year_raw = safe_dict.get("year") or paper_data.get("year") or 2026
+        year_int = int(year_raw) if str(year_raw).isdigit() else 2026
+        existing_keys = [r.citeKey for r in existing_refs if r.citeKey]
+        cite_key = generate_cite_key(title, authors_list, year=year_int, existing_keys=existing_keys)
+
+        digest = hashlib.sha1(f"{norm_doi}|{norm_title}".encode("utf-8")).hexdigest()[:10]
+        ref_id = f"ref-scr-{digest}"
+        secs = paper_data.get("sections") or []
+        blocks = [
+            ReferenceBlock(
+                id=f"blk-{i + 1}",
+                type="text",
+                page=int(s.get("page") or 1),
+                section=str(s.get("label") or s.get("title") or "Body"),
+                text=str(s.get("translated_content") or s.get("content") or ""),
+            )
+            for i, s in enumerate(secs)
+            if (s.get("translated_content") or s.get("content") or "").strip()
+        ]
+        safe_slug = re.sub(r"[^a-zA-Z0-9_-]", "_", cite_key)[:36] or ref_id
+        ref_detail = ReferenceDetail(
+            id=ref_id,
+            projectId=clean_pid,
+            filename=f"{safe_slug}.pdf",
+            title=str(paper_data.get("title") or title),
+            authors=authors_list or ["Scholarly Author"],
+            year=year_int,
+            doi=raw_doi or paper_data.get("doi"),
+            abstract=str(paper_data.get("translated_abstract") or paper_data.get("abstract") or ""),
+            totalPages=int(paper_data.get("totalPages") or 1),
+            languages=paper_data.get("languages") or ["EN"],
+            citeKey=cite_key,
+            status="ready",
+            engines=[f"scraper:{safe_dict.get('source') or 'web'}"],
+            counts=ReferenceCounts(),
+            fileUrl=f"/api/projects/{clean_pid}/references/{ref_id}/file" if pdf_bytes else "",
+            blocks=blocks,
+            sections=secs,
+        )
+        save_reference(clean_pid, ref_detail, pdf_bytes=pdf_bytes)
+        if retriever_service is not None and secs:
+            try:
+                retriever_service.index_paper(
+                    ref_id,
+                    secs,
+                    paper_metadata={"id": ref_id, "projectId": clean_pid, "title": ref_detail.title},
+                )
+            except Exception as e:
+                print(f"[ScraperService] Project ref retriever note: {e}")
+
+        bib = ensure_reference_entries(clean_pid, None)
+        return {
+            "reference": ref_detail.model_dump(
+                exclude={"blocks", "sections"}
+            ),
+            "bib": bib,
+            "deduplicated": False,
+            "downloadedPdf": bool(pdf_bytes),
+        }
 
     def export_scraped_results(self, papers_dicts: List[Dict[str, Any]], fmt: str = "json") -> str:
         """Exports scraped papers via Exporter to CSV or JSON in ./data/papers/."""

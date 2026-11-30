@@ -144,9 +144,16 @@ export interface AiChatResponse {
   intent?: string;
   grounded?: boolean;
   referenceCount?: number;
-  action?: { type: string; topic?: string; instructions?: string };
+  action?: {
+    type: string;
+    topic?: string;
+    instructions?: string;
+    referenceIds?: string[];
+    inlineReferences?: any[];
+  };
   recommendations?: any[];
   downloadedPaper?: any;
+  savedReferences?: ReferenceSummary[];
 }
 
 export interface ReferenceQueryResponse {

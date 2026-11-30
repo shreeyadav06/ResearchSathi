@@ -162,7 +162,7 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
   const user = getStoredUser();
 
   if (!forceRefresh || (user && !user.isGuest && user.authProvider !== "guest")) {
-    const fbToken = await getCurrentFirebaseToken();
+    const fbToken = await getCurrentFirebaseToken(forceRefresh);
     if (fbToken) {
       headers["Authorization"] = `Bearer ${fbToken}`;
       return headers;
@@ -170,6 +170,11 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
   }
   if (!forceRefresh && user?.apiToken) {
     headers["Authorization"] = `Bearer ${user.apiToken}`;
+    return headers;
+  }
+  if (!(user && !user.isGuest && user.authProvider !== "guest")) {
+    // Only guests or unauthenticated sessions should mint a guest token
+  } else {
     return headers;
   }
 
@@ -297,9 +302,13 @@ export function setStoredUser(user: User | null): void {
 }
 
 export async function loginWithGoogle(): Promise<User> {
+  const prev = getStoredUser();
+  if (prev?.isGuest) {
+    await logoutFirebase().catch(() => {});
+  }
   const cred = await signInWithGooglePopup();
   const fbUser = cred.user;
-  const apiToken = await fbUser.getIdToken().catch(() => undefined);
+  const apiToken = await fbUser.getIdToken(true).catch(() => fbUser.getIdToken().catch(() => undefined));
   const user: User = {
     id: fbUser.uid,
     email: fbUser.email || "scholar@researchsathi.org",
@@ -523,6 +532,7 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
   // Subscribe to Firebase auth state changes
   return subscribeToFirebaseAuthState((fbUser) => {
     if (fbUser) {
+      const current = getStoredUser();
       const googleUser: User = {
         id: fbUser.uid,
         email: fbUser.email || "scholar@researchsathi.org",
@@ -531,6 +541,7 @@ export function subscribeToAuth(callback: (user: User | null) => void): () => vo
         avatarUrl: fbUser.photoURL || undefined,
         createdAt: new Date().toISOString(),
         isGuest: false,
+        apiToken: current?.id === fbUser.uid ? current.apiToken : undefined,
         authProvider: "google",
       };
       setStoredUser(googleUser);

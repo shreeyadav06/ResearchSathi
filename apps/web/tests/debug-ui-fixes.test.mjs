@@ -293,5 +293,80 @@ check(
   "OverleafWorkspace auto-bootstraps guest auth and projectApi exposes references/query"
 );
 
+// 11. Crisp HiDPI PDF Preview rendering
+const overleafPreviewSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/overleaf/OverleafPreview.tsx"), "utf-8");
+check(
+  overleafPreviewSrc.includes("outputScale") &&
+  overleafPreviewSrc.includes("devicePixelRatio") &&
+  overleafPreviewSrc.includes("transform:"),
+  "OverleafPreview PdfPageCard renders with HiDPI outputScale transform for crisp text"
+);
+
+// 12. Google Multi-Account Auth Hardening
+check(
+  nextCfgSrc.includes("FIREBASE_API_KEY") && nextCfgSrc.includes("NEXT_PUBLIC_FIREBASE_API_KEY"),
+  "next.config.mjs bridges root .env FIREBASE_API_KEY fallback into NEXT_PUBLIC_FIREBASE_API_KEY"
+);
+check(
+  firebaseSrc.includes(".trim()") &&
+  firebaseSrc.includes("if (!isFirebaseConfigured)") &&
+  firebaseSrc.includes("getCurrentFirebaseToken(forceRefresh: boolean = false)"),
+  "firebase.ts trims config values, guards signInWithGooglePopup, and supports forceRefresh token fetch"
+);
+check(
+  authTsSrc.includes("getCurrentFirebaseToken(forceRefresh)") &&
+  authTsSrc.includes('!(user && !user.isGuest && user.authProvider !== "guest")') &&
+  authTsSrc.includes("apiToken: current?.id === fbUser.uid ? current.apiToken : undefined"),
+  "auth.ts refreshes Firebase tokens without guest fallback downgrade and preserves apiToken on state sync"
+);
+check(
+  authCardSrc.includes("auth/invalid-api-key") && authCardSrc.includes("auth/unauthorized-domain"),
+  "auth-card.tsx translates Firebase API key and unauthorized domain errors clearly"
+);
+
+// 13. ChatbotDrawer & OverleafCopilot: Web Scraping, Reference Upload/Picker & Unified Drafting
+check(
+  overleafCopilotSrc.includes("/rewrite") &&
+  overleafCopilotSrc.includes("/expand") &&
+  overleafCopilotSrc.includes("/cite") &&
+  overleafCopilotSrc.includes("/generate-report"),
+  "OverleafCopilot preserves LaTeX slash commands exclusively in Split Academic Workspace"
+);
+check(
+  !chatbotSrc.includes("/rewrite") && !chatbotSrc.includes("/generate-report"),
+  "ChatbotDrawer keeps LaTeX slash commands scoped out of /app drawer"
+);
+check(
+  overleafCopilotSrc.includes("Summarize") &&
+  overleafCopilotSrc.includes("Scrape Papers") &&
+  overleafCopilotSrc.includes("Write Paper"),
+  "OverleafCopilot exposes Summarize, Scrape Papers, and Write Paper quick actions"
+);
+check(
+  chatbotSrc.includes("searchAcademicLiterature") &&
+  overleafCopilotSrc.includes("searchAcademicLiterature"),
+  "Both chatbots share the live searchAcademicLiterature web scraper pipeline"
+);
+check(
+  chatbotSrc.includes('accept=".pdf"') &&
+  overleafCopilotSrc.includes('accept=".pdf"') &&
+  chatbotSrc.includes("uploadDocumentPDF") &&
+  overleafCopilotSrc.includes("uploadReferences"),
+  "Both chatbots provide inline PDF reference upload wired to ingestion APIs"
+);
+check(
+  projectApiSrc.includes("/references/from-scraped") &&
+  projectApiSrc.includes("importScrapedReferences") &&
+  chatbotSrc.includes("importScrapedReferences") &&
+  overleafCopilotSrc.includes("importScrapedReferences"),
+  "Both chatbots persist scraped papers as citable project references via importScrapedReferences"
+);
+check(
+  chatbotSrc.includes("projectApi.saveManuscript") &&
+  chatbotSrc.includes("referenceIds") &&
+  chatbotSrc.includes("inlineReferences"),
+  "ChatbotDrawer passes referenceIds/inlineReferences and persists drafted LaTeX via projectApi.saveManuscript"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

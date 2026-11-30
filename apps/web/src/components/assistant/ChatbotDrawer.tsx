@@ -17,11 +17,17 @@ import {
   Search,
   Scale,
   FileCode2,
+  Upload,
+  BookmarkPlus,
+  ChevronDown,
 } from "lucide-react";
 import { sectionsToLatex } from "@/utils/latexSync";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
+import { searchAcademicLiterature, uploadDocumentPDF } from "@/lib/apiAdapter";
+import { projectApi } from "@/services/projectApi";
+import { ReferenceSummary } from "@/types/project";
 import { MockPaper } from "@/lib/mock-data";
 import { useWorkspace } from "@/context/WorkspaceContext";
 
@@ -51,6 +57,7 @@ interface ChatMessage {
     abstract: string;
     sections: Array<{ title: string; content: string }>;
   };
+  scrapedPapers?: any[];
 }
 
 interface ChatbotDrawerProps {
@@ -69,19 +76,52 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   widthPx,
 }) => {
   const router = useRouter();
-  const { addToReadingList, openReadingList } = useWorkspace();
+  const { addToReadingList, openReadingList, readingListPapers, currentWorkspaceId } = useWorkspace();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
       id: "welcome",
       sender: "ai",
-      text: "Hello! I am your **ResearchSathi Copilot**. Ask me to synthesize insights, explain complex methodologies, or formulate citations from the literature canvas.",
+      text: "Hello! I am your **ResearchSathi Copilot**. Scrape web papers, upload reference PDFs, or draft a grounded paper from your references.",
       timestamp: "Just now",
     },
   ]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [showScrapePanel, setShowScrapePanel] = useState(false);
+  const [scrapeQuery, setScrapeQuery] = useState("");
+  const [scrapeSource, setScrapeSource] = useState("all");
+  const [isScraping, setIsScraping] = useState(false);
+  const [projectRefs, setProjectRefs] = useState<ReferenceSummary[]>([]);
+  const [selectedRefIds, setSelectedRefIds] = useState<string[]>([]);
+  const [showRefPicker, setShowRefPicker] = useState(false);
+  const [isUploadingPdf, setIsUploadingPdf] = useState(false);
+  const [savedCardKeys, setSavedCardKeys] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
+  const pdfUploadInputRef = useRef<HTMLInputElement>(null);
+
+  const activeProjectId =
+    currentWorkspaceId ||
+    (typeof window !== "undefined" ? sessionStorage.getItem("rs_active_project_id") || "" : "") ||
+    "manuscript";
+
+  useEffect(() => {
+    if (!isOpen) return;
+    let cancelled = false;
+    projectApi
+      .getReferences(activeProjectId)
+      .then((refs) => {
+        if (cancelled || !Array.isArray(refs)) return;
+        setProjectRefs(refs);
+        setSelectedRefIds((prev) =>
+          prev.length === 0 ? refs.map((r) => r.id) : prev.filter((id) => refs.some((r) => r.id === id))
+        );
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+    };
+  }, [isOpen, activeProjectId]);
 
   useEffect(() => {
     if (isOpen) {
@@ -131,6 +171,151 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setTimeout(() => setCopiedId(null), 1500);
   };
 
+  const toReadingListPaper = (raw: any, idx: number = 0): MockPaper => ({
+    id: String(raw?.id || `scraped_${Date.now()}_${idx}`),
+    title: String(raw?.title || "Scraped Paper"),
+    authors: Array.isArray(raw?.authors)
+      ? raw.authors.map((a: any) => (typeof a === "string" ? { name: a } : { name: a?.name || "Author" }))
+      : [{ name: String(raw?.author || "Scholarly Author") }],
+    year: Number(raw?.year || new Date().getFullYear()),
+    venue: String(raw?.venue || raw?.source || "arXiv"),
+    doi: String(raw?.doi || ""),
+    citationCount: Number(raw?.citationCount ?? raw?.citations ?? 0),
+    referenceCount: Number(raw?.referenceCount || 0),
+    similarCount: Number(raw?.similarCount || 0),
+    abstract: String(raw?.abstract || "Scraped reference paper."),
+    keywords: [],
+    pdfUrl: raw?.pdfUrl || raw?.pdf_url || undefined,
+    paperUrl: raw?.paperUrl || raw?.paper_url || undefined,
+    isOpenAccess: raw?.isOpenAccess ?? Boolean(raw?.pdfUrl || raw?.pdf_url),
+  });
+
+  const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
+    if (!papers || papers.length === 0) return;
+    papers.forEach((p, idx) => addToReadingList(toReadingListPaper(p, idx)));
+    const imported = await projectApi.importScrapedReferences(activeProjectId, papers, true);
+    const updatedRefs = await projectApi.getReferences(activeProjectId).catch(() => projectRefs);
+    if (Array.isArray(updatedRefs)) {
+      setProjectRefs(updatedRefs);
+      const newIds = imported.references.map((r) => r.id);
+      setSelectedRefIds((prev) => Array.from(new Set([...prev, ...newIds])));
+    }
+    setSavedCardKeys((prev) => {
+      const next = { ...prev };
+      papers.forEach((p, idx) => {
+        next[`${cardPrefix}-${p?.title || idx}`] = true;
+      });
+      return next;
+    });
+    openReadingList();
+  };
+
+  const handleRunWebScrape = async (customQuery?: string) => {
+    const q = (customQuery ?? scrapeQuery).trim();
+    if (!q || isScraping) return;
+    setIsScraping(true);
+    setMessages((prev) => [
+      ...prev,
+      {
+        id: `u-scr-${Date.now()}`,
+        sender: "user",
+        text: `Scrape papers (${scrapeSource}) for: ${q}`,
+        timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+      },
+    ]);
+    try {
+      const hits = await searchAcademicLiterature({
+        query: q,
+        source: scrapeSource as any,
+        limit: 6,
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-scr-${Date.now()}`,
+          sender: "ai",
+          text:
+            hits.length > 0
+              ? `Found ${hits.length} paper(s) matching **${q}**. Save any paper as a workspace reference to ground Q&A and paper drafting.`
+              : `No live papers matched **${q}**. Try broader academic keywords or switch source to All Sources.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          scrapedPapers: hits,
+        },
+      ]);
+      if (hits.length > 0) setShowScrapePanel(false);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-scr-err-${Date.now()}`,
+          sender: "ai",
+          text: "Live paper search encountered a network issue. Verify connectivity and retry.",
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } finally {
+      setIsScraping(false);
+    }
+  };
+
+  const handlePdfUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || isUploadingPdf) return;
+    const files = Array.from(fileList).filter(
+      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
+    );
+    if (files.length === 0) return;
+    setIsUploadingPdf(true);
+    try {
+      const uploadedNames: string[] = [];
+      for (const file of files) {
+        const res = await uploadDocumentPDF(file);
+        uploadedNames.push(file.name);
+        addToReadingList({
+          id: res.documentId || `pdf-${Date.now()}`,
+          title: file.name.replace(/\.pdf$/i, ""),
+          authors: [{ name: "Uploaded Reference PDF" }],
+          year: new Date().getFullYear(),
+          venue: "Uploaded PDF",
+          doi: "",
+          citationCount: 0,
+          referenceCount: 0,
+          similarCount: 0,
+          abstract: `User-uploaded reference PDF (${file.name}).`,
+          keywords: [],
+          isOpenAccess: true,
+        });
+      }
+      const projRes = await projectApi.uploadReferences(activeProjectId, files, "auto");
+      const freshRefs = await projectApi.getReferences(activeProjectId).catch(() => projRes.references);
+      if (Array.isArray(freshRefs)) {
+        setProjectRefs(freshRefs);
+        setSelectedRefIds((prev) => Array.from(new Set([...prev, ...projRes.references.map((r) => r.id)])));
+      }
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-up-${Date.now()}`,
+          sender: "ai",
+          text: `Uploaded and indexed **${uploadedNames.join(", ")}** into your reference library. Use Summarize or Write Paper to cite uploaded content directly.`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-up-err-${Date.now()}`,
+          sender: "ai",
+          text: `Reference PDF upload failed: ${err?.message || "Invalid PDF file."}`,
+          timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+        },
+      ]);
+    } finally {
+      setIsUploadingPdf(false);
+      if (pdfUploadInputRef.current) pdfUploadInputRef.current.value = "";
+    }
+  };
+
   const handleSendMessage = async (textToSend?: string) => {
     const q = (textToSend || input).trim();
     if (!q || isLoading) return;
@@ -154,6 +339,17 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         sessionId === "default-session" && activeUser?.id
           ? `default-${activeUser.id.replace(/[^a-zA-Z0-9_-]/g, "")}`
           : sessionId;
+      const inlineReferences = (readingListPapers || []).map((p) => ({
+        id: p.id,
+        title: p.title,
+        authors: Array.isArray(p.authors) ? p.authors.map((a: any) => a?.name || a).filter(Boolean) : [],
+        year: p.year,
+        doi: p.doi,
+        abstract: p.abstract,
+        venue: p.venue,
+        pdfUrl: p.pdfUrl,
+        paperUrl: p.paperUrl,
+      }));
       const res = await fetch("/api/chat/query", {
         method: "POST",
         headers: { "Content-Type": "application/json", ...authHeaders },
@@ -162,6 +358,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           query: q,
           documentId: activePaper?.id || "all",
           sessionId: effectiveSessionId,
+          projectId: activeProjectId,
+          referenceIds: selectedRefIds.length > 0 ? selectedRefIds : undefined,
+          inlineReferences: inlineReferences.length > 0 ? inlineReferences : undefined,
           mode: "qa",
           documentContext: activePaper
             ? {
@@ -279,6 +478,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           })),
           verificationSummary: data.verificationSummary,
           draftManuscript: data.draftManuscript,
+          scrapedPapers:
+            Array.isArray(data.recommendations) && data.recommendations.length > 0
+              ? data.recommendations
+              : undefined,
         };
         setMessages((prev) => [...prev, aiMsg]);
       } else {
@@ -404,12 +607,60 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 </div>
               )}
 
+              {/* Scraped Web Paper Cards */}
+              {m.scrapedPapers && m.scrapedPapers.length > 0 && (
+                <div className="mt-2.5 pt-2 border-t border-gray-200/70 space-y-2">
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                      Scraped Literature ({m.scrapedPapers.length})
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => handleSaveScrapedPapers(m.scrapedPapers!, m.id)}
+                      className="inline-flex items-center gap-1 px-2 py-0.5 rounded bg-teal-50 text-teal-700 border border-teal-200 hover:bg-teal-100 text-[10px] font-semibold transition-colors"
+                    >
+                      <BookmarkPlus size={11} />
+                      <span>Save All</span>
+                    </button>
+                  </div>
+                  {m.scrapedPapers.slice(0, 6).map((p: any, idx: number) => {
+                    const cardKey = `${m.id}-${p?.title || idx}`;
+                    const isSaved = Boolean(savedCardKeys[cardKey]);
+                    const authorLabel = Array.isArray(p?.authors)
+                      ? p.authors.slice(0, 2).map((a: any) => (typeof a === "string" ? a : a?.name)).filter(Boolean).join(", ")
+                      : p?.author || "Author";
+                    return (
+                      <div key={cardKey} className="p-2 rounded-lg bg-white border border-gray-200 space-y-1">
+                        <div className="text-[11px] font-semibold text-gray-800 leading-snug">
+                          {p?.title || "Untitled Paper"}
+                        </div>
+                        <div className="text-[10px] text-gray-500">
+                          {authorLabel} ({p?.year || 2026}) - {p?.venue || p?.source || "Web"}
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => handleSaveScrapedPapers([p], m.id)}
+                          className={`inline-flex items-center gap-1 px-2 py-0.5 rounded text-[10px] font-semibold border transition-colors ${
+                            isSaved
+                              ? "bg-emerald-50 text-emerald-700 border-emerald-200"
+                              : "bg-gray-50 text-gray-700 border-gray-200 hover:border-teal-400 hover:text-teal-700"
+                          }`}
+                        >
+                          {isSaved ? <Check size={10} /> : <BookmarkPlus size={10} />}
+                          <span>{isSaved ? "Saved to Refs" : "Save as Reference"}</span>
+                        </button>
+                      </div>
+                    );
+                  })}
+                </div>
+              )}
+
               {/* Open Synthesized Research Paper in Overleaf IDE */}
               {m.draftManuscript && (
                 <button
                   type="button"
-                  onClick={() => {
-                    const pid = sessionStorage.getItem("rs_active_project_id") || "manuscript";
+                  onClick={async () => {
+                    const pid = activeProjectId || "manuscript";
                     const latex = sectionsToLatex(
                       m.draftManuscript!.title,
                       m.draftManuscript!.abstract,
@@ -418,7 +669,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                         content: s.content,
                       }))
                     );
+                    await projectApi.saveManuscript(pid, latex).catch(() => {});
                     try {
+                      sessionStorage.setItem("rs_active_project_id", pid);
                       localStorage.setItem(
                         `rs_manuscript_${pid}`,
                         JSON.stringify({
@@ -473,11 +726,91 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         <div ref={messagesEndRef} />
       </div>
 
+      {/* Collapsible Live Web Scrape Bar */}
+      {showScrapePanel && (
+        <div className="px-3 py-2 border-t border-gray-200 bg-stone-50 space-y-1.5 shrink-0">
+          <div className="flex items-center gap-1.5">
+            <input
+              type="text"
+              value={scrapeQuery}
+              onChange={(e) => setScrapeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleRunWebScrape();
+                }
+              }}
+              placeholder="Topic to scrape (arXiv, OpenAlex, Crossref)..."
+              aria-label="Web scrape topic"
+              className="flex-1 min-w-0 px-2.5 py-1 bg-white border border-gray-200 rounded-lg text-[11px] text-gray-800 focus:outline-none focus:ring-1 focus:ring-teal-500"
+            />
+            <select
+              value={scrapeSource}
+              onChange={(e) => setScrapeSource(e.target.value)}
+              aria-label="Web scraper source"
+              className="px-2 py-1 bg-white border border-gray-200 rounded-lg text-[11px] text-gray-700"
+            >
+              <option value="all">All</option>
+              <option value="arxiv">arXiv</option>
+              <option value="openalex">OpenAlex</option>
+              <option value="crossref">Crossref</option>
+              <option value="semantic_scholar">S2</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => handleRunWebScrape()}
+              disabled={!scrapeQuery.trim() || isScraping}
+              className="px-2.5 py-1 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-40 text-white text-[11px] font-semibold shrink-0"
+            >
+              {isScraping ? "..." : "Scrape"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Active References Picker */}
+      {showRefPicker && (
+        <div className="px-3 py-2 border-t border-gray-200 bg-stone-50 max-h-36 overflow-y-auto space-y-1 shrink-0">
+          <div className="text-[10px] font-semibold text-gray-600 uppercase tracking-wider">
+            Project & Uploaded References ({selectedRefIds.length}/{projectRefs.length + readingListPapers.length})
+          </div>
+          {projectRefs.length === 0 && readingListPapers.length === 0 ? (
+            <div className="text-[11px] text-gray-500">Upload PDFs or save scraped papers to ground drafting.</div>
+          ) : (
+            <div className="space-y-1">
+              {projectRefs.map((ref) => {
+                const checked = selectedRefIds.includes(ref.id);
+                return (
+                  <label key={ref.id} className="flex items-center gap-1.5 text-[11px] text-gray-700 cursor-pointer">
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedRefIds((prev) =>
+                          prev.includes(ref.id) ? prev.filter((id) => id !== ref.id) : [...prev, ref.id]
+                        )
+                      }
+                    />
+                    <span className="truncate">{ref.title} ({ref.citeKey})</span>
+                  </label>
+                );
+              })}
+              {readingListPapers.map((p) => (
+                <div key={`rl-${p.id}`} className="flex items-center gap-1.5 text-[11px] text-teal-800">
+                  <BookOpen size={11} className="shrink-0" />
+                  <span className="truncate">{p.title} ({p.year})</span>
+                </div>
+              ))}
+            </div>
+          )}
+        </div>
+      )}
+
       {/* 4. Quick Suggestion Prompt Chips */}
       <div className="px-3 py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-50/40 shrink-0">
         <button
           type="button"
-          onClick={() => handleSendMessage("Summarize key findings and empirical methodology of this paper")}
+          onClick={() => handleSendMessage("Summarize key findings and empirical methodology of my active and uploaded references")}
           className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
           <FileText size={11} />
@@ -485,8 +818,15 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </button>
         <button
           type="button"
-          onClick={() => handleSendMessage(`Scrape 5 papers from arxiv since 2023 on ${activePaper?.title?.slice(0, 60) || "multilingual retrieval"}`)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          onClick={() => {
+            if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
+            setShowScrapePanel((prev) => !prev);
+          }}
+          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] whitespace-nowrap shadow-2xs transition-colors shrink-0 ${
+            showScrapePanel
+              ? "bg-teal-50 border-teal-400 text-teal-800"
+              : "bg-white border-gray-200 text-gray-700 hover:border-teal-400 hover:text-teal-700"
+          }`}
         >
           <Search size={11} />
           <span>Scrape Papers</span>
@@ -498,6 +838,36 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         >
           <FileCode2 size={11} />
           <span>Write Paper</span>
+        </button>
+      </div>
+
+      {/* Reference Upload & Selector Toolbar */}
+      <div className="px-3 py-1.5 border-t border-gray-100 bg-white flex items-center justify-between gap-2 shrink-0">
+        <input
+          ref={pdfUploadInputRef}
+          type="file"
+          accept=".pdf"
+          multiple
+          onChange={(e) => handlePdfUpload(e.target.files)}
+          className="hidden"
+        />
+        <button
+          type="button"
+          onClick={() => pdfUploadInputRef.current?.click()}
+          disabled={isUploadingPdf}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 transition-colors"
+        >
+          {isUploadingPdf ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
+          <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowRefPicker((prev) => !prev)}
+          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 transition-colors"
+        >
+          <BookOpen size={11} />
+          <span>Refs ({projectRefs.length + readingListPapers.length})</span>
+          <ChevronDown size={10} />
         </button>
       </div>
 

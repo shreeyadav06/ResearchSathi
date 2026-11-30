@@ -9,8 +9,15 @@ import {
   ChevronRight,
   FileCode2,
   BookOpen,
-  Loader2
+  Loader2,
+  FileText,
+  Search,
+  Upload,
+  BookmarkPlus,
+  Check,
+  ChevronDown,
 } from "lucide-react";
+import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { CitationReference } from "@/types/project";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
@@ -21,6 +28,7 @@ interface Message {
   text: string;
   citations?: CitationReference[];
   suggestedEdit?: any;
+  scrapedPapers?: any[];
 }
 
 interface OverleafCopilotProps {
@@ -37,6 +45,8 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   const {
     projectId,
     source,
+    references,
+    loadReferences,
     setPendingPatch,
     mergeBib,
     selectReference
@@ -46,12 +56,29 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     {
       id: "init",
       sender: "ai",
-      text: "ResearchSathi **Scholar Assistant**. Formulate evidence-backed syntheses, audit citations, or execute `/rewrite` and `/cite` to update the manuscript directly."
+      text: "ResearchSathi **Scholar Assistant**. Scrape web papers, upload reference PDFs, or use `/rewrite`, `/expand`, `/cite`, `/generate-report` directly."
     }
   ]);
   const [input, setInput] = useState<string>("");
   const [isTyping, setIsTyping] = useState<boolean>(false);
+  const [showScrapePanel, setShowScrapePanel] = useState<boolean>(false);
+  const [scrapeQuery, setScrapeQuery] = useState<string>("");
+  const [scrapeSource, setScrapeSource] = useState<string>("all");
+  const [isScraping, setIsScraping] = useState<boolean>(false);
+  const [showRefPicker, setShowRefPicker] = useState<boolean>(false);
+  const [selectedRefIds, setSelectedRefIds] = useState<string[]>([]);
+  const [isUploadingPdf, setIsUploadingPdf] = useState<boolean>(false);
+  const [savedCardKeys, setSavedCardKeys] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
+  const pdfInputRef = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    setSelectedRefIds((prev) => {
+      if (references.length === 0) return [];
+      const valid = prev.filter((id) => references.some((r) => r.id === id));
+      return valid.length > 0 ? valid : references.map((r) => r.id);
+    });
+  }, [references]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -76,6 +103,113 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     window.addEventListener("rs:ask-copilot", onAskCopilot as EventListener);
     return () => window.removeEventListener("rs:ask-copilot", onAskCopilot as EventListener);
   }, [isOpen, onToggle]);
+
+  const getSelectedInlineRefs = () =>
+    references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id));
+
+  const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
+    if (!papers || papers.length === 0) return;
+    try {
+      const res = await projectApi.importScrapedReferences(projectId, papers, true);
+      if (res.bib) mergeBib(res.bib);
+      await loadReferences();
+      setSavedCardKeys((prev) => {
+        const next = { ...prev };
+        papers.forEach((p, idx) => {
+          next[`${cardPrefix}-${p?.title || idx}`] = true;
+        });
+        return next;
+      });
+      const keys = res.references.map((r) => `\\cite{${r.citeKey}}`).join(", ");
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-saved-${Date.now()}`,
+          sender: "ai",
+          text: `Saved ${res.count} paper(s) to Project References & \`refs.bib\`${keys ? ` (${keys})` : ""}.`,
+        },
+      ]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-save-err-${Date.now()}`,
+          sender: "ai",
+          text: `Could not save reference: ${err?.message || "Unknown error"}`,
+        },
+      ]);
+    }
+  };
+
+  const handleRunWebScrape = async (customQuery?: string) => {
+    const q = (customQuery ?? scrapeQuery).trim();
+    if (!q || isScraping) return;
+    setIsScraping(true);
+    setMessages((prev) => [
+      ...prev,
+      { id: `u-scr-${Date.now()}`, sender: "user", text: `Scrape web papers (${scrapeSource}): ${q}` },
+    ]);
+    try {
+      const hits = await searchAcademicLiterature({
+        query: q,
+        source: scrapeSource as any,
+        limit: 6,
+      });
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-scr-${Date.now()}`,
+          sender: "ai",
+          text:
+            hits.length > 0
+              ? `Found ${hits.length} paper(s) matching **${q}**. Save papers to index them into Project References & \`refs.bib\`.`
+              : `No live papers matched **${q}**. Try broader academic terms or choose All Sources.`,
+          scrapedPapers: hits,
+        },
+      ]);
+      if (hits.length > 0) setShowScrapePanel(false);
+    } catch {
+      setMessages((prev) => [
+        ...prev,
+        { id: `ai-scr-err-${Date.now()}`, sender: "ai", text: "Live paper search failed. Verify network and retry." },
+      ]);
+    } finally {
+      setIsScraping(false);
+    }
+  };
+
+  const handlePdfUpload = async (fileList: FileList | null) => {
+    if (!fileList || fileList.length === 0 || isUploadingPdf) return;
+    const files = Array.from(fileList).filter(
+      (f) => f.type === "application/pdf" || f.name.toLowerCase().endsWith(".pdf")
+    );
+    if (files.length === 0) return;
+    setIsUploadingPdf(true);
+    try {
+      const res = await projectApi.uploadReferences(projectId, files, "auto");
+      for (const job of res.jobs || []) {
+        const jId = job.id || (job as any).jobId;
+        if (jId) await projectApi.pollJob(jId).catch(() => {});
+      }
+      await loadReferences();
+      setMessages((prev) => [
+        ...prev,
+        {
+          id: `ai-up-${Date.now()}`,
+          sender: "ai",
+          text: `Uploaded ${files.map((f) => f.name).join(", ")} to Project References. Ready for Summarize, \`/cite\`, \`/generate-report\`, and Write Paper.`,
+        },
+      ]);
+    } catch (err: any) {
+      setMessages((prev) => [
+        ...prev,
+        { id: `ai-up-err-${Date.now()}`, sender: "ai", text: `PDF upload failed: ${err?.message || "Invalid PDF"}` },
+      ]);
+    } finally {
+      setIsUploadingPdf(false);
+      if (pdfInputRef.current) pdfInputRef.current.value = "";
+    }
+  };
 
   const handleSend = async (customPrompt?: string) => {
     const textToSend = customPrompt || input;
@@ -118,15 +252,21 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     setIsTyping(true);
 
     try {
+      const inlineRefs = getSelectedInlineRefs();
       const resp = await projectApi.aiChat(
         projectId,
         textToSend,
         source,
-        currentSelection
+        currentSelection,
+        selectedRefIds.length > 0 ? selectedRefIds : undefined,
+        inlineRefs.length > 0 ? inlineRefs : undefined
       );
 
       if (resp.bib) {
         mergeBib(resp.bib);
+      }
+      if (Array.isArray(resp.savedReferences) && resp.savedReferences.length > 0) {
+        loadReferences().catch(() => {});
       }
 
       const aiMsg: Message = {
@@ -134,7 +274,8 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         sender: "ai",
         text: resp.reply,
         citations: resp.citations,
-        suggestedEdit: resp.suggestedEdit
+        suggestedEdit: resp.suggestedEdit,
+        scrapedPapers: Array.isArray(resp.recommendations) && resp.recommendations.length > 0 ? resp.recommendations : undefined,
       };
       setMessages((prev) => [...prev, aiMsg]);
 
@@ -143,13 +284,12 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       }
 
       if (resp.action?.type === "synthesize") {
-        const currentRefs = useManuscriptStore.getState().references || [];
         const job = await projectApi.synthesizeReview(
           projectId,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
-          undefined,
-          currentRefs.length > 0 ? currentRefs : undefined
+          resp.action.referenceIds || (selectedRefIds.length > 0 ? selectedRefIds : undefined),
+          resp.action.inlineReferences || (inlineRefs.length > 0 ? inlineRefs : undefined)
         );
         const jobId = job.id || (job as any).jobId;
         const finished = await projectApi.pollJob(jobId);
@@ -178,7 +318,9 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         const job = await projectApi.generateReport(
           projectId,
           resp.action.topic || undefined,
-          resp.action.instructions || undefined
+          resp.action.instructions || undefined,
+          resp.action.referenceIds || (selectedRefIds.length > 0 ? selectedRefIds : undefined),
+          resp.action.inlineReferences || (inlineRefs.length > 0 ? inlineRefs : undefined)
         );
         const jobId = job.id || (job as any).jobId;
         const finished = await projectApi.pollJob(jobId);
@@ -268,6 +410,48 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               </div>
             )}
 
+            {/* Scraped Paper Cards */}
+            {m.scrapedPapers && m.scrapedPapers.length > 0 && (
+              <div className="ol-scrape-card-list">
+                <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: "6px" }}>
+                  <span style={{ fontSize: "10px", fontWeight: 600, color: "var(--ol-text-muted)" }}>
+                    Scraped Literature ({m.scrapedPapers.length})
+                  </span>
+                  <button
+                    type="button"
+                    onClick={() => handleSaveScrapedPapers(m.scrapedPapers!, m.id)}
+                    className="ol-scrape-save-btn"
+                  >
+                    <BookmarkPlus size={11} />
+                    <span>Save All</span>
+                  </button>
+                </div>
+                {m.scrapedPapers.slice(0, 6).map((p: any, idx: number) => {
+                  const cardKey = `${m.id}-${p?.title || idx}`;
+                  const isSaved = Boolean(savedCardKeys[cardKey]);
+                  const authorLabel = Array.isArray(p?.authors)
+                    ? p.authors.slice(0, 2).map((a: any) => (typeof a === "string" ? a : a?.name)).filter(Boolean).join(", ")
+                    : p?.author || "Author";
+                  return (
+                    <div key={cardKey} className="ol-scrape-card">
+                      <div className="ol-scrape-card-title">{p?.title || "Untitled Paper"}</div>
+                      <div className="ol-scrape-card-meta">
+                        {authorLabel} ({p?.year || 2026}) - {p?.venue || p?.source || "Web"}
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => handleSaveScrapedPapers([p], m.id)}
+                        className={`ol-scrape-save-btn ${isSaved ? "saved" : ""}`}
+                      >
+                        {isSaved ? <Check size={11} /> : <BookmarkPlus size={11} />}
+                        <span>{isSaved ? "Saved as Reference" : "Save as Reference"}</span>
+                      </button>
+                    </div>
+                  );
+                })}
+              </div>
+            )}
+
             {/* Apply Code to Editor button */}
             {m.suggestedEdit && (
               <button
@@ -292,7 +476,146 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         <div ref={chatEndRef} />
       </div>
 
-      {/* Slash Commands */}
+      {/* Collapsible Live Web Scrape Bar */}
+      {showScrapePanel && (
+        <div className="ol-copilot-scrape-panel">
+          <div className="ol-copilot-scrape-row">
+            <input
+              type="text"
+              value={scrapeQuery}
+              onChange={(e) => setScrapeQuery(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter") {
+                  e.preventDefault();
+                  handleRunWebScrape();
+                }
+              }}
+              placeholder="Topic to scrape (arXiv, OpenAlex, Crossref)..."
+              aria-label="Scrape topic query"
+              className="ol-copilot-mini-input"
+            />
+            <select
+              value={scrapeSource}
+              onChange={(e) => setScrapeSource(e.target.value)}
+              aria-label="Scraper source"
+              className="ol-copilot-mini-select"
+            >
+              <option value="all">All Sources</option>
+              <option value="arxiv">arXiv</option>
+              <option value="openalex">OpenAlex</option>
+              <option value="crossref">Crossref</option>
+              <option value="semantic_scholar">Semantic Scholar</option>
+            </select>
+            <button
+              type="button"
+              onClick={() => handleRunWebScrape()}
+              disabled={!scrapeQuery.trim() || isScraping}
+              className="ol-copilot-mini-btn"
+            >
+              {isScraping ? "Scraping..." : "Scrape"}
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Collapsible Reference Selector */}
+      {showRefPicker && (
+        <div className="ol-copilot-ref-picker">
+          <div style={{ fontSize: "10.5px", fontWeight: 600, color: "var(--ol-text-secondary)" }}>
+            Active References ({selectedRefIds.length}/{references.length})
+          </div>
+          {references.length === 0 ? (
+            <div style={{ fontSize: "10.5px", color: "var(--ol-text-muted)" }}>
+              No reference PDFs indexed yet. Upload a PDF or scrape papers above.
+            </div>
+          ) : (
+            <div style={{ maxHeight: "110px", overflowY: "auto", display: "flex", flexDirection: "column", gap: "4px" }}>
+              {references.map((r) => {
+                const checked = selectedRefIds.includes(r.id);
+                return (
+                  <label
+                    key={r.id}
+                    style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "10.5px", color: "var(--ol-text-primary)", cursor: "pointer" }}
+                  >
+                    <input
+                      type="checkbox"
+                      checked={checked}
+                      onChange={() =>
+                        setSelectedRefIds((prev) =>
+                          prev.includes(r.id) ? prev.filter((id) => id !== r.id) : [...prev, r.id]
+                        )
+                      }
+                    />
+                    <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                      {r.title} ({r.citeKey})
+                    </span>
+                  </label>
+                );
+              })}
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Quick Action Chips (Summarize, Scrape Papers, Write Paper) */}
+      <div className="ol-quick-actions">
+        <button
+          type="button"
+          onClick={() => handleSend("Summarize key findings, methods, and citations across my selected reference papers")}
+          className="ol-quick-chip"
+        >
+          <FileText size={11} />
+          <span>Summarize</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowScrapePanel((prev) => !prev)}
+          className={`ol-quick-chip ${showScrapePanel ? "active" : ""}`}
+        >
+          <Search size={11} />
+          <span>Scrape Papers</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => handleSend("Write a research paper using my uploaded and scraped reference papers")}
+          className="ol-quick-chip"
+        >
+          <FileCode2 size={11} />
+          <span>Write Paper</span>
+        </button>
+      </div>
+
+      {/* Upload PDF + Reference Context Controls */}
+      <div className="ol-copilot-tool-strip">
+        <input
+          ref={pdfInputRef}
+          type="file"
+          accept=".pdf"
+          multiple
+          onChange={(e) => handlePdfUpload(e.target.files)}
+          style={{ display: "none" }}
+        />
+        <button
+          type="button"
+          onClick={() => pdfInputRef.current?.click()}
+          disabled={isUploadingPdf}
+          className="ol-copilot-tool-btn"
+        >
+          {isUploadingPdf ? <Loader2 size={11} className="spin" /> : <Upload size={11} />}
+          <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
+        </button>
+        <button
+          type="button"
+          onClick={() => setShowRefPicker((prev) => !prev)}
+          className="ol-copilot-tool-btn"
+        >
+          <BookOpen size={11} />
+          <span>Refs ({references.length})</span>
+          <ChevronDown size={10} />
+        </button>
+      </div>
+
+      {/* Slash Commands (Scoped to Overleaf LaTeX IDE) */}
       <div className="ol-command-bar">
         <button
           onClick={() => handleSend("/rewrite the selected section with citations")}
@@ -333,7 +656,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Copilot or type /rewrite..."
+            placeholder="Ask Copilot, /rewrite, or use Scrape/Write..."
             aria-label="Ask ResearchSathi Copilot"
             className="ol-copilot-input"
           />

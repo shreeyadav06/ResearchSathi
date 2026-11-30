@@ -636,18 +636,100 @@ class ProjectApiService {
     return { ...data, id: data.id || data.jobId || "" };
   }
 
+  async importScrapedReferences(
+    projectId: string,
+    papers: any[],
+    downloadPdf: boolean = true
+  ): Promise<{ references: ReferenceSummary[]; bib: string; count: number }> {
+    const normalized = (papers || []).map((p) => {
+      const authors = Array.isArray(p?.authors)
+        ? p.authors.map((a: any) => (typeof a === "string" ? a : a?.name || "")).filter(Boolean)
+        : typeof p?.author === "string"
+        ? p.author.split(",").map((s: string) => s.trim()).filter(Boolean)
+        : ["Scholarly Author"];
+      return {
+        id: p?.id,
+        title: p?.title || "Scraped Academic Paper",
+        authors,
+        year: p?.year || new Date().getFullYear(),
+        venue: p?.venue || p?.source || "arXiv",
+        doi: p?.doi || "",
+        abstract: p?.abstract || "",
+        citations: Number(p?.citations ?? p?.citationCount ?? 0),
+        paper_url: p?.paper_url || p?.paperUrl || "",
+        pdf_url: p?.pdf_url || p?.pdfUrl || "",
+        source: p?.source || p?.venue || "arXiv",
+      };
+    });
+
+    try {
+      const data = await this.request<{ references: ReferenceSummary[]; bib: string; count: number }>(
+        `/projects/${encodeURIComponent(projectId)}/references/from-scraped`,
+        {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ papers: normalized, downloadPdf }),
+        }
+      );
+      if (data && Array.isArray(data.references)) {
+        return data;
+      }
+    } catch {
+      // Backend offline fallback: persist in client reference cache & local refs.bib
+    }
+
+    const saved: ReferenceSummary[] = [];
+    let combinedBib = "";
+    for (let i = 0; i < normalized.length; i++) {
+      const p = normalized[i];
+      const firstLast = (p.authors[0]?.split(/\s+/).pop() || "scholar").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const titleWord = (p.title.split(/\s+/).find((w: string) => w.length > 3) || "paper").toLowerCase().replace(/[^a-z0-9]/g, "");
+      const citeKey = `${firstLast}${p.year}${titleWord}`;
+      const refId = String(p.id || `ref-scr-${Date.now()}-${i}`);
+      const summary: ReferenceSummary = {
+        id: refId,
+        projectId,
+        filename: `${citeKey}.pdf`,
+        title: p.title,
+        authors: p.authors,
+        year: p.year,
+        doi: p.doi,
+        abstract: p.abstract,
+        totalPages: 1,
+        languages: ["EN"],
+        citeKey,
+        status: "ready",
+        engines: [`scraper:${p.source}`],
+        counts: { tables: 0, figures: 0, equations: 0 },
+        fileUrl: p.pdf_url || p.paper_url || "",
+        createdAt: new Date().toISOString(),
+      };
+      this.saveClientReference(projectId, summary, {
+        ...summary,
+        blocks: [],
+        sections: p.abstract ? [{ id: "sec-1", label: "Abstract", page: 1, content: p.abstract }] : [],
+      });
+      const bibEntry = `@misc{${citeKey},\n  author={${p.authors.join(" and ")}},\n  title={{${p.title}}},\n  year={${p.year}}\n}`;
+      this.appendClientBib(projectId, bibEntry);
+      combinedBib += (combinedBib ? "\n\n" : "") + bibEntry;
+      saved.push(summary);
+    }
+    return { references: saved, bib: combinedBib, count: saved.length };
+  }
+
   async generateReport(
     projectId: string,
     topic?: string,
     instructions?: string,
-    referenceIds?: string[]
+    referenceIds?: string[],
+    inlineReferences?: any[]
   ): Promise<Job> {
     const data = await this.request<Job & { jobId?: string }>(
       `/projects/${encodeURIComponent(projectId)}/ai/generate-report`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ topic, instructions, referenceIds })
+        body: JSON.stringify({ topic, instructions, referenceIds, inlineReferences })
       }
     );
     return { ...data, id: data.id || data.jobId || "" };
@@ -673,7 +755,9 @@ class ProjectApiService {
     projectId: string,
     message: string,
     source?: string,
-    selection?: { from: number; to: number; text: string }
+    selection?: { from: number; to: number; text: string },
+    referenceIds?: string[],
+    inlineReferences?: any[]
   ): Promise<AiChatResponse> {
     try {
       if (!this.isBackendAlive) {
@@ -684,7 +768,7 @@ class ProjectApiService {
         {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ message, source, selection })
+          body: JSON.stringify({ message, source, selection, referenceIds, inlineReferences })
         }
       );
     } catch (err: any) {

@@ -138,15 +138,41 @@ def _llm_paper_sections(
         return None
 
 
+def _format_inline_bib(details: List[ReferenceDetail], existing_bib: str) -> str:
+    """Appends minimal BibTeX entries for inline references absent from existing refs.bib."""
+    existing_keys = set(re.findall(r"@\w+\{([^,\s]+)", existing_bib or ""))
+    extras: List[str] = []
+    for d in details:
+        if not d.citeKey or d.citeKey in existing_keys:
+            continue
+        existing_keys.add(d.citeKey)
+        authors_str = " and ".join(d.authors) if d.authors else "Scholarly Author"
+        title_clean = (d.title or "Untitled Reference").replace("{", "").replace("}", "")
+        year_val = d.year or 2026
+        extras.append(
+            f"@misc{{{d.citeKey},\n"
+            f"  author = {{{authors_str}}},\n"
+            f"  title = {{{{{title_clean}}}}},\n"
+            f"  year = {{{year_val}}}\n"
+            f"}}"
+        )
+    if not extras:
+        return existing_bib
+    base = (existing_bib or "").rstrip()
+    return (base + "\n\n" + "\n\n".join(extras)).strip() + "\n"
+
+
 def synthesize_project_report(
     project_id: str,
     topic: Optional[str] = None,
     instructions: Optional[str] = None,
     reference_ids: Optional[List[str]] = None,
     llm: Any = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
-    Generates a grounded two-column LaTeX academic paper/report from project references.
+    Generates a grounded two-column LaTeX academic paper/report from project references
+    (uploaded PDFs + saved scraped papers + optional inline Reading List references).
     Uses Gemini when available; falls back cleanly to extractive prose without fake citations.
     """
     references = list_project_references(project_id)
@@ -154,9 +180,30 @@ def synthesize_project_report(
         references = [r for r in references if r.id in reference_ids]
 
     ref_details: List[ReferenceDetail] = []
+    seen_titles = set()
+    seen_keys = set()
     for r in references:
         d = get_reference_detail(project_id, r.id)
         if d:
+            ref_details.append(d)
+            seen_titles.add((d.title or "").strip().lower())
+            if d.citeKey:
+                seen_keys.add(d.citeKey)
+
+    if inline_references:
+        from app.synthesis import _inline_to_detail
+
+        for idx, item in enumerate(inline_references):
+            if not isinstance(item, dict):
+                continue
+            d = _inline_to_detail(item, idx)
+            norm_t = (d.title or "").strip().lower()
+            if (norm_t and norm_t in seen_titles) or (d.citeKey and d.citeKey in seen_keys):
+                continue
+            if norm_t:
+                seen_titles.add(norm_t)
+            if d.citeKey:
+                seen_keys.add(d.citeKey)
             ref_details.append(d)
 
     clean_topic = (topic or "").strip()
@@ -234,7 +281,7 @@ def synthesize_project_report(
             conclusion_tex = "Summarize contributions and future research directions."
 
     bib_block = "\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n"
-    bib_text = ensure_reference_entries(project_id, None)
+    bib_text = _format_inline_bib(ref_details, ensure_reference_entries(project_id, None))
 
     full_latex = (
         PAPER_PREAMBLE

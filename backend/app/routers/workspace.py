@@ -42,6 +42,7 @@ from app.schemas import (
     AiChatRequest,
     GenerateReportJobRequest,
     ReferenceQueryRequest,
+    ScrapedReferencesImportRequest,
 )
 import app.state as state
 
@@ -200,6 +201,42 @@ def get_project_references(pid: str, user: Dict[str, Any] = Depends(require_work
     return {"references": refs}
 
 
+@router.post("/api/projects/{pid}/references/from-scraped")
+def import_scraped_references_to_project(
+    pid: str,
+    payload: ScrapedReferencesImportRequest,
+    user: Dict[str, Any] = Depends(require_workspace_user),
+):
+    """Persists scraped papers directly into project references and updates refs.bib."""
+    clean_pid = _resolve_owned_project_id(pid, user)
+    uid = str(user.get("uid") or "")
+    saved_refs: List[Dict[str, Any]] = []
+    synced_bib = ""
+    for paper in payload.papers:
+        if not isinstance(paper, dict):
+            continue
+        ing = state.scraper_bot_service.ingest_scraped_paper_to_project(
+            paper_dict=paper,
+            project_id=clean_pid,
+            paper_database=state.PAPER_DATABASE,
+            retriever_service=state.retriever_service,
+            translator=state.translator_service,
+            download_pdf=payload.downloadPdf,
+            owner_id=uid,
+        )
+        if ing.get("reference"):
+            saved_refs.append(ing["reference"])
+        if ing.get("bib"):
+            synced_bib = ing["bib"]
+    if not synced_bib:
+        synced_bib = ensure_reference_entries(clean_pid, None)
+    return {
+        "references": saved_refs,
+        "bib": synced_bib,
+        "count": len(saved_refs),
+    }
+
+
 @router.post("/api/projects/{pid}/references/query")
 def query_project_references_endpoint(
     pid: str,
@@ -349,11 +386,25 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest, use
     clean_pid = _resolve_owned_project_id(pid, user)
     job = create_job("report", stage="Synthesizing grounded LaTeX report", owner_id=str(user.get("uid") or ""))
 
-    def report_worker(job_id: str, proj_id: str, topic: Optional[str], inst: Optional[str], ref_ids: Optional[List[str]]):
+    def report_worker(
+        job_id: str,
+        proj_id: str,
+        topic: Optional[str],
+        inst: Optional[str],
+        ref_ids: Optional[List[str]],
+        i_refs: Optional[List[Dict[str, Any]]],
+    ):
         update_job(job_id, status="running", progress=0.3, stage="Extracting empirical evidence and tables")
         llm = state.get_llm_service()
-        res = synthesize_project_report(proj_id, topic=topic, instructions=inst, reference_ids=ref_ids, llm=llm)
-        bib = generate_project_bib(proj_id)
+        res = synthesize_project_report(
+            proj_id,
+            topic=topic,
+            instructions=inst,
+            reference_ids=ref_ids,
+            llm=llm,
+            inline_references=i_refs,
+        )
+        bib = res.get("bib") or generate_project_bib(proj_id)
         return {
             "source": res["source"],
             "bib": bib,
@@ -361,7 +412,7 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest, use
             "tablesCount": res.get("tableCount", res.get("tablesCount", 0))
         }
 
-    run_async_job(job.id, report_worker, clean_pid, payload.topic, payload.instructions, payload.referenceIds)
+    run_async_job(job.id, report_worker, clean_pid, payload.topic, payload.instructions, payload.referenceIds, payload.inlineReferences)
     return {"jobId": job.id, "status": job.status}
 
 
@@ -433,6 +484,9 @@ def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Dep
         retriever=state.retriever_service,
         scraper=state.scraper_bot_service,
         session_key=copilot_sid,
+        reference_ids=payload.referenceIds,
+        inline_references=payload.inlineReferences,
+        owner_id=uid,
     )
 
     if isinstance(res, dict) and not res.get("bib"):

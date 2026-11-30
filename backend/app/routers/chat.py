@@ -74,6 +74,133 @@ def check_session_access(sess: Optional[Dict[str, Any]], user: Dict[str, Any]) -
         )
 
 
+def _ref_detail_to_paper_dict(detail: Any, project_id: str) -> Dict[str, Any]:
+    """Converts a workspace ReferenceDetail (uploaded PDF or saved scrape) into a unified paper dict."""
+    secs = getattr(detail, "sections", None) or []
+    if not secs and getattr(detail, "blocks", None):
+        secs = [
+            {
+                "id": getattr(blk, "id", None) or f"blk-{i + 1}",
+                "label": getattr(blk, "section", None) or str(getattr(blk, "type", "Body")).title(),
+                "page": int(getattr(blk, "page", 1) or 1),
+                "content": getattr(blk, "text", None) or getattr(blk, "caption", None) or "",
+            }
+            for i, blk in enumerate(detail.blocks)
+            if (getattr(blk, "text", None) or getattr(blk, "caption", None) or "").strip()
+        ]
+    authors_val = getattr(detail, "authors", None) or []
+    author_str = ", ".join(authors_val) if isinstance(authors_val, list) else str(authors_val)
+    return {
+        "id": detail.id,
+        "projectId": project_id,
+        "title": detail.title,
+        "author": author_str or "Scholarly Author",
+        "authors": authors_val,
+        "year": detail.year or 2026,
+        "doi": detail.doi or "",
+        "abstract": detail.abstract or "",
+        "translated_abstract": detail.abstract or "",
+        "sections": secs,
+        "languages": detail.languages or ["EN"],
+        "citeKey": detail.citeKey,
+        "fileUrl": detail.fileUrl,
+    }
+
+
+def _gather_unified_references(
+    user_uid: str,
+    project_id: Optional[str] = None,
+    reference_ids: Optional[List[str]] = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
+) -> List[Dict[str, Any]]:
+    """
+    Merges user-owned PAPER_DATABASE documents (uploaded + scraped PDFs), project reference
+    storage (`data/projects/{pid}/references/`), and caller-supplied `inlineReferences`,
+    enforcing project ownership and optional `reference_ids` filtering.
+    """
+    import os
+    import json
+    from app.ingestion.storage import get_project_dir, get_reference_detail, list_project_references
+
+    combined: List[Dict[str, Any]] = []
+    seen_ids = set()
+    seen_titles = set()
+
+    def _append_paper(paper: Dict[str, Any]) -> None:
+        pid_key = str(paper.get("id") or "")
+        norm_title = re.sub(r"\s+", " ", str(paper.get("title") or "").lower()).strip()
+        if (pid_key and pid_key in seen_ids) or (norm_title and norm_title in seen_titles):
+            return
+        if pid_key:
+            seen_ids.add(pid_key)
+        if norm_title:
+            seen_titles.add(norm_title)
+        combined.append(paper)
+
+    # 1. Project references on disk (uploaded PDFs & saved scraped references)
+    if project_id:
+        clean_pid = sanitize_identifier(project_id)
+        if clean_pid == "default" and user_uid:
+            clean_pid = sanitize_identifier(f"ws_{user_uid}_default")
+        owner_file = os.path.join(get_project_dir(clean_pid), "owner.json")
+        if os.path.exists(owner_file):
+            try:
+                with open(owner_file, "r", encoding="utf-8") as f:
+                    owner_id = (json.load(f) or {}).get("owner")
+                if owner_id and owner_id != user_uid:
+                    raise HTTPException(
+                        status_code=403,
+                        detail="Forbidden: You do not have access to this project workspace.",
+                    )
+            except HTTPException:
+                raise
+            except Exception:
+                pass
+        for summary in list_project_references(clean_pid):
+            if summary.status == "error":
+                continue
+            detail = get_reference_detail(clean_pid, summary.id)
+            if detail:
+                _append_paper(_ref_detail_to_paper_dict(detail, clean_pid))
+
+    # 2. User-owned PAPER_DATABASE docs (uploaded via /api/upload + scraped downloads)
+    for p in state.get_reference_papers(owner_id=user_uid):
+        _append_paper(p)
+
+    # 3. Caller inlineReferences (active Reading List / scraped cards)
+    for idx, item in enumerate(inline_references or []):
+        if not isinstance(item, dict):
+            continue
+        raw_auth = item.get("authors") or item.get("author") or "Scholarly Author"
+        if isinstance(raw_auth, list):
+            auth_list = [str(a.get("name") if isinstance(a, dict) else a) for a in raw_auth if a]
+            auth_str = ", ".join(auth_list)
+        else:
+            auth_str = str(raw_auth)
+            auth_list = [a.strip() for a in auth_str.split(",") if a.strip()]
+        abstract = str(item.get("abstract") or "")
+        secs = item.get("sections") or ([{"id": "s1", "label": "ABSTRACT", "page": 1, "content": abstract}] if abstract else [])
+        _append_paper({
+            "id": str(item.get("id") or f"inline-ref-{idx + 1}"),
+            "title": str(item.get("title") or "Untitled Reference"),
+            "author": auth_str or "Scholarly Author",
+            "authors": auth_list,
+            "year": item.get("year") or 2026,
+            "doi": item.get("doi") or "",
+            "abstract": abstract,
+            "translated_abstract": abstract,
+            "sections": secs,
+            "languages": item.get("languages") or ["EN"],
+        })
+
+    if reference_ids:
+        ref_set = set(reference_ids)
+        inline_ids = {str(x.get("id")) for x in (inline_references or []) if isinstance(x, dict) and x.get("id")}
+        combined = [p for p in combined if str(p.get("id")) in ref_set or str(p.get("id")) in inline_ids]
+
+    return combined
+
+
 @router.get("/api/chat/sessions")
 def get_sessions(
     projectId: Optional[str] = Query(None),
@@ -204,7 +331,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     recalled_memories: List[Dict[str, Any]] = []
     conv_memory_prompt = ""
 
-    is_explicit_scrape = bool(_RECOMMEND_RE.search(clean_query))
+    is_explicit_scrape = (not is_paper_writing_request) and bool(_RECOMMEND_RE.search(clean_query))
     is_download = bool(_DOWNLOAD_RE.search(clean_query))
     is_next = bool(_NEXT_PAPERS_RE.search(clean_query))
 
@@ -517,6 +644,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                 result = {
                     "text": rec_text,
                     "citations": cits,
+                    "recommendations": page_papers,
                     "model": "AcademicScraperBot"
                 }
     elif is_explicit_scrape:
@@ -574,6 +702,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         result = {
             "text": rec_text,
             "citations": cits,
+            "recommendations": page_papers,
             "model": "AcademicScraperBot"
         }
     elif llm is None:
@@ -583,7 +712,12 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             "model": "gemini-unconfigured",
         }
     elif is_paper_writing_request and state.synthesize_multilingual_research_paper is not None:
-        ref_papers = state.get_reference_papers(owner_id=user_uid)
+        ref_papers = _gather_unified_references(
+            user_uid=user_uid,
+            project_id=payload.projectId,
+            reference_ids=payload.referenceIds,
+            inline_references=payload.inlineReferences,
+        )
         retrieved_chunks = state.retrieve_corpus_evidence(
             query=clean_query,
             top_k=max(4, len(ref_papers) * 2),
@@ -591,6 +725,25 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             exclude_draft=True,
             owner_id=user_uid,
         )
+        if not retrieved_chunks and ref_papers:
+            for idx, rp in enumerate(ref_papers[:8]):
+                body = (rp.get("translated_abstract") or rp.get("abstract") or "").strip()
+                if not body and rp.get("sections"):
+                    body = str(rp["sections"][0].get("content") or "")
+                if body:
+                    retrieved_chunks.append({
+                        "chunk_id": f"{rp.get('id', 'ref')}-uni-{idx}",
+                        "document_id": rp.get("id", f"ref-{idx}"),
+                        "paper_title": rp.get("title", "Reference"),
+                        "authors": rp.get("author", "Scholarly Author"),
+                        "year": rp.get("year", 2026),
+                        "doi": rp.get("doi", ""),
+                        "language": (rp.get("languages") or ["EN"])[0],
+                        "section": "ABSTRACT",
+                        "page": 1,
+                        "score": 0.85,
+                        "raw_text": body[:600],
+                    })
 
         draft_manuscript = state.synthesize_multilingual_research_paper(
             topic=clean_query,
@@ -726,9 +879,34 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     "raw_text": paper_abstract[:600]
                 })
 
+        ref_papers = _gather_unified_references(
+            user_uid=user_uid,
+            project_id=payload.projectId,
+            reference_ids=payload.referenceIds,
+            inline_references=payload.inlineReferences,
+        )
+        if not retrieved_chunks and ref_papers:
+            for idx, rp in enumerate(ref_papers[:6]):
+                body = (rp.get("translated_abstract") or rp.get("abstract") or "").strip()
+                if not body and rp.get("sections"):
+                    body = str(rp["sections"][0].get("content") or "")
+                if body:
+                    retrieved_chunks.append({
+                        "chunk_id": f"{rp.get('id', 'ref')}-qa-{idx}",
+                        "document_id": rp.get("id", f"ref-{idx}"),
+                        "paper_title": rp.get("title", "Reference"),
+                        "authors": rp.get("author", "Scholarly Author"),
+                        "year": rp.get("year", 2026),
+                        "doi": rp.get("doi", ""),
+                        "language": (rp.get("languages") or ["EN"])[0],
+                        "section": "ABSTRACT",
+                        "page": 1,
+                        "score": 0.7,
+                        "raw_text": body[:600],
+                    })
+
         if llm:
             try:
-                ref_papers = state.get_reference_papers(owner_id=user_uid)
                 result = llm.answer_query(
                     query=clean_query,
                     retrieved_contexts=retrieved_chunks,
@@ -863,6 +1041,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         response_data["downloadedPaper"] = result["downloadedPaper"]
     if result.get("downloadedPapers"):
         response_data["downloadedPapers"] = result["downloadedPapers"]
+    if result.get("recommendations"):
+        response_data["recommendations"] = result["recommendations"]
 
     return {
         "success": True,

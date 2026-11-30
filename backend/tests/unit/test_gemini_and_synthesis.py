@@ -478,3 +478,215 @@ def test_process_ai_chat_outputs_latex_cite_and_bib():
         assert any(c["citeKey"] == "hu2025lora" for c in res["citations"])
     finally:
         delete_reference(pid, "ref-chat-1")
+
+
+def test_verify_firebase_token_distinguishes_invalid_api_key_and_valid_lookup(monkeypatch):
+    import time
+    import jwt as pyjwt
+    from fastapi import HTTPException
+    import app.auth as auth_mod
+
+    monkeypatch.setenv("DEV_ALLOW_UNVERIFIED_JWT", "0")
+    monkeypatch.setattr(auth_mod, "firebase_admin_initialized", False)
+    monkeypatch.setattr(auth_mod, "FIREBASE_API_KEY", "test-firebase-api-key")
+    monkeypatch.setattr(auth_mod, "FIREBASE_PROJECT_ID", "research-sathi-39b2c")
+    auth_mod._ID_TOKEN_CACHE.clear()
+
+    now = time.time()
+    token = pyjwt.encode(
+        {
+            "aud": "research-sathi-39b2c",
+            "iss": "https://securetoken.google.com/research-sathi-39b2c",
+            "sub": "google-uid-123",
+            "user_id": "google-uid-123",
+            "email": "alt.scholar@gmail.com",
+            "name": "Alt Scholar",
+            "exp": now + 3600,
+        },
+        "unused-secret",
+        algorithm="HS256",
+    )
+
+    with patch.object(auth_mod.httpx, "post", return_value=_DummyResponse(400, {"error": {"message": "API_KEY_INVALID"}})):
+        with pytest.raises(HTTPException) as exc_info:
+            auth_mod.verify_firebase_token(token)
+        assert exc_info.value.status_code == 503
+        assert "API_KEY_INVALID" in exc_info.value.detail
+
+    with patch.object(auth_mod.httpx, "post", return_value=_DummyResponse(400, {"error": {"message": "INVALID_ID_TOKEN"}})):
+        with pytest.raises(HTTPException) as exc_info:
+            auth_mod.verify_firebase_token(token)
+        assert exc_info.value.status_code == 401
+
+    with patch.object(
+        auth_mod.httpx,
+        "post",
+        return_value=_DummyResponse(200, {"users": [{"localId": "google-uid-123", "email": "alt.scholar@gmail.com", "displayName": "Alt Scholar"}]}),
+    ):
+        user = auth_mod.verify_firebase_token(token)
+        assert user["uid"] == "google-uid-123"
+        assert user["email"] == "alt.scholar@gmail.com"
+        assert user["is_guest"] is False
+
+
+def test_scraper_service_supports_openalex_and_crossref():
+    from app.scraper_service import AcademicScraperService
+    import app.scraper_service as ss
+
+    svc = AcademicScraperService()
+
+    def _fake_get(url, params=None, timeout=None, headers=None):
+        if "openalex.org" in url:
+            return _DummyResponse(
+                200,
+                {
+                    "results": [
+                        {
+                            "id": "https://openalex.org/W1",
+                            "title": "OpenAlex Graph Retrieval Study",
+                            "publication_year": 2025,
+                            "cited_by_count": 42,
+                            "doi": "https://doi.org/10.1000/oa1",
+                            "authorships": [{"author": {"display_name": "Jane Doe"}}],
+                            "primary_location": {
+                                "source": {"display_name": "NeurIPS"},
+                                "pdf_url": "https://example.org/oa1.pdf",
+                                "landing_page_url": "https://example.org/oa1",
+                            },
+                            "abstract_inverted_index": {"Graph": [0], "retrieval": [1], "improves": [2], "precision.": [3]},
+                        }
+                    ]
+                },
+            )
+        if "crossref.org" in url:
+            return _DummyResponse(
+                200,
+                {
+                    "message": {
+                        "items": [
+                            {
+                                "DOI": "10.1000/cr1",
+                                "title": ["Crossref Dense Alignment Benchmark"],
+                                "author": [{"given": "John", "family": "Smith"}],
+                                "published": {"date-parts": [[2024]]},
+                                "container-title": ["ICML"],
+                                "abstract": "<jats:p>Evaluates dense cross-lingual alignment.</jats:p>",
+                                "URL": "https://doi.org/10.1000/cr1",
+                                "is-referenced-by-count": 19,
+                            }
+                        ]
+                    }
+                },
+            )
+        return _DummyResponse(404, {})
+
+    with (
+        patch.object(svc.arxiv, "search", return_value=[]),
+        patch.object(svc.semantic_scholar, "search", return_value=[]),
+        patch.object(svc.google_scholar, "search", return_value=[]),
+        patch.object(ss.httpx, "get", side_effect=_fake_get),
+    ):
+        hits = svc.search_papers("graph retrieval", source="all", limit=6)
+        titles = {h["title"] for h in hits}
+        assert "OpenAlex Graph Retrieval Study" in titles
+        assert "Crossref Dense Alignment Benchmark" in titles
+        oa = next(h for h in hits if h["title"] == "OpenAlex Graph Retrieval Study")
+        assert oa["abstract"] == "Graph retrieval improves precision."
+        assert oa["pdf_url"] == "https://example.org/oa1.pdf"
+
+
+def test_chat_query_unifies_uploaded_and_scraped_refs_and_returns_recommendations():
+    import uuid
+    import shutil
+    from app.ingestion.storage import get_project_dir
+
+    pid = f"unit-chat-unify-{uuid.uuid4().hex[:8]}"
+    headers = _guest_headers(f"chat-unify-{pid}")
+    client.get(f"/api/projects/{pid}/manuscript", headers=headers)
+
+    sample_hits = [
+        {
+            "title": "Retrieval-Augmented Paper Drafting",
+            "authors": ["Lin, T."],
+            "year": 2025,
+            "venue": "EMNLP",
+            "abstract": "Unified RAG paper drafting.",
+            "citations": 12,
+            "paper_url": "https://arxiv.org/abs/2501.00001",
+            "pdf_url": "https://arxiv.org/pdf/2501.00001.pdf",
+            "doi": "10.48550/arXiv.2501.00001",
+            "source": "arXiv",
+            "has_pdf": True,
+        }
+    ]
+    with patch.object(state.scraper_bot_service, "search_papers", return_value=sample_hits):
+        sc = client.post(
+            "/api/chat/query",
+            json={"query": "scrape 1 arxiv paper on retrieval drafting", "sessionId": f"s-{pid}"},
+            headers=headers,
+        )
+        assert sc.status_code == 200
+        recs = sc.json()["data"].get("recommendations")
+        assert isinstance(recs, list) and len(recs) == 1
+        assert recs[0]["title"] == "Retrieval-Augmented Paper Drafting"
+
+    uploaded_ref = ReferenceDetail(
+        id="ref-uploaded-1",
+        projectId=pid,
+        filename="user_upload.pdf",
+        title="User Uploaded Benchmark PDF",
+        authors=["Patel, R."],
+        year=2025,
+        abstract="Uploaded benchmark evaluates zero-shot synthesis.",
+        totalPages=4,
+        languages=["EN"],
+        citeKey="patel2025user",
+        status="ready",
+        counts=ReferenceCounts(),
+        blocks=[],
+        sections=[{"id": "s1", "label": "Methods", "page": 2, "content": "Zero-shot multi-hop evaluation."}],
+    )
+    save_reference(pid, uploaded_ref, pdf_bytes=b"%PDF-1.4")
+
+    captured_refs = []
+
+    def _capture_synth(**kwargs):
+        captured_refs.extend(kwargs.get("reference_papers") or [])
+        return {
+            "title": "Synthesized Test Paper",
+            "abstract": "Abstract.",
+            "sections": [{"id": "s1", "title": "1. INTRODUCTION", "content": "Body."}],
+            "citations": [],
+            "markdown": "# Synthesized Test Paper",
+        }
+
+    try:
+        with (
+            patch.object(state, "get_llm_service", return_value=object()),
+            patch.object(state, "synthesize_multilingual_research_paper", side_effect=_capture_synth),
+        ):
+            wp = client.post(
+                "/api/chat/query",
+                json={
+                    "query": "write a research paper on zero-shot synthesis",
+                    "sessionId": f"s-wp-{pid}",
+                    "projectId": pid,
+                    "referenceIds": ["ref-uploaded-1"],
+                    "inlineReferences": [
+                        {
+                            "id": "inline-scraped-2",
+                            "title": "Inline Scraped Transformer Study",
+                            "authors": ["Kim, S."],
+                            "year": 2026,
+                            "abstract": "Transformer draft grounding.",
+                        }
+                    ],
+                },
+                headers=headers,
+            )
+            assert wp.status_code == 200, wp.text
+            seen_titles = {r.get("title") for r in captured_refs}
+            assert "User Uploaded Benchmark PDF" in seen_titles
+            assert "Inline Scraped Transformer Study" in seen_titles
+    finally:
+        shutil.rmtree(get_project_dir(pid), ignore_errors=True)

@@ -195,30 +195,42 @@ def bib_keys(bib: str) -> set:
     return set(parse_bib_entries(bib).keys())
 
 
+def format_reference_bib_entry(ref: Any) -> str:
+    """Formats a ReferenceSummary or ReferenceDetail into an IEEEtran-safe BibTeX entry."""
+    ref_id = getattr(ref, "id", "") or "ref"
+    cite_key = getattr(ref, "citeKey", "") or re.sub(r"[^a-zA-Z0-9]", "", str(ref_id))
+    raw_authors = getattr(ref, "authors", None) or []
+    authors = [_bib_escape(str(a)) for a in raw_authors if str(a).strip()]
+    author_str = " and ".join(authors) if authors else "Research Authors"
+    filename = getattr(ref, "filename", "") or "Reference PDF"
+    title_str = _bib_escape(getattr(ref, "title", "")) or _bib_escape(filename) or "Uploaded Reference Document"
+    source_note = _bib_escape(filename or "Uploaded Reference PDF")
+    year = getattr(ref, "year", None) or 2026
+    doi = getattr(ref, "doi", None)
+    entry = (
+        f"@misc{{{cite_key},\n"
+        f"  author = {{{author_str}}},\n"
+        f"  title = {{{{{title_str}}}}},\n"
+        f"  howpublished = {{Uploaded Reference PDF: {source_note}}},\n"
+        f"  year = {{{year}}}"
+    )
+    if doi:
+        entry += f",\n  doi = {{{_bib_escape(str(doi))}}}"
+    entry += "\n}\n"
+    return entry
+
+
+def build_bib_for_references(refs: List[Any], base_bib: Optional[str] = None) -> str:
+    """Builds BibTeX text from explicit reference objects merged with optional base_bib."""
+    entries = [format_reference_bib_entry(r) for r in (refs or []) if getattr(r, "status", "ready") != "error"]
+    generated = "\n".join(entries) if entries else NO_REFERENCES_BIB
+    return merge_bib(base_bib, generated) if base_bib else generated
+
+
 def generate_project_bib(project_id: str) -> str:
     """IEEEtran-clean BibTeX for every parsed project reference. Comment-only when nothing is indexed."""
     references = list_project_references(project_id)
-    bib_entries = []
-    for ref in references:
-        if ref.status == "error":
-            continue
-        cite_key = ref.citeKey or re.sub(r'[^a-zA-Z0-9]', '', ref.id)
-        authors = [_bib_escape(a) for a in (ref.authors or []) if a.strip()]
-        author_str = " and ".join(authors) if authors else "Research Authors"
-        title_str = _bib_escape(ref.title) or _bib_escape(ref.filename) or "Uploaded Reference Document"
-        source_note = _bib_escape(ref.filename or "Uploaded Reference PDF")
-        entry = (
-            f"@misc{{{cite_key},\n"
-            f"  author = {{{author_str}}},\n"
-            f"  title = {{{{{title_str}}}}},\n"
-            f"  howpublished = {{Uploaded Reference PDF: {source_note}}},\n"
-            f"  year = {{{ref.year or 2026}}}"
-        )
-        if ref.doi:
-            entry += f",\n  doi = {{{_bib_escape(ref.doi)}}}"
-        entry += "\n}\n"
-        bib_entries.append(entry)
-
+    bib_entries = [format_reference_bib_entry(ref) for ref in references if ref.status != "error"]
     return "\n".join(bib_entries) if bib_entries else NO_REFERENCES_BIB
 
 
