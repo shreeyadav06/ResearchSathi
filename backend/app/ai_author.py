@@ -135,7 +135,7 @@ def _valid_keys(project_id: str) -> List[str]:
 # ---------------------------------------------------------------------------
 SLASH_RE = re.compile(r"^\s*/([a-zA-Z\-]+)\b[ \t]*(.*)$", re.S)
 EDIT_COMMANDS = {"rewrite", "expand", "cite", "fix", "edit", "shorten", "improve", "paraphrase"}
-REPORT_COMMANDS = {"generate-report", "report"}
+REPORT_COMMANDS = {"generate-report", "report", "write-paper"}
 SYNTH_COMMANDS = {"synthesize", "synthesise", "synthesis", "literature-review", "lit-review", "review"}
 APPLY_COMMANDS = {"apply-synthesis", "insert-synthesis"}
 RECOMMEND_COMMANDS = {"search", "recommend", "find-papers", "papers", "paper-search", "scholar", "scrape"}
@@ -492,6 +492,47 @@ def _find_target_section(source: str, instruction: str) -> Optional[Tuple[str, s
     return best
 
 
+def _find_balanced_cmd(source: str, cmd_name: str) -> Optional[Tuple[int, int, int, int]]:
+    """Finds `\\cmd{...}` with balanced braces, returning (cmd_start, inner_start, inner_end, cmd_end)."""
+    m = re.search(rf"\\{re.escape(cmd_name)}\s*\{{", source)
+    if not m:
+        return None
+    inner_start = m.end()
+    depth = 1
+    i = inner_start
+    while i < len(source):
+        ch = source[i]
+        if ch == "\\" and i + 1 < len(source) and source[i + 1] in "{}":
+            i += 2
+            continue
+        if ch == "{":
+            depth += 1
+        elif ch == "}":
+            depth -= 1
+            if depth == 0:
+                return (m.start(), inner_start, i, i + 1)
+        i += 1
+    return None
+
+
+def _find_special_target(source: str, instruction: str) -> Optional[Tuple[str, int, int]]:
+    """Resolves title, abstract, or keywords blocks when no section heading or selection matches."""
+    low = (instruction or "").lower()
+    if re.search(r"\b(title|headline)\b", low):
+        found = _find_balanced_cmd(source, "title")
+        if found:
+            return ("title", found[0], found[3])
+    if re.search(r"\babstract\b", low):
+        m = re.search(r"\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}", source)
+        if m:
+            return ("abstract", m.start(1), m.end(1))
+    if re.search(r"\b(?:ieee\s*)?keywords?\b", low):
+        m = re.search(r"\\begin\{IEEEkeywords\}([\s\S]*?)\\end\{IEEEkeywords\}", source)
+        if m:
+            return ("keywords", m.start(1), m.end(1))
+    return None
+
+
 def process_ai_edit(
     project_id: str,
     instruction: str,
@@ -521,9 +562,10 @@ def process_ai_edit(
                                                    "Paste the compiler error and I'll help diagnose it.",
                               warnings=warnings, sourceHash=source_hash)
 
-    # Resolve WHAT to edit: the editor selection, or a named section
+    # Resolve WHAT to edit: the editor selection, a named section, or a header block (title/abstract/keywords)
     sel_text = (selection or {}).get("text", "") if selection else ""
     target = None
+    special_target = None
     original = ""
     op_kind = ""
     if sel_text.strip():
@@ -532,11 +574,15 @@ def process_ai_edit(
         target = _find_target_section(source, instruction)
         if target:
             original, op_kind = source[target[2]:target[3]].strip(), "section"
+        else:
+            special_target = _find_special_target(source, instruction)
+            if special_target:
+                original, op_kind = source[special_target[1]:special_target[2]].strip(), special_target[0]
     if not op_kind:
         return AiEditResponse(
             ops=[],
-            explanation="Tell me what to edit: select the passage in the editor, or name a section "
-                        "(for example \"/rewrite the introduction\").",
+            explanation="Tell me what to edit: select a passage in the editor, or name the target "
+                        "(for example \"/rewrite the title\", \"/rewrite the abstract\", or \"/rewrite the introduction\").",
             sourceHash=source_hash)
 
     evidence, details = _collect_evidence(project_id, f"{instruction}\n{original[:400]}", retriever, k=4)
@@ -577,6 +623,17 @@ def process_ai_edit(
     if op_kind == "range" and selection is not None:
         op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": new_text}
         explanation = "Rewrote the selected passage."
+    elif op_kind == "title" and special_target is not None:
+        title_cmd = new_text.strip()
+        if not title_cmd.startswith("\\title"):
+            title_cmd = f"\\title{{{title_cmd}}}"
+        title_cmd = validate_and_repair_latex_braces(title_cmd)
+        op = {"op": "replace_range", "from": special_target[1], "to": special_target[2], "text": title_cmd}
+        explanation = "Rewrote the manuscript title."
+    elif op_kind in ("abstract", "keywords") and special_target is not None:
+        body = re.sub(r"^\s*\\begin\{(?:abstract|IEEEkeywords)\}|\\end\{(?:abstract|IEEEkeywords)\}\s*$", "", new_text).strip()
+        op = {"op": "replace_range", "from": special_target[1], "to": special_target[2], "text": f"\n{body}\n"}
+        explanation = f"Rewrote the {op_kind}."
     elif target is not None:
         op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{new_text}\n"}
         explanation = f"Rewrote the '{target[0]}' section."

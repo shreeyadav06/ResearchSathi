@@ -790,5 +790,49 @@ def test_local_ml_eager_by_default_and_disabled_via_env():
     assert state.verifier_service is None
 
 
+def test_ai_chat_rewrite_title_and_abstract_without_selection():
+    class _FakeTitleLLM:
+        def __init__(self, reply_text: str):
+            self.reply_text = reply_text
+
+        def chat(self, messages, max_new_tokens=700, temperature=0.2):
+            return self.reply_text
+
+    res_title = process_ai_chat(
+        project_id="test-slash-title",
+        message="/rewrite the title of our drafted research paper",
+        source=DEFAULT_SKELETON_TEMPLATE,
+        selection=None,
+        llm=_FakeTitleLLM(r"\title{Autonomous Oceanic Plastic Collection via Vision-Guided Robotics}"),
+    )
+    assert res_title["intent"] == "edit"
+    edit = res_title.get("suggestedEdit")
+    assert edit and len(edit["ops"]) == 1
+    op = edit["ops"][0]
+    assert op["op"] == "replace_range"
+    patched_title = DEFAULT_SKELETON_TEMPLATE[:op["from"]] + op["text"] + DEFAULT_SKELETON_TEMPLATE[op["to"]:]
+    assert r"\title{Autonomous Oceanic Plastic Collection via Vision-Guided Robotics}" in patched_title
+    assert r"\documentclass[conference]{IEEEtran}" in patched_title
+    assert r"\begin{document}" in patched_title
+
+    res_abs = process_ai_chat(
+        project_id="test-slash-abs",
+        message="/rewrite the abstract to highlight real-time navigation",
+        source=DEFAULT_SKELETON_TEMPLATE,
+        selection=None,
+        llm=_FakeTitleLLM("This paper investigates real-time visual servoing for autonomous surface cleanup."),
+    )
+    assert res_abs["intent"] == "edit"
+    edit_abs = res_abs.get("suggestedEdit")
+    assert edit_abs and len(edit_abs["ops"]) == 1
+    op_abs = edit_abs["ops"][0]
+    assert op_abs["op"] == "replace_range"
+    patched_abs = DEFAULT_SKELETON_TEMPLATE[:op_abs["from"]] + op_abs["text"] + DEFAULT_SKELETON_TEMPLATE[op_abs["to"]:]
+    assert "real-time visual servoing" in patched_abs
+    assert r"\begin{abstract}" in patched_abs
+    assert r"\end{abstract}" in patched_abs
+
+
+
 
 

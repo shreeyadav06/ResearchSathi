@@ -19,11 +19,15 @@ import {
   ArrowUp,
   ArrowDown,
   Trash2,
+  X,
+  Slash,
 } from "lucide-react";
 import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { CitationReference } from "@/types/project";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
+import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
+import { OVERLEAF_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
 
 interface Message {
   id: string;
@@ -62,7 +66,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     {
       id: "init",
       sender: "ai",
-      text: "ResearchSathi **Scholar Assistant**. Scrape web papers, upload reference PDFs, or use `/rewrite`, `/expand`, `/cite`, `/generate-report` directly."
+      text: "ResearchSathi **Scholar Assistant**. Type `/` for commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`) and type your prompt right after."
     }
   ]);
   const [input, setInput] = useState<string>("");
@@ -78,6 +82,25 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   const [savingCardKeys, setSavingCardKeys] = useState<Record<string, boolean>>({});
   const chatEndRef = useRef<HTMLDivElement>(null);
   const pdfInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    isSlashMenuOpen,
+    slashMatches,
+    activeCommand,
+    activeIndex,
+    setActiveIndex,
+    handleInputChange,
+    handleInputKeyDown,
+    handleSelectCommand,
+    handleToggleSlashTrigger,
+  } = useSlashCommandInput({
+    input,
+    setInput,
+    commands: OVERLEAF_SLASH_COMMANDS,
+    inputRef,
+    onTriggerUploadPdf: () => pdfInputRef.current?.click(),
+  });
 
   useEffect(() => {
     setSelectedRefIds((prev) => {
@@ -241,16 +264,34 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   };
 
   const handleSend = async (customPrompt?: string) => {
-    const textToSend = customPrompt || input;
-    if (!textToSend.trim() || isTyping) return;
+    const rawText = (customPrompt ?? input).trim();
+    if (!rawText || isTyping) return;
 
+    const resolved = resolveSlashSubmission(rawText, OVERLEAF_SLASH_COMMANDS);
+    if (resolved.kind === "upload_pdf") {
+      if (!customPrompt) handleInputChange("");
+      pdfInputRef.current?.click();
+      return;
+    }
+    if (resolved.kind === "open_scrape") {
+      if (!customPrompt) handleInputChange("");
+      setShowScrapePanel(true);
+      return;
+    }
+    if (resolved.kind === "scrape") {
+      if (!customPrompt) handleInputChange("");
+      await handleRunWebScrape(resolved.query);
+      return;
+    }
+
+    const textToSend = resolved.promptText;
     const userMsg: Message = {
       id: `msg-${Date.now()}`,
       sender: "user",
-      text: textToSend
+      text: rawText
     };
     setMessages((prev) => [...prev, userMsg]);
-    if (!customPrompt) setInput("");
+    if (!customPrompt) handleInputChange("");
 
     const trimmedCmd = textToSend.trim();
     if (/^(?:\/?undo\b|undo\s+(?:the\s+)?(?:last\s+)?(?:action|edit|change))/i.test(trimmedCmd)) {
@@ -393,9 +434,14 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     <aside className={`ol-copilot ${!isOpen ? "collapsed" : ""}`}>
       {/* Header */}
       <div className="ol-copilot-header">
-        <span style={{ display: "flex", alignItems: "center", gap: "8px" }}>
-          <PandaMascot size={26} interactive={false} />
-          <span style={{ fontWeight: 600 }}>ResearchSathi Copilot</span>
+        <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
+          <PandaMascot size={24} interactive={false} />
+          <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
+            <span style={{ fontWeight: 600, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
+            <span style={{ fontSize: "10px", fontWeight: 500, color: "var(--ol-text-muted)", lineHeight: 1.15 }}>
+              LaTeX &amp; Literature ({selectedRefIds.length}/{references.length} refs)
+            </span>
+          </span>
         </span>
         <button
           type="button"
@@ -627,118 +673,147 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         </div>
       )}
 
-      {/* Quick Action Chips (Summarize, Scrape Papers, Write Paper) */}
-      <div className="ol-quick-actions">
-        <button
-          type="button"
-          onClick={() => handleSend("Summarize key findings, methods, and citations across my selected reference papers")}
-          className="ol-quick-chip"
-        >
-          <FileText size={11} />
-          <span>Summarize</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowScrapePanel((prev) => !prev)}
-          className={`ol-quick-chip ${showScrapePanel ? "active" : ""}`}
-        >
-          <Search size={11} />
-          <span>Scrape Papers</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSend("Write a research paper using my uploaded and scraped reference papers")}
-          className="ol-quick-chip"
-        >
-          <FileCode2 size={11} />
-          <span>Write Paper</span>
-        </button>
-      </div>
-
-      {/* Upload PDF + Reference Context Controls */}
-      <div className="ol-copilot-tool-strip">
-        <input
-          ref={pdfInputRef}
-          type="file"
-          accept=".pdf"
-          multiple
-          onChange={(e) => handlePdfUpload(e.target.files)}
-          style={{ display: "none" }}
-        />
-        <button
-          type="button"
-          onClick={() => pdfInputRef.current?.click()}
-          disabled={isUploadingPdf}
-          className="ol-copilot-tool-btn"
-        >
-          {isUploadingPdf ? <Loader2 size={11} className="spin" /> : <Upload size={11} />}
-          <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowRefPicker((prev) => !prev)}
-          className="ol-copilot-tool-btn"
-        >
-          <BookOpen size={11} />
-          <span>Refs ({references.length})</span>
-          <ChevronDown size={10} />
-        </button>
-      </div>
-
-      {/* Slash Commands (Scoped to Overleaf LaTeX IDE) */}
-      <div className="ol-command-bar">
-        <button
-          onClick={() => handleSend("/rewrite the selected section with citations")}
-          className="ol-cmd-chip"
-        >
-          /rewrite
-        </button>
-        <button
-          onClick={() => handleSend("/expand the empirical methodology and results")}
-          className="ol-cmd-chip"
-        >
-          /expand
-        </button>
-        <button
-          onClick={() => handleSend("/cite relevant papers for this paragraph")}
-          className="ol-cmd-chip"
-        >
-          /cite
-        </button>
-        <button
-          onClick={() => handleSend("/generate-report synthesize complete grounded IMRaD manuscript")}
-          className="ol-cmd-chip"
-        >
-          /generate-report
-        </button>
-      </div>
-
-      {/* Input */}
-      <div className="ol-copilot-input-area">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSend();
-          }}
-          className="ol-copilot-form"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            placeholder="Ask Copilot, /rewrite, or use Scrape/Write..."
-            aria-label="Ask ResearchSathi Copilot"
-            className="ol-copilot-input"
+      {/* Docked Toolbar + Slash Popover + Input */}
+      <div className="ol-copilot-dock">
+        {isSlashMenuOpen && (
+          <SlashCommandMenu
+            commands={slashMatches}
+            activeIndex={activeIndex}
+            variant="overleaf"
+            onSelect={handleSelectCommand}
+            onHover={setActiveIndex}
           />
+        )}
+
+        {/* Quick Action Chips (Summarize, Scrape Papers, Write Paper) */}
+        <div className="ol-quick-actions">
           <button
-            type="submit"
-            disabled={!input.trim() || isTyping}
-            className="ol-copilot-send"
-            aria-label="Send message to Copilot"
+            type="button"
+            onClick={() => handleSend("/Summarize")}
+            className="ol-quick-chip"
           >
-            <Send size={14} />
+            <FileText size={11} />
+            <span>Summarize</span>
           </button>
-        </form>
+          <button
+            type="button"
+            onClick={() => setShowScrapePanel((prev) => !prev)}
+            className={`ol-quick-chip ${showScrapePanel ? "active" : ""}`}
+          >
+            <Search size={11} />
+            <span>Scrape Papers</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => handleSend("/Write Paper")}
+            className="ol-quick-chip"
+          >
+            <FileCode2 size={11} />
+            <span>Write Paper</span>
+          </button>
+        </div>
+
+        {/* Slash Commands (Scoped to Overleaf LaTeX IDE) */}
+        <div className="ol-command-bar">
+          {OVERLEAF_SLASH_COMMANDS.filter((c) => c.category === "Manuscript").map((cmd) => (
+            <button
+              key={cmd.id}
+              type="button"
+              onClick={() => handleSelectCommand(cmd)}
+              className="ol-cmd-chip"
+              title={`${cmd.description} — type your prompt ahead`}
+            >
+              {cmd.command}
+            </button>
+          ))}
+        </div>
+
+        {/* Upload PDF + Reference Context + Slash Menu Trigger */}
+        <div className="ol-copilot-tool-strip">
+          <input
+            ref={pdfInputRef}
+            type="file"
+            accept=".pdf"
+            multiple
+            onChange={(e) => handlePdfUpload(e.target.files)}
+            style={{ display: "none" }}
+          />
+          <div style={{ display: "flex", alignItems: "center", gap: "5px", minWidth: 0 }}>
+            <button
+              type="button"
+              onClick={() => pdfInputRef.current?.click()}
+              disabled={isUploadingPdf}
+              className="ol-copilot-tool-btn"
+            >
+              {isUploadingPdf ? <Loader2 size={11} className="spin" /> : <Upload size={11} />}
+              <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRefPicker((prev) => !prev)}
+              className={`ol-copilot-tool-btn ${showRefPicker ? "active" : ""}`}
+            >
+              <BookOpen size={11} />
+              <span>Refs ({references.length})</span>
+              <ChevronDown size={10} />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleSlashTrigger}
+            className={`ol-copilot-tool-btn ${isSlashMenuOpen ? "active" : ""}`}
+            aria-label="Toggle slash commands"
+            title="Type / for commands"
+          >
+            <Slash size={10} />
+            <span>Commands</span>
+          </button>
+        </div>
+
+        {/* Input */}
+        <div className="ol-copilot-input-area">
+          {activeCommand && (
+            <div className="ol-copilot-active-cmd">
+              <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                <strong>{activeCommand.command}</strong> · {activeCommand.argHint}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleInputChange("")}
+                aria-label="Clear active command"
+                title="Clear command"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSend();
+            }}
+            className="ol-copilot-form"
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={(e) => handleInputChange(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              placeholder="Ask Copilot or type / for commands..."
+              aria-label="Ask ResearchSathi Copilot"
+              className="ol-copilot-input"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || isTyping}
+              className="ol-copilot-send"
+              aria-label="Send message to Copilot"
+            >
+              <Send size={13} />
+            </button>
+          </form>
+        </div>
       </div>
     </aside>
   );

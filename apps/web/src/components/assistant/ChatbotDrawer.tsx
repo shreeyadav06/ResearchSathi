@@ -23,11 +23,14 @@ import {
   ArrowUp,
   ArrowDown,
   Trash2,
+  Slash,
 } from "lucide-react";
 import { sectionsToLatex } from "@/utils/latexSync";
 import { reorderItems } from "@/utils/referenceOrder";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
+import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
+import { DRAWER_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
 import { searchAcademicLiterature, uploadDocumentPDF } from "@/lib/apiAdapter";
 import { projectApi } from "@/services/projectApi";
@@ -87,7 +90,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     {
       id: "welcome",
       sender: "ai",
-      text: "Hello! I am your **ResearchSathi Copilot**. Scrape web papers, upload reference PDFs, or draft a grounded paper from your references.",
+      text: "Hello! I am your **ResearchSathi Copilot**. Type `/` to pick `/Summarize`, `/Scrape Papers`, `/Write Paper`, or `/Upload Reference PDF`, then add your prompt after it.",
       timestamp: "Just now",
     },
   ]);
@@ -106,6 +109,25 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   const [savingCardKeys, setSavingCardKeys] = useState<Record<string, boolean>>({});
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const pdfUploadInputRef = useRef<HTMLInputElement>(null);
+  const inputRef = useRef<HTMLInputElement>(null);
+
+  const {
+    isSlashMenuOpen,
+    slashMatches,
+    activeCommand,
+    activeIndex,
+    setActiveIndex,
+    handleInputChange,
+    handleInputKeyDown,
+    handleSelectCommand,
+    handleToggleSlashTrigger,
+  } = useSlashCommandInput({
+    input,
+    setInput,
+    commands: DRAWER_SLASH_COMMANDS,
+    inputRef,
+    onTriggerUploadPdf: () => pdfUploadInputRef.current?.click(),
+  });
 
   const activeProjectId =
     currentWorkspaceId ||
@@ -365,18 +387,37 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   };
 
   const handleSendMessage = async (textToSend?: string) => {
-    const q = (textToSend || input).trim();
-    if (!q || isLoading) return;
+    const rawQ = (textToSend || input).trim();
+    if (!rawQ || isLoading) return;
 
+    const resolved = resolveSlashSubmission(rawQ, DRAWER_SLASH_COMMANDS);
+    if (resolved.kind === "upload_pdf") {
+      if (!textToSend) handleInputChange("");
+      pdfUploadInputRef.current?.click();
+      return;
+    }
+    if (resolved.kind === "open_scrape") {
+      if (!textToSend) handleInputChange("");
+      if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
+      setShowScrapePanel(true);
+      return;
+    }
+    if (resolved.kind === "scrape") {
+      if (!textToSend) handleInputChange("");
+      await handleRunWebScrape(resolved.query);
+      return;
+    }
+
+    const q = resolved.promptText;
     const userMsg: ChatMessage = {
       id: `u-${Date.now()}`,
       sender: "user",
-      text: q,
+      text: rawQ,
       timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
     };
 
     setMessages((prev) => [...prev, userMsg]);
-    if (!textToSend) setInput("");
+    if (!textToSend) handleInputChange("");
     setIsLoading(true);
 
     try {
@@ -562,25 +603,27 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       aria-label="ResearchSathi Chatbot Drawer"
     >
       {/* 1. Drawer Header */}
-      <div className="h-14 px-4 border-b border-gray-100 flex items-center justify-between bg-stone-50/70 shrink-0">
-        <div className="flex items-center gap-2.5">
-          <PandaMascot size={32} withHole={false} interactive={true} />
-          <div>
-            <h3 className="text-xs font-semibold text-gray-900 leading-tight">
+      <div className="h-14 px-4 border-b border-gray-200/80 flex items-center justify-between bg-stone-50/80 shrink-0">
+        <div className="flex items-center gap-2.5 min-w-0">
+          <PandaMascot size={30} withHole={false} interactive={true} />
+          <div className="min-w-0">
+            <h3 className="text-xs font-semibold text-gray-900 leading-tight truncate">
               ResearchSathi Copilot
             </h3>
-            <p className="text-[10px] text-gray-500">Multilingual Scholar Assistant</p>
+            <p className="text-[10.5px] text-gray-500 truncate">
+              Scholar Assistant · Type / for commands
+            </p>
           </div>
         </div>
 
         <button
           type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-lg hover:bg-gray-200 text-gray-500 hover:text-gray-700 flex items-center justify-center transition-colors"
+          className="w-7 h-7 rounded-lg hover:bg-gray-200/80 text-gray-500 hover:text-gray-800 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
           title="Close Copilot"
           aria-label="Close Copilot"
         >
-          <X size={16} />
+          <X size={15} />
         </button>
       </div>
 
@@ -931,98 +974,157 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
       )}
 
-      {/* 4. Quick Suggestion Prompt Chips */}
-      <div className="px-3 py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-50/40 shrink-0">
-        <button
-          type="button"
-          onClick={() => handleSendMessage("Summarize key findings and empirical methodology of my active and uploaded references")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
-        >
-          <FileText size={11} />
-          <span>Summarize</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => {
-            if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
-            setShowScrapePanel((prev) => !prev);
-          }}
-          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] whitespace-nowrap shadow-2xs transition-colors shrink-0 ${
-            showScrapePanel
-              ? "bg-teal-50 border-teal-400 text-teal-800"
-              : "bg-white border-gray-200 text-gray-700 hover:border-teal-400 hover:text-teal-700"
-          }`}
-        >
-          <Search size={11} />
-          <span>Scrape Papers</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => handleSendMessage(`Write a research paper on ${activePaper?.title?.slice(0, 60) || "our indexed reference literature"}`)}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
-        >
-          <FileCode2 size={11} />
-          <span>Write Paper</span>
-        </button>
-      </div>
-
-      {/* Reference Upload & Selector Toolbar */}
-      <div className="px-3 py-1.5 border-t border-gray-100 bg-white flex items-center justify-between gap-2 shrink-0">
-        <input
-          ref={pdfUploadInputRef}
-          type="file"
-          accept=".pdf"
-          multiple
-          onChange={(e) => handlePdfUpload(e.target.files)}
-          className="hidden"
-        />
-        <button
-          type="button"
-          onClick={() => pdfUploadInputRef.current?.click()}
-          disabled={isUploadingPdf}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 transition-colors"
-        >
-          {isUploadingPdf ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-          <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
-        </button>
-        <button
-          type="button"
-          onClick={() => setShowRefPicker((prev) => !prev)}
-          className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-gray-50 border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 transition-colors"
-        >
-          <BookOpen size={11} />
-          <span>Refs ({projectRefs.length + readingListPapers.length})</span>
-          <ChevronDown size={10} />
-        </button>
-      </div>
-
-      {/* 5. Input Dock */}
-      <div className="p-3 border-t border-gray-100 bg-white shrink-0">
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            handleSendMessage();
-          }}
-          className="flex items-center gap-2"
-        >
-          <input
-            type="text"
-            value={input}
-            onChange={(e) => setInput(e.target.value)}
-            aria-label="Ask ResearchSathi Copilot"
-            placeholder={activePaper ? `Ask about "${activePaper.title.slice(0, 24)}..."` : "Ask Copilot anything..."}
-            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-1.5 focus:ring-teal-500 focus:bg-white transition-colors"
+      {/* 4. Unified Composer Dock + Slash Popover */}
+      <div className="relative border-t border-gray-200/80 bg-stone-50/60 shrink-0">
+        {isSlashMenuOpen && (
+          <SlashCommandMenu
+            commands={slashMatches}
+            activeIndex={activeIndex}
+            variant="drawer"
+            onSelect={handleSelectCommand}
+            onHover={setActiveIndex}
           />
+        )}
+
+        {/* Quick Action Strip */}
+        <div className="px-3 pt-2 pb-1 flex items-center gap-1.5 overflow-x-auto no-scrollbar">
           <button
-            type="submit"
-            disabled={!input.trim() || isLoading}
-            className="w-8 h-8 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 shadow-xs"
-            title="Send query"
-            aria-label="Send query"
+            type="button"
+            onClick={() => handleSendMessage("/Summarize")}
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
           >
-            <Send size={14} />
+            <FileText size={11} />
+            <span>Summarize</span>
           </button>
-        </form>
+          <button
+            type="button"
+            onClick={() => {
+              if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
+              setShowScrapePanel((prev) => !prev);
+            }}
+            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+              showScrapePanel
+                ? "bg-teal-50 border-teal-500 text-teal-800"
+                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50"
+            }`}
+          >
+            <Search size={11} />
+            <span>Scrape Papers</span>
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              handleSendMessage(
+                activePaper?.title ? `/Write Paper ${activePaper.title.slice(0, 60)}` : "/Write Paper"
+              )
+            }
+            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+          >
+            <FileCode2 size={11} />
+            <span>Write Paper</span>
+          </button>
+        </div>
+
+        {/* Reference Upload, Picker & Commands Trigger */}
+        <div className="px-3 py-1 flex items-center justify-between gap-1.5">
+          <input
+            ref={pdfUploadInputRef}
+            type="file"
+            accept=".pdf"
+            multiple
+            onChange={(e) => handlePdfUpload(e.target.files)}
+            className="hidden"
+          />
+          <div className="flex items-center gap-1.5 min-w-0">
+            <button
+              type="button"
+              onClick={() => pdfUploadInputRef.current?.click()}
+              disabled={isUploadingPdf}
+              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-[10.5px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 transition-colors whitespace-nowrap"
+            >
+              {isUploadingPdf ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
+              <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setShowRefPicker((prev) => !prev)}
+              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap ${
+                showRefPicker
+                  ? "bg-teal-50 border-teal-400 text-teal-800"
+                  : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700"
+              }`}
+            >
+              <BookOpen size={11} />
+              <span>Refs ({projectRefs.length + readingListPapers.length})</span>
+              <ChevronDown size={10} />
+            </button>
+          </div>
+          <button
+            type="button"
+            onClick={handleToggleSlashTrigger}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              isSlashMenuOpen
+                ? "bg-teal-50 border-teal-400 text-teal-800"
+                : "bg-white border-gray-200 text-gray-600 hover:border-teal-500 hover:text-teal-700"
+            }`}
+            aria-label="Toggle slash commands"
+            title="Type / for commands"
+          >
+            <Slash size={10} />
+            <span>Commands</span>
+          </button>
+        </div>
+
+        {/* 5. Input Dock */}
+        <div className="px-3 pb-3 pt-1">
+          {activeCommand && (
+            <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-teal-50/90 border border-teal-200/80 flex items-center justify-between gap-2 text-[10.5px] text-teal-900">
+              <span className="truncate">
+                <span className="font-mono font-semibold">{activeCommand.command}</span> · {activeCommand.argHint}
+              </span>
+              <button
+                type="button"
+                onClick={() => handleInputChange("")}
+                className="text-teal-700 hover:text-teal-950 p-0.5 rounded"
+                aria-label="Clear active command"
+                title="Clear command"
+              >
+                <X size={11} />
+              </button>
+            </div>
+          )}
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              handleSendMessage();
+            }}
+            className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 transition-colors"
+          >
+            <input
+              ref={inputRef}
+              type="text"
+              value={input}
+              onChange={(e) => handleInputChange(e.target.value)}
+              onKeyDown={handleInputKeyDown}
+              aria-label="Ask ResearchSathi Copilot"
+              placeholder={
+                activePaper
+                  ? `Ask about "${activePaper.title.slice(0, 20)}..." or type /`
+                  : "Ask Copilot or type / for commands..."
+              }
+              className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs text-gray-800 placeholder-gray-500 py-0.5"
+            />
+            <button
+              type="submit"
+              disabled={!input.trim() || isLoading}
+              className="w-7 h-7 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
+              title="Send query"
+              aria-label="Send query"
+            >
+              <Send size={13} />
+            </button>
+          </form>
+        </div>
       </div>
     </aside>
   );

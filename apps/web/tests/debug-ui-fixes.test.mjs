@@ -446,5 +446,73 @@ check(
   "ChatbotDrawer supports deleting and reordering reference papers"
 );
 
+// 17. Slash Command Palette & Chatbot UI Polish
+const slashCmdsPath = path.join(WEB_ROOT, "src/utils/slashCommands.ts");
+const slashMenuPath = path.join(WEB_ROOT, "src/components/common/SlashCommandMenu.tsx");
+check(fs.existsSync(slashCmdsPath), "Shared src/utils/slashCommands.ts registry & resolver exists");
+check(fs.existsSync(slashMenuPath), "Shared src/components/common/SlashCommandMenu.tsx component exists");
+if (fs.existsSync(slashCmdsPath)) {
+  const slashCmdsSrc = fs.readFileSync(slashCmdsPath, "utf-8");
+  for (const cmd of ["/Summarize", "/Scrape Papers", "/Write Paper", "/Upload Reference PDF", "/rewrite", "/expand", "/cite", "/generate-report"]) {
+    check(slashCmdsSrc.includes(cmd), `slashCommands.ts registers ${cmd}`);
+  }
+  const slashMod = await import(new URL("../src/utils/slashCommands.ts", import.meta.url).href);
+  const fAll = slashMod.getSlashFilterState("/", slashMod.OVERLEAF_SLASH_COMMANDS);
+  check(fAll.isOpen && fAll.matches.length === 8, "Typing '/' opens all 8 slash commands in Overleaf scope");
+  const fDrawer = slashMod.getSlashFilterState("/", slashMod.DRAWER_SLASH_COMMANDS);
+  check(fDrawer.isOpen && fDrawer.matches.length === 4, "Typing '/' opens the 4 scoped commands in Discovery Drawer");
+  const fRewritePrompt = slashMod.getSlashFilterState("/rewrite the title of our drafted research paper", slashMod.OVERLEAF_SLASH_COMMANDS);
+  check(
+    !fRewritePrompt.isOpen && fRewritePrompt.activeCommand?.command === "/rewrite",
+    "Typing trailing prompt after '/rewrite ' closes menu and tracks active command"
+  );
+  const subRewrite = slashMod.resolveSlashSubmission("/rewrite the title of our drafted research paper", slashMod.OVERLEAF_SLASH_COMMANDS);
+  check(
+    subRewrite.kind === "prompt" && subRewrite.promptText === "/rewrite the title of our drafted research paper",
+    "Submitting '/rewrite <prompt>' preserves exact instruction ahead of command"
+  );
+  const subScrape = slashMod.resolveSlashSubmission("/Scrape Papers autonomous ocean cleanup", slashMod.DRAWER_SLASH_COMMANDS);
+  check(
+    subScrape.kind === "scrape" && subScrape.query === "autonomous ocean cleanup",
+    "Submitting '/Scrape Papers <query>' dispatches live web scrape query"
+  );
+  const subUpload = slashMod.resolveSlashSubmission("/Upload Reference PDF", slashMod.DRAWER_SLASH_COMMANDS);
+  check(subUpload.kind === "upload_pdf", "Submitting '/Upload Reference PDF' triggers upload picker");
+}
+if (fs.existsSync(slashMenuPath)) {
+  const slashMenuSrc = fs.readFileSync(slashMenuPath, "utf-8");
+  check(
+    slashMenuSrc.includes('role="listbox"') &&
+    slashMenuSrc.includes('role="option"') &&
+    slashMenuSrc.includes("aria-selected") &&
+    slashMenuSrc.includes("ArrowDown") &&
+    slashMenuSrc.includes("ArrowUp") &&
+    slashMenuSrc.includes("Escape"),
+    "SlashCommandMenu exposes accessible listbox semantics and keyboard navigation"
+  );
+}
+check(
+  overleafCopilotSrc.includes("SlashCommandMenu") &&
+  overleafCopilotSrc.includes("useSlashCommandInput") &&
+  overleafCopilotSrc.includes("handleInputKeyDown") &&
+  overleafCopilotSrc.includes("resolveSlashSubmission") &&
+  overleafCopilotSrc.includes("OVERLEAF_SLASH_COMMANDS"),
+  "OverleafCopilot wires SlashCommandMenu with shared keyboard hook and OVERLEAF_SLASH_COMMANDS"
+);
+check(
+  chatbotSrc.includes("SlashCommandMenu") &&
+  chatbotSrc.includes("useSlashCommandInput") &&
+  chatbotSrc.includes("handleInputKeyDown") &&
+  chatbotSrc.includes("resolveSlashSubmission") &&
+  chatbotSrc.includes("DRAWER_SLASH_COMMANDS"),
+  "ChatbotDrawer wires SlashCommandMenu with shared keyboard hook and scoped DRAWER_SLASH_COMMANDS"
+);
+check(
+  overleafCssSrc.includes(".ol-slash-popover") &&
+  overleafCssSrc.includes(".ol-slash-item") &&
+  !overleafCssSrc.includes("rgba(124, 58, 237"),
+  "overleaf.css styles polished slash popover and removes hardcoded purple accents"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);
