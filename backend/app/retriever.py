@@ -378,7 +378,7 @@ class SemanticRetriever:
         # 4. Rank indices
         candidate_indices = np.argsort(combined_scores)[::-1]
 
-        results: List[Dict[str, Any]] = []
+        results = []
         rank = 1
         pool_size = max(top_k * 4, 12) if self.reranker is not None else top_k
         for idx in candidate_indices:
@@ -442,11 +442,11 @@ class SemanticRetriever:
 
         if self.reranker is not None and len(results) > 1:
             try:
-                pairs = [(query, str(r.get("raw_text", ""))[:1200]) for r in results]
+                pairs = [(query, r["raw_text"][:1200]) for r in results]
                 scores = self.reranker.predict(pairs, batch_size=ENCODE_BATCH_SIZE, show_progress_bar=False)
                 for r, sc in zip(results, scores):
                     r["rerank_score"] = float(sc)
-                results.sort(key=lambda r: float(r.get("rerank_score", 0.0)), reverse=True)
+                results.sort(key=lambda r: r["rerank_score"], reverse=True)
             except Exception as e:
                 print(f"[SemanticRetriever] Rerank skipped: {e}")
 

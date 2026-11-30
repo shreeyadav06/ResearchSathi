@@ -12,7 +12,6 @@ import { OverleafCopilot } from "./OverleafCopilot";
 import { IconRail } from "@/components/layout/IconRail";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
 import {
@@ -523,9 +522,8 @@ export const OverleafWorkspace: React.FC = () => {
           </button>
         </div>
 
-        {/* Right: Theme Switcher, Layout Modes & Copilot Toggle */}
+        {/* Right: Layout Modes & Copilot Toggle */}
         <div className="ol-toolbar-right">
-          <ThemeSwitcher compact className="mr-1 hidden xl:inline-flex" />
           <button
             type="button"
             onClick={() => setViewMode(viewMode === "editor-only" ? "split" : "editor-only")}

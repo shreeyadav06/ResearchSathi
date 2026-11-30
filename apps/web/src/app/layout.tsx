@@ -2,7 +2,6 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
-import { ThemeProvider } from "@/components/theme/ThemeProvider";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
   subsets: ["latin"],
@@ -72,16 +71,9 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="en" data-theme="neo-brutalism" suppressHydrationWarning>
-      <body className={`min-h-screen font-sans antialiased ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
-        <script
-          dangerouslySetInnerHTML={{
-            __html: `(function(){try{var t=localStorage.getItem("rs_ui_theme");if(t==="neo-brutalism"||t==="minimalist"||t==="dark-glass"){document.documentElement.dataset.theme=t;}}catch(e){}})();`,
-          }}
-        />
-        <ThemeProvider>
-          <SmoothScrollProvider>{children}</SmoothScrollProvider>
-        </ThemeProvider>
+    <html lang="en">
+      <body className={`min-h-screen font-sans bg-white text-primary antialiased selection:bg-teal-100 selection:text-teal-900 ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
+        <SmoothScrollProvider>{children}</SmoothScrollProvider>
       </body>
     </html>
   );

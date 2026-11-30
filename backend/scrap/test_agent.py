@@ -74,10 +74,7 @@ class TestGemmaAgent(unittest.TestCase):
 }
 ```
 """
-        parsed = agent._extract_json_fallback(sample_text)
-        self.assertIsNotNone(parsed)
-        assert parsed is not None
-        action, args = parsed
+        action, args = agent._extract_json_fallback(sample_text)
         self.assertEqual(action, "search_papers")
         self.assertEqual(args.get("query"), "diffusion models")
         self.assertEqual(args.get("limit"), 3)

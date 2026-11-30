@@ -150,7 +150,7 @@ _IMPERATIVE_EDIT_RE = re.compile(
     re.I
 )
 _EDIT_VERB = r"(update|edit|modify|rewrite|rephrase|paraphrase|expand|shorten|condense|fix|insert|add|append|replace|delete|remove|improve|proofread)"
-_EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|header|metadata|title|author|authors|affiliation|institution|department|email|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
+_EDIT_TARGET = r"(draft|manuscript|editor|\.tex|latex|section|paragraph|abstract|introduction|conclusion|methodology|methods|discussion|results|related work|selected|selection|highlighted|citation|citations)"
 _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review)\b", re.I)
 _APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
 _REPORT_NL_RE = re.compile(
@@ -515,39 +515,10 @@ def _find_balanced_cmd(source: str, cmd_name: str) -> Optional[Tuple[int, int, i
     return None
 
 
-def _find_header_span(source: str) -> Optional[Tuple[int, int]]:
-    """Finds the contiguous LaTeX header block spanning `\\title{...}` and `\\author{...}`."""
-    title_cmd = _find_balanced_cmd(source, "title")
-    author_cmd = _find_balanced_cmd(source, "author")
-    spans = [cmd for cmd in (title_cmd, author_cmd) if cmd is not None]
-    if not spans:
-        return None
-    start = min(s[0] for s in spans)
-    end = max(s[3] for s in spans)
-    return (start, end)
-
-
 def _find_special_target(source: str, instruction: str) -> Optional[Tuple[str, int, int]]:
-    """Resolves header, title, author, abstract, or keywords blocks when no section heading or selection matches."""
+    """Resolves title, abstract, or keywords blocks when no section heading or selection matches."""
     low = (instruction or "").lower()
-    has_header_kw = bool(re.search(r"\b(header|metadata|front\s*matter|title\s*block|author\s*block)\b", low))
-    has_title_kw = bool(re.search(r"\b(title|headline|paper\s+name)\b", low))
-    has_author_kw = bool(
-        re.search(r"\b(author|authors|affiliation|affiliations|institution|department|university|email|correspond\w*)\b", low)
-    )
-
-    if has_header_kw or (has_title_kw and has_author_kw):
-        span = _find_header_span(source)
-        if span:
-            return ("header", span[0], span[1])
-    if has_author_kw:
-        found_author = _find_balanced_cmd(source, "author")
-        if found_author:
-            return ("author", found_author[0], found_author[3])
-        span = _find_header_span(source)
-        if span:
-            return ("header", span[0], span[1])
-    if has_title_kw:
+    if re.search(r"\b(title|headline)\b", low):
         found = _find_balanced_cmd(source, "title")
         if found:
             return ("title", found[0], found[3])
@@ -632,21 +603,12 @@ def process_ai_edit(
         ev_text = "(no reference papers are indexed)"
         cite_rule = "No reference papers are indexed: do NOT add any \\cite{} commands."
 
-    is_header_edit = op_kind in ("header", "author", "title")
-    if is_header_edit:
-        system = (
-            "You are a meticulous IEEEtran LaTeX header editor. Output ONLY the revised LaTeX header commands "
-            "(\\title{...} and/or \\author{\\IEEEauthorblockN{...}\\n\\IEEEauthorblockA{...\\\\Email: ...}}) "
-            "with no markdown fences, no commentary, no \\documentclass, and no \\begin{document}. "
-            "Update strictly the fields requested by the instruction while preserving untouched fields from the original block."
-        )
-    else:
-        system = (
-            "You are a meticulous academic LaTeX editor. Output ONLY the revised LaTeX text for the passage - "
-            "no markdown fences, no commentary, no \\documentclass or \\begin{document}. "
-            "Preserve existing \\cite{}, \\ref{}, \\label{}, math and environments unless the instruction says otherwise. "
-            "Never invent facts, numbers, datasets, or references. " + cite_rule
-        )
+    system = (
+        "You are a meticulous academic LaTeX editor. Output ONLY the revised LaTeX text for the passage - "
+        "no markdown fences, no commentary, no \\documentclass or \\begin{document}. "
+        "Preserve existing \\cite{}, \\ref{}, \\label{}, math and environments unless the instruction says otherwise. "
+        "Never invent facts, numbers, datasets, or references. " + cite_rule
+    )
     user = f"INSTRUCTION: {instruction}\n\nEVIDENCE:\n{ev_text}\n\nORIGINAL PASSAGE:\n{original[:3000]}\n\nREVISED PASSAGE:"
     raw = llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
                    max_new_tokens=700, temperature=LLM_TEMPERATURE)
@@ -655,36 +617,12 @@ def process_ai_edit(
         return AiEditResponse(ops=[], explanation="The model did not return a usable LaTeX passage. Please rephrase the instruction.",
                               warnings=["Rejected unusable model output"], sourceHash=source_hash)
 
-    if not is_header_edit:
-        new_text = validate_and_repair_latex_braces(sanitize_and_verify_citations(new_text, valid_keys))
-    else:
-        new_text = validate_and_repair_latex_braces(new_text)
-    used = [] if is_header_edit else [k for k in valid_keys if f"{{{k}}}" in new_text or f", {k}" in new_text or f"{k}," in new_text]
+    new_text = validate_and_repair_latex_braces(sanitize_and_verify_citations(new_text, valid_keys))
+    used = [k for k in valid_keys if f"{{{k}}}" in new_text or f", {k}" in new_text or f"{k}," in new_text]
 
     if op_kind == "range" and selection is not None:
         op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": new_text}
         explanation = "Rewrote the selected passage."
-    elif op_kind == "header" and special_target is not None:
-        header_out = new_text.strip()
-        orig_title = _find_balanced_cmd(original, "title")
-        orig_author = _find_balanced_cmd(original, "author")
-        has_new_title = _find_balanced_cmd(header_out, "title") is not None
-        has_new_author = _find_balanced_cmd(header_out, "author") is not None
-        if not has_new_title and orig_title:
-            header_out = f"{original[orig_title[0]:orig_title[3]]}\n{header_out}"
-        if not has_new_author and orig_author:
-            header_out = f"{header_out}\n{original[orig_author[0]:orig_author[3]]}"
-        header_out = validate_and_repair_latex_braces(header_out)
-        op = {"op": "replace_range", "from": special_target[1], "to": special_target[2], "text": header_out}
-        explanation = "Rewrote the IEEEtran manuscript header (title and author metadata)."
-    elif op_kind == "author" and special_target is not None:
-        author_cmd = new_text.strip()
-        if not author_cmd.startswith("\\author"):
-            inner_auth = author_cmd if "\\IEEEauthorblockN" in author_cmd else f"\\IEEEauthorblockN{{{author_cmd}}}"
-            author_cmd = f"\\author{{{inner_auth}}}"
-        author_cmd = validate_and_repair_latex_braces(author_cmd)
-        op = {"op": "replace_range", "from": special_target[1], "to": special_target[2], "text": author_cmd}
-        explanation = "Rewrote the IEEEtran author block."
     elif op_kind == "title" and special_target is not None:
         title_cmd = new_text.strip()
         if not title_cmd.startswith("\\title"):
@@ -705,7 +643,7 @@ def process_ai_edit(
             explanation="Tell me what to edit: select the passage in the editor, or name a section "
                         "(for example \"/rewrite the introduction\").",
             sourceHash=source_hash)
-    if not evidence and not is_header_edit:
+    if not evidence:
         warnings.append("No reference papers are indexed, so no citations were added.")
     return AiEditResponse(ops=[op], explanation=explanation, citations=used, warnings=warnings, sourceHash=source_hash)
 

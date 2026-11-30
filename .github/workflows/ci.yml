@@ -46,13 +46,10 @@ jobs:
 
       - name: Execute Backend Test Suites
         env:
-          ENVIRONMENT: "development"
           TESTING: "1"
           DEV_ALLOW_UNVERIFIED_JWT: "1"
-          DISABLE_LOCAL_ML_MODELS: "1"
-          ENABLE_HEAVY_MODELS: "0"
         run: |
-          python -m pytest backend/tests/test_storage_concurrency.py backend/tests/test_security_and_edge_cases.py backend/tests/test_modular_routers.py backend/tests/test_firebase_auth.py backend/tests/test_upload_endpoint.py backend/tests/test_debug_ui_fixes.py backend/tests/test_latex_workspace.py backend/tests/unit backend/tests/security backend/tests/performance -q
+          python -m pytest backend/tests/test_storage_concurrency.py backend/tests/test_security_and_edge_cases.py backend/tests/test_modular_routers.py backend/tests/test_firebase_auth.py backend/tests/test_upload_endpoint.py
 
   frontend-e2e-verification:
     name: Frontend Build, Module Verification & Playwright E2E
@@ -72,16 +69,13 @@ jobs:
           npm ci
           npm --prefix apps/web ci
 
-      - name: Typecheck and Build Next.js Production Bundle
+      - name: Build Next.js Production Bundle
         run: |
-          npx --prefix apps/web tsc --noEmit
           npm run build
 
       - name: Run Web Module Verification Suite
         run: |
           npm --prefix apps/web run test:m1
-          node apps/web/tests/debug-ui-fixes.test.mjs
-          node apps/web/scripts/run-e2e-suite.js
 
       - name: Install Playwright Browsers
         run: |

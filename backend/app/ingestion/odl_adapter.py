@@ -203,12 +203,11 @@ def parse_with_opendataloader(
             })
 
         # Title resolution
-        title = str(raw_title or "")
+        title = raw_title
         if not title or title.lower().startswith("%pdf") or "doi:" in title.lower() or len(title) < 5:
             for h in detected_headings:
-                h_title = str(h.get("title") or "")
-                if len(h_title) > 8 and not re.match(r'^(abstract|introduction|resumen)\b', h_title, re.I):
-                    title = h_title
+                if len(h["title"]) > 8 and not re.match(r'^(abstract|introduction|resumen)\b', h["title"], re.I):
+                    title = h["title"]
                     break
         if not title or len(title) < 3:
             title = clean_name

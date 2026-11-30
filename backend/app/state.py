@@ -310,10 +310,10 @@ def _init_ml_services_and_corpus() -> None:
 
     main_mod = sys.modules.get("app.main")
     if main_mod is not None:
-        setattr(main_mod, "classifier_service", classifier_service)
-        setattr(main_mod, "retriever_service", retriever_service)
-        setattr(main_mod, "verifier_service", verifier_service)
-        setattr(main_mod, "intent_service", intent_service)
+        main_mod.classifier_service = classifier_service
+        main_mod.retriever_service = retriever_service
+        main_mod.verifier_service = verifier_service
+        main_mod.intent_service = intent_service
 
     if retriever_service is not None and PAPER_DATABASE:
         try:

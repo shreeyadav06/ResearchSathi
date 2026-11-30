@@ -1,0 +1,424 @@
+/* ==========================================================================
+   RESEARCHRABBIT MARKETING LANDING PAGE STYLESHEET
+   Matches www.researchrabbit.ai (from rabbit.html reference)
+   ========================================================================== */
+
+.rr-landing-root {
+  min-height: 100vh;
+  width: 100%;
+  background: #FFFFFF;
+  color: #1A1A1A;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+  overflow-x: hidden;
+  position: relative;
+}
+
+[data-theme="dark"] .rr-landing-root {
+  background: #0B0F19;
+  color: #F8FAFC;
+}
+
+/* --- Announcement Promo Banner --- */
+.rr-promo-banner {
+  background: #1A1A1A;
+  color: #FFFFFF;
+  padding: 8px 16px;
+  font-size: 13px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  text-align: center;
+}
+
+.rr-promo-link {
+  color: #D4A843;
+  text-decoration: underline;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+/* --- Clean Navigation Bar --- */
+.rr-landing-nav {
+  height: 68px;
+  width: 100%;
+  max-width: 1240px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.rr-landing-logo {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.5px;
+  color: #1A1A1A;
+  text-decoration: none;
+}
+
+[data-theme="dark"] .rr-landing-logo {
+  color: #FFFFFF;
+}
+
+.rr-landing-menu {
+  display: flex;
+  align-items: center;
+  gap: 28px;
+}
+
+.rr-landing-link {
+  font-size: 14.5px;
+  font-weight: 500;
+  color: #555555;
+  text-decoration: none;
+  transition: color 0.15s ease;
+}
+
+.rr-landing-link:hover {
+  color: #1A1A1A;
+}
+
+[data-theme="dark"] .rr-landing-link {
+  color: #94A3B8;
+}
+
+[data-theme="dark"] .rr-landing-link:hover {
+  color: #FFFFFF;
+}
+
+.rr-nav-actions-group {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.rr-btn-login {
+  padding: 8px 18px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #1A1A1A;
+  text-decoration: none;
+  border: 1px solid #E5E7EB;
+  background: transparent;
+  transition: all 0.15s ease;
+}
+
+.rr-btn-login:hover {
+  background: #F3F4F6;
+}
+
+[data-theme="dark"] .rr-btn-login {
+  color: #FFFFFF;
+  border-color: #334155;
+}
+
+.rr-btn-signup {
+  padding: 8px 20px;
+  border-radius: 9999px;
+  font-size: 14px;
+  font-weight: 600;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  text-decoration: none;
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+  transition: all 0.15s ease;
+}
+
+.rr-btn-signup:hover {
+  background: #333333;
+  transform: translateY(-1px);
+}
+
+[data-brand="researchsathi"] .rr-btn-signup {
+  background: #E8432A;
+}
+
+[data-brand="researchsathi"] .rr-btn-signup:hover {
+  background: #C93820;
+}
+
+/* --- Hero Section --- */
+.rr-hero-section {
+  max-width: 1140px;
+  margin: 0 auto;
+  padding: 56px 24px 72px 24px;
+  text-align: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+/* Hero Search Form */
+.rr-hero-search-box {
+  width: 100%;
+  max-width: 640px;
+  display: flex;
+  align-items: center;
+  background: #FFFFFF;
+  border: 1.5px solid #E5E7EB;
+  border-radius: 9999px;
+  padding: 6px 8px 6px 20px;
+  box-shadow: 0 8px 30px rgba(0, 0, 0, 0.06);
+  margin-bottom: 48px;
+  transition: border-color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.rr-hero-search-box:focus-within {
+  border-color: #4A90D9;
+  box-shadow: 0 8px 30px rgba(74, 144, 217, 0.12);
+}
+
+[data-theme="dark"] .rr-hero-search-box {
+  background: #1E293B;
+  border-color: #334155;
+}
+
+.rr-hero-search-input {
+  flex: 1;
+  font-size: 15px;
+  border: none;
+  outline: none;
+  background: transparent;
+  color: #1A1A1A;
+}
+
+[data-theme="dark"] .rr-hero-search-input {
+  color: #FFFFFF;
+}
+
+.rr-hero-search-btn {
+  padding: 10px 24px;
+  border-radius: 9999px;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  font-size: 14px;
+  font-weight: 600;
+  border: none;
+  cursor: pointer;
+  transition: background 0.15s ease;
+}
+
+.rr-hero-search-btn:hover {
+  background: #333333;
+}
+
+[data-brand="researchsathi"] .rr-hero-search-btn {
+  background: #E8432A;
+}
+
+/* Hero Headings */
+.rr-hero-heading {
+  font-size: clamp(38px, 6vw, 68px);
+  font-weight: 800;
+  letter-spacing: -1.5px;
+  line-height: 1.08;
+  margin-bottom: 20px;
+  color: #1A1A1A;
+}
+
+[data-theme="dark"] .rr-hero-heading {
+  color: #FFFFFF;
+}
+
+.rr-hero-heading-highlight {
+  background: #EFEFEF;
+  padding: 0 8px;
+  border-radius: 4px;
+  display: inline-block;
+}
+
+[data-theme="dark"] .rr-hero-heading-highlight {
+  background: #334155;
+}
+
+.rr-hero-subtext {
+  font-size: clamp(16px, 2vw, 19px);
+  line-height: 1.55;
+  color: #555555;
+  max-width: 660px;
+  margin: 0 auto 32px auto;
+}
+
+[data-theme="dark"] .rr-hero-subtext {
+  color: #94A3B8;
+}
+
+.rr-hero-cta {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 14px 34px;
+  border-radius: 9999px;
+  background: #1A1A1A;
+  color: #FFFFFF;
+  font-size: 16px;
+  font-weight: 700;
+  text-decoration: none;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.18);
+  transition: all 0.2s ease;
+}
+
+.rr-hero-cta:hover {
+  transform: translateY(-2px);
+  box-shadow: 0 10px 28px rgba(0, 0, 0, 0.24);
+}
+
+[data-brand="researchsathi"] .rr-hero-cta {
+  background: #E8432A;
+  box-shadow: 0 6px 20px rgba(232, 67, 42, 0.3);
+}
+
+/* --- Hero Interactive Preview Box --- */
+.rr-hero-preview-wrapper {
+  width: 100%;
+  max-width: 1020px;
+  margin: 40px auto 0 auto;
+  border-radius: 14px;
+  border: 1px solid #E5E7EB;
+  background: #525252;
+  box-shadow: 0 20px 60px rgba(0, 0, 0, 0.12);
+  overflow: hidden;
+  position: relative;
+  min-height: 440px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+/* --- University Trust Logo Strip --- */
+.rr-trust-section {
+  padding: 56px 24px;
+  background: #FAFAFA;
+  border-top: 1px solid #F0F0F0;
+  border-bottom: 1px solid #F0F0F0;
+  text-align: center;
+}
+
+[data-theme="dark"] .rr-trust-section {
+  background: #0E1424;
+  border-color: #1E293B;
+}
+
+.rr-trust-title {
+  font-size: 14px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.8px;
+  color: #888888;
+  margin-bottom: 28px;
+}
+
+.rr-trust-grid {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 36px;
+  flex-wrap: wrap;
+  max-width: 1000px;
+  margin: 0 auto;
+}
+
+.rr-trust-item {
+  font-size: 15px;
+  font-weight: 700;
+  color: #666666;
+  letter-spacing: -0.2px;
+}
+
+[data-theme="dark"] .rr-trust-item {
+  color: #CBD5E1;
+}
+
+/* --- Feature Modules (Turn one paper into a map of ideas) --- */
+.rr-features-container {
+  max-width: 1140px;
+  margin: 80px auto;
+  padding: 0 24px;
+  display: flex;
+  flex-direction: column;
+  gap: 80px;
+}
+
+.rr-feature-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: center;
+  gap: 60px;
+}
+
+@media (max-width: 860px) {
+  .rr-feature-row {
+    grid-template-columns: 1fr;
+    gap: 32px;
+  }
+}
+
+.rr-feature-heading {
+  font-size: clamp(28px, 4vw, 42px);
+  font-weight: 800;
+  letter-spacing: -1px;
+  line-height: 1.15;
+  margin-bottom: 18px;
+  color: #1A1A1A;
+}
+
+[data-theme="dark"] .rr-feature-heading {
+  color: #FFFFFF;
+}
+
+.rr-feature-body {
+  font-size: 16px;
+  line-height: 1.65;
+  color: #555555;
+  margin-bottom: 28px;
+}
+
+[data-theme="dark"] .rr-feature-body {
+  color: #94A3B8;
+}
+
+.rr-feature-mockup {
+  border-radius: 12px;
+  background: #F4F4F4;
+  border: 1px solid #E5E7EB;
+  padding: 32px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  min-height: 320px;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.04);
+}
+
+[data-theme="dark"] .rr-feature-mockup {
+  background: #1E293B;
+  border-color: #334155;
+}
+
+/* --- Footer --- */
+.rr-landing-footer {
+  background: #FFFFFF;
+  border-top: 1px solid #E5E7EB;
+  padding: 48px 24px;
+  margin-top: 80px;
+}
+
+[data-theme="dark"] .rr-landing-footer {
+  background: #0B0F19;
+  border-color: #1E293B;
+}
+
+.rr-footer-inner {
+  max-width: 1140px;
+  margin: 0 auto;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 20px;
+}

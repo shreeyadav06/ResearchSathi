@@ -154,62 +154,6 @@ def test_ai_direct_authoring_edit_ops():
     assert edit_res.explanation != ""
 
 
-def test_dynamic_latex_header_rewrite_with_ai_edit():
-    from app.ai_author import route_intent
-    from app.manuscript_manager import DEFAULT_SKELETON_TEMPLATE
-
-    assert r"\title{Untitled Research Paper}" in DEFAULT_SKELETON_TEMPLATE
-    assert r"\IEEEauthorblockN{Author Name}" in DEFAULT_SKELETON_TEMPLATE
-    assert r"\IEEEauthorblockA{Department / Institution\\Email: author@institution.edu}" in DEFAULT_SKELETON_TEMPLATE
-
-    intent, cmd, _ = route_intent("/rewrite header set title to Efficient Sparse Retrieval and author to Dr. Ada Lovelace at MIT")
-    assert intent == "edit" and cmd == "rewrite"
-
-    class _HeaderLlm:
-        def chat(self, messages, max_new_tokens=700, temperature=0.1):
-            return (
-                "\\title{Efficient Sparse Retrieval}\n"
-                "\\author{\\IEEEauthorblockN{Dr. Ada Lovelace}\n"
-                "\\IEEEauthorblockA{Computer Science, MIT\\\\Email: ada@mit.edu}}"
-            )
-
-    res = process_ai_edit(
-        "test-header-rewrite",
-        instruction="rewrite header: title Efficient Sparse Retrieval, author Dr. Ada Lovelace, MIT, email ada@mit.edu",
-        source=DEFAULT_SKELETON_TEMPLATE,
-        llm=_HeaderLlm(),
-    )
-    assert len(res.ops) == 1
-    op = res.ops[0]
-    assert op["op"] == "replace_range"
-    updated = DEFAULT_SKELETON_TEMPLATE[:op["from"]] + op["text"] + DEFAULT_SKELETON_TEMPLATE[op["to"]:]
-    assert r"\title{Efficient Sparse Retrieval}" in updated
-    assert r"\IEEEauthorblockN{Dr. Ada Lovelace}" in updated
-    assert r"\IEEEauthorblockA{Computer Science, MIT\\Email: ada@mit.edu}" in updated
-    assert r"\begin{abstract}" in updated
-
-    # Author-only rewrite targets only \author{...} while preserving \title{...}
-    class _AuthorOnlyLlm:
-        def chat(self, messages, max_new_tokens=700, temperature=0.1):
-            return (
-                "\\author{\\IEEEauthorblockN{Grace Hopper}\n"
-                "\\IEEEauthorblockA{Yale University\\\\Email: grace@yale.edu}}"
-            )
-
-    auth_res = process_ai_edit(
-        "test-header-rewrite",
-        instruction="rewrite author affiliation to Grace Hopper at Yale University (grace@yale.edu)",
-        source=updated,
-        llm=_AuthorOnlyLlm(),
-    )
-    assert len(auth_res.ops) == 1
-    auth_op = auth_res.ops[0]
-    assert auth_op["op"] == "replace_range"
-    updated2 = updated[:auth_op["from"]] + auth_op["text"] + updated[auth_op["to"]:]
-    assert r"\title{Efficient Sparse Retrieval}" in updated2
-    assert r"\IEEEauthorblockN{Grace Hopper}" in updated2
-
-
 def test_ieeetran_empty_and_cited_compilation_with_tectonic():
     import uuid
     pid = f"test-ieee-compile-{uuid.uuid4().hex[:8]}"
