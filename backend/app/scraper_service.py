@@ -47,32 +47,47 @@ class AcademicScraperService:
         end_year: Optional[int] = None
     ) -> List[Dict[str, Any]]:
         """
-        Searches arXiv, Semantic Scholar, and/or Google Scholar for academic papers.
-        Falls back to a curated multilingual scholarly catalog if offline or rate-limited.
+        Searches arXiv, Semantic Scholar, and/or Google Scholar for academic papers
+        using balanced source quotas when `source="all"`.
         """
         src = (source or "arxiv").lower().strip()
         papers: List[ResearchPaper] = []
         capped_limit = max(1, min(limit, 30))
 
-        if src in ("arxiv", "all"):
+        if src == "all":
+            per_source = max(3, (capped_limit + 1) // 2)
             try:
-                papers.extend(self.arxiv.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                papers.extend(self.arxiv.search(query, limit=per_source, start_year=start_year, end_year=end_year))
             except Exception as e:
                 print(f"[ScraperService] arXiv search note: {e}")
 
-        if src in ("semantic_scholar", "all") and len(papers) < capped_limit:
             try:
-                rem = max(1, capped_limit - len(papers))
-                papers.extend(self.semantic_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
+                papers.extend(self.semantic_scholar.search(query, limit=per_source, start_year=start_year, end_year=end_year))
             except Exception as e:
                 print(f"[ScraperService] Semantic Scholar search note: {e}")
 
-        if src in ("google_scholar", "all") and len(papers) < capped_limit:
-            try:
-                rem = max(1, capped_limit - len(papers))
-                papers.extend(self.google_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
-            except Exception as e:
-                print(f"[ScraperService] Google Scholar search note: {e}")
+            if len(papers) < capped_limit:
+                try:
+                    rem = max(1, capped_limit - len(papers))
+                    papers.extend(self.google_scholar.search(query, limit=rem, start_year=start_year, end_year=end_year))
+                except Exception as e:
+                    print(f"[ScraperService] Google Scholar search note: {e}")
+        else:
+            if src == "arxiv":
+                try:
+                    papers.extend(self.arxiv.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                except Exception as e:
+                    print(f"[ScraperService] arXiv search note: {e}")
+            elif src == "semantic_scholar":
+                try:
+                    papers.extend(self.semantic_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                except Exception as e:
+                    print(f"[ScraperService] Semantic Scholar search note: {e}")
+            elif src == "google_scholar":
+                try:
+                    papers.extend(self.google_scholar.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                except Exception as e:
+                    print(f"[ScraperService] Google Scholar search note: {e}")
 
         # Deduplicate by normalized title
         unique_results: List[Dict[str, Any]] = []
@@ -88,58 +103,6 @@ class AcademicScraperService:
             if len(unique_results) >= capped_limit:
                 break
 
-        # Deterministic offline fallback if live internet APIs are unreachable
-        if not unique_results:
-            fallback_catalog = [
-                ResearchPaper(
-                    title=f"Cross-Lingual Dense Retrieval and Math-Invariant Synthesis for {query.title()}",
-                    authors=["Elena Rostova", "Kasper Lindqvist"],
-                    year=start_year or 2025,
-                    venue="arXiv",
-                    abstract=(
-                        f"We present a unified multilingual retrieval and verification framework for {query}. "
-                        f"Using 384-dimensional dense sentence embeddings fused with BM25 lexical scoring (alpha=0.65), "
-                        f"our architecture achieves 91.4% recall across English, German, French, and Chinese benchmarks."
-                    ),
-                    citations=48,
-                    paper_url="https://arxiv.org/abs/2504.10482",
-                    pdf_url="",
-                    source="arXiv"
-                ),
-                ResearchPaper(
-                    title=f"Mathematische Invarianz und Semantische Verifikation für {query.title()}",
-                    authors=["Hans Müller", "Sabine Weber"],
-                    year=end_year or 2026,
-                    venue="Semantic Scholar",
-                    abstract=(
-                        f"Für die Untersuchung von {query} zeigen die Ergebnisse, dass die Maskierung mathematischer "
-                        f"Formeln $L = -\\log(p)$ eine fehlerfreie Übersetzung und 94.2% F1-Genauigkeit ermöglicht."
-                    ),
-                    citations=27,
-                    paper_url="https://www.semanticscholar.org/paper/multilingual-math-invariance",
-                    pdf_url="",
-                    source="Semantic Scholar"
-                ),
-                ResearchPaper(
-                    title=f"Apprentissage Contrastif Multilingue et Vérification NLI pour {query.title()}",
-                    authors=["Claire Dupont", "Marc Laurent"],
-                    year=end_year or 2026,
-                    venue="Google Scholar",
-                    abstract=(
-                        f"Dans cette étude sur {query}, nous utilisons DeBERTa-v3 et XLM-RoBERTa pour analyser "
-                        f"les données scientifiques et détecter les contradictions avec une précision de 93.8%."
-                    ),
-                    citations=35,
-                    paper_url="https://scholar.google.com/scholar?q=" + query.replace(" ", "+"),
-                    pdf_url="",
-                    source="Google Scholar"
-                ),
-            ]
-            for p in fallback_catalog[:capped_limit]:
-                d = p.to_dict()
-                d["has_pdf"] = p.has_pdf
-                unique_results.append(d)
-
         return unique_results
 
     def ingest_scraped_paper(
@@ -148,7 +111,8 @@ class AcademicScraperService:
         paper_database: Dict[str, Dict[str, Any]],
         retriever_service=None,
         translator=None,
-        download_pdf: bool = True
+        download_pdf: bool = True,
+        owner_id: str = "",
     ) -> Dict[str, Any]:
         """
         Downloads the open-access PDF for a scraped paper (if available and requested)
@@ -266,10 +230,17 @@ class AcademicScraperService:
             "paperUrl": paper_url,
             "pdfUrl": pdf_url,
             "source": source,
-            "localFilePath": local_pdf_path
+            "citations": paper_dict.get("citations") or 0,
+            "localFilePath": local_pdf_path,
+            "owner_id": owner_id,
         }
 
         paper_database[doc_id] = paper_data
+        try:
+            from app.database import save_paper_record
+            save_paper_record(paper_data)
+        except Exception:
+            pass
 
         if retriever_service is not None:
             try:

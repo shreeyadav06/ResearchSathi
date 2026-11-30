@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useRef, useEffect } from "react";
+import { useRouter } from "next/navigation";
 import {
   X,
   Send,
@@ -15,7 +16,9 @@ import {
   HelpCircle,
   Search,
   Scale,
+  FileCode2,
 } from "lucide-react";
+import { sectionsToLatex } from "@/utils/latexSync";
 import { PandaMascot } from "@/components/common/PandaMascot";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
@@ -43,6 +46,11 @@ interface ChatMessage {
     neutral: number;
     contradicted: number;
   };
+  draftManuscript?: {
+    title: string;
+    abstract: string;
+    sections: Array<{ title: string; content: string }>;
+  };
 }
 
 interface ChatbotDrawerProps {
@@ -60,6 +68,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   sessionId = "default-session",
   widthPx,
 }) => {
+  const router = useRouter();
   const { addToReadingList, openReadingList } = useWorkspace();
   const [messages, setMessages] = useState<ChatMessage[]>([
     {
@@ -81,11 +90,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   }, [messages, isOpen]);
 
   useEffect(() => {
-    if (!sessionId || sessionId === "default-session") return;
+    const activeUser = getStoredUser();
+    const effectiveSid =
+      sessionId === "default-session" && activeUser?.id
+        ? `default-${activeUser.id.replace(/[^a-zA-Z0-9_-]/g, "")}`
+        : sessionId;
+    if (!effectiveSid) return;
     let active = true;
     syncAuthHeadersAsync()
       .then((headers) =>
-        fetch(`/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
+        fetch(`/api/chat/sessions/${encodeURIComponent(effectiveSid)}`, {
           headers,
           credentials: "include",
         })
@@ -149,6 +163,22 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           documentId: activePaper?.id || "all",
           sessionId: effectiveSessionId,
           mode: "qa",
+          documentContext: activePaper
+            ? {
+                id: activePaper.id,
+                title: activePaper.title,
+                author: Array.isArray(activePaper.authors)
+                  ? activePaper.authors.map((a: any) => a?.name || a).filter(Boolean).join(", ")
+                  : activePaper.author || "",
+                year: activePaper.year,
+                doi: activePaper.doi,
+                abstract: activePaper.abstract,
+                pdfUrl: activePaper.pdfUrl,
+                paperUrl: activePaper.paperUrl,
+                affiliation: activePaper.venue,
+                sections: activePaper.sections || undefined,
+              }
+            : undefined,
         }),
       });
 
@@ -248,6 +278,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             bbox: c.bbox,
           })),
           verificationSummary: data.verificationSummary,
+          draftManuscript: data.draftManuscript,
         };
         setMessages((prev) => [...prev, aiMsg]);
       } else {
@@ -289,9 +320,11 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
 
         <button
+          type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-lg hover:bg-gray-200 text-gray-400 hover:text-gray-700 flex items-center justify-center transition-colors"
+          className="w-7 h-7 rounded-lg hover:bg-gray-200 text-gray-500 hover:text-gray-700 flex items-center justify-center transition-colors"
           title="Close Copilot"
+          aria-label="Close Copilot"
         >
           <X size={16} />
         </button>
@@ -370,6 +403,41 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   </div>
                 </div>
               )}
+
+              {/* Open Synthesized Research Paper in Overleaf IDE */}
+              {m.draftManuscript && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    const pid = sessionStorage.getItem("rs_active_project_id") || "manuscript";
+                    const latex = sectionsToLatex(
+                      m.draftManuscript!.title,
+                      m.draftManuscript!.abstract,
+                      (m.draftManuscript!.sections || []).map((s) => ({
+                        title: s.title,
+                        content: s.content,
+                      }))
+                    );
+                    try {
+                      localStorage.setItem(
+                        `rs_manuscript_${pid}`,
+                        JSON.stringify({
+                          projectId: pid,
+                          source: latex,
+                          bib: "",
+                          version: 1,
+                          updatedAt: new Date().toISOString(),
+                        })
+                      );
+                    } catch {}
+                    router.push("/split-academic-workspace");
+                  }}
+                  className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold transition-colors"
+                >
+                  <FileCode2 size={12} />
+                  <span>Load Paper in Overleaf IDE</span>
+                </button>
+              )}
             </div>
 
             {/* Message Footer / Copy */}
@@ -408,25 +476,28 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       {/* 4. Quick Suggestion Prompt Chips */}
       <div className="px-3 py-2 border-t border-gray-100 flex items-center gap-1.5 overflow-x-auto no-scrollbar bg-stone-50/40 shrink-0">
         <button
-          onClick={() => handleSendMessage("Summarize key findings and empirical methodology")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          type="button"
+          onClick={() => handleSendMessage("Summarize key findings and empirical methodology of this paper")}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
           <FileText size={11} />
           <span>Summarize</span>
         </button>
         <button
-          onClick={() => handleSendMessage("What are the main research limitations discussed?")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          type="button"
+          onClick={() => handleSendMessage(`Scrape 5 papers from arxiv since 2023 on ${activePaper?.title?.slice(0, 60) || "multilingual retrieval"}`)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
           <Search size={11} />
-          <span>Limitations</span>
+          <span>Scrape Papers</span>
         </button>
         <button
-          onClick={() => handleSendMessage("Compare this work with foundational attention architectures")}
-          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-600 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
+          type="button"
+          onClick={() => handleSendMessage(`Write a research paper on ${activePaper?.title?.slice(0, 60) || "our indexed reference literature"}`)}
+          className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] text-gray-700 hover:border-teal-400 hover:text-teal-700 whitespace-nowrap shadow-2xs transition-colors shrink-0"
         >
-          <Scale size={11} />
-          <span>Compare</span>
+          <FileCode2 size={11} />
+          <span>Write Paper</span>
         </button>
       </div>
 
@@ -443,14 +514,16 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             type="text"
             value={input}
             onChange={(e) => setInput(e.target.value)}
+            aria-label="Ask ResearchSathi Copilot"
             placeholder={activePaper ? `Ask about "${activePaper.title.slice(0, 24)}..."` : "Ask Copilot anything..."}
-            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-400 focus:outline-none focus:ring-1.5 focus:ring-teal-500 focus:bg-white transition-all"
+            className="flex-1 px-3 py-2 bg-gray-50 border border-gray-200 rounded-xl text-xs text-gray-800 placeholder-gray-500 focus:outline-none focus:ring-1.5 focus:ring-teal-500 focus:bg-white transition-all"
           />
           <button
             type="submit"
             disabled={!input.trim() || isLoading}
-            className="w-8 h-8 rounded-xl bg-teal-600 hover:bg-teal-700 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 shadow-xs"
+            className="w-8 h-8 rounded-xl bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 shadow-xs"
             title="Send query"
+            aria-label="Send query"
           >
             <Send size={14} />
           </button>

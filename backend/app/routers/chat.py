@@ -4,7 +4,9 @@ ResearchSathi - Chat Sessions, Conversational Memory and Query Router.
 
 import time
 import re
+import uuid
 import logging
+import httpx
 from typing import Dict, Any, Optional, List
 
 logger = logging.getLogger("researchsathi.chat")
@@ -30,6 +32,7 @@ from app.ai_author import (
     _RECOMMEND_RE,
     _MY_PAPERS_QUESTION_RE,
     extract_recommendation_topic,
+    extract_scrape_params,
     format_paper_recommendations
 )
 _DOWNLOAD_RE = re.compile(
@@ -85,7 +88,7 @@ def get_sessions(
 @router.post("/api/chat/sessions")
 def create_new_session(payload: CreateSessionRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Creates a new tracking session scoped to project and user."""
-    sess_id = f"sess-{int(time.time() * 1000)}"
+    sess_id = f"sess-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
     user_id = str(user.get("uid") or "")
     new_sess = create_session(
         session_id=sess_id,
@@ -173,7 +176,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     else:
         create_session(session_id, clean_query[:40] or "Research Discussion", payload.documentId or "doc-draft", payload.mode or "qa", user_id=user_uid)
     current_time = time.strftime("%I:%M %p").lstrip("0")
-    user_msg_id = f"msg-usr-{int(time.time() * 1000)}"
+    user_msg_id = f"msg-usr-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
     active_mode = (payload.mode or "qa").lower()
 
     q_lower = clean_query.lower()
@@ -195,77 +198,24 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         user_id=user_uid,
     )
 
-    state.memory_manager.index_turn(
-        session_id=session_id,
-        message_id=user_msg_id,
-        sender="user",
-        turn_index=1,
-        text=clean_query,
-        timestamp=current_time
-    )
-
-    recent_dialogue, recalled_memories = state.memory_manager.retrieve_context(
-        session_id=session_id,
-        query=clean_query,
-        recent_window_size=4,
-        top_k_semantic=3
-    )
-    conv_memory_prompt = state.memory_manager.format_prompt_memory(recent_dialogue, recalled_memories)
-
     draft_manuscript: Optional[Dict[str, Any]] = None
     result: Optional[Dict[str, Any]] = None
     retrieved_chunks: List[Dict[str, Any]] = []
+    recalled_memories: List[Dict[str, Any]] = []
+    conv_memory_prompt = ""
+
+    is_explicit_scrape = bool(_RECOMMEND_RE.search(clean_query))
+    is_download = bool(_DOWNLOAD_RE.search(clean_query))
+    is_next = bool(_NEXT_PAPERS_RE.search(clean_query))
 
     llm = state.get_llm_service()
-    if llm is None:
+    if is_greeting:
         result = {
-            "text": NO_GEMINI_API_MESSAGE,
-            "citations": [],
-            "model": "gemini-unconfigured",
-        }
-    elif is_greeting:
-        result = {
-            "text": "Hello! I am your **ResearchSathi Copilot**. Ask a scholarly question, request literature synthesis, or select an indexed paper to explore citations.",
+            "text": "Hello! I am your **ResearchSathi Copilot**. Ask a scholarly question about your reference papers, request literature synthesis or paper scraping, or ask me to draft a research paper.",
             "citations": [],
             "model": payload.model,
         }
-    elif is_paper_writing_request and state.synthesize_multilingual_research_paper is not None:
-        ref_papers = state.get_reference_papers()
-        retrieved_chunks = state.retrieve_corpus_evidence(
-            query=clean_query,
-            top_k=max(4, len(ref_papers) * 2),
-            document_id="all",
-            exclude_draft=True
-        )
-
-        draft_manuscript = state.synthesize_multilingual_research_paper(
-            topic=clean_query,
-            reference_papers=ref_papers,
-            retrieved_contexts=retrieved_chunks,
-            generator_service=llm,
-            style="ieee",
-            instructions=clean_query
-        )
-
-        state.PAPER_DATABASE["doc-draft"] = {
-            "id": "doc-draft",
-            "title": draft_manuscript["title"],
-            "author": "Manuscript Draft (Author)",
-            "affiliation": "Active Research Workspace",
-            "doi": "draft/local-workspace",
-            "totalPages": max(1, len(draft_manuscript["sections"])),
-            "abstract": draft_manuscript["abstract"],
-            "sections": draft_manuscript["sections"],
-            "languages": ["EN"],
-            "isDraft": True
-        }
-
-        result = {
-            "text": str(draft_manuscript.get("markdown", "")),
-            "citations": list(draft_manuscript.get("citations", [])),
-            "model": payload.model
-        }
-    elif _DOWNLOAD_RE.search(clean_query):
+    elif is_download:
         # --- Multi-paper download: collect ALL numbers from the query ---
         # Supports: "download 1,2,3"  "download 1 and 3"  "download papers 2 3 5"
         cached_papers = _SESSION_SEARCH_STATE.get(session_id, {}).get("papers", [])
@@ -301,7 +251,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                         paper_database=state.PAPER_DATABASE,
                         retriever_service=state.retriever_service,
                         translator=state.translator_service,
-                        download_pdf=True
+                        download_pdf=True,
+                        owner_id=user_uid,
                     )
                     doc_id = ingested.get("id")
                     total_pages = ingested.get("totalPages", 1)
@@ -321,9 +272,9 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                         "year": ingested.get("year", 2026),
                         "venue": ingested.get("affiliation", "arXiv"),
                         "doi": ingested.get("doi", ""),
-                        "citationCount": 50,
-                        "referenceCount": 20,
-                        "similarCount": 80,
+                        "citationCount": int(ingested.get("citations") or candidate.get("citations") or 0),
+                        "referenceCount": 0,
+                        "similarCount": 0,
                         "abstract": ingested.get("abstract", ""),
                         "pdfUrl": pdf_endpoint,
                         "originalPdfUrl": ingested.get("pdfUrl", ""),
@@ -427,7 +378,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     flags=re.IGNORECASE
                 ).strip(' ?.!,')
                 if not clean_topic or len(clean_topic) < 3:
-                    clean_topic = target_paper.get("title") if target_paper else "deep learning foundation models"
+                    raw_title = target_paper.get("title") if isinstance(target_paper, dict) else None
+                    clean_topic = raw_title if isinstance(raw_title, str) and raw_title.strip() else "deep learning foundation models"
                 scraped_candidates = state.scraper_bot_service.search_papers(query=clean_topic, source="all", limit=5)
                 for c in scraped_candidates:
                     if c.get("pdf_url") or c.get("has_pdf"):
@@ -437,78 +389,81 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     target_paper = scraped_candidates[0]
 
             if not target_paper:
-                target_paper = {
-                    "title": f"Academic Paper on {clean_query}",
-                    "authors": ["Scholarly Author"],
-                    "year": 2026,
-                    "venue": "arXiv",
-                    "abstract": f"Research literature regarding {clean_query}.",
-                    "pdf_url": "",
-                    "source": "arXiv"
+                result = {
+                    "text": f"No downloadable paper matched **\"{clean_query}\"**. Run a paper search or scrape command first, then reply `download 1`.",
+                    "citations": [],
+                    "model": "ResearchSathi-Copilot-Scraper",
                 }
-
-            ingested = state.scraper_bot_service.ingest_scraped_paper(
-                paper_dict=target_paper,
-                paper_database=state.PAPER_DATABASE,
-                retriever_service=state.retriever_service,
-                translator=state.translator_service,
-                download_pdf=True
-            )
-            doc_id = ingested.get("id")
-            total_pages = ingested.get("totalPages", 1)
-            pdf_endpoint = f"/api/scraper/pdf/{doc_id}" if ingested.get("localFilePath") else (ingested.get("pdfUrl") or "")
-            auth_raw = ingested.get("author") or ingested.get("authors") or "Scholarly Author"
-            if isinstance(auth_raw, list):
-                auth_str = ", ".join(str(a) for a in auth_raw if a)
-                auth_obj_list = [{"name": str(a)} for a in auth_raw if a]
             else:
-                auth_str = str(auth_raw)
-                auth_obj_list = [{"name": a.strip()} for a in auth_str.split(",") if a.strip()]
+                ingested = state.scraper_bot_service.ingest_scraped_paper(
+                    paper_dict=target_paper,
+                    paper_database=state.PAPER_DATABASE,
+                    retriever_service=state.retriever_service,
+                    translator=state.translator_service,
+                    download_pdf=True,
+                    owner_id=user_uid,
+                )
+                doc_id = ingested.get("id")
+                total_pages = ingested.get("totalPages", 1)
+                has_local = bool(ingested.get("localFilePath"))
+                pdf_endpoint = f"/api/scraper/pdf/{doc_id}" if has_local else (ingested.get("pdfUrl") or "")
+                auth_raw = ingested.get("author") or ingested.get("authors") or "Scholarly Author"
+                if isinstance(auth_raw, list):
+                    auth_str = ", ".join(str(a) for a in auth_raw if a)
+                    auth_obj_list = [{"name": str(a)} for a in auth_raw if a]
+                else:
+                    auth_str = str(auth_raw)
+                    auth_obj_list = [{"name": a.strip()} for a in auth_str.split(",") if a.strip()]
 
-            result = {
-                "text": (
-                    f"**Downloaded PDF & Added to Reading List**\n\n"
-                    f"**{ingested.get('title')}**\n"
-                    f"*Authors*: {auth_str}\n"
-                    f"*Venue*: {ingested.get('affiliation') or 'arXiv'}\n"
-                    f"*Structure*: {total_pages} page(s) extracted & indexed\n\n"
-                    f"The full PDF has been downloaded locally and routed directly into your **Reading List** on the left panel!"
-                ),
-                "citations": [{
-                    "id": 1,
-                    "documentId": doc_id,
-                    "paperId": doc_id,
-                    "paperTitle": ingested.get("title"),
-                    "authors": auth_str,
-                    "year": ingested.get("year", 2026),
-                    "doi": ingested.get("doi", ""),
-                    "language": "EN",
-                    "text": f"PDF ready in Reading List ({total_pages} pages).",
-                    "page": 1,
-                    "section": "READING_LIST",
-                    "score": 1.0
-                }],
-                "model": "ResearchSathi-Copilot-Scraper",
-                "action": "add_to_reading_list",
-                "downloadedPaper": {
-                    "id": doc_id,
-                    "title": ingested.get("title"),
-                    "authors": auth_obj_list or [{"name": "Scholarly Author"}],
-                    "year": ingested.get("year", 2026),
-                    "venue": ingested.get("affiliation", "arXiv"),
-                    "doi": ingested.get("doi", ""),
-                    "citationCount": 50,
-                    "referenceCount": 20,
-                    "similarCount": 80,
-                    "abstract": ingested.get("abstract", ""),
-                    "pdfUrl": pdf_endpoint,
-                    "originalPdfUrl": ingested.get("pdfUrl", ""),
-                    "paperUrl": ingested.get("paperUrl", ""),
-                    "isOpenAccess": True,
-                    "localFilePath": ingested.get("localFilePath", ""),
+                status_note = (
+                    "The full PDF has been downloaded locally and added to your **Reading List**."
+                    if has_local
+                    else "Metadata and abstract were indexed into your **Reading List** (direct open-access PDF download was unavailable)."
+                )
+                result = {
+                    "text": (
+                        f"**{'Downloaded PDF & ' if has_local else ''}Added to Reading List**\n\n"
+                        f"**{ingested.get('title')}**\n"
+                        f"*Authors*: {auth_str}\n"
+                        f"*Venue*: {ingested.get('affiliation') or 'arXiv'}\n"
+                        f"*Structure*: {total_pages} page(s) extracted & indexed\n\n"
+                        f"{status_note}"
+                    ),
+                    "citations": [{
+                        "id": 1,
+                        "documentId": doc_id,
+                        "paperId": doc_id,
+                        "paperTitle": ingested.get("title"),
+                        "authors": auth_str,
+                        "year": ingested.get("year", 2026),
+                        "doi": ingested.get("doi", ""),
+                        "language": "EN",
+                        "text": f"Paper ready in Reading List ({total_pages} pages).",
+                        "page": 1,
+                        "section": "READING_LIST",
+                        "score": 1.0
+                    }],
+                    "model": "ResearchSathi-Copilot-Scraper",
+                    "action": "add_to_reading_list",
+                    "downloadedPaper": {
+                        "id": doc_id,
+                        "title": ingested.get("title"),
+                        "authors": auth_obj_list or [{"name": "Scholarly Author"}],
+                        "year": ingested.get("year", 2026),
+                        "venue": ingested.get("affiliation", "arXiv"),
+                        "doi": ingested.get("doi", ""),
+                        "citationCount": int(raw_cit) if isinstance(raw_cit := (ingested.get("citations") or target_paper.get("citations") or 0), (int, float, str)) else 0,
+                        "referenceCount": 0,
+                        "similarCount": 0,
+                        "abstract": ingested.get("abstract", ""),
+                        "pdfUrl": pdf_endpoint,
+                        "originalPdfUrl": ingested.get("pdfUrl", ""),
+                        "paperUrl": ingested.get("paperUrl", ""),
+                        "isOpenAccess": bool(has_local or pdf_endpoint),
+                        "localFilePath": ingested.get("localFilePath", ""),
+                    }
                 }
-            }
-    elif _NEXT_PAPERS_RE.search(clean_query):
+    elif is_next:
         prev = _SESSION_SEARCH_STATE.get(session_id)
         if not prev or not prev.get("topic"):
             result = {
@@ -564,21 +519,9 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     "citations": cits,
                     "model": "AcademicScraperBot"
                 }
-    elif (
-        _RECOMMEND_RE.search(clean_query)
-        or (
-            not _MY_PAPERS_QUESTION_RE.search(clean_query)
-            and not _QA_QUESTION_START_RE.search(clean_query)
-            and (
-                len(clean_query.split()) <= 8
-                or (
-                    payload.documentId in ("all", "doc-draft", None, "")
-                    and len(state.get_reference_papers()) == 0
-                )
-            )
-        )
-    ):
-        topic = extract_recommendation_topic(clean_query) if _RECOMMEND_RE.search(clean_query) else clean_query.strip(" ?.!")
+    elif is_explicit_scrape:
+        params = extract_scrape_params(clean_query)
+        topic = params["topic"]
         if topic.lower() in ("this", "this paper", "it", "the paper", "current paper", "active paper") or len(topic) < 2:
             ctx = payload.documentContext if isinstance(payload.documentContext, dict) else {}
             active_title = ctx.get("title") or (
@@ -588,15 +531,25 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             )
             if active_title:
                 topic = str(active_title).strip()
-        all_papers = state.scraper_bot_service.search_papers(query=topic, source="all", limit=15)
-        page_papers = all_papers[:_PAGE_SIZE]
+        all_papers = state.scraper_bot_service.search_papers(
+            query=topic,
+            source=params["source"],
+            limit=max(10, params["limit"]),
+            start_year=params["start_year"],
+            end_year=params["end_year"],
+        )
+        page_size = params["limit"]
+        page_papers = all_papers[:page_size]
         _SESSION_SEARCH_STATE[session_id] = {
             "topic": topic,
             "offset": 0,
             "papers": all_papers,
         }
-        has_more = len(all_papers) > _PAGE_SIZE
-        rec_text = format_paper_recommendations(
+        has_more = len(all_papers) > page_size
+        meta_hdr = f"*Scrape Parameters:* Topic=\"{topic}\" | Source={params['source']} | Limit={page_size}" + (
+            f" | Years={params['start_year']}-{params['end_year'] or 'present'}" if params["start_year"] else ""
+        )
+        rec_text = f"{meta_hdr}\n\n" + format_paper_recommendations(
             topic,
             page_papers,
             start_index=1,
@@ -623,11 +576,75 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             "citations": cits,
             "model": "AcademicScraperBot"
         }
+    elif llm is None:
+        result = {
+            "text": NO_GEMINI_API_MESSAGE,
+            "citations": [],
+            "model": "gemini-unconfigured",
+        }
+    elif is_paper_writing_request and state.synthesize_multilingual_research_paper is not None:
+        ref_papers = state.get_reference_papers(owner_id=user_uid)
+        retrieved_chunks = state.retrieve_corpus_evidence(
+            query=clean_query,
+            top_k=max(4, len(ref_papers) * 2),
+            document_id="all",
+            exclude_draft=True,
+            owner_id=user_uid,
+        )
+
+        draft_manuscript = state.synthesize_multilingual_research_paper(
+            topic=clean_query,
+            reference_papers=ref_papers,
+            retrieved_contexts=retrieved_chunks,
+            generator_service=llm,
+            style="ieee",
+            instructions=clean_query
+        )
+
+        draft_id = f"doc-draft-{sanitize_identifier(user_uid)}" if user_uid else "doc-draft"
+        state.PAPER_DATABASE[draft_id] = {
+            "id": draft_id,
+            "title": draft_manuscript["title"],
+            "author": "Manuscript Draft (Author)",
+            "affiliation": "Active Research Workspace",
+            "doi": "draft/local-workspace",
+            "totalPages": max(1, len(draft_manuscript["sections"])),
+            "abstract": draft_manuscript["abstract"],
+            "sections": draft_manuscript["sections"],
+            "languages": ["EN"],
+            "isDraft": True,
+            "owner_id": user_uid,
+        }
+
+        result = {
+            "text": str(draft_manuscript.get("markdown", "")),
+            "citations": list(draft_manuscript.get("citations", [])),
+            "model": payload.model
+        }
     else:
+        state.memory_manager.index_turn(
+            session_id=session_id,
+            message_id=user_msg_id,
+            sender="user",
+            turn_index=1,
+            text=clean_query,
+            timestamp=current_time
+        )
+        recent_dialogue, recalled_memories = state.memory_manager.retrieve_context(
+            session_id=session_id,
+            query=clean_query,
+            recent_window_size=4,
+            top_k_semantic=3
+        )
+        conv_memory_prompt = state.memory_manager.format_prompt_memory(recent_dialogue, recalled_memories)
+
         if payload.documentContext and isinstance(payload.documentContext, dict):
             ctx_doc = payload.documentContext
             ctx_id = ctx_doc.get("id") or payload.documentId
             if ctx_id and ctx_id not in ("all", "doc-draft") and ctx_id not in state.PAPER_DATABASE:
+                ctx_secs = ctx_doc.get("sections", [])
+                if not ctx_secs and ctx_doc.get("abstract"):
+                    ctx_secs = [{"id": "sec-abs", "label": "ABSTRACT", "page": 1, "content": str(ctx_doc.get("abstract"))}]
                 state.PAPER_DATABASE[ctx_id] = {
                     "id": ctx_id,
                     "title": ctx_doc.get("title") or "Referenced Document",
@@ -637,36 +654,39 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     "totalPages": ctx_doc.get("totalPages", 1),
                     "abstract": ctx_doc.get("abstract", ""),
                     "translated_abstract": ctx_doc.get("translated_abstract", ctx_doc.get("abstract", "")),
-                    "sections": ctx_doc.get("sections", []),
+                    "sections": ctx_secs,
                     "languages": ctx_doc.get("languages", ["EN"]),
                     "orientation": ctx_doc.get("orientation", "portrait"),
                     "aspectRatio": ctx_doc.get("aspectRatio", 0.77),
-                    "dimensions": ctx_doc.get("dimensions", {"width": 612, "height": 792})
+                    "dimensions": ctx_doc.get("dimensions", {"width": 612, "height": 792}),
+                    "owner_id": user_uid,
                 }
-                if state.retriever_service is not None and ctx_doc.get("sections"):
+                if state.retriever_service is not None and ctx_secs:
                     try:
-                        state.retriever_service.index_paper(ctx_id, ctx_doc["sections"], paper_metadata=state.PAPER_DATABASE[ctx_id])
+                        state.retriever_service.index_paper(ctx_id, ctx_secs, paper_metadata=state.PAPER_DATABASE[ctx_id])
                     except (RuntimeError, ValueError, KeyError) as e:
                         logger.warning(f"[ChatQuery] Index warning: {e}")
 
         target_doc_id = payload.documentId if payload.documentId not in ("all", "doc-draft") else None
-        if payload.documentId == "doc-draft" and not state.PAPER_DATABASE.get("doc-draft", {}).get("sections"):
+        if payload.documentId == "doc-draft" and not state.PAPER_DATABASE.get(f"doc-draft-{sanitize_identifier(user_uid)}", state.PAPER_DATABASE.get("doc-draft", {})).get("sections"):
             target_doc_id = None
 
-        paper = state.get_paper_or_default(payload.documentId)
+        paper = state.get_paper_or_default(payload.documentId, owner_id=user_uid)
         retrieved_chunks = state.retrieve_corpus_evidence(
             query=clean_query,
-            top_k=3,
+            top_k=4,
             document_id=target_doc_id,
-            exclude_draft=False
+            exclude_draft=False,
+            owner_id=user_uid,
         )
 
         if not retrieved_chunks and target_doc_id is not None:
             retrieved_chunks = state.retrieve_corpus_evidence(
                 query=clean_query,
-                top_k=3,
+                top_k=4,
                 document_id=None,
-                exclude_draft=False
+                exclude_draft=False,
+                owner_id=user_uid,
             )
 
         if not retrieved_chunks:
@@ -708,7 +728,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
 
         if llm:
             try:
-                ref_papers = state.get_reference_papers()
+                ref_papers = state.get_reference_papers(owner_id=user_uid)
                 result = llm.answer_query(
                     query=clean_query,
                     retrieved_contexts=retrieved_chunks,
@@ -717,9 +737,13 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     mode=active_mode,
                     reference_papers=ref_papers
                 )
-            except (RuntimeError, ValueError, KeyError) as e:
-                logger.warning(f"[ChatQuery] Generation error: {e}")
-                result = None
+            except (RuntimeError, ValueError, KeyError, httpx.HTTPError) as e:
+                logger.warning(f"[ChatQuery] Gemini generation error: {e}")
+                result = {
+                    "text": f"Gemini AI temporarily unavailable ({e}). Please retry shortly or verify your API quota.",
+                    "citations": [],
+                    "model": payload.model,
+                }
 
         if not result:
             citations: List[Dict[str, Any]] = []
@@ -782,7 +806,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     reply_citations: List[Dict[str, Any]] = list(raw_citations) if isinstance(raw_citations, list) else []
 
     verification_summary = None
-    if state.verifier_service and reply_citations:
+    if state.verifier_service and reply_citations and retrieved_chunks:
         try:
             v_text, v_cits, v_sum = state.verifier_service.verify_response_claims(
                 response_text=reply_text,
@@ -796,7 +820,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         except (RuntimeError, ValueError, KeyError) as ve:
             logger.warning(f"[ChatQuery] Verification gate notice: {ve}")
 
-    asst_msg_id = f"msg-asst-{int(time.time() * 1000)}"
+    asst_msg_id = f"msg-asst-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
     add_message(
         session_id=session_id,
         message_id=asst_msg_id,

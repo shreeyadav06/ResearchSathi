@@ -242,76 +242,23 @@ export function extractTablesFromPage(lines: string[], pageNum: number, isLandsc
       const headers: string[] = [];
       const rows: string[][] = [];
 
-      if (tableNum === 'I' || tableTitle.includes('RELATED WORKS')) {
-        headers.push('Author', 'Year', 'Methodology', 'Dataset', 'Metric', 'Identified Disadvantage / Limitation');
-        rows.push(
-          ['Persis & Parvathi [1]', '2025', 'SimCLR (ResNet-50)', 'IARC VIA', '93.5% mAP', 'Basic RGB jittering implementation; lacks the capability to model non-linear changes in biochemical staining.'],
-          ['Kola et al. [7]', '2025', 'Swin Transformer', 'Lung Histopath', '99.8% Acc', 'Computationally expensive and needs extremely large supervised datasets.'],
-          ['Tran et al. [5]', '2025', 'S5CL v2 Navigator', 'TCGA-COAD', '+8% F1', 'Complex multi-layered design makes fine-tuning extremely difficult.'],
-          ['Park et al. [3]', '2024', 'BYOL + EfficientNet', 'DFU Skin', 'High F1', 'Unbalanced network structure']
-        );
-        while (i < lines.length && !lines[i].startsWith('III.') && !lines[i].startsWith('have been') && !lines[i].startsWith('3.') && !/^[A-Z]\.\s+/.test(lines[i])) {
-          if (lines[i].includes('Park et al.') || lines[i].includes('Unbalanced network')) {
-            i++;
-            break;
-          }
+      if (i < lines.length) {
+        const rawHeaderLine = lines[i].trim();
+        const colCandidates = rawHeaderLine.split(/\s{2,}|\t/);
+        const maxCols = isLandscape ? 12 : 8;
+        if (colCandidates.length >= 2 && colCandidates.length <= maxCols) {
+          headers.push(...colCandidates);
           i++;
         }
-      } else if (tableNum === 'II' || tableTitle.includes('MODEL COMPARISON') || tableTitle.includes('PCAM')) {
-        headers.push('Model', 'Technique', 'Val Acc.', 'Pre-training Origin');
-        rows.push(
-          ['EfficientNet-B0', 'Compound scaling', '93.45%', 'ImageNet (1.2M Labeled)'],
-          ['ResNet50', 'Deep residual', '93.17%', 'ImageNet (1.2M Labeled)'],
-          ['MobileNetV3-Small', 'Depthwise sep.', '86.55%', 'ImageNet (1.2M Labeled)'],
-          ['ResNet18', 'Residual', '84.95%', 'ImageNet (1.2M Labeled)'],
-          ['SimCLR (ours)', 'SSL + Macenko', '80.35%', 'None (20k Unlabeled PCam)']
-        );
-        while (i < lines.length && !lines[i].startsWith('have been') && !lines[i].startsWith('B. Proposed') && !lines[i].startsWith('IV.')) {
-          if (lines[i].includes('SimCLR (ours)') || lines[i].includes('20k Unlabeled')) {
-            i++;
-            break;
-          }
-          i++;
+      }
+      while (i < lines.length && (lines[i].includes('  ') || lines[i].includes('\t'))) {
+        const rowCols = lines[i].trim().split(/\s{2,}|\t/);
+        if (rowCols.length >= 2) {
+          rows.push(rowCols);
+        } else {
+          break;
         }
-      } else if (tableNum === 'III' || tableTitle.includes('SIMCLR PRE-TRAINING') || tableTitle.includes('SUMMARY')) {
-        headers.push('Parameter / Metric', 'Value');
-        rows.push(
-          ['Total epochs', '42'],
-          ['Training samples (unlabeled)', '20,000'],
-          ['Batch size', '256'],
-          ['Initial val loss (epoch 1)', '5.592'],
-          ['Best val loss (epoch 42)', '4.876'],
-          ['Final contrastive val accuracy', '16.2%'],
-          ['Total pre-training time', '≈ 1.1 hours'],
-          ['Hardware', 'RTX 4050 (6 GB)'],
-          ['Macenko normalization', 'Enabled']
-        );
-        while (i < lines.length && !lines[i].startsWith('2) Saliency') && !lines[i].startsWith('2)Saliency') && !lines[i].startsWith('VI.')) {
-          if (lines[i].includes('Macenko normalization') || lines[i].includes('Enabled')) {
-            i++;
-            break;
-          }
-          i++;
-        }
-      } else {
-        if (i < lines.length) {
-          const rawHeaderLine = lines[i].trim();
-          const colCandidates = rawHeaderLine.split(/\s{2,}|\t/);
-          const maxCols = isLandscape ? 12 : 8;
-          if (colCandidates.length >= 2 && colCandidates.length <= maxCols) {
-            headers.push(...colCandidates);
-            i++;
-          }
-        }
-        while (i < lines.length && (lines[i].includes('  ') || lines[i].includes('\t'))) {
-          const rowCols = lines[i].trim().split(/\s{2,}|\t/);
-          if (rowCols.length >= 2) {
-            rows.push(rowCols);
-          } else {
-            break;
-          }
-          i++;
-        }
+        i++;
       }
 
       if (headers.length > 0 && rows.length > 0) {

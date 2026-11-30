@@ -61,7 +61,7 @@ export default function CorpusSearchPage() {
                 : [{ name: String(d.authors || d.author || "Scholarly Author") }],
               venue: String(d.venue || "Indexed Corpus"),
               year: Number(d.year || 2025),
-              abstract: String(d.abstract || d.findings || d.methodology || ""),
+              abstract: String(d.abstract || d.keyFindings || d.findings || d.methodology || ""),
               citationCount: Number(d.citationCount || 0),
               language: String(d.language || (Array.isArray(d.languages) ? d.languages[0] : "") || "EN")
                 .toUpperCase()
@@ -135,7 +135,7 @@ export default function CorpusSearchPage() {
             authors: [{ name: String(d.authors || d.author || "Uploaded PDF") }],
             venue: String(d.venue || "Uploaded Corpus"),
             year: Number(d.year || 2026),
-            abstract: String(d.abstract || d.findings || ""),
+            abstract: String(d.abstract || d.keyFindings || d.findings || ""),
             citationCount: Number(d.citationCount || 0),
             language: String(d.language || "EN").toUpperCase().slice(0, 2),
           }))
@@ -191,7 +191,7 @@ export default function CorpusSearchPage() {
       />
 
       {/* 2. Main Content Body */}
-      <div className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
+      <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
@@ -215,6 +215,7 @@ export default function CorpusSearchPage() {
               ref={fileInputRef}
               onChange={handleFileUpload}
               accept=".pdf"
+              aria-label="Upload academic PDF document"
               className="hidden"
             />
             <button
@@ -241,9 +242,10 @@ export default function CorpusSearchPage() {
         <div className="flex flex-col gap-4">
           {/* Search Box */}
           <div className="flex items-center gap-2 bg-white border border-gray-300 focus-within:border-black rounded-xl px-4 py-3 shadow-sm transition-all">
-            <Search className="w-5 h-5 text-gray-400 shrink-0" />
+            <Search className="w-5 h-5 text-gray-400 shrink-0" aria-hidden="true" />
             <input
               type="text"
+              aria-label="Search multilingual literature"
               placeholder="Search multilingual literature by keywords, methodology, title, author, or DOI..."
               value={searchTerm}
               onChange={(e) => setSearchTerm(e.target.value)}
@@ -295,9 +297,9 @@ export default function CorpusSearchPage() {
                     </span>
                   </div>
 
-                  <h3 className="text-base font-bold text-gray-950 leading-snug">
+                  <h2 className="text-base font-bold text-gray-950 leading-snug">
                     {paper.title}
-                  </h3>
+                  </h2>
 
                   <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
                     {paper.abstract}
@@ -330,7 +332,7 @@ export default function CorpusSearchPage() {
             ))}
           </div>
         </div>
-      </div>
+      </main>
     </div>
   );
 }

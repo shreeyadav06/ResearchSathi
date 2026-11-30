@@ -136,7 +136,8 @@ EDIT_COMMANDS = {"rewrite", "expand", "cite", "fix", "edit", "shorten", "improve
 REPORT_COMMANDS = {"generate-report", "report"}
 SYNTH_COMMANDS = {"synthesize", "synthesise", "synthesis", "literature-review", "lit-review", "review"}
 APPLY_COMMANDS = {"apply-synthesis", "insert-synthesis"}
-RECOMMEND_COMMANDS = {"search", "recommend", "find-papers", "papers", "paper-search", "scholar"}
+RECOMMEND_COMMANDS = {"search", "recommend", "find-papers", "papers", "paper-search", "scholar", "scrape"}
+_COPILOT_SEARCH_STATE: Dict[str, Dict[str, Any]] = {}
 
 _QUESTION_STARTERS = re.compile(
     r"^\s*(what|why|how|when|where|who|which|explain|tell me|describe|can you explain|summarize|clarify|elaborate|is there|are there|does|do|can you tell)\b",
@@ -152,17 +153,72 @@ _SYNTH_RE = re.compile(r"\b(synthesi[sz]e|synthesis|literature review|lit review
 _APPLY_RE = re.compile(r"\b(insert|add|put|apply|push)\b.{0,40}\b(literature review|synthesis|review)\b.{0,40}\b(draft|manuscript|editor|tex|paper)\b", re.I)
 
 _RECOMMEND_RE = re.compile(
-    r"\b(recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me|show\s+me|show|list)\b.{0,35}\b(papers?|articles?|literature|publications?|references?|studies)\b|"
+    r"\b(scrape|recommend|suggest|find|search|look\s*up|discover|fetch|get|give\s+me|show\s+me|show|list)\b.{0,35}\b(papers?|articles?|literature|publications?|references?|studies)\b|"
     r"\b(papers?|articles?|literature|publications?|studies)\s+(recommendations?|on|about|for|regarding|related\s+to|similar\s+to|like)\b|"
-    r"\b(related|similar)\s+(papers?|articles?|literature|publications?|studies)\b",
+    r"\b(related|similar)\s+(papers?|articles?|literature|publications?|studies)\b|"
+    r"^\s*/?(?:scrape)\b",
     re.I
 )
+_COPILOT_DOWNLOAD_RE = re.compile(r"^\s*download\s+(?:paper\s+)?#?(\d+(?:[\s,and]+\d+)*)\b", re.I)
+_COPILOT_NEXT_RE = re.compile(r"^\s*(next|more\s+papers?|next\s+set|show\s+more)\s*[!?.]*$", re.I)
 _MY_PAPERS_QUESTION_RE = re.compile(
     r"\b((my|our|these|the\s+uploaded|the\s+indexed|in\s+my\s+library)\s+(papers?|pdfs?|references?|documents?|sources?)|"
     r"according\s+to\s+(my|the\s+uploaded)\s+papers?|"
     r"summarize\s+(my|the\s+uploaded)\s+(references?|papers?|documents?))\b",
     re.I
 )
+
+
+def extract_scrape_params(message: str) -> Dict[str, Any]:
+    """Extracts structured topic, source, limit, start_year, and end_year from a scrape/search prompt."""
+    text = (message or "").strip()
+    low = text.lower()
+
+    source = "all"
+    if "arxiv" in low:
+        source = "arxiv"
+    elif "semantic scholar" in low or "semanticscholar" in low:
+        source = "semantic_scholar"
+    elif "google scholar" in low:
+        source = "google_scholar"
+
+    limit = 5
+    lim_match = re.search(
+        r"\b(?:top|limit|fetch|scrape|find|get|show)?\s*(\d{1,2})\s+(?:[a-z]+\s+){0,2}(?:papers?|articles?|results?|studies)\b",
+        low,
+    )
+    if lim_match:
+        limit = max(1, min(15, int(lim_match.group(1))))
+
+    start_year: Optional[int] = None
+    end_year: Optional[int] = None
+    range_match = re.search(r"\b(19\d{2}|20\d{2})\s*(?:-|to|through)\s*(19\d{2}|20\d{2})\b", low)
+    if range_match:
+        y1, y2 = int(range_match.group(1)), int(range_match.group(2))
+        start_year, end_year = min(y1, y2), max(y1, y2)
+    else:
+        since_match = re.search(r"\b(?:from|since|after)\s+(19\d{2}|20\d{2})\b", low)
+        if since_match:
+            start_year = int(since_match.group(1))
+        else:
+            in_match = re.search(r"\b(?:in|year)\s+(19\d{2}|20\d{2})\b", low)
+            if in_match:
+                start_year = int(in_match.group(1))
+                end_year = start_year
+
+    topic = extract_recommendation_topic(text)
+    topic = re.sub(r"\b(?:from|on|via)\s+(?:arxiv|semantic\s+scholar|google\s+scholar|all\s+sources)\b", "", topic, flags=re.I)
+    topic = re.sub(r"\b(?:from|since|after|in)\s+(?:19\d{2}|20\d{2})(?:\s*(?:-|to|through)\s*(?:19\d{2}|20\d{2}))?\b", "", topic, flags=re.I)
+    topic = re.sub(r"\b(?:top|limit)?\s*\d{1,2}\b", "", topic, flags=re.I)
+    topic = re.sub(r"^\s*(?:scrape|scrap)\s+(?:for|about|on)?\s*", "", topic, flags=re.I).strip(" ?.!,-")
+
+    return {
+        "topic": topic or extract_recommendation_topic(text),
+        "source": source,
+        "limit": limit,
+        "start_year": start_year,
+        "end_year": end_year,
+    }
 
 
 def extract_recommendation_topic(message: str) -> str:
@@ -173,7 +229,7 @@ def extract_recommendation_topic(message: str) -> str:
         if arg:
             return arg
     clean = re.sub(
-        r"^\s*(can\s+you\s+)?(please\s+)?(recommend|suggest|find|search|look\s*up|discover|fetch|get|give|show|list)(\s+me)?\s+(some\s+|recent\s+|good\s+|more\s+|other\s+|academic\s+|research\s+|related\s+|similar\s+)?(papers?|articles?|literature|publications?|studies)(\s+(related\s+to|similar\s+to|like|on|about|for|regarding|in|to))?\s*",
+        r"^\s*(can\s+you\s+)?(please\s+)?(scrape|scrap|recommend|suggest|find|search|look\s*up|discover|fetch|get|give|show|list)(\s+me)?\s+(some\s+|recent\s+|good\s+|more\s+|other\s+|academic\s+|research\s+|related\s+|similar\s+)?(papers?|articles?|literature|publications?|studies)(\s+(related\s+to|similar\s+to|like|on|about|for|regarding|in|to))?\s*",
         "",
         message or "",
         flags=re.I
@@ -496,6 +552,7 @@ def process_ai_chat(
     llm: Any = None,
     retriever: Any = None,
     scraper: Any = None,
+    session_key: Optional[str] = None,
 ) -> Dict[str, Any]:
     """
     Intent-routed copilot reply. Returns
@@ -506,6 +563,53 @@ def process_ai_chat(
     n_refs = len(refs)
     intent, command, argument = route_intent(message)
     base: Dict[str, Any] = {"citations": [], "suggestedEdit": None, "intent": intent, "grounded": False, "referenceCount": n_refs}
+    search_cache_key = session_key or project_id
+
+    # ---- handle scraper follow-ups (download N / next) ---------------------------------
+    dl_m = _COPILOT_DOWNLOAD_RE.match(message or "")
+    if dl_m:
+        cached_papers = _COPILOT_SEARCH_STATE.get(search_cache_key, {}).get("papers", [])
+        nums = [int(n) - 1 for n in re.findall(r"\d+", dl_m.group(1))]
+        valid_picks = [cached_papers[i] for i in nums if 0 <= i < len(cached_papers)]
+        if not valid_picks:
+            return {**base, "reply": "No matching cached search result number found. Run a paper search or scrape command first."}
+        active_scraper = scraper or AcademicScraperService()
+        import app.state as _st
+        downloaded_msgs = []
+        for p in valid_picks:
+            ingested = active_scraper.ingest_scraped_paper(
+                paper_dict=p,
+                paper_database=_st.PAPER_DATABASE,
+                retriever_service=retriever,
+                download_pdf=True,
+            )
+            has_local = bool(ingested.get("localFilePath"))
+            downloaded_msgs.append(
+                f"- **{ingested.get('title')}** ({'PDF downloaded & indexed' if has_local else 'Metadata indexed; open-access PDF unavailable'})"
+            )
+        return {
+            **base,
+            "intent": "download",
+            "grounded": True,
+            "reply": "**Processed Paper Selection:**\n" + "\n".join(downloaded_msgs),
+        }
+
+    if _COPILOT_NEXT_RE.match(message or ""):
+        prev = _COPILOT_SEARCH_STATE.get(search_cache_key)
+        if not prev or not prev.get("papers"):
+            return {**base, "reply": "No active paper search in this session yet. Ask me to search or scrape papers on a topic first."}
+        next_offset = prev.get("offset", 0) + 5
+        all_p = prev["papers"]
+        page_p = all_p[next_offset:next_offset + 5]
+        if not page_p:
+            return {**base, "reply": f"End of search results for \"{prev.get('topic', '')}\"."}
+        prev["offset"] = next_offset
+        return {
+            **base,
+            "intent": "recommend",
+            "grounded": True,
+            "reply": format_paper_recommendations(prev.get("topic", ""), page_p, start_index=next_offset + 1, has_more=(next_offset + 5) < len(all_p)),
+        }
 
     # ---- explicit manuscript commands -------------------------------------------------
     if intent == "apply_synthesis":
@@ -528,35 +632,44 @@ def process_ai_chat(
         topic_arg = argument if command else ""
         return {**base, "reply": f"Synthesizing a literature review from your {n_refs} indexed paper(s). "
                                  "The result will appear here in the chat; your manuscript will not be changed unless you choose to insert it.",
-                "action": {"type": "synthesize", "topic": "", "instructions": topic_arg or message}}
+                "action": {"type": "synthesize", "topic": topic_arg, "instructions": topic_arg or message}}
 
     if intent == "report":
-        if n_refs == 0:
-            return {**base, "reply": NO_PAPERS_GUIDANCE}
-        return {**base, "reply": f"Generating a full grounded paper draft from {n_refs} reference(s). "
-                                 "When it's ready you'll get a diff to review before anything is written to the editor.",
-                "action": {"type": "generate_report", "topic": "", "instructions": argument}}
+        topic_clean = re.sub(r"^(?:synthesize\s+complete\s+grounded\s+imrad\s+manuscript|write\s+(?:a\s+)?research\s+paper\s*(?:on|about)?)\s*", "", argument or "", flags=re.I).strip()
+        return {**base, "reply": f"Generating a grounded research paper draft{' on ' + topic_clean if topic_clean else ''} ({n_refs} workspace reference(s)). "
+                                 "When ready, review the diff before inserting into the editor.",
+                "action": {"type": "generate_report", "topic": topic_clean, "instructions": argument or message}}
 
     # ---- paper recommendation / scraper intent -----------------------------------------
     if intent == "recommend":
-        topic = argument if command else extract_recommendation_topic(message)
-        if not topic:
-            topic = "machine learning and deep neural networks"
+        params = extract_scrape_params(argument if command else message)
+        topic = params["topic"] or "machine learning"
 
         scraped_papers = []
-        if scraper is not None:
-            try:
-                scraped_papers = scraper.search_papers(query=topic, source="all", limit=5)
-            except Exception as e:
-                print(f"[Copilot] Scraper search note: {e}")
-        if not scraped_papers:
-            try:
-                fallback_scraper = AcademicScraperService()
-                scraped_papers = fallback_scraper.search_papers(query=topic, source="all", limit=5)
-            except Exception as e:
-                print(f"[Copilot] Fallback scraper error: {e}")
+        active_scraper = scraper or AcademicScraperService()
+        try:
+            scraped_papers = active_scraper.search_papers(
+                query=topic,
+                source=params["source"],
+                limit=max(10, params["limit"]),
+                start_year=params["start_year"],
+                end_year=params["end_year"],
+            )
+        except Exception as e:
+            print(f"[Copilot] Scraper search note: {e}")
 
-        reply_md = format_paper_recommendations(topic, scraped_papers)
+        _COPILOT_SEARCH_STATE[search_cache_key] = {
+            "topic": topic,
+            "offset": 0,
+            "papers": scraped_papers,
+        }
+        page_papers = scraped_papers[:params["limit"]]
+        meta_line = f"*Query Details:* Topic=\"{topic}\" | Source={params['source']} | Limit={params['limit']}" + (
+            f" | Years={params['start_year']}-{params['end_year'] or 'present'}" if params["start_year"] else ""
+        )
+        reply_md = f"{meta_line}\n\n" + format_paper_recommendations(
+            topic, page_papers, start_index=1, has_more=len(scraped_papers) > params["limit"]
+        )
         citations = []
         for i, p in enumerate(scraped_papers, 1):
             authors = p.get("authors") or []

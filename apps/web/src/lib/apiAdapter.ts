@@ -26,7 +26,7 @@ import { MOCK_PAPERS } from "./mock-data";
 
 import { syncAuthHeadersAsync } from "./auth";
 
-const BACKEND_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000";
+const BACKEND_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "";
 
 async function backendAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
   const authHdrs = await syncAuthHeadersAsync();
@@ -472,7 +472,7 @@ export async function uploadDocumentPDF(file: File): Promise<{ success: boolean;
       const data = await res.json();
       return {
         success: Boolean(data.success ?? true),
-        documentId: data.document_id || data.documentId || data.id || `doc_${Date.now()}`,
+        documentId: data.data?.id || data.document_id || data.documentId || data.id || `doc_${Date.now()}`,
         message: data.message || `Document "${file.name}" indexed locally into workspace.`,
       };
     }
@@ -595,8 +595,8 @@ export async function generateSectionDraft(payload: GenerateSectionPayload): Pro
   } catch {}
 
   return {
-    sectionContent: `\section{${payload.sectionType.toUpperCase()}}
-\label{sec:${payload.sectionType.toLowerCase()}}
+    sectionContent: `\\section{${payload.sectionType.toUpperCase()}}
+\\label{sec:${payload.sectionType.toLowerCase()}}
 In this work, we investigate ${payload.topic}. Our empirical setup adheres to standard academic evaluation protocols, cross-referencing multi-lingual citations and verifiable claim badges.`,
     references: ["dodmane2025dualstream", "nguyen2025crosslingual"],
   };
@@ -608,11 +608,20 @@ export async function exportPaperDocument(payload: ExportPaperPayload): Promise<
   format: string;
 }> {
   try {
+    const exportReq = {
+      title: payload.title || "Research Manuscript",
+      abstract: (payload as any).abstract || payload.contentHtml?.slice(0, 400) || "",
+      sections: Array.isArray((payload as any).sections) && (payload as any).sections.length > 0
+        ? (payload as any).sections
+        : [{ title: "Manuscript", content: payload.contentLatex || payload.contentHtml || "" }],
+      style: payload.citationStyle || "ieee",
+      format: payload.format || "latex",
+    };
     const res = await fetch(`${BACKEND_BASE}/api/export/paper`, {
       method: "POST",
       headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
       credentials: "include",
-      body: JSON.stringify(payload),
+      body: JSON.stringify(exportReq),
     });
     if (res.ok) {
       const contentType = res.headers.get("content-type") || "";
