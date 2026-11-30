@@ -16,6 +16,7 @@ import { projectApi } from "@/services/projectApi";
 import {
   getStoredUser,
   getGuestUsageStatus,
+  loginAsGuest,
   logoutUser,
   syncAuthHeadersAsync,
   User,
@@ -87,38 +88,62 @@ export const OverleafWorkspace: React.FC = () => {
   const [minCitations, setMinCitations] = useState<number>(0);
   const [openAccessOnly, setOpenAccessOnly] = useState<boolean>(false);
 
-  // Enforce authenticated/guest 1h daily quota on Overleaf workspace
+  // Auto-bootstrap authenticated or 1h daily guest session on Overleaf workspace
   useEffect(() => {
-    const u = getStoredUser();
-    if (u) {
-      setUser(u);
-    } else {
+    let active = true;
+    const bootstrapAuth = async () => {
+      const existing = getStoredUser();
+      if (existing) {
+        if (active) setUser(existing);
+        await syncAuthHeadersAsync(!existing.apiToken);
+        if (active) {
+          const refreshed = getStoredUser();
+          if (refreshed) setUser(refreshed);
+        }
+        return;
+      }
+
       const status = getGuestUsageStatus();
-      router.push(
-        status.allowed
-          ? "/signup?redirect=/split-academic-workspace"
-          : "/signup?reason=guest_expired"
-      );
-      return;
-    }
+      if (!status.allowed) {
+        router.push("/signup?reason=guest_expired");
+        return;
+      }
+
+      try {
+        const guest = await loginAsGuest();
+        if (active) setUser(guest);
+        await syncAuthHeadersAsync(!guest.apiToken);
+        if (active) {
+          const synced = getStoredUser();
+          if (synced) setUser(synced);
+        }
+      } catch {
+        router.push("/signup?reason=guest_expired");
+      }
+    };
+
+    bootstrapAuth();
 
     const timer = setInterval(() => {
-      const active = getStoredUser();
-      if (!active) {
+      const stored = getStoredUser();
+      if (!stored && !getGuestUsageStatus().allowed) {
         router.push("/signup?reason=guest_expired");
       }
     }, 5000);
-    return () => clearInterval(timer);
+    return () => {
+      active = false;
+      clearInterval(timer);
+    };
   }, [router]);
 
   const [readingListCount, setReadingListCount] = useState<number>(0);
   const [workspaceDisplayTitle, setWorkspaceDisplayTitle] = useState<string>("");
 
-  // Extract project ID from URL if available & load
+  // Extract project ID from URL if available & load once auth session is ready
   useEffect(() => {
-    const storedUser = getStoredUser();
-    if (!storedUser) return;
-    const uid = getCurrentFirebaseUid() || storedUser.id;
+    if (!user) return;
+    let cancelled = false;
+    const uid = getCurrentFirebaseUid() || user.id;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
     const localList = loadLocalWorkspaces(uid);
     let pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "";
@@ -128,12 +153,6 @@ export const OverleafWorkspace: React.FC = () => {
     const resolvedPid = pid || "manuscript";
     const matchedWs = localList.find((w) => w.id === resolvedPid);
     setWorkspaceDisplayTitle(matchedWs?.title || resolvedPid);
-    const alreadySame = useManuscriptStore.getState().projectId === resolvedPid;
-    setProjectId(resolvedPid);
-    if (alreadySame) {
-      loadManuscript(resolvedPid);
-      loadReferences();
-    }
 
     try {
       const keys = getWorkspaceStorageKeys(resolvedPid, uid);
@@ -145,7 +164,23 @@ export const OverleafWorkspace: React.FC = () => {
         setReadingListCount(0);
       }
     } catch {}
-  }, [setProjectId, loadManuscript]);
+
+    const loadWorkspace = async () => {
+      await syncAuthHeadersAsync(!user.apiToken);
+      if (cancelled) return;
+      const alreadySame = useManuscriptStore.getState().projectId === resolvedPid;
+      setProjectId(resolvedPid);
+      if (alreadySame) {
+        await loadManuscript(resolvedPid);
+        await loadReferences();
+      }
+    };
+    loadWorkspace();
+
+    return () => {
+      cancelled = true;
+    };
+  }, [user, setProjectId, loadManuscript, loadReferences]);
 
   // Auto-reset to 50/50 equal halves whenever a reference is selected or parsed
   useEffect(() => {

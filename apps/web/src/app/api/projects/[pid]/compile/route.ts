@@ -139,7 +139,18 @@ export async function POST(
     const texPath = path.join(projectBuildDir, "main.tex");
     const pdfPath = path.join(projectBuildDir, "output.pdf");
 
-    await fs.promises.writeFile(texPath, source, "utf-8");
+    const hasBibCmd = /\\bibliography\{[^}]+\}/.test(source);
+    const hasCite = /\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]+\}/.test(source);
+    const hasBibEntry = /^@\w+\s*\{/m.test(combinedBib);
+    const compileSource =
+      hasBibCmd && (!hasCite || !hasBibEntry)
+        ? source.replace(
+            /^([ \t]*)(\\bibliography\{[^}]+\})/gm,
+            "$1% $2 (deferred until at least one \\cite{key} is added)"
+          )
+        : source;
+
+    await fs.promises.writeFile(texPath, compileSource, "utf-8");
 
     // Write all possible bib filenames so \bibliography{references} or \bibliography{refs} always resolve
     const bibMatch = source.match(/\\bibliography\{([^}]+)\}/);

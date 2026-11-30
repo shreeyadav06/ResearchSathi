@@ -23,54 +23,56 @@ class Manuscript(BaseModel):
 
 
 # ---------------------------------------------------------------------------
-# Research-paper layout (two-column article, title/abstract/Section 1 on page 1)
+# IEEEtran conference layout (native two-column, abstract + IEEEkeywords)
 # ---------------------------------------------------------------------------
-PAPER_PREAMBLE = r"""\documentclass[10pt,twocolumn,a4paper]{article}
+PAPER_PREAMBLE = r"""\documentclass[conference]{IEEEtran}
 \usepackage[utf8]{inputenc}
 \usepackage[T1]{fontenc}
-\usepackage{mathptmx}
-\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}
-\usepackage{amsmath,amssymb}
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
 \usepackage{graphicx}
 \usepackage{booktabs}
 \usepackage[hidelinks]{hyperref}
-\usepackage{cite}
 """
 
 
-def paper_front_matter(abstract: str) -> str:
-    """Title block + abstract spanning both columns, followed directly by Section 1 on page 1."""
+def paper_front_matter(abstract: str, keywords: str = "") -> str:
+    """Native IEEEtran title block, abstract, and IEEEkeywords section."""
+    kw = (keywords or "").strip() or "Research Synthesis, Literature Review, Automated Analysis"
     return (
-        "\\makeatletter\n"
-        "\\twocolumn[{%\n"
-        "  \\begin{@twocolumnfalse}\n"
-        "    \\maketitle\n"
-        "    \\begin{abstract}\n"
+        "\\maketitle\n\n"
+        "\\begin{abstract}\n"
         f"{abstract.strip()}\n"
-        "    \\end{abstract}\n"
-        "    \\vspace{1em}\n"
-        "  \\end{@twocolumnfalse}\n"
-        "}]\n"
-        "\\makeatother\n"
+        "\\end{abstract}\n\n"
+        "\\begin{IEEEkeywords}\n"
+        f"{kw}\n"
+        "\\end{IEEEkeywords}\n"
     )
 
 
 def build_paper_template(
     title: str = "Untitled Research Paper",
     abstract: str = "",
-    author: str = "Author Name\\\\Institution",
-    with_bibliography: bool = False,
+    author: str = "Author Name",
+    institution: str = "Department / Institution\\\\Email: author@institution.edu",
+    keywords: str = "Research Synthesis, Literature Review, Automated Analysis",
+    with_bibliography: bool = True,
 ) -> str:
-    """Standard academic research-paper skeleton. Contains NO fabricated citations, tables or metrics."""
+    """Standard IEEEtran academic research-paper skeleton with IMRaD sections and refs.bib hooks."""
     abstract = abstract.strip() or (
         "Summarize the research problem, the approach, the main results, and the conclusion "
         "in roughly 150--250 words."
     )
-    bib = "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n" if with_bibliography else ""
+    author_block = (
+        author
+        if "\\IEEEauthorblockN" in (author or "")
+        else f"\\IEEEauthorblockN{{{author}}}\n\\IEEEauthorblockA{{{institution}}}"
+    )
+    bib = "\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n" if with_bibliography else ""
     return (
         PAPER_PREAMBLE
-        + f"\n\\title{{{title}}}\n\\author{{{author}}}\n\\date{{}}\n\n\\begin{{document}}\n\n"
-        + paper_front_matter(abstract)
+        + f"\n\\title{{{title}}}\n\\author{{{author_block}}}\n\n\\begin{{document}}\n\n"
+        + paper_front_matter(abstract, keywords)
         + "\n\\section{Introduction}\n\\label{sec:introduction}\n"
         "State the research problem, why it matters, and the main contributions of this paper.\n\n"
         "\\section{Related Work}\n\\label{sec:related-work}\n"
@@ -94,19 +96,23 @@ DEFAULT_SKELETON_TEMPLATE = build_paper_template()
 
 def convert_report_to_paper(source: str) -> str:
     """
-    Non-destructive layout conversion: `report`-class documents (title page, TOC, chapters)
-    become a two-column research paper. All user prose is preserved.
+    Non-destructive layout conversion: `report` or legacy `article` documents
+    become standard `\\documentclass[conference]{IEEEtran}` manuscripts. All user prose is preserved.
     """
     out = source
 
-    out = re.sub(r"\\documentclass(\[[^\]]*\])?\{report\}", r"\\documentclass[10pt,twocolumn,a4paper]{article}", out, count=1)
-    out = re.sub(r"\\usepackage\[[^\]]*\]\{geometry\}", r"\\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}", out, count=1)
-    if "{geometry}" not in out:
-        out = re.sub(r"(\\documentclass[^\n]*\n)", r"\1\\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}\n", out, count=1)
-    if not re.search(r"\\usepackage(\[[^\]]*\])?\{(mathptmx|times|newtxtext|newtxmath)\}", out):
-        out = re.sub(r"(\\documentclass[^\n]*\n)", r"\1\\usepackage{mathptmx}\n", out, count=1)
+    out = re.sub(
+        r"\\documentclass(\[[^\]]*\])?\{(?:report|article)\}",
+        r"\\documentclass[conference]{IEEEtran}",
+        out,
+        count=1,
+    )
+    # Remove article-specific overrides that conflict with IEEEtran margins/fonts
+    out = re.sub(r"^[ \t]*\\usepackage(\[[^\]]*\])?\{geometry\}[ \t]*\n?", "", out, flags=re.M)
+    out = re.sub(r"^[ \t]*\\usepackage(\[[^\]]*\])?\{mathptmx\}[ \t]*\n?", "", out, flags=re.M)
+    out = re.sub(r"^[ \t]*\\date\{[^}]*\}[ \t]*\n?", "", out, flags=re.M)
 
-    # Title-page apparatus that does not belong in a paper
+    # Title-page apparatus that does not belong in an IEEEtran paper
     out = re.sub(r"^[ \t]*\\(tableofcontents|listoftables|listoffigures)[ \t]*\n?", "", out, flags=re.M)
     out = re.sub(r"^[ \t]*\\addcontentsline\{toc\}\{chapter\}\{[^}]*\}[ \t]*\n?", "", out, flags=re.M)
     out = re.sub(r"\\(newpage|clearpage)\b[ \t]*\n?", "", out)
@@ -115,16 +121,33 @@ def convert_report_to_paper(source: str) -> str:
     out = out.replace("\\chapter*{", "\\section*{").replace("\\chapter{", "\\section{")
     out = re.sub(r"\\cite\{sample2026research\}", "", out)  # legacy placeholder key, never a real entry
 
-    if "\\twocolumn[" not in out:
-        pattern = re.compile(r"\\maketitle[ \t]*\n?\s*(\\begin\{abstract\}([\s\S]*?)\\end\{abstract\})?")
-        m = pattern.search(out)
-        if m:
-            abstract_text = (m.group(2) or "").strip()
-            if abstract_text:
-                replacement = paper_front_matter(abstract_text)
-            else:
-                replacement = "\\maketitle\n"
-            out = out[:m.start()] + replacement + out[m.end():]
+    # Unwrap legacy \makeatletter \twocolumn[...] \makeatother front matter
+    twocol_match = re.search(
+        r"\\makeatletter\s*\\twocolumn\[\{%[\s\S]*?\\begin\{@twocolumnfalse\}([\s\S]*?)\\end\{@twocolumnfalse\}\s*\}\]\s*\\makeatother",
+        out,
+    )
+    if twocol_match:
+        inner = twocol_match.group(1)
+        abs_m = re.search(r"\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}", inner)
+        abstract_text = abs_m.group(1).strip() if abs_m else "Research manuscript abstract."
+        out = out[:twocol_match.start()] + paper_front_matter(abstract_text) + out[twocol_match.end():]
+    elif "\\begin{IEEEkeywords}" not in out:
+        abs_m = re.search(r"\\begin\{abstract\}([\s\S]*?)\\end\{abstract\}", out)
+        if abs_m:
+            out = (
+                out[:abs_m.end()]
+                + "\n\n\\begin{IEEEkeywords}\nResearch Synthesis, Literature Review, Automated Analysis\n\\end{IEEEkeywords}"
+                + out[abs_m.end():]
+            )
+
+    if "\\bibliographystyle{" in out:
+        out = re.sub(r"\\bibliographystyle\{[^}]*\}", r"\\bibliographystyle{IEEEtran}", out)
+    elif "\\end{document}" in out:
+        bib_snippet = "\\bibliographystyle{IEEEtran}\n"
+        if "\\bibliography{" not in out:
+            bib_snippet += "\\bibliography{refs}\n"
+        out = out.replace("\\end{document}", f"\n{bib_snippet}\\end{{document}}", 1)
+
     return out
 
 
@@ -173,7 +196,7 @@ def bib_keys(bib: str) -> set:
 
 
 def generate_project_bib(project_id: str) -> str:
-    """BibTeX for every parsed project reference. Empty (comment only) when nothing is indexed."""
+    """IEEEtran-clean BibTeX for every parsed project reference. Comment-only when nothing is indexed."""
     references = list_project_references(project_id)
     bib_entries = []
     for ref in references:
@@ -181,11 +204,14 @@ def generate_project_bib(project_id: str) -> str:
             continue
         cite_key = ref.citeKey or re.sub(r'[^a-zA-Z0-9]', '', ref.id)
         authors = [_bib_escape(a) for a in (ref.authors or []) if a.strip()]
-        author_str = " and ".join(authors) if authors else "Unknown"
+        author_str = " and ".join(authors) if authors else "Research Authors"
+        title_str = _bib_escape(ref.title) or _bib_escape(ref.filename) or "Uploaded Reference Document"
+        source_note = _bib_escape(ref.filename or "Uploaded Reference PDF")
         entry = (
-            f"@article{{{cite_key},\n"
+            f"@misc{{{cite_key},\n"
             f"  author = {{{author_str}}},\n"
-            f"  title = {{{{{_bib_escape(ref.title)}}}}},\n"
+            f"  title = {{{{{title_str}}}}},\n"
+            f"  howpublished = {{Uploaded Reference PDF: {source_note}}},\n"
             f"  year = {{{ref.year or 2026}}}"
         )
         if ref.doi:

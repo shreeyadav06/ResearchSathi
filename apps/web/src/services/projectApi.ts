@@ -4,6 +4,7 @@ import {
   ParserHealth,
   ReferenceSummary,
   ReferenceDetail,
+  ReferenceQueryResponse,
   Job,
   Manuscript,
   CompileResult,
@@ -22,35 +23,37 @@ function sha1Short(str: string): string {
   return Math.abs(hash).toString(16).slice(0, 12);
 }
 
-export const DEFAULT_MANUSCRIPT_SOURCE = `\\documentclass[10pt,twocolumn,a4paper]{article}
+export const DEFAULT_MANUSCRIPT_SOURCE = `\\documentclass[conference]{IEEEtran}
 \\usepackage[utf8]{inputenc}
 \\usepackage[T1]{fontenc}
-\\usepackage{mathptmx}
-\\usepackage[a4paper,margin=0.75in,columnsep=0.25in]{geometry}
-\\usepackage{amsmath,amssymb}
+\\usepackage{cite}
+\\usepackage{amsmath,amssymb,amsfonts}
 \\usepackage{graphicx}
 \\usepackage{booktabs}
 \\usepackage[hidelinks]{hyperref}
-\\usepackage{cite}
 
 \\title{Untitled Research Paper}
-\\author{Author Name\\\\Institution}
-\\date{}
+\\author{\\IEEEauthorblockN{Author Name}
+\\IEEEauthorblockA{Department / Institution\\\\Email: author@institution.edu}}
 
 \\begin{document}
 
 \\maketitle
 
 \\begin{abstract}
-Summarize the research problem, methodology, key results, and conclusions in 150--200 words.
+Summarize the research problem, methodology, key results, and conclusions in roughly 150--250 words.
 \\end{abstract}
+
+\\begin{IEEEkeywords}
+Research Synthesis, Literature Review, Automated Analysis
+\\end{IEEEkeywords}
 
 \\section{Introduction}
 \\label{sec:introduction}
 State the research problem, why it matters, and the main contributions of this manuscript.
 
-\\section{Literature Review}
-\\label{sec:literature-review}
+\\section{Related Work}
+\\label{sec:related-work}
 Upload reference PDFs and click Synthesize Literature Review to draft a citation-grounded literature review here.
 
 \\section{Methodology}
@@ -61,9 +64,16 @@ Describe the approach, data, and evaluation protocol.
 \\label{sec:results}
 Report quantitative and qualitative findings.
 
+\\section{Discussion}
+\\label{sec:discussion}
+Interpret the results and discuss limitations.
+
 \\section{Conclusion}
 \\label{sec:conclusion}
 Summarize the contributions and outline future work.
+
+\\bibliographystyle{IEEEtran}
+\\bibliography{refs}
 
 \\end{document}
 `;
@@ -373,12 +383,12 @@ class ProjectApiService {
         this.saveClientReference(projectId, summary, detail);
         newRefs.push(summary);
 
-        // Auto-generate and append BibTeX entry
-        const bibEntry = `@article{${citeKey},
-  title={${summary.title}},
+        // Auto-generate and append IEEEtran-compatible BibTeX entry
+        const bibEntry = `@misc{${citeKey},
   author={${summary.authors.join(" and ")}},
-  year={${year}},
-  journal={Scholarly Repository}
+  title={${summary.title}},
+  howpublished={Uploaded Reference PDF: ${f.name}},
+  year={${year}}
 }`;
         this.appendClientBib(projectId, bibEntry);
       } catch (clientErr: any) {
@@ -641,6 +651,22 @@ class ProjectApiService {
       }
     );
     return { ...data, id: data.id || data.jobId || "" };
+  }
+
+  async queryReferences(
+    projectId: string,
+    question: string,
+    referenceIds?: string[],
+    topK: number = 8
+  ): Promise<ReferenceQueryResponse> {
+    return await this.request<ReferenceQueryResponse>(
+      `/projects/${encodeURIComponent(projectId)}/references/query`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ question, referenceIds, topK }),
+      }
+    );
   }
 
   async aiChat(

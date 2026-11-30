@@ -159,23 +159,53 @@ export function getAuthHeaders(): Record<string, string> {
 export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promise<Record<string, string>> {
   const deviceId = typeof window !== "undefined" ? getOrCreateDeviceId() : "";
   const headers: Record<string, string> = deviceId ? { "X-Device-Id": deviceId } : {};
-  const fbToken = await getCurrentFirebaseToken();
-  if (fbToken) {
-    headers["Authorization"] = `Bearer ${fbToken}`;
-    return headers;
-  }
   const user = getStoredUser();
+
+  if (!forceRefresh || (user && !user.isGuest && user.authProvider !== "guest")) {
+    const fbToken = await getCurrentFirebaseToken();
+    if (fbToken) {
+      headers["Authorization"] = `Bearer ${fbToken}`;
+      return headers;
+    }
+  }
   if (!forceRefresh && user?.apiToken) {
     headers["Authorization"] = `Bearer ${user.apiToken}`;
     return headers;
   }
+
+  const fetchGuestToken = async (url: string): Promise<Response> => {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 4000);
+    try {
+      return await fetch(url, {
+        method: "POST",
+        headers: deviceId ? { "X-Device-Id": deviceId } : {},
+        credentials: "include",
+        signal: controller.signal,
+      });
+    } finally {
+      clearTimeout(timer);
+    }
+  };
+
   try {
-    const res = await fetch("/api/auth/guest", {
-      method: "POST",
-      headers: deviceId ? { "X-Device-Id": deviceId } : {},
-      credentials: "include",
-    });
-    if (res.ok) {
+    let res: Response | null = null;
+    try {
+      res = await fetchGuestToken("/api/auth/guest");
+    } catch {
+      res = null;
+    }
+
+    if (!res || (!res.ok && res.status !== 403)) {
+      const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api").replace(/\/+$/, "");
+      try {
+        res = await fetchGuestToken(`${apiBase}/auth/guest`);
+      } catch {
+        // Backend offline
+      }
+    }
+
+    if (res && res.ok) {
       const data = await res.json();
       if (data.token) {
         const now = Date.now();
@@ -208,7 +238,7 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
         setStoredUser(updated);
         headers["Authorization"] = `Bearer ${data.token}`;
       }
-    } else if (res.status === 403 && user?.isGuest) {
+    } else if (res && res.status === 403 && user?.isGuest) {
       logoutUser();
     }
   } catch {

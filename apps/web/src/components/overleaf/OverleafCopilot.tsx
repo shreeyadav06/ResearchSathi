@@ -125,6 +125,10 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         currentSelection
       );
 
+      if (resp.bib) {
+        mergeBib(resp.bib);
+      }
+
       const aiMsg: Message = {
         id: `ai-${Date.now()}`,
         sender: "ai",

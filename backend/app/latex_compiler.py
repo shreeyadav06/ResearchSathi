@@ -102,6 +102,27 @@ def _with_citation_diagnostics(result: "CompileResult", undefined: List[str]) ->
     return result
 
 
+def _prepare_compile_source(source: str, bib: str) -> str:
+    """
+    Prepares a temporary build copy of LaTeX source for Tectonic.
+    IEEEtran + BibTeX raises 'missing \\item' if \\bibliography{refs} is active with zero
+    citations or an empty refs.bib; guard the build copy while leaving main.tex untouched.
+    """
+    has_bib_cmd = bool(re.search(r"\\bibliography\{[^}]+\}", source or ""))
+    if not has_bib_cmd:
+        return source
+    has_cite = bool(re.search(r"\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]+\}", source or ""))
+    has_bib_entry = bool(re.search(r"(?m)^@\w+\s*\{", bib or ""))
+    if has_cite and has_bib_entry:
+        return source
+    return re.sub(
+        r"^([ \t]*)(\\bibliography\{[^}]+\})",
+        r"\1% \2 (deferred until at least one \\cite{key} is added)",
+        source,
+        flags=re.MULTILINE,
+    )
+
+
 def compile_manuscript(
     project_id: str,
     source: str,
@@ -140,12 +161,14 @@ def _compile_manuscript_inner(
     build_dir = os.path.abspath(os.path.join(project_root, "build"))
     os.makedirs(build_dir, exist_ok=True)
 
-    tex_path = os.path.abspath(os.path.join(build_dir, "main.tex"))
-    with open(tex_path, "w", encoding="utf-8") as f:
-        f.write(source)
-
     # Every project reference key must exist in refs.bib, otherwise \cite renders as [?]
     bib = ensure_reference_entries(project_id, bib)
+    compile_source = _prepare_compile_source(source, bib)
+
+    tex_path = os.path.abspath(os.path.join(build_dir, "main.tex"))
+    with open(tex_path, "w", encoding="utf-8") as f:
+        f.write(compile_source)
+
     bib_path = os.path.abspath(os.path.join(build_dir, "refs.bib"))
     with open(bib_path, "w", encoding="utf-8") as f:
         f.write(bib)

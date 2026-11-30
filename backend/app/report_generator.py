@@ -12,7 +12,7 @@ from typing import Any, Dict, List, Optional
 
 from app.ingestion.schema import ReferenceDetail
 from app.ingestion.storage import get_reference_detail, list_project_references
-from app.manuscript_manager import PAPER_PREAMBLE, paper_front_matter
+from app.manuscript_manager import PAPER_PREAMBLE, ensure_reference_entries, paper_front_matter
 from app.synthesis import latex_escape_text
 
 
@@ -111,14 +111,14 @@ def _llm_paper_sections(
         )
 
     cite_rule = (
-        f"Cite ONLY using [key] from: {', '.join(cite_keys)}."
+        f"Cite ONLY using \\cite{{key}} or [key] from: {', '.join(cite_keys)}."
         if cite_keys
         else "No reference PDFs uploaded: do NOT invent citations or metrics."
     )
     system = (
-        "Draft a publication-grade academic research paper in JSON. "
+        "Draft a publication-grade IEEE conference research paper in JSON. "
         f"{cite_rule} Plain academic prose (no LaTeX preamble, no markdown fences, no emojis). "
-        "Return ONLY JSON with keys: title, abstract, introduction, related_work, methodology, results, discussion, conclusion."
+        "Return ONLY JSON with keys: title, keywords, abstract, introduction, related_work, methodology, results, discussion, conclusion."
     )
     user = (
         f"Topic/Title: {report_title}\n"
@@ -182,6 +182,10 @@ def synthesize_project_report(
 
     if llm_sections:
         final_title = latex_escape_text(llm_sections.get("title") or report_title)
+        raw_kw = llm_sections.get("keywords") or ""
+        if isinstance(raw_kw, list):
+            raw_kw = ", ".join(str(x) for x in raw_kw if x)
+        keywords_tex = latex_escape_text(str(raw_kw or "").strip()) or "Research Synthesis, Literature Review, Automated Analysis"
         abstract_tex = _sanitized_cite_only(llm_sections.get("abstract") or "", cite_keys)
         intro_tex = _sanitized_cite_only(llm_sections.get("introduction") or "", cite_keys)
         related_tex = _sanitized_cite_only(llm_sections.get("related_work") or "", cite_keys)
@@ -191,6 +195,7 @@ def synthesize_project_report(
         conclusion_tex = _sanitized_cite_only(llm_sections.get("conclusion") or "", cite_keys)
     else:
         final_title = latex_escape_text(report_title)
+        keywords_tex = "Research Synthesis, Literature Review, Automated Analysis"
         if ref_details:
             ref_tags = ", ".join(f"~\\cite{{{k}}}" for k in cite_keys)
             abstract_tex = (
@@ -228,12 +233,16 @@ def synthesize_project_report(
             discussion_tex = "Interpret empirical findings and discuss study limitations."
             conclusion_tex = "Summarize contributions and future research directions."
 
-    bib_block = "\n\\bibliographystyle{plain}\n\\bibliography{refs}\n" if cite_keys else ""
+    bib_block = "\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}\n"
+    bib_text = ensure_reference_entries(project_id, None)
 
     full_latex = (
         PAPER_PREAMBLE
-        + f"\n\\title{{{final_title}}}\n\\author{{Research Author}}\n\\date{{}}\n\n\\begin{{document}}\n\n"
-        + paper_front_matter(abstract_tex)
+        + f"\n\\title{{{final_title}}}\n"
+        + "\\author{\\IEEEauthorblockN{Research Author}\n"
+        + "\\IEEEauthorblockA{ResearchSathi Academic Workspace}}\n\n"
+        + "\\begin{document}\n\n"
+        + paper_front_matter(abstract_tex, keywords_tex)
         + "\n\\section{Introduction}\n\\label{sec:introduction}\n" + intro_tex + "\n\n"
         + "\\section{Related Work}\n\\label{sec:related-work}\n" + related_tex + "\n\n"
         + "\\section{Methodology}\n\\label{sec:methodology}\n" + method_tex + "\n\n"
@@ -246,8 +255,18 @@ def synthesize_project_report(
 
     return {
         "source": full_latex,
+        "bib": bib_text,
         "title": report_title,
+        "sections": [
+            "Introduction",
+            "Related Work",
+            "Methodology",
+            "Results",
+            "Discussion",
+            "Conclusion",
+        ],
         "citations": cite_keys,
+        "citationsCount": len(cite_keys),
         "referenceCount": len(ref_details),
         "tableCount": table_count,
         "figureCount": 0,

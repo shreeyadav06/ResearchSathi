@@ -21,10 +21,12 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.ingestion.storage import get_reference_detail, list_project_references
-from app.manuscript_manager import bib_keys, get_or_create_manuscript
+from app.manuscript_manager import bib_keys, ensure_reference_entries, get_or_create_manuscript
 from app.scraper_service import AcademicScraperService
 from app.security_utils import strip_emojis
 from app.synthesis import (
+    CITE_MARKER,
+    _tokens,
     ensure_indexed,
     gather_evidence,
     load_last_synthesis,
@@ -347,9 +349,54 @@ def route_intent(message: str) -> Tuple[str, str, str]:
 # ---------------------------------------------------------------------------
 # Evidence helpers
 # ---------------------------------------------------------------------------
-def _collect_evidence(project_id: str, query: str, retriever: Any, k: int = 5) -> Tuple[List[Dict[str, Any]], List[Any]]:
-    """Top-k evidence chunks across the project's indexed papers (hybrid retrieval), each tagged with a citeKey."""
+def _block_to_text(blk: Any) -> str:
+    """Formats a structured ReferenceBlock (table, figure, equation, or prose) as plain text."""
+    btype = getattr(blk, "type", "") or ""
+    if btype == "table" and getattr(blk, "rows", None):
+        row_lines = [" | ".join(str(cell).strip() for cell in row) for row in blk.rows if row]
+        cap = (getattr(blk, "caption", None) or "").strip()
+        prefix = f"Table ({cap}): " if cap else "Table: "
+        return prefix + " ; ".join(row_lines)
+    if btype == "equation":
+        eq = (getattr(blk, "latex", None) or getattr(blk, "text", None) or "").strip()
+        return f"Equation: {eq}" if eq else ""
+    if btype == "figure":
+        cap = (getattr(blk, "caption", None) or getattr(blk, "text", None) or "").strip()
+        return f"Figure caption: {cap}" if cap else ""
+    return (getattr(blk, "text", None) or getattr(blk, "caption", None) or "").strip()
+
+
+def _format_grounded_citations(raw_text: str, valid_keys: List[str]) -> str:
+    """
+    Normalizes citation tags into standard LaTeX `\\cite{key}` strictly for valid project keys,
+    while stripping any hallucinated/unrecognized citation keys.
+    """
+    valid = set(valid_keys)
+
+    def _replace_bracket(match: "re.Match[str]") -> str:
+        keys = [k.strip() for k in re.split(r"[,;]", match.group(1))]
+        if all(re.fullmatch(r"\d+", k) for k in keys):
+            return ""
+        good = [k for k in dict.fromkeys(keys) if k in valid]
+        return f"\\cite{{{', '.join(good)}}}" if good else ""
+
+    text = CITE_MARKER.sub(_replace_bracket, raw_text or "")
+    text = sanitize_and_verify_citations(text, valid_keys)
+    return re.sub(r"[ \t]{2,}", " ", text).strip()
+
+
+def _collect_evidence(
+    project_id: str,
+    query: str,
+    retriever: Any,
+    k: int = 5,
+    reference_ids: Optional[List[str]] = None,
+) -> Tuple[List[Dict[str, Any]], List[Any]]:
+    """Top-k evidence chunks across the project's indexed papers (sections + structured blocks), each tagged with a citeKey."""
     summaries = [r for r in list_project_references(project_id) if r.status != "error"]
+    if reference_ids:
+        ref_filter = set(reference_ids)
+        summaries = [r for r in summaries if r.id in ref_filter]
     details = [d for d in (get_reference_detail(project_id, r.id) for r in summaries) if d]
     if not details:
         return [], []
@@ -367,14 +414,42 @@ def _collect_evidence(project_id: str, query: str, retriever: Any, k: int = 5) -
                                  "section": h.get("section", ""), "page": h.get("page", 1), "score": h.get("score", 0.0)})
         except Exception as e:
             print(f"[Copilot] Retrieval fallback: {e}")
+
+    q_tokens = set(_tokens(query))
+    block_chunks: List[Dict[str, Any]] = []
+    for d in details:
+        for blk in getattr(d, "blocks", []) or []:
+            txt = _block_to_text(blk)
+            if len(txt) < 18:
+                continue
+            btype = getattr(blk, "type", "text") or "text"
+            overlap = len(q_tokens & set(_tokens(txt))) if q_tokens else 0
+            bonus = 1 if btype in ("table", "figure", "equation") else 0
+            block_chunks.append({
+                "citeKey": d.citeKey,
+                "refId": d.id,
+                "title": d.title,
+                "text": txt,
+                "section": getattr(blk, "section", None) or btype.title(),
+                "page": getattr(blk, "page", 1) or 1,
+                "score": float(overlap + bonus * (0.5 if overlap > 0 else 0.1)),
+            })
+
     if not pool:
         for d in details:
             for ev in gather_evidence(d, query, None, k=2):
                 pool.append({"citeKey": d.citeKey, "refId": d.id, "title": d.title, "text": ev["text"],
                              "section": ev["section"], "page": ev["page"], "score": float(ev["score"])})
-        pool.sort(key=lambda c: c["score"], reverse=True)
-        pool = pool[:k]
-    return pool, details
+
+    seen_texts = {re.sub(r"\s+", " ", p["text"][:100]) for p in pool}
+    for bc in sorted(block_chunks, key=lambda c: c["score"], reverse=True):
+        sig = re.sub(r"\s+", " ", bc["text"][:100])
+        if sig not in seen_texts and (bc["score"] > 0 or len(pool) < k):
+            seen_texts.add(sig)
+            pool.append(bc)
+
+    pool.sort(key=lambda c: c["score"], reverse=True)
+    return pool[:k], details
 
 
 def _clip(text: str, n: int) -> str:
@@ -725,14 +800,15 @@ def process_ai_chat(
 
     evidence: List[Dict[str, Any]] = []
     if n_refs > 0 and not _GREETING_RE.match(message):
-        evidence, _ = _collect_evidence(project_id, message, retriever, k=5)
+        evidence, _ = _collect_evidence(project_id, message, retriever, k=6)
 
     status = f"PROJECT STATUS: {n_refs} reference paper(s) indexed."
     if evidence:
-        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 700)}" for e in evidence)
+        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 750)}" for e in evidence)
         grounding = (
-            "EVIDENCE from the user's papers is below. For any claim about those papers, rely strictly on it and cite as [key] "
-            "using exactly the keys shown. If the evidence does not answer the question, say so plainly. "
+            "EVIDENCE from the user's uploaded PDFs is below. For any claim about those papers, rely strictly on it "
+            "and cite inline using LaTeX \\cite{key} (for example \\cite{" + evidence[0]["citeKey"] + "}) using ONLY the exact keys shown. "
+            "If the evidence does not answer the question, say so plainly. "
             "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx
         )
     elif n_refs > 0:
@@ -749,7 +825,7 @@ def process_ai_chat(
 
     raw = llm.chat(messages, max_new_tokens=450, temperature=LLM_TEMPERATURE)
     valid = [e["citeKey"] for e in evidence if e["citeKey"]]
-    reply = validate_citation_markers(raw, valid) if valid else validate_citation_markers(raw, [])
+    reply = _format_grounded_citations(raw, valid)
     reply = strip_emojis(reply).strip() or "I couldn't produce an answer for that. Could you rephrase?"
 
     citations = []
@@ -758,4 +834,110 @@ def process_ai_chat(
         if e["citeKey"] and e["citeKey"] in reply and e["citeKey"] not in seen:
             seen.add(e["citeKey"])
             citations.append({"citeKey": e["citeKey"], "refId": e["refId"], "page": e["page"], "snippet": _clip(e["text"], 180)})
-    return {**base, "reply": reply, "citations": citations, "grounded": bool(evidence)}
+    synced_bib = ensure_reference_entries(project_id, None) if n_refs > 0 else ""
+    return {
+        **base,
+        "reply": reply,
+        "citations": citations,
+        "bib": synced_bib,
+        "grounded": bool(evidence),
+    }
+
+
+def query_project_references(
+    project_id: str,
+    question: str,
+    reference_ids: Optional[List[str]] = None,
+    top_k: int = 8,
+    llm: Any = None,
+    retriever: Any = None,
+) -> Dict[str, Any]:
+    """
+    Dedicated Q&A over a project's scraped/ingested reference PDFs (text, sections, tables, figures).
+    Returns grounded prose with validated `\\cite{key}` tags plus synced `refs.bib` entries.
+    """
+    summaries = [r for r in list_project_references(project_id) if r.status != "error"]
+    if reference_ids:
+        ref_filter = set(reference_ids)
+        summaries = [r for r in summaries if r.id in ref_filter]
+
+    synced_bib = ensure_reference_entries(project_id, None) if summaries else ""
+    if not summaries:
+        return {
+            "answer": "No uploaded reference PDFs were found in this workspace. Upload PDFs in the References panel first.",
+            "citations": [],
+            "bib": synced_bib,
+            "grounded": False,
+            "referenceCount": 0,
+        }
+
+    evidence, details = _collect_evidence(
+        project_id,
+        question,
+        retriever,
+        k=max(1, min(top_k, 16)),
+        reference_ids=reference_ids,
+    )
+    if not evidence:
+        for d in details[:4]:
+            txt = (d.abstract or d.title or "").strip()
+            if txt:
+                evidence.append({
+                    "citeKey": d.citeKey,
+                    "refId": d.id,
+                    "title": d.title,
+                    "text": txt,
+                    "section": "Abstract",
+                    "page": 1,
+                    "score": 0.0,
+                })
+
+    valid_keys = sorted({e["citeKey"] for e in evidence if e.get("citeKey")} | {d.citeKey for d in details if d.citeKey})
+
+    if llm is not None and evidence:
+        ctx = "\n\n".join(
+            f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 750)}"
+            for e in evidence
+        )
+        system = (
+            f"{PERSONA}\n"
+            "Answer the user's question strictly from the extracted reference excerpts below. "
+            "Cite sources inline using standard LaTeX \\cite{key} notation from these exact keys ONLY: "
+            + ", ".join(valid_keys)
+            + ". Do not invent facts, tables, or citation keys. If the excerpts lack the requested detail, say so plainly.\n\n"
+            + ctx
+        )
+        raw = llm.chat(
+            [{"role": "system", "content": system}, {"role": "user", "content": question}],
+            max_new_tokens=500,
+            temperature=LLM_TEMPERATURE,
+        )
+        answer = strip_emojis(_format_grounded_citations(raw, valid_keys))
+    else:
+        lines = []
+        for e in evidence[:4]:
+            key = e.get("citeKey")
+            cite_tag = f" \\cite{{{key}}}" if key else ""
+            lines.append(f"- **\"{e['title']}\"** (p.{e['page']}, {e['section']}): {_clip(e['text'], 260)}{cite_tag}")
+        answer = "\n".join(lines) if lines else "No matching excerpts were found in the uploaded references."
+
+    citations = []
+    seen = set()
+    for e in evidence:
+        key = e.get("citeKey")
+        if key and (key in answer or llm is None) and key not in seen:
+            seen.add(key)
+            citations.append({
+                "citeKey": key,
+                "refId": e["refId"],
+                "page": e["page"],
+                "snippet": _clip(e["text"], 180),
+            })
+
+    return {
+        "answer": answer.strip(),
+        "citations": citations,
+        "bib": synced_bib,
+        "grounded": bool(evidence),
+        "referenceCount": len(summaries),
+    }

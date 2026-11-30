@@ -149,3 +149,9 @@ class ScraperIngestRequest(BaseModel):
     paper: Optional[Dict[str, Any]] = None
     papers: Optional[List[Dict[str, Any]]] = None
     downloadPdf: bool = True
+
+
+class ReferenceQueryRequest(BaseModel):
+    question: str = Field(..., min_length=1, max_length=10000)
+    referenceIds: Optional[List[str]] = None
+    topK: int = Field(8, ge=1, le=20)

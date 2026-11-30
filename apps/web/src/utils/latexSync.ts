@@ -31,23 +31,25 @@ export function sectionsToLatex(
   const cleanTitle = (title || "Academic Research Manuscript").trim();
   const cleanAbstract = (abstract || "").trim();
 
-  let tex = `\\documentclass{article}
+  let tex = `\\documentclass[conference]{IEEEtran}
 \\usepackage[utf8]{inputenc}
-\\usepackage{amsmath}
-\\usepackage{booktabs}
+\\usepackage[T1]{fontenc}
+\\usepackage{cite}
+\\usepackage{amsmath,amssymb,amsfonts}
 \\usepackage{graphicx}
-\\usepackage{hyperref}
+\\usepackage{booktabs}
+\\usepackage[hidelinks]{hyperref}
 
 \\title{${cleanTitle}}
-\\author{ResearchSathi Scholar}
-\\date{\\today}
+\\author{\\IEEEauthorblockN{ResearchSathi Scholar}
+\\IEEEauthorblockA{Academic Research Workspace}}
 
 \\begin{document}
 \\maketitle
 `;
 
   if (cleanAbstract) {
-    tex += `\n\\begin{abstract}\n${cleanAbstract}\n\\end{abstract}\n`;
+    tex += `\n\\begin{abstract}\n${cleanAbstract}\n\\end{abstract}\n\n\\begin{IEEEkeywords}\nResearch Synthesis, Literature Review, Automated Analysis\n\\end{IEEEkeywords}\n`;
   }
 
   (sections || []).forEach((s, idx) => {
@@ -59,7 +61,7 @@ export function sectionsToLatex(
     }
   });
 
-  tex += `\n\\bibliographystyle{plain}
+  tex += `\n\\bibliographystyle{IEEEtran}
 \\bibliography{refs}
 
 \\end{document}

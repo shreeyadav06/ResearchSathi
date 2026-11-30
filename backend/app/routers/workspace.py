@@ -11,7 +11,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, s
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth import require_workspace_user
-from app.database import get_messages, create_session, add_message, get_session
+from app.database import get_messages, create_session, add_message, get_session, save_paper_record
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
 from app.ingestion.router import ingest_reference_pdf
 from app.ingestion.storage import (
@@ -25,13 +25,14 @@ from app.ingestion.storage import (
 from app.ingestion.jobs import create_job, get_job, get_job_owner, update_job, run_async_job
 from app.latex_compiler import compile_manuscript
 from app.manuscript_manager import (
+    ensure_reference_entries,
     get_or_create_manuscript,
     update_manuscript,
     generate_project_bib
 )
 from app.report_generator import synthesize_project_report
 from app.synthesis import synthesize_literature_review
-from app.ai_author import process_ai_edit, process_ai_chat
+from app.ai_author import process_ai_edit, process_ai_chat, query_project_references, _block_to_text
 from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.security_utils import read_bounded_upload, sanitize_identifier, atomic_write_text
 from app.schemas import (
@@ -39,7 +40,8 @@ from app.schemas import (
     CompileRequest,
     AiEditRequest,
     AiChatRequest,
-    GenerateReportJobRequest
+    GenerateReportJobRequest,
+    ReferenceQueryRequest,
 )
 import app.state as state
 
@@ -101,36 +103,67 @@ async def upload_project_references(
         ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
         job = create_job("parse", stage=f"Queued parsing for {filename}", owner_id=str(user.get("uid") or ""))
 
-        def parse_worker(job_id: str, p_bytes: bytes, fname: str, proj_id: str, r_id: str, keys: List[str], tech: str):
+        def parse_worker(
+            job_id: str,
+            p_bytes: bytes,
+            fname: str,
+            proj_id: str,
+            r_id: str,
+            keys: List[str],
+            tech: str,
+            owner_uid: str,
+        ):
             update_job(job_id, status="running", progress=0.2, stage=f"Parsing with {tech} engine")
             detail = ingest_reference_pdf(p_bytes, fname, proj_id, r_id, existing_keys=keys, technique=tech)
 
+            sections_for_index = list(detail.sections or [])
+            block_texts = [_block_to_text(b) for b in (detail.blocks or [])]
+            non_empty_blocks = [(b, txt) for b, txt in zip(detail.blocks or [], block_texts) if len(txt) >= 18]
+            for b_idx, (blk, btxt) in enumerate(non_empty_blocks):
+                btype = getattr(blk, "type", "text") or "text"
+                if btype in ("table", "figure", "equation") or not sections_for_index:
+                    sections_for_index.append({
+                        "id": f"blk-{b_idx}",
+                        "label": getattr(blk, "section", None) or f"{btype.title()} (p.{getattr(blk, 'page', 1)})",
+                        "page": getattr(blk, "page", 1) or 1,
+                        "content": btxt,
+                    })
+
             paper_dict = {
                 "id": r_id,
+                "owner_id": owner_uid,
+                "citeKey": detail.citeKey,
                 "title": detail.title,
                 "author": ", ".join(detail.authors),
                 "year": detail.year,
                 "doi": detail.doi or "",
                 "abstract": detail.abstract,
-                "sections": detail.sections,
+                "sections": sections_for_index,
                 "totalPages": detail.totalPages,
                 "languages": detail.languages
             }
             state.PAPER_DATABASE[r_id] = paper_dict
-            if state.retriever_service is not None and detail.sections:
+            try:
+                save_paper_record(paper_dict)
+            except Exception as db_err:
+                logging.getLogger("researchsathi.workspace").warning(f"[Upload] DB persist warning: {db_err}")
+
+            if state.retriever_service is not None and sections_for_index:
                 try:
-                    state.retriever_service.index_paper(r_id, detail.sections, paper_metadata=paper_dict)
+                    state.retriever_service.index_paper(r_id, sections_for_index, paper_metadata=paper_dict)
                 except (RuntimeError, ValueError, KeyError) as ie:
                     logging.getLogger("researchsathi.workspace").warning(f"[Upload] Index error: {ie}")
 
             try:
-                generate_project_bib(proj_id)
-            except (OSError, ValueError):
-                pass
+                # Syncs generated BibTeX directly into the project's refs.bib on disk
+                get_or_create_manuscript(proj_id)
+            except (OSError, ValueError) as bib_err:
+                logging.getLogger("researchsathi.workspace").warning(f"[Upload] Bib sync error: {bib_err}")
 
             update_job(job_id, status="done", progress=1.0, stage="Parsing complete", result=detail.model_dump())
 
-        run_async_job(job.id, parse_worker, contents, filename, clean_pid, ref_id, existing_keys, technique)
+        owner_uid = str(user.get("uid") or "")
+        run_async_job(job.id, parse_worker, contents, filename, clean_pid, ref_id, existing_keys, technique, owner_uid)
 
         summary = ReferenceSummary(
             id=ref_id,
@@ -165,6 +198,24 @@ def get_project_references(pid: str, user: Dict[str, Any] = Depends(require_work
     clean_pid = _resolve_owned_project_id(pid, user)
     refs = list_project_references(clean_pid)
     return {"references": refs}
+
+
+@router.post("/api/projects/{pid}/references/query")
+def query_project_references_endpoint(
+    pid: str,
+    payload: ReferenceQueryRequest,
+    user: Dict[str, Any] = Depends(require_workspace_user),
+):
+    """Queries uploaded project reference PDFs (text, sections, tables, figures) with grounded citations."""
+    clean_pid = _resolve_owned_project_id(pid, user)
+    return query_project_references(
+        project_id=clean_pid,
+        question=payload.question,
+        reference_ids=payload.referenceIds,
+        top_k=payload.topK,
+        llm=state.get_llm_service(),
+        retriever=state.retriever_service,
+    )
 
 
 @router.get("/api/projects/{pid}/references/{rid}")
@@ -383,6 +434,15 @@ def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Dep
         scraper=state.scraper_bot_service,
         session_key=copilot_sid,
     )
+
+    if isinstance(res, dict) and not res.get("bib"):
+        try:
+            current_m = get_or_create_manuscript(clean_pid)
+            synced_bib = ensure_reference_entries(clean_pid, current_m.bib)
+            if synced_bib.strip() and not synced_bib.strip().startswith("% ResearchSathi: no reference"):
+                res["bib"] = synced_bib
+        except Exception:
+            pass
 
     now_ts = time.strftime("%I:%M %p").lstrip("0")
     try:

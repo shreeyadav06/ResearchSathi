@@ -138,6 +138,7 @@ export interface VerificationSummary {
 export interface AiChatResponse {
   reply: string;
   citations: CitationReference[];
+  bib?: string;
   suggestedEdit?: AiEditResponse;
   verificationSummary?: VerificationSummary;
   intent?: string;
@@ -146,6 +147,14 @@ export interface AiChatResponse {
   action?: { type: string; topic?: string; instructions?: string };
   recommendations?: any[];
   downloadedPaper?: any;
+}
+
+export interface ReferenceQueryResponse {
+  answer: string;
+  citations: CitationReference[];
+  bib?: string;
+  grounded: boolean;
+  referenceCount: number;
 }
 
 export interface ParserHealth {
