@@ -7,7 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 from app.main import app
 from app.manuscript_manager import DEFAULT_SKELETON_TEMPLATE, get_or_create_manuscript, update_manuscript
-from app.latex_compiler import compile_manuscript
+from app.latex_compiler import compile_manuscript, resolve_tectonic_bin
 from app.report_generator import synthesize_project_report
 from app.ai_author import process_ai_edit, process_ai_chat
 from app.ingestion.schema import ReferenceDetail, ReferenceCounts, ReferenceBlock
@@ -33,8 +33,12 @@ def test_parser_health_endpoint():
     assert "mineru" in data
     assert "latex" in data
     assert "llm" in data
-    assert data["latex"]["ok"] is True
-    assert data["latex"]["engine"] == "tectonic"
+    if resolve_tectonic_bin():
+        assert data["latex"]["ok"] is True
+        assert data["latex"]["engine"] == "tectonic"
+    else:
+        assert data["latex"]["ok"] is False
+        assert data["latex"]["engine"] == "none"
 
 
 def test_manuscript_single_instance_and_version_locking():
@@ -78,7 +82,9 @@ def test_latex_compilation_with_tectonic():
     minimal_tex = r"\documentclass{article}\begin{document}ResearchSathi Tectonic Test\end{document}"
     res = compile_manuscript(pid, source=minimal_tex)
     assert res.ok is True
-    assert res.engine == "tectonic"
+    expected_engine = "tectonic" if resolve_tectonic_bin() else "python-fallback"
+    assert res.engine == expected_engine
+    assert res.diagnostics == [] or expected_engine == "tectonic"
     assert res.pdfUrl is not None
     assert "output.pdf" in res.pdfUrl
 
@@ -213,11 +219,12 @@ def test_dynamic_latex_header_rewrite_with_ai_edit():
 def test_ieeetran_empty_and_cited_compilation_with_tectonic():
     import uuid
     pid = f"test-ieee-compile-{uuid.uuid4().hex[:8]}"
+    expected_engine = "tectonic" if resolve_tectonic_bin() else "python-fallback"
 
     # 1. Starter IEEEtran template with zero citations compiles cleanly without bibitem errors
     empty_res = compile_manuscript(pid, source=DEFAULT_SKELETON_TEMPLATE)
     assert empty_res.ok is True
-    assert empty_res.engine == "tectonic"
+    assert empty_res.engine == expected_engine
     assert [d for d in empty_res.diagnostics if d.severity == "error"] == []
 
     # 2. Cited IEEEtran template with a real BibTeX entry compiles cleanly with References
@@ -235,7 +242,7 @@ def test_ieeetran_empty_and_cited_compilation_with_tectonic():
     )
     cited_res = compile_manuscript(pid, source=cited_src, bib=sample_bib)
     assert cited_res.ok is True
-    assert cited_res.engine == "tectonic"
+    assert cited_res.engine == expected_engine
     assert [d for d in cited_res.diagnostics if d.severity == "error"] == []
 
 

@@ -10,7 +10,7 @@ from fastapi import APIRouter, Depends, Request, Response, HTTPException
 
 from app.auth import get_current_user, issue_guest_token
 from app.database import get_or_start_guest_quota, get_guest_quota_status
-from app.latex_compiler import TECTONIC_BIN
+from app.latex_compiler import resolve_tectonic_bin
 from app.ingestion.odl_adapter import HAS_ODL
 import app.model_runtime as mr
 import app.state as state
@@ -69,7 +69,7 @@ def _guest_quota_keys(request: Request) -> List[str]:
 
 @router.get("/api/health/parsers")
 def get_parser_health():
-    tectonic_ready = os.path.exists(TECTONIC_BIN)
+    tectonic_ready = bool(resolve_tectonic_bin())
     llm_ok, llm_detail = _probe_local_llm()
     return {
         "opendataloader": {

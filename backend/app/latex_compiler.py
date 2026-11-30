@@ -6,6 +6,7 @@ Supports bibtex, line-error diagnostic extraction, and cached builds.
 import os
 import re
 import time
+import shutil
 import hashlib
 import subprocess
 from typing import Dict, Any, List, Optional
@@ -13,7 +14,23 @@ from pydantic import BaseModel
 from app.manuscript_manager import ensure_reference_entries, find_undefined_citations
 from app.ingestion.storage import get_project_dir
 
-TECTONIC_BIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tectonic.exe"))
+
+def resolve_tectonic_bin() -> Optional[str]:
+    """Resolves the Tectonic binary across Windows, POSIX backend/bin, TECTONIC_PATH, or PATH."""
+    env_path = (os.environ.get("TECTONIC_PATH") or "").strip()
+    if env_path and os.path.exists(env_path):
+        return os.path.abspath(env_path)
+    bin_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin"))
+    exe_names = ("tectonic.exe", "tectonic") if os.name == "nt" else ("tectonic", "tectonic.exe")
+    for name in exe_names:
+        candidate = os.path.join(bin_dir, name)
+        if os.path.exists(candidate):
+            return candidate
+    found = shutil.which("tectonic")
+    return os.path.abspath(found) if found else None
+
+
+TECTONIC_BIN = resolve_tectonic_bin() or ""
 
 # Dangerous TeX primitives blocked to prevent arbitrary code execution, file writes, and leaks
 DANGEROUS_TEX_COMMANDS = [
@@ -180,8 +197,9 @@ def _compile_manuscript_inner(
     pdf_out_path = os.path.abspath(os.path.join(build_dir, "main.pdf"))
     final_pdf_path = os.path.abspath(os.path.join(build_dir, "output.pdf"))
 
+    tectonic_bin = resolve_tectonic_bin()
     # If tectonic binary is missing, automatically use pure-Python fallback
-    if not os.path.exists(TECTONIC_BIN):
+    if not tectonic_bin or not os.path.exists(tectonic_bin):
         pdf_bytes = build_pure_python_pdf(source, bib)
         with open(final_pdf_path, "wb") as f:
             f.write(pdf_bytes)
@@ -197,7 +215,7 @@ def _compile_manuscript_inner(
         )
 
     cmd = [
-        TECTONIC_BIN,
+        tectonic_bin,
         "--untrusted",
         "--outdir", build_dir,
         tex_path
