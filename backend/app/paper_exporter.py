@@ -9,6 +9,7 @@ standards. Exports directly to .docx (Word), .tex (LaTeX), and .md (Markdown).
 import io
 import os
 import re
+import socket
 import base64
 import zipfile
 from typing import Dict, Any, List, Optional, Tuple
@@ -149,13 +150,23 @@ class AcademicPaperExporter:
                     b64_data = parts[1]
                     raw_stream = io.BytesIO(base64.b64decode(b64_data))
             elif img_src.startswith("http://") or img_src.startswith("https://"):
-                if not self._is_safe_remote_url(img_src):
-                    print(f"[AcademicPaperExporter] Blocked SSRF attempt: {img_src}")
+                from urllib.parse import urljoin
+                import httpx
+                current_url = img_src
+                resp = None
+                with httpx.Client(timeout=5.0, follow_redirects=False) as client:
+                    for _ in range(3):
+                        if not self._is_safe_remote_url(current_url):
+                            print(f"[AcademicPaperExporter] Blocked SSRF attempt: {current_url}")
+                            return None
+                        resp = client.get(current_url, headers={"User-Agent": "Mozilla/5.0"})
+                        if resp.is_redirect and resp.headers.get("location"):
+                            current_url = urljoin(current_url, resp.headers["location"])
+                            continue
+                        break
+                if resp is None or resp.status_code >= 400:
                     return None
-                import urllib.request
-                req = urllib.request.Request(img_src, headers={'User-Agent': 'Mozilla/5.0'})
-                with urllib.request.urlopen(req, timeout=5) as response:
-                    raw_stream = io.BytesIO(response.read())
+                raw_stream = io.BytesIO(resp.content)
             elif os.path.exists(img_src):
                 data_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data"))
                 abs_img = os.path.abspath(img_src)
@@ -180,7 +191,7 @@ class AcademicPaperExporter:
             print(f"[AcademicPaperExporter] Warning: Failed to resolve image bytes: {e}")
         return None
 
-    def _add_image_to_docx(self, doc: Document, img_src: str, caption: Optional[str] = None):
+    def _add_image_to_docx(self, doc: Any, img_src: str, caption: Optional[str] = None):
         """Safely decodes and embeds an image into a python-docx Document with PIL normalization."""
         if not img_src:
             return

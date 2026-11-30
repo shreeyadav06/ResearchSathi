@@ -5,6 +5,7 @@ ResearchSathi - Document and Corpus Management Router.
 import os
 import re
 import time
+import uuid
 import logging
 import sqlite3
 from typing import Dict, Any, List
@@ -43,6 +44,9 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
         doc_id = doc.get("id")
         if not doc_id:
             continue
+        existing = state.PAPER_DATABASE.get(doc_id)
+        if existing and existing.get("owner_id") and existing.get("owner_id") != uid:
+            raise HTTPException(status_code=403, detail=f"Forbidden: Document '{doc_id}' belongs to another workspace.")
         doc_copy = dict(doc)
         doc_copy["owner_id"] = uid
         state.PAPER_DATABASE[doc_id] = doc_copy
@@ -110,7 +114,7 @@ async def upload_document(
         parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
         parsed = enrich_multilingual_paper(parsed, translator=state.translator_service)
 
-        doc_id = f"doc-upload-{int(time.time() * 1000)}"
+        doc_id = f"doc-upload-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
         save_dir = ensure_local_papers_dir()
         safe_fname = re.sub(r'[^a-zA-Z0-9_\.-]', '_', filename)
         save_path = os.path.join(save_dir, f"{doc_id}_{safe_fname}")
@@ -236,4 +240,4 @@ def get_current_draft(user: Dict[str, Any] = Depends(require_workspace_user)):
     """Returns the current draft document state or default workspace template."""
     uid = str(user.get("uid") or "")
     draft_id = f"doc-draft-{sanitize_identifier(uid)}" if uid else "doc-draft"
-    return {"success": True, "data": state.get_paper_or_default(draft_id)}
+    return {"success": True, "data": state.get_paper_or_default(draft_id, owner_id=uid)}

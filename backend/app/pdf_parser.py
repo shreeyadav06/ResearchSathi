@@ -18,6 +18,7 @@ import os
 import re
 import glob
 import json
+import importlib
 import base64
 import logging
 import tempfile
@@ -50,17 +51,17 @@ SECTION_HEADER_PATTERN = re.compile(
     r'([A-Za-z0-9_ -]{3,60}:?)$'
     r'|'
     r'^\s*(?:(?:\d+(?:\.\d+)*|[IVXLCDM]+)\.?\s+)?'
-    r'(ABSTRACT|RESUMEN|R[E├ë]SUM[E├ë]|ZUSAMMENFASSUNG|'
-    r'INTRODUCTION|INTRODUCCI[O├ô]N|EINLEITUNG|'
+    r'(ABSTRACT|RESUMEN|R[EÉ]SUM[EÉ]|ZUSAMMENFASSUNG|'
+    r'INTRODUCTION|INTRODUCCI[OÓ]N|EINLEITUNG|'
     r'BACKGROUND|ESTADO DEL ARTE|ANTECEDENTES|'
     r'RELATED WORK|TRABAJOS RELACIONADOS|LITERATURE REVIEW|'
-    r'METHODOLOGY|METODOLOG[I├ì]A|M[E├ë]TODOS|METHODS|MATERIALS AND METHODS|METHODIK|M[E├ë]THODOLOGIE|'
+    r'METHODOLOGY|METODOLOG[IÍ]A|M[EÉ]TODOS|METHODS|MATERIALS AND METHODS|METHODIK|M[EÉ]THODOLOGIE|'
     r'SYSTEM ARCHITECTURE|SYSTEM MODEL|'
     r'EXPERIMENTS|EXPERIMENTOS|EXPERIMENTAL SETUP|'
-    r'RESULTS|RESULTADOS|ERGEBNISSE|R[E├ë]SULTATS|FINDINGS|EVALUATION|EVALUACI[O├ô]N|'
-    r'DISCUSSION|DISCUSI[O├ô]N|DISKUSSION|ANALYSIS|AN[A├ü]LISIS|LIMITATIONS|LIMITACIONES|'
+    r'RESULTS|RESULTADOS|ERGEBNISSE|R[EÉ]SULTATS|FINDINGS|EVALUATION|EVALUACI[OÓ]N|'
+    r'DISCUSSION|DISCUSI[OÓ]N|DISKUSSION|ANALYSIS|AN[AÁ]LISIS|LIMITATIONS|LIMITACIONES|'
     r'CONCLUSION|CONCLUSIONES|CONCLUDING REMARKS|SCHLUSSFOLGERUNG|'
-    r'REFERENCES|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAF[I├ì]A|LITERATURVERZEICHNIS)\b:?\s*$',
+    r'REFERENCES|REFERENCIAS|BIBLIOGRAPHY|BIBLIOGRAF[IÍ]A|LITERATURVERZEICHNIS)\b:?\s*$',
     re.IGNORECASE | re.MULTILINE
 )
 
@@ -281,9 +282,11 @@ def analyze_graph_or_image_with_vision(
     page_num: int = 1
 ) -> str:
     """
-    Uses the local vision model (google/gemma-4-e4b at http://127.0.0.1:1234)
-    to inspect and extract data from graphs, charts, diagrams, and figures.
+    Uses the optional local vision model (http://127.0.0.1:1234) only when
+    ENABLE_LOCAL_VISION=1 is explicitly enabled.
     """
+    if os.getenv("ENABLE_LOCAL_VISION", "0") != "1":
+        return ""
     if not image_b64 or not image_b64.startswith("data:image/"):
         return ""
 
@@ -350,7 +353,7 @@ def detect_pdf_orientations_and_dimensions(pdf_bytes: bytes) -> Tuple[str, float
         reader = PdfReader(io.BytesIO(pdf_bytes))
         for idx, page in enumerate(reader.pages):
             page_num = idx + 1
-            rotation = int(page.rotation or 0) % 360
+            rotation = (page.rotation or 0) % 360
             mediabox = page.mediabox
             raw_w = float(mediabox.width) if mediabox else 612.0
             raw_h = float(mediabox.height) if mediabox else 792.0
@@ -668,8 +671,8 @@ def extract_with_mineru(
     Specialized for documents containing graphs, figures, tables, and images.
     Enriches visual elements via the local Vision model (google/gemma-4-e4b at http://127.0.0.1:1234).
     """
-    from mineru.config import VlmConfig
-    from mineru.parser import MinerUParser
+    VlmConfig = importlib.import_module("mineru.config").VlmConfig
+    MinerUParser = importlib.import_module("mineru.parser").MinerUParser
 
     clean_filename = filename.replace(".pdf", "").replace("_", " ").strip()
     doc_orientation, aspect_ratio, page_orientations, page_dimensions = detect_pdf_orientations_and_dimensions(pdf_bytes)
@@ -909,7 +912,7 @@ def extract_with_cpu_safe(pdf_bytes: bytes, filename: str = "document.pdf") -> D
         page_images[page_num] = []
         page_tables[page_num] = []
 
-        rotation = int(page.rotation or 0) % 360
+        rotation = (page.rotation or 0) % 360
         mediabox = page.mediabox
         raw_w = float(mediabox.width) if mediabox else 612.0
         raw_h = float(mediabox.height) if mediabox else 792.0

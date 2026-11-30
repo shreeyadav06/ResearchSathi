@@ -6,6 +6,7 @@ import re
 import logging
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from typing import List, Tuple, Dict, Any
+from urllib.parse import urljoin
 import httpx
 from .models import ResearchPaper
 
@@ -77,11 +78,25 @@ class PDFDownloader:
             return True, filepath, paper.title
 
         try:
-            with httpx.Client(timeout=self.timeout, follow_redirects=True) as client:
-                resp = client.get(pdf_url, headers=self.headers)
+            current_url = pdf_url
+            resp = None
+            with httpx.Client(timeout=self.timeout, follow_redirects=False) as client:
+                for _ in range(5):
+                    try:
+                        from app.security_utils import is_ssrf_safe_url
+                        if not is_ssrf_safe_url(current_url):
+                            return False, "Blocked by SSRF policy: unsafe redirect or private network target", paper.title
+                    except ImportError:
+                        pass
+                    resp = client.get(current_url, headers=self.headers)
+                    if resp.is_redirect and resp.headers.get("location"):
+                        current_url = urljoin(current_url, resp.headers["location"])
+                        continue
+                    break
 
-            if resp.status_code != 200:
-                return False, f"HTTP status {resp.status_code}", paper.title
+            if resp is None or resp.status_code != 200:
+                code = resp.status_code if resp is not None else "no-response"
+                return False, f"HTTP status {code}", paper.title
 
             temp_path = filepath + ".part"
             with open(temp_path, "wb") as f:

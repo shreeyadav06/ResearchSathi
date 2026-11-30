@@ -2,7 +2,9 @@
 ResearchSathi - Academic Manuscript Authoring & Export Router.
 """
 
+import logging
 from typing import Dict, Any, Optional
+import httpx
 from fastapi import APIRouter, HTTPException, Response, Depends
 
 from app.auth import require_workspace_user
@@ -27,14 +29,22 @@ def get_report(document_id: str, user: Dict[str, Any] = Depends(require_workspac
         raise HTTPException(status_code=404, detail=f"Document '{document_id}' not found.")
     if paper.get("owner_id") and paper.get("owner_id") != user.get("uid"):
         raise HTTPException(status_code=403, detail="Forbidden: Document belongs to another workspace.")
-    if state.generator_service:
-        report = state.generator_service.generate_prisma_report(paper)
+    llm = state.get_llm_service()
+    if llm:
+        try:
+            report = llm.generate_prisma_report(paper)
+        except (RuntimeError, httpx.HTTPError) as exc:
+            logging.getLogger("researchsathi.authoring").warning(f"Gemini PRISMA report error: {exc}")
+            raise HTTPException(status_code=503, detail="Gemini service temporarily unavailable. Please retry shortly.")
     else:
+        sections = paper.get("sections") or []
+        first_sec = sections[0].get("content", "Empirical study methodology.") if sections else "Empirical study methodology."
+        last_sec = sections[-1].get("content", "Key findings and synthesis results.") if sections else "Key findings and synthesis results."
         report = {
-            "title": f"PRISMA Literature Synthesis: {paper['title']}",
+            "title": f"PRISMA Literature Synthesis: {paper.get('title', 'Research Paper')}",
             "abstract": paper.get("abstract", "No abstract available."),
-            "methodology": paper.get("sections", [{}])[0].get("content", "Empirical study methodology."),
-            "results": paper.get("sections", [{}])[-1].get("content", "Key findings and synthesis results."),
+            "methodology": first_sec,
+            "results": last_sec,
             "citations": []
         }
     return {"success": True, "data": report}
@@ -101,7 +111,8 @@ def generate_section_content(payload: GenerateSectionRequest, user: Dict[str, An
     """
     Generates a complete academic manuscript section grounded across reference papers.
     """
-    ref_papers = state.get_reference_papers()
+    uid = str(user.get("uid") or "")
+    ref_papers = state.get_reference_papers(owner_id=uid)
     exclude_draft = len(ref_papers) > 0 and (payload.documentId in (None, "doc-draft", "all"))
     target_doc = None if exclude_draft or payload.documentId == "all" else payload.documentId
 
@@ -111,38 +122,46 @@ def generate_section_content(payload: GenerateSectionRequest, user: Dict[str, An
         query=query,
         top_k=max(3, len(ref_papers)),
         document_id=target_doc,
-        exclude_draft=exclude_draft
+        exclude_draft=exclude_draft,
+        owner_id=uid,
     )
 
-    if state.generator_service and retrieved:
-        res = state.generator_service.answer_query(
-            query=f"Draft a comprehensive academic section for '{sec_title}'. Ground every claim in the reference papers using [1], [2]. {payload.instructions or ''}",
-            retrieved_contexts=retrieved,
-            model_name="arc-1a",
-            mode="authoring",
-            reference_papers=ref_papers
-        )
-        content = res["text"]
-        citations = res["citations"]
+    llm = state.get_llm_service()
+    if llm and retrieved:
+        try:
+            res = llm.answer_query(
+                query=f"Draft a comprehensive academic section for '{sec_title}'. Ground every claim in the reference papers using [1], [2]. {payload.instructions or ''}",
+                retrieved_contexts=retrieved,
+                model_name="gemini-flash-lite-latest",
+                mode="authoring",
+                reference_papers=ref_papers
+            )
+            content = res["text"]
+            citations = res["citations"]
+        except (RuntimeError, httpx.HTTPError) as exc:
+            logging.getLogger("researchsathi.authoring").warning(f"Gemini section authoring error: {exc}")
+            raise HTTPException(status_code=503, detail="Gemini service temporarily unavailable. Please retry shortly.")
     elif ref_papers and state.synthesize_multilingual_research_paper is not None:
         paper_syn = state.synthesize_multilingual_research_paper(
             topic=sec_title,
             reference_papers=ref_papers,
             retrieved_contexts=retrieved,
-            generator_service=None,
+            generator_service=llm,
             instructions=payload.instructions
         )
         sec_lower = sec_title.lower()
-        matched_sec = paper_syn["sections"][0]
-        for s in paper_syn["sections"]:
+        sections_list = paper_syn.get("sections") or []
+        matched_sec = sections_list[0] if sections_list else {"content": ""}
+        for s in sections_list:
             if any(w in s["title"].lower() for w in sec_lower.split() if len(w) > 3):
                 matched_sec = s
                 break
         content = matched_sec["content"]
         citations = paper_syn["citations"]
     else:
-        paper = state.get_paper_or_default(payload.documentId)
-        sec_sample = paper.get("sections", [{}])[0].get("content", paper.get("abstract", ""))
+        paper = state.get_paper_or_default(payload.documentId, owner_id=uid)
+        sections_list = paper.get("sections") or []
+        sec_sample = sections_list[0].get("content", paper.get("abstract", "")) if sections_list else paper.get("abstract", "")
         content = f"Regarding {sec_title}: Empirical findings confirm that {sec_sample[:280]} [1]."
         citations = [{"id": 1, "text": "Section 1 (Page 1)", "page": 1, "section": "INTRODUCTION"}]
 
@@ -165,25 +184,34 @@ def generate_full_research_paper(payload: GeneratePaperRequest, user: Dict[str, 
     if state.synthesize_multilingual_research_paper is None:
         raise HTTPException(status_code=500, detail="Authoring synthesis engine unavailable.")
 
-    ref_papers = state.get_reference_papers(payload.referenceIds)
+    uid = str(user.get("uid") or "")
+    ref_papers = state.get_reference_papers(payload.referenceIds, owner_id=uid)
     retrieved = state.retrieve_corpus_evidence(
         query=f"{payload.topic} {payload.instructions or ''}",
         top_k=max(6, len(ref_papers) * 2),
         document_id="all",
-        exclude_draft=True
+        exclude_draft=True,
+        owner_id=uid,
     )
 
-    synthesized = state.synthesize_multilingual_research_paper(
-        topic=payload.topic,
-        reference_papers=ref_papers,
-        retrieved_contexts=retrieved,
-        generator_service=state.generator_service,
-        style=payload.style,
-        instructions=payload.instructions
-    )
+    llm = state.get_llm_service()
+    try:
+        synthesized = state.synthesize_multilingual_research_paper(
+            topic=payload.topic,
+            reference_papers=ref_papers,
+            retrieved_contexts=retrieved,
+            generator_service=llm,
+            style=payload.style,
+            instructions=payload.instructions
+        )
+    except (RuntimeError, httpx.HTTPError) as exc:
+        logging.getLogger("researchsathi.authoring").warning(f"Gemini paper generation error: {exc}")
+        raise HTTPException(status_code=503, detail="Gemini service temporarily unavailable. Please retry shortly.")
 
-    state.PAPER_DATABASE["doc-draft"] = {
-        "id": "doc-draft",
+    draft_id = f"doc-draft-{sanitize_identifier(uid)}" if uid else "doc-draft"
+    state.PAPER_DATABASE[draft_id] = {
+        "id": draft_id,
+        "owner_id": uid,
         "title": synthesized["title"],
         "author": "Manuscript Draft (Author)",
         "affiliation": "Active Research Workspace",

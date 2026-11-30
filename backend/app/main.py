@@ -6,8 +6,13 @@ security headers, sliding-window rate limiting, and centralized exception handli
 
 import os
 import logging
+from pathlib import Path
 from dotenv import load_dotenv
-load_dotenv()
+
+_BASE_DIR = Path(__file__).resolve().parent.parent
+load_dotenv(_BASE_DIR.parent / ".env", override=False)
+load_dotenv(_BASE_DIR / ".env", override=False)
+load_dotenv(override=False)
 import time
 from typing import List, Dict
 import threading
@@ -103,6 +108,10 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
     if not is_exempt and _RATE_LIMIT_MAX > 0:
         now = time.time()
         with _RATE_LIMIT_LOCK:
+            if len(_CLIENT_REQUEST_LOGS) > 5000:
+                stale_ips = [ip for ip, ts_list in _CLIENT_REQUEST_LOGS.items() if not ts_list or now - ts_list[-1] >= _RATE_LIMIT_WINDOW]
+                for ip in stale_ips:
+                    del _CLIENT_REQUEST_LOGS[ip]
             timestamps = [ts for ts in _CLIENT_REQUEST_LOGS[client_ip] if now - ts < _RATE_LIMIT_WINDOW]
             if len(timestamps) >= _RATE_LIMIT_MAX:
                 _CLIENT_REQUEST_LOGS[client_ip] = timestamps
@@ -124,7 +133,7 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
     response.headers["Referrer-Policy"] = "strict-origin-when-cross-origin"
     response.headers["Permissions-Policy"] = "camera=(), microphone=(), geolocation=()"
     response.headers["Strict-Transport-Security"] = "max-age=31536000; includeSubDomains"
-    if "Content-Security-Policy" not in response.headers:
+    if "Content-Security-Policy" not in response.headers and path not in ("/docs", "/redoc", "/openapi.json"):
         response.headers["Content-Security-Policy"] = (
             "default-src 'self' data: blob:; "
             "script-src 'self'; "

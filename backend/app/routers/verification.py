@@ -3,6 +3,7 @@ ResearchSathi - NLI Claim Verification, Intent Classification & Scholarly DOI Ro
 """
 
 from typing import Dict, Any, List
+import httpx
 from fastapi import APIRouter, HTTPException, Depends
 
 from app.auth import require_workspace_user
@@ -150,15 +151,25 @@ def classify_text(payload: ClassifyRequest, user: Dict[str, Any] = Depends(requi
 @router.post("/api/reports/generate")
 def generate_report(payload: GenerateReportRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Triggers automated literature synthesis for a document."""
-    paper = state.get_paper_or_default(payload.documentId)
-    if state.generator_service:
-        report = state.generator_service.generate_prisma_report(paper)
+    uid = str(user.get("uid") or "")
+    paper = state.get_paper_or_default(payload.documentId, owner_id=uid)
+    if paper.get("owner_id") and paper.get("owner_id") != uid:
+        raise HTTPException(status_code=403, detail="Forbidden: Document belongs to another workspace.")
+    llm = state.get_llm_service()
+    if llm:
+        try:
+            report = llm.generate_prisma_report(paper)
+        except (RuntimeError, httpx.HTTPError) as exc:
+            raise HTTPException(status_code=503, detail=f"Gemini service unavailable: {exc}")
     else:
+        sections = paper.get("sections") or []
+        first_sec = sections[0].get("content", "Empirical study methodology.") if sections else "Empirical study methodology."
+        last_sec = sections[-1].get("content", "Key findings and synthesis results.") if sections else "Key findings and synthesis results."
         report = {
-            "title": f"PRISMA Literature Synthesis: {paper['title']}",
+            "title": f"PRISMA Literature Synthesis: {paper.get('title', 'Research Paper')}",
             "abstract": paper.get("abstract", "No abstract available."),
-            "methodology": paper.get("sections", [{}])[0].get("content", "Empirical study methodology."),
-            "results": paper.get("sections", [{}])[-1].get("content", "Key findings and synthesis results."),
+            "methodology": first_sec,
+            "results": last_sec,
             "citations": []
         }
     return {"success": True, "data": report}

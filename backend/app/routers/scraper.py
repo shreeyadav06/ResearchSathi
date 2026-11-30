@@ -57,13 +57,15 @@ def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = 
         raise HTTPException(status_code=400, detail="Provide 'paper' or 'papers' to ingest.")
 
     ingested_docs = []
+    uid = str(user.get("uid") or "")
     for p_dict in targets:
         doc = state.scraper_bot_service.ingest_scraped_paper(
             paper_dict=p_dict,
             paper_database=state.PAPER_DATABASE,
             retriever_service=state.retriever_service,
             translator=state.translator_service,
-            download_pdf=payload.downloadPdf
+            download_pdf=payload.downloadPdf,
+            owner_id=uid,
         )
         ingested_docs.append(doc)
 
@@ -85,9 +87,12 @@ def get_scraped_pdf(doc_id: str, user: Dict[str, Any] = Depends(require_workspac
 
     clean_id = sanitize_identifier(doc_id)
     doc = state.PAPER_DATABASE.get(clean_id)
-    if doc and doc.get("user_id") and doc["user_id"] != user.get("uid"):
+    if not doc:
+        raise HTTPException(status_code=404, detail="PDF file not found for this document.")
+    owner = doc.get("owner_id") or doc.get("user_id")
+    if owner and owner != user.get("uid"):
         raise HTTPException(status_code=403, detail="Forbidden: Access denied.")
-    local_path = doc.get("localFilePath") if doc else None
+    local_path = doc.get("localFilePath")
 
     if not local_path or not os.path.exists(local_path):
         papers_dir = os.path.realpath(ensure_local_papers_dir())

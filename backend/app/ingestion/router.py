@@ -24,7 +24,7 @@ from app.ingestion.mineru_adapter import parse_with_mineru
 
 from app.ingestion.fallback_pypdf import parse_with_pypdf
 from app.paper_ingestion import enrich_multilingual_paper
-from app.translator import AcademicTranslator
+from app.translator import AcademicTranslator, detect_language
 
 def generate_cite_key(title: str, authors: List[str], year: int = 2026, existing_keys: Optional[List[str]] = None) -> str:
 
@@ -199,7 +199,7 @@ def ingest_reference_pdf(
         for blk in parsed_data.get("blocks", []):
             txt = getattr(blk, "text", "") or ""
             if txt and len(txt) > 30:
-                b_lang = translator.detect_language(txt).upper()
+                b_lang = detect_language(txt).upper()
                 blk.source_language = b_lang
                 if b_lang != "EN":
                     res = translator.translate_passage(txt, use_llm=False)

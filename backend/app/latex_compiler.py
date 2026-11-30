@@ -22,7 +22,10 @@ DANGEROUS_TEX_COMMANDS = [
     (re.compile(r"\\openin\b", re.IGNORECASE), "Direct file read primitive \\openin is prohibited."),
     (re.compile(r"\\catcode\b", re.IGNORECASE), "Category code manipulation primitive \\catcode is prohibited in user documents."),
     (re.compile(r"\\input\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\input is prohibited."),
+    (re.compile(r"\\input\s+[^\s{]*(\.\.|/|\\)[^\s{]*", re.IGNORECASE), "Directory traversal via space-delimited \\input is prohibited."),
     (re.compile(r"\\include\s*\{[^}]*(\.\.|/|\\)[^}]*\}", re.IGNORECASE), "Directory traversal inside \\include is prohibited."),
+    (re.compile(r"\\read\b", re.IGNORECASE), "Direct file read primitive \\read is prohibited."),
+    (re.compile(r"\\verbatiminput\b", re.IGNORECASE), "External verbatim file inclusion \\verbatiminput is prohibited."),
     (re.compile(r"\\csname\s*write18", re.IGNORECASE), "Obfuscated shell invocation via \\csname is prohibited."),
 ]
 

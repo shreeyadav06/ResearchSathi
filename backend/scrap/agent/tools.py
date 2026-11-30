@@ -8,6 +8,7 @@ import glob
 import logging
 import importlib
 from typing import List, Dict, Any, Optional
+from urllib.parse import urljoin
 import httpx
 from scraper.models import ResearchPaper
 from scraper.google_scholar import GoogleScholarScraper
@@ -313,7 +314,23 @@ class AgentToolRegistry:
             headers = {
                 "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
             }
-            resp = httpx.get(url, headers=headers, timeout=12.0, follow_redirects=True)
+            current_url = url
+            resp = None
+            with httpx.Client(timeout=12.0, follow_redirects=False) as client:
+                for _ in range(5):
+                    try:
+                        from app.security_utils import is_ssrf_safe_url
+                        if not is_ssrf_safe_url(current_url):
+                            return "Error: URL blocked by SSRF policy."
+                    except ImportError:
+                        pass
+                    resp = client.get(current_url, headers=headers)
+                    if resp.is_redirect and resp.headers.get("location"):
+                        current_url = urljoin(current_url, resp.headers["location"])
+                        continue
+                    break
+            if resp is None:
+                return "Error: Empty response from URL."
             resp.raise_for_status()
 
             if BeautifulSoup is None:

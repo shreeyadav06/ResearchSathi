@@ -12,7 +12,11 @@ from pathlib import Path
 from typing import Optional, Set
 from fastapi import HTTPException, UploadFile, status
 
-MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25")) * 1024 * 1024
+try:
+    from app.core.config import get_settings as _get_sec_settings
+    MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE_MB", "0") or 0) * 1024 * 1024 or _get_sec_settings().MAX_UPLOAD_SIZE
+except Exception:
+    MAX_UPLOAD_SIZE = int(os.getenv("MAX_UPLOAD_SIZE_MB", "25")) * 1024 * 1024
 
 
 async def read_bounded_upload(file: UploadFile, max_bytes: int = MAX_UPLOAD_SIZE) -> bytes:

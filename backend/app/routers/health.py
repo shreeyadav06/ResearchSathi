@@ -6,7 +6,6 @@ import os
 import shutil
 import hashlib
 from typing import Dict, Any, List
-import httpx
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 
 from app.auth import get_current_user, issue_guest_token
@@ -25,7 +24,7 @@ def root():
         "status": "online",
         "service": "ResearchSathi NLP Engine",
         "device": getattr(state.classifier_service, "device", "cpu") if state.classifier_service else "cpu",
-        "indexed_papers": list(state.PAPER_DATABASE.keys()),
+        "indexed_papers_count": len(state.PAPER_DATABASE),
         "microservices": [
             "PdfParser", "SectionClassifier", "HybridRetrieverBM25",
             "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier",
@@ -84,7 +83,7 @@ def get_parser_health():
         "latex": {
             "ok": tectonic_ready,
             "engine": "tectonic" if tectonic_ready else "none",
-            "detail": "Tectonic 0.17.0 LaTeX engine online" if tectonic_ready else "Compiler binary not found"
+            "detail": "Tectonic LaTeX engine online" if tectonic_ready else "Compiler binary not found"
         },
         "llm": {
             "ok": llm_ok,
