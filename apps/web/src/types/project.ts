@@ -140,6 +140,12 @@ export interface AiChatResponse {
   citations: CitationReference[];
   suggestedEdit?: AiEditResponse;
   verificationSummary?: VerificationSummary;
+  intent?: string;
+  grounded?: boolean;
+  referenceCount?: number;
+  action?: { type: string; topic?: string; instructions?: string };
+  recommendations?: any[];
+  downloadedPaper?: any;
 }
 
 export interface ParserHealth {

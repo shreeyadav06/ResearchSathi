@@ -38,6 +38,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     projectId,
     source,
     setPendingPatch,
+    mergeBib,
     selectReference
   } = useManuscriptStore();
 
@@ -136,6 +137,68 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       if (resp.suggestedEdit) {
         setPendingPatch(resp.suggestedEdit);
       }
+
+      if (resp.action?.type === "synthesize") {
+        const currentRefs = useManuscriptStore.getState().references || [];
+        const job = await projectApi.synthesizeReview(
+          projectId,
+          resp.action.topic || undefined,
+          resp.action.instructions || undefined,
+          undefined,
+          currentRefs.length > 0 ? currentRefs : undefined
+        );
+        const jobId = job.id || (job as any).jobId;
+        const finished = await projectApi.pollJob(jobId);
+        if (finished.result?.review || finished.result?.source) {
+          if (finished.result.bib) mergeBib(finished.result.bib);
+          const patch = finished.result.source
+            ? {
+                ops: [{ op: "upsert_section" as const, section: "Literature Review", text: finished.result.source }],
+                explanation: `Insert Synthesized Literature Review across ${finished.result.referenceCount ?? 0} reference(s) (Gemini + Hybrid RAG).`,
+                citations: finished.result.citations || [],
+                warnings: finished.result.warnings || [],
+                sourceHash: "",
+              }
+            : undefined;
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-syn-${Date.now()}`,
+              sender: "ai",
+              text: finished.result.review || "Literature review synthesized.",
+              suggestedEdit: patch,
+            },
+          ]);
+        }
+      } else if (resp.action?.type === "generate_report") {
+        const job = await projectApi.generateReport(
+          projectId,
+          resp.action.topic || undefined,
+          resp.action.instructions || undefined
+        );
+        const jobId = job.id || (job as any).jobId;
+        const finished = await projectApi.pollJob(jobId);
+        if (finished.result?.source) {
+          if (finished.result.bib) mergeBib(finished.result.bib);
+          const patch = {
+            ops: [{ op: "replace_document" as const, text: finished.result.source }],
+            explanation: `Generated grounded research paper draft (${finished.result.citationsCount ?? 0} citations). Review and click Apply Update to insert into main.tex.`,
+            citations: [],
+            warnings: [],
+            sourceHash: "",
+          };
+          setPendingPatch(patch);
+          setMessages((prev) => [
+            ...prev,
+            {
+              id: `ai-rep-${Date.now()}`,
+              sender: "ai",
+              text: "Full grounded research paper draft is ready. Click **Apply Update** in the editor banner or **Review & Apply Edit** below.",
+              suggestedEdit: patch,
+            },
+          ]);
+        }
+      }
     } catch (err: any) {
       setMessages((prev) => [
         ...prev,
@@ -159,10 +222,12 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
           <span style={{ fontWeight: 600 }}>ResearchSathi Copilot</span>
         </span>
         <button
+          type="button"
           onClick={onToggle}
           className="ol-icon-btn"
           style={{ width: "24px", height: "24px" }}
           title="Close Copilot"
+          aria-label="Close Copilot"
         >
           <ChevronRight size={14} />
         </button>
@@ -265,12 +330,14 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             value={input}
             onChange={(e) => setInput(e.target.value)}
             placeholder="Ask Copilot or type /rewrite..."
+            aria-label="Ask ResearchSathi Copilot"
             className="ol-copilot-input"
           />
           <button
             type="submit"
             disabled={!input.trim() || isTyping}
             className="ol-copilot-send"
+            aria-label="Send message to Copilot"
           >
             <Send size={14} />
           </button>

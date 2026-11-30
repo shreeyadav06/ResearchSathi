@@ -1,30 +1,26 @@
 """
 Grounded Literature Review Synthesis.
 
-Produces a structured literature review from the project's *indexed reference papers only*.
-The result is returned as a payload (Markdown for the chat panel + a LaTeX section body for
-optional insertion). It NEVER touches the manuscript: inserting is an explicit user action
-("Insert into Manuscript" / `/apply-synthesis`).
-
-Grounding rules enforced here (not just requested in a prompt):
-  * Every claim is generated from retrieved evidence chunks of one specific paper.
-  * Every citation key is validated against the project's real citeKeys; unknown keys are dropped.
-  * With 0 indexed papers nothing is generated and no \\cite{} is ever emitted.
-  * If the local LLM is unavailable the review falls back to an *extractive* summary built from
-    each paper's own abstract/sections (no generated claims).
+Produces a structured literature review from the project's indexed reference papers
+(and optional inline workspace references). Uses a single batched Gemini API call
+with SHA-256 content-addressed caching to minimize free-tier token usage.
+The result is returned as a payload (Markdown for display + a LaTeX section body
+for optional insertion) and NEVER overwrites main.tex automatically.
 """
 
 import json
 import os
 import re
-import unicodedata
 import time
+import unicodedata
 from typing import Any, Callable, Dict, List, Optional
 
+from app.core.cache import ContentAddressedCache, compute_sha256
 from app.ingestion.schema import ReferenceDetail
-from app.ingestion.storage import get_reference_detail, get_project_dir, list_project_references
+from app.ingestion.storage import get_project_dir, get_reference_detail, list_project_references
 
 CITE_MARKER = re.compile(r"\[([A-Za-z0-9_:\-]+(?:\s*[,;]\s*[A-Za-z0-9_:\-]+)*)\]")
+_SYNTHESIS_CACHE = ContentAddressedCache("synthesis")
 _STOP = {
     "the", "a", "an", "of", "and", "or", "to", "in", "on", "for", "with", "is", "are", "was", "were", "be",
     "this", "that", "these", "those", "it", "as", "by", "at", "from", "about", "what", "which", "how", "me",
@@ -47,14 +43,14 @@ def latex_escape_text(text: str) -> str:
 
 
 def _tokens(text: str) -> List[str]:
-    norm = unicodedata.normalize('NFC', text or '')
-    words = [w for w in re.findall(r"[a-zA-Z0-9_À-ɏͰ-Ͽ]{2,}", norm.lower()) if w not in _STOP]
-    cjk_seqs = re.findall(r'[一-鿿぀-ヿ]+', norm)
+    norm = unicodedata.normalize("NFC", text or "")
+    words = [w for w in re.findall(r"[a-zA-Z0-9_\u00c0-\u024f\u0370-\u03ff]{2,}", norm.lower()) if w not in _STOP]
+    cjk_seqs = re.findall(r"[\u4e00-\u9fff\u3040-\u30ff]+", norm)
     for seq in cjk_seqs:
         for i in range(len(seq)):
             words.append(seq[i])
             if i + 1 < len(seq):
-                words.append(seq[i:i+2])
+                words.append(seq[i:i + 2])
     return words
 
 
@@ -64,7 +60,7 @@ def _clean_sentence_block(text: str, limit: int) -> str:
         return text
     cut = text[:limit]
     last = max(cut.rfind(". "), cut.rfind("; "))
-    return (cut[: last + 1] if last > limit * 0.5 else cut.rsplit(" ", 1)[0] + "…").strip()
+    return (cut[: last + 1] if last > limit * 0.5 else cut.rsplit(" ", 1)[0] + "...").strip()
 
 
 def validate_citation_markers(text: str, valid_keys: List[str]) -> str:
@@ -111,7 +107,7 @@ def _lexical_evidence(detail: ReferenceDetail, query: str, k: int) -> List[Dict[
         label = sec.get("label") or sec.get("title") or "Section"
         for para in re.split(r"\n+", sec.get("content") or ""):
             para = para.strip()
-            if len(para) < 60:
+            if len(para) < 50:
                 continue
             overlap = len(q & set(_tokens(para))) if q else 0
             chunks.append({"text": para, "section": label, "page": sec.get("page", 1), "score": overlap})
@@ -122,7 +118,7 @@ def _lexical_evidence(detail: ReferenceDetail, query: str, k: int) -> List[Dict[
 
 
 def ensure_indexed(details: List[ReferenceDetail], retriever: Any) -> None:
-    """Lazily indexes project references into the shared hybrid retriever (e.g. after a server restart)."""
+    """Lazily indexes project references into the shared hybrid retriever."""
     if retriever is None:
         return
     try:
@@ -138,7 +134,7 @@ def ensure_indexed(details: List[ReferenceDetail], retriever: Any) -> None:
         print(f"[Synthesis] Lazy indexing skipped: {e}")
 
 
-def gather_evidence(detail: ReferenceDetail, query: str, retriever: Any, k: int = 4) -> List[Dict[str, Any]]:
+def gather_evidence(detail: ReferenceDetail, query: str, retriever: Any, k: int = 3) -> List[Dict[str, Any]]:
     """Hybrid semantic+lexical retrieval restricted to ONE paper; lexical fallback if no retriever."""
     if retriever is not None:
         try:
@@ -158,49 +154,87 @@ def _first_author(detail: ReferenceDetail) -> str:
 
 
 # ---------------------------------------------------------------------------
-# Core synthesis
+# Core synthesis (Batched 1-call token-optimized pipeline)
 # ---------------------------------------------------------------------------
-def _paper_note_llm(llm: Any, detail: ReferenceDetail, evidence: List[Dict[str, Any]], topic: str, instructions: str) -> str:
-    ctx = "\n\n".join(f"[{i + 1}] (Section: {e['section']}, p.{e['page']})\n{_clean_sentence_block(e['text'], 700)}" for i, e in enumerate(evidence))
-    system = (
-        "You are a careful research analyst. Use ONLY the evidence excerpts from a single paper. "
-        "Never add facts that are not in the excerpts. If something is not stated, write 'not stated'. "
-        "Do not invent numbers, datasets, or citations. Plain text, no markdown, no emojis."
-    )
-    focus = f"Focus topic: {topic}\n" if topic else ""
-    extra = f"User constraints: {instructions}\n" if instructions else ""
-    user = (
-        f"Paper: \"{detail.title}\" ({_first_author(detail)}, {detail.year})\n{focus}{extra}\n"
-        f"EVIDENCE:\n{ctx}\n\n"
-        "Write exactly four short lines in this format:\n"
-        "Objective: <one sentence>\nMethod: <one sentence>\nFindings: <one or two sentences>\nLimitations: <one sentence>"
-    )
-    return llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}], max_new_tokens=230, temperature=0.1).strip()
-
-
 def _paper_note_extractive(detail: ReferenceDetail, evidence: List[Dict[str, Any]]) -> str:
     base = detail.abstract or (evidence[0]["text"] if evidence else "")
-    lines = [f"Summary (extractive, from the paper itself): {_clean_sentence_block(base, 420) or 'no text could be extracted from this paper.'}"]
-    return "\n".join(lines)
+    return f"Summary (extractive): {_clean_sentence_block(base, 360) or 'no text could be extracted from this paper.'}"
 
 
-def _theme_llm(llm: Any, notes: List[Dict[str, str]], topic: str, instructions: str) -> str:
-    listing = "\n\n".join(f"[{n['key']}] {n['title']}\n{n['note']}" for n in notes)
-    keys = ", ".join(n["key"] for n in notes)
+def _batched_synthesis_llm(
+    llm: Any,
+    dossiers: List[Dict[str, Any]],
+    valid_keys: List[str],
+    topic: str,
+    instructions: str,
+) -> Dict[str, Any]:
+    """
+    Token-optimized single-call literature synthesis across all reference papers.
+    Requests compact JSON containing per-paper structured notes and cross-paper synthesis.
+    """
+    dossier_blocks: List[str] = []
+    budget_per_paper = max(220, min(600, 3800 // max(1, len(dossiers))))
+    for item in dossiers:
+        excerpts = " | ".join(_clean_sentence_block(e["text"], budget_per_paper // 2) for e in item["evidence"][:2])
+        if not excerpts:
+            excerpts = _clean_sentence_block(item["detail"].abstract or item["detail"].title, budget_per_paper)
+        dossier_blocks.append(
+            f"[{item['detail'].citeKey}] {item['detail'].title} ({_first_author(item['detail'])}, {item['detail'].year or 2026}): {excerpts[:budget_per_paper]}"
+        )
+
+    keys_csv = ", ".join(valid_keys)
     system = (
-        "You synthesize findings across papers for an academic literature review. "
-        "Use ONLY the paper notes provided. Cite sources inline as [key] using exactly these keys: "
-        f"{keys}. Never invent other citations, numbers, or studies. Formal academic prose, no emojis."
+        "Synthesize an academic literature review strictly from the provided paper excerpts. "
+        f"Cite sources inline ONLY as [key] using: {keys_csv}. Never invent facts or citations. No emojis. "
+        "Return ONLY valid JSON: {\"paper_notes\": {\"<key>\": \"Objective: ... Method: ... Findings: ... Limitations: ...\"}, "
+        "\"cross_paper_synthesis\": \"Two concise paragraphs comparing methods, consensus/differences, and open gaps with [key] citations.\"}"
     )
-    focus = f"Review focus: {topic}\n" if topic else ""
-    extra = f"User constraints (follow strictly): {instructions}\n" if instructions else ""
-    user = (
-        f"{focus}{extra}\nPAPER NOTES:\n{listing}\n\n"
-        "Write two short paragraphs. Paragraph 1: how the papers relate (shared goals, differing methods, "
-        "agreements or disagreements in findings). Paragraph 2: open gaps or limitations visible in these notes. "
-        "Cite with [key] after each claim."
+    focus = f"Topic: {topic}\n" if topic else ""
+    extra = f"Constraints: {instructions}\n" if instructions else ""
+    user = f"{focus}{extra}PAPERS:\n" + "\n".join(dossier_blocks)
+
+    raw = llm.chat(
+        [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        max_new_tokens=950,
+        temperature=0.15,
+    ).strip()
+
+    cleaned = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw)
+    try:
+        parsed = json.loads(cleaned)
+        if isinstance(parsed, dict):
+            return parsed
+    except json.JSONDecodeError:
+        pass
+    # Fallback: treat raw text as cross-paper synthesis if JSON parse fails
+    return {"paper_notes": {}, "cross_paper_synthesis": raw}
+
+
+def _inline_to_detail(item: Dict[str, Any], idx: int) -> ReferenceDetail:
+    raw_authors = item.get("authors") or item.get("author") or []
+    if isinstance(raw_authors, str):
+        authors = [a.strip() for a in raw_authors.split(",") if a.strip()]
+    elif isinstance(raw_authors, list):
+        authors = [str(a.get("name") if isinstance(a, dict) else a) for a in raw_authors if a]
+    else:
+        authors = []
+    rid = str(item.get("id") or f"inline-{idx + 1}")
+    cite_key = re.sub(r"[^a-zA-Z0-9_-]", "", str(item.get("citeKey") or f"ref{idx + 1}")) or f"ref{idx + 1}"
+    abstract = str(item.get("abstract") or "")
+    secs = item.get("sections") or ([{"label": "Abstract", "page": 1, "content": abstract}] if abstract else [])
+    return ReferenceDetail(
+        id=rid,
+        projectId="inline",
+        filename=str(item.get("filename") or f"{cite_key}.pdf"),
+        title=str(item.get("title") or "Untitled Reference"),
+        authors=authors,
+        year=item.get("year"),
+        doi=item.get("doi"),
+        abstract=abstract,
+        citeKey=cite_key,
+        status="ready",
+        sections=secs,
     )
-    return llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}], max_new_tokens=380, temperature=0.1).strip()
 
 
 def synthesize_literature_review(
@@ -212,6 +246,7 @@ def synthesize_literature_review(
     retriever: Any = None,
     progress: Optional[Callable[[float, str], None]] = None,
     on_step: Optional[Callable[[float, str], None]] = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
 ) -> Dict[str, Any]:
     """
     Returns {ok, review (markdown), latexSection, citations, warnings, referenceCount, usedReferences, mode}.
@@ -225,7 +260,16 @@ def synthesize_literature_review(
     if reference_ids:
         summaries = [r for r in summaries if r.id in reference_ids]
 
-    if not summaries:
+    details: List[ReferenceDetail] = []
+    for s in summaries:
+        d = get_reference_detail(project_id, s.id)
+        if d:
+            details.append(d)
+
+    if not details and inline_references:
+        details = [_inline_to_detail(item, i) for i, item in enumerate(inline_references) if item]
+
+    if not details:
         return {
             "ok": False,
             "reason": "no_references",
@@ -238,41 +282,65 @@ def synthesize_literature_review(
             "mode": "none",
         }
 
-    details: List[ReferenceDetail] = []
-    for s in summaries:
-        d = get_reference_detail(project_id, s.id)
-        if d:
-            details.append(d)
     valid_keys = [d.citeKey for d in details if d.citeKey]
     ensure_indexed(details, retriever)
     query = " ".join(x for x in (topic, instructions) if x) or "objective method findings results limitations"
 
     mode = "generative" if llm is not None else "extractive"
+    cache_sig = compute_sha256(
+        json.dumps(
+            {
+                "refs": [(d.citeKey, d.title, (d.abstract or "")[:160]) for d in details],
+                "topic": topic,
+                "instructions": instructions,
+                "mode": mode,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+        )
+    )
+    cached_res = _SYNTHESIS_CACHE.get(cache_sig)
+    if isinstance(cached_res, dict) and cached_res.get("ok") and cached_res.get("latexSection"):
+        note(1.0, "Review ready (cached)")
+        save_last_synthesis(project_id, cached_res)
+        return cached_res
+
     warnings: List[str] = []
     if mode == "extractive":
-        warnings.append("Local language model is not loaded; showing an extractive review built from each paper's own text.")
+        warnings.append("Gemini LLM is not configured; showing an extractive review built from each paper's own text.")
+
+    note(0.25, f"Gathering evidence across {len(details)} reference paper(s)")
+    dossiers: List[Dict[str, Any]] = []
+    for d in details[:12]:
+        evidence = gather_evidence(d, query, retriever, k=2)
+        dossiers.append({"detail": d, "evidence": evidence})
+
+    llm_notes: Dict[str, str] = {}
+    theme = ""
+    if llm is not None:
+        note(0.55, "Synthesizing literature review with Gemini")
+        try:
+            # Batched single call for up to 12 papers (minimal free-tier token consumption)
+            syn_data = _batched_synthesis_llm(llm, dossiers, valid_keys, topic, instructions)
+            raw_notes = syn_data.get("paper_notes") or {}
+            if isinstance(raw_notes, dict):
+                llm_notes = {str(k): str(v) for k, v in raw_notes.items()}
+            theme = validate_citation_markers(str(syn_data.get("cross_paper_synthesis") or ""), valid_keys)
+        except Exception as e:
+            warnings.append(f"Gemini synthesis fallback: {e}")
 
     notes: List[Dict[str, str]] = []
-    for i, d in enumerate(details):
-        note(0.1 + 0.6 * i / max(1, len(details)), f"Analyzing {d.citeKey or d.title[:30]} ({i + 1}/{len(details)})")
-        evidence = gather_evidence(d, query, retriever, k=4)
-        text = ""
-        if llm is not None and evidence:
-            try:
-                text = _paper_note_llm(llm, d, evidence, topic, instructions)
-            except Exception as e:
-                warnings.append(f"Generation failed for {d.citeKey}: {e}")
-        if not text:
-            text = _paper_note_extractive(d, evidence)
-        notes.append({"key": d.citeKey, "title": d.title, "authors": _first_author(d), "year": str(d.year or ""), "note": text})
-
-    theme = ""
-    if llm is not None and len(notes) >= 1:
-        note(0.8, "Synthesizing across papers")
-        try:
-            theme = validate_citation_markers(_theme_llm(llm, notes, topic, instructions), valid_keys)
-        except Exception as e:
-            warnings.append(f"Cross-paper synthesis failed: {e}")
+    for item in dossiers:
+        d = item["detail"]
+        ev = item["evidence"]
+        text = llm_notes.get(d.citeKey, "").strip() or _paper_note_extractive(d, ev)
+        notes.append({
+            "key": d.citeKey,
+            "title": d.title,
+            "authors": _first_author(d),
+            "year": str(d.year or ""),
+            "note": text,
+        })
 
     heading = topic or "Reference Papers in This Project"
     keys_listing = ", ".join(f"[{k}]" for k in valid_keys)
@@ -288,7 +356,11 @@ def synthesize_literature_review(
         md.append(f"**[{n['key']}] {n['title']}** ({n['authors']}, {n['year']})")
         md.append(n["note"].strip())
         md.append("")
-        tex.append(f"\\paragraph{{{latex_escape_text(n['title'])}}}~\\cite{{{n['key']}}} ({latex_escape_text(n['authors'])}, {n['year']}). " + " ".join(latex_escape_text(l.strip()) for l in n["note"].splitlines() if l.strip()))
+        tex.append(
+            f"\\paragraph{{{latex_escape_text(n['title'])}}}~\\cite{{{n['key']}}} "
+            f"({latex_escape_text(n['authors'])}, {n['year']}). "
+            + " ".join(latex_escape_text(l.strip()) for l in n["note"].splitlines() if l.strip())
+        )
         tex.append("")
 
     if theme:
@@ -311,6 +383,8 @@ def synthesize_literature_review(
         "topic": topic,
         "createdAt": time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime()),
     }
+    if mode == "generative" and not warnings:
+        _SYNTHESIS_CACHE.set(cache_sig, result)
     save_last_synthesis(project_id, result)
     return result
 

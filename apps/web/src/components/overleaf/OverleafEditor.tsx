@@ -271,6 +271,26 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     return () => window.removeEventListener("rs:insert-latex", onInsertLatex as EventListener);
   }, [activeFile, ensureCitationInBib, onSelectFile, updateSource]);
 
+  useEffect(() => {
+    const onJumpToSection = (e: Event) => {
+      const title = (e as CustomEvent<{ sectionTitle?: string }>).detail?.sectionTitle;
+      const view = editorRef.current?.view;
+      if (!title || !view) return;
+      const docText = view.state.doc.toString();
+      const escaped = title.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      const m = docText.match(new RegExp(`\\\\(?:chapter|section|subsection)\\*?\\{${escaped}\\}`));
+      if (m && typeof m.index === "number") {
+        view.dispatch({
+          selection: { anchor: m.index },
+          scrollIntoView: true,
+        });
+        view.focus();
+      }
+    };
+    window.addEventListener("rs:jump-to-section", onJumpToSection as EventListener);
+    return () => window.removeEventListener("rs:jump-to-section", onJumpToSection as EventListener);
+  }, []);
+
   const handleChange = useCallback(
     (value: string) => {
       if (activeFile === "main.tex") {

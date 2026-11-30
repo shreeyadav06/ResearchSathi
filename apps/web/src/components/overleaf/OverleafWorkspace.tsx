@@ -33,7 +33,11 @@ import {
   Check,
   AlertTriangle,
   Settings,
+  X,
+  Copy,
+  FileCode2,
 } from "lucide-react";
+import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import {
   getWorkspaceStorageKeys,
   loadLocalWorkspaces,
@@ -52,11 +56,14 @@ export const OverleafWorkspace: React.FC = () => {
     selectedReferenceId,
     selectReference,
     saveManuscript,
+    mergeBib,
     loadManuscript,
+    loadReferences,
     compileManuscript,
     autoCompile,
     setAutoCompile,
     setPendingPatch,
+    applyPendingPatch,
     setActiveJob
   } = useManuscriptStore();
 
@@ -121,8 +128,12 @@ export const OverleafWorkspace: React.FC = () => {
     const resolvedPid = pid || "manuscript";
     const matchedWs = localList.find((w) => w.id === resolvedPid);
     setWorkspaceDisplayTitle(matchedWs?.title || resolvedPid);
+    const alreadySame = useManuscriptStore.getState().projectId === resolvedPid;
     setProjectId(resolvedPid);
-    loadManuscript(resolvedPid);
+    if (alreadySame) {
+      loadManuscript(resolvedPid);
+      loadReferences();
+    }
 
     try {
       const keys = getWorkspaceStorageKeys(resolvedPid, uid);
@@ -234,6 +245,15 @@ export const OverleafWorkspace: React.FC = () => {
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
   const [reportStage, setReportStage] = useState<string>("");
+  const [synthesisModal, setSynthesisModal] = useState<{
+    review: string;
+    latexSection: string;
+    bib: string;
+    citations: string[];
+    warnings: string[];
+    referenceCount: number;
+    mode: string;
+  } | null>(null);
   const [currentSelection, setCurrentSelection] = useState<{ from: number; to: number; text: string }>({
     from: 0,
     to: 0,
@@ -281,12 +301,19 @@ export const OverleafWorkspace: React.FC = () => {
     };
   }, [isDragging]);
 
-  // Synthesize Literature Review from uploaded reference PDFs using Qwen2.5 + SemanticRetriever
+  // Synthesize Literature Review from uploaded reference PDFs using Gemini + SemanticRetriever
   const handleSynthesizeReview = async () => {
     setIsGeneratingReport(true);
     setReportStage("Gathering reference PDFs...");
     try {
-      const job = await projectApi.synthesizeReview(projectId);
+      const currentRefs = useManuscriptStore.getState().references || [];
+      const job = await projectApi.synthesizeReview(
+        projectId,
+        undefined,
+        undefined,
+        undefined,
+        currentRefs.length > 0 ? currentRefs : undefined
+      );
       const jobId = job.id || (job as any).jobId;
       setActiveJob({ ...job, id: jobId });
       const finished = await projectApi.pollJob(jobId, (j) => {
@@ -294,15 +321,17 @@ export const OverleafWorkspace: React.FC = () => {
         setActiveJob(j);
       });
 
-      if (finished.result && finished.result.source) {
-        setPendingPatch({
-          ops: [{ op: "upsert_section", section: "Literature Review", text: finished.result.source }],
-          explanation: `Synthesized Literature Review across ${finished.result.referenceCount ?? 0} uploaded reference paper(s) (${finished.result.mode === "generative" ? "Qwen2.5 + Hybrid RAG" : "Extractive"}). Click Apply Update in the editor to insert it into your manuscript.`,
+      if (finished.result && (finished.result.review || finished.result.source)) {
+        setSynthesisModal({
+          review: finished.result.review || finished.result.source,
+          latexSection: finished.result.source || "",
+          bib: finished.result.bib || "",
           citations: finished.result.citations || [],
           warnings: finished.result.warnings || [],
-          sourceHash: ""
+          referenceCount: finished.result.referenceCount ?? currentRefs.length,
+          mode: finished.result.mode || "generative",
         });
-        addToast("success", "Literature Review synthesized! Review & click Apply Update in the editor.");
+        addToast("success", "Literature Review synthesized. Review the summary or insert the section into main.tex.");
       } else {
         addToast("warning", "Synthesis completed but returned no literature review text. Upload reference PDFs first.");
       }
@@ -315,7 +344,7 @@ export const OverleafWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]">
+    <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]" data-theme="light">
       {/* 0. Sleek Vertical Quick Access Rail (56px) */}
       <IconRail
         onOpenWorkspaces={() => router.push("/projects")}
@@ -334,12 +363,13 @@ export const OverleafWorkspace: React.FC = () => {
             onClick={() => setIsFileTreeCollapsed((v) => !v)}
             className={`ol-icon-btn ${!isFileTreeCollapsed ? "active" : ""}`}
             title="Toggle File Explorer"
+            aria-label="Toggle File Explorer"
           >
             <FolderOpen size={15} />
           </button>
 
           <div className="ol-project-title-wrapper">
-          <PandaMascot size={30} withHole={false} className="mr-1" />
+          <PandaMascot size={30} withHole={false} className="mr-1" alt="" />
             <span className="ol-project-title">{workspaceDisplayTitle || projectId}</span>
             <span className={`ol-save-badge ${saveStatus}`}>
               {saveStatus === "saving" && <Loader2 size={11} className="spin" />}
@@ -424,25 +454,31 @@ export const OverleafWorkspace: React.FC = () => {
         {/* Right: Layout Modes & Copilot Toggle */}
         <div className="ol-toolbar-right">
           <button
+            type="button"
             onClick={() => setViewMode(viewMode === "editor-only" ? "split" : "editor-only")}
             className={`ol-icon-btn ${viewMode === "editor-only" ? "active" : ""}`}
             title="Editor Only"
+            aria-label="Editor Only View"
           >
             <FileText size={15} />
           </button>
 
           <button
+            type="button"
             onClick={() => setViewMode("split")}
             className={`ol-icon-btn ${viewMode === "split" ? "active" : ""}`}
             title="Split Editor & Preview"
+            aria-label="Split Editor and Preview View"
           >
             <Columns size={15} />
           </button>
 
           <button
+            type="button"
             onClick={() => setViewMode(viewMode === "preview-only" ? "split" : "preview-only")}
             className={`ol-icon-btn ${viewMode === "preview-only" ? "active" : ""}`}
             title="Preview Only"
+            aria-label="Preview Only View"
           >
             <Maximize2 size={15} />
           </button>
@@ -466,6 +502,7 @@ export const OverleafWorkspace: React.FC = () => {
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
             title="Toggle Scholar Assistant"
+            aria-label="Toggle Scholar Assistant"
           >
             <BotMessageSquare size={15} strokeWidth={1.8} />
           </button>
@@ -490,6 +527,11 @@ export const OverleafWorkspace: React.FC = () => {
           onToggleCollapse={() => setIsFileTreeCollapsed((v) => !v)}
           activeFile={activeFile}
           onSelectFile={setActiveFile}
+          onJumpToSection={(sectionTitle) => {
+            setActiveFile("main.tex");
+            setViewMode((prev) => (prev === "preview-only" ? "split" : prev));
+            window.dispatchEvent(new CustomEvent("rs:jump-to-section", { detail: { sectionTitle } }));
+          }}
         />
 
         {/* Dedicated Center Split Workspace */}
@@ -524,7 +566,8 @@ export const OverleafWorkspace: React.FC = () => {
                     Reload Latest
                   </button>
                   <button
-                    onClick={() => saveManuscript()}
+                    type="button"
+                    onClick={() => saveManuscript(true)}
                     className="ol-conflict-btn overwrite"
                   >
                     Overwrite
@@ -544,7 +587,15 @@ export const OverleafWorkspace: React.FC = () => {
         {/* 3. Drag Resizer Gutter */}
         {viewMode === "split" && (
           <div
+            role="separator"
+            aria-orientation="vertical"
+            aria-label="Resize editor and preview panes"
+            tabIndex={0}
             onMouseDown={handleMouseDown}
+            onKeyDown={(e) => {
+              if (e.key === "ArrowLeft") setSplitRatio((r) => Math.max(20, r - 4));
+              if (e.key === "ArrowRight") setSplitRatio((r) => Math.min(80, r + 4));
+            }}
             className={`ol-resizer ${isDragging ? "dragging" : ""}`}
             title="Drag to resize editor and preview"
           />
@@ -589,6 +640,120 @@ export const OverleafWorkspace: React.FC = () => {
         </div>
       )}
       </div>
+
+      {/* Literature Review Synthesis Preview Modal */}
+      {synthesisModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-labelledby="synthesis-modal-title"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 60,
+            background: "rgba(15, 23, 42, 0.45)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "24px",
+          }}
+        >
+          <div
+            style={{
+              background: "#ffffff",
+              color: "#0f172a",
+              borderRadius: "14px",
+              width: "100%",
+              maxWidth: "780px",
+              maxHeight: "84vh",
+              display: "flex",
+              flexDirection: "column",
+              border: "1px solid #e2e8f0",
+              boxShadow: "0 20px 50px rgba(15, 23, 42, 0.22)",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "14px 18px", borderBottom: "1px solid #e2e8f0", background: "#f8fafc" }}>
+              <div>
+                <h2 id="synthesis-modal-title" style={{ margin: 0, fontSize: "15px", fontWeight: 700, color: "#0f172a" }}>
+                  Synthesized Literature Review ({synthesisModal.referenceCount} Reference{synthesisModal.referenceCount === 1 ? "" : "s"})
+                </h2>
+                <p style={{ margin: "2px 0 0", fontSize: "11px", color: "#475569" }}>
+                  Mode: {synthesisModal.mode === "generative" ? "Gemini + Hybrid RAG" : "Extractive Fallback"} | Citations: {synthesisModal.citations.join(", ") || "None"}
+                </p>
+              </div>
+              <button
+                type="button"
+                aria-label="Close Literature Review Modal"
+                onClick={() => setSynthesisModal(null)}
+                style={{ background: "transparent", border: "none", color: "#475569", cursor: "pointer", padding: "4px" }}
+              >
+                <X size={18} />
+              </button>
+            </div>
+
+            {synthesisModal.warnings.length > 0 && (
+              <div style={{ padding: "8px 18px", background: "#fffbeb", borderBottom: "1px solid #fde68a", fontSize: "11px", color: "#92400e" }}>
+                {synthesisModal.warnings.join(" | ")}
+              </div>
+            )}
+
+            <div style={{ flex: 1, overflowY: "auto", padding: "18px", fontSize: "13px", lineHeight: 1.65 }}>
+              <FormattedMarkdown text={synthesisModal.review} variant="overleaf" />
+            </div>
+
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "flex-end", padding: "12px 18px", borderTop: "1px solid #e2e8f0", background: "#f8fafc" }}>
+              <button
+                type="button"
+                onClick={() => {
+                  navigator.clipboard.writeText(synthesisModal.review);
+                  addToast("success", "Copied Literature Review Markdown");
+                }}
+                style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+              >
+                <Copy size={13} />
+                <span>Copy Markdown</span>
+              </button>
+              {synthesisModal.latexSection && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    navigator.clipboard.writeText(synthesisModal.latexSection);
+                    addToast("success", "Copied Literature Review LaTeX section");
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                >
+                  <FileCode2 size={13} />
+                  <span>Copy LaTeX Section</span>
+                </button>
+              )}
+              {synthesisModal.latexSection && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    if (synthesisModal.bib) mergeBib(synthesisModal.bib);
+                    setPendingPatch({
+                      ops: [{ op: "upsert_section", section: "Literature Review", text: synthesisModal.latexSection }],
+                      explanation: `Insert Synthesized Literature Review across ${synthesisModal.referenceCount} reference(s) (Gemini + Hybrid RAG).`,
+                      citations: synthesisModal.citations,
+                      warnings: synthesisModal.warnings,
+                      sourceHash: "",
+                    });
+                    applyPendingPatch();
+                    setActiveFile("main.tex");
+                    setSynthesisModal(null);
+                    addToast("success", "Inserted Literature Review section into main.tex");
+                  }}
+                  style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 14px", borderRadius: "8px", border: "none", background: "#0f766e", color: "#ffffff", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
+                >
+                  <Check size={13} />
+                  <span>Insert Section into main.tex</span>
+                </button>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* System Settings & Filters Modal */}
       {showSettingsModal && (

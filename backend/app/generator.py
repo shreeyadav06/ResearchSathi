@@ -22,12 +22,15 @@ PROMPT GROUNDING & ZERO-HALLUCINATION:
   and explicitly append citation markers [1], [2] matching the source sections.
 """
 
+import json
 import os
 import re
-import torch
 from typing import List, Dict, Any, Optional
-from transformers import AutoTokenizer, AutoModelForCausalLM  # noqa: F401  (kept for external importers)
-from app import model_runtime as mr
+
+# Lazy-imported only when legacy local LiteratureAssistant is instantiated
+torch = None
+AutoTokenizer = None
+AutoModelForCausalLM = None
 
 # Primary LLM checkpoint (pre-cached locally on your system)
 DEFAULT_MODEL_ID = "Qwen/Qwen2.5-1.5B-Instruct"
@@ -135,7 +138,7 @@ def synthesize_multilingual_research_paper(
     topic: str,
     reference_papers: List[Dict[str, Any]],
     retrieved_contexts: Optional[List[Dict[str, Any]]] = None,
-    generator_service: Optional["LiteratureAssistant"] = None,
+    generator_service: Optional[Any] = None,
     style: str = "ieee",
     instructions: Optional[str] = None
 ) -> Dict[str, Any]:
@@ -185,26 +188,13 @@ def synthesize_multilingual_research_paper(
             "snippetText": snippet[:240]
         })
 
-    # If no reference papers were uploaded yet, provide a grounded placeholder citation
+    # If no reference papers were uploaded yet, avoid fabricating fake DOIs
     if not ref_entries:
-        citations.append({
-            "id": 1,
-            "documentId": "doc-workspace",
-            "paperId": "doc-workspace",
-            "paperTitle": paper_title,
-            "authors": "ResearchSathi Synthesis Group",
-            "year": 2026,
-            "doi": "10.1000/researchsathi.2026",
-            "language": "EN",
-            "page": 1,
-            "section": "1. INTRODUCTION",
-            "text": f"{paper_title} (Page 1)",
-            "snippetText": "Empirical cross-lingual literature synthesis."
-        })
+        citations = []
 
     langs_represented = sorted(list({r["languageName"] for r in ref_entries})) if ref_entries else ["English"]
     langs_summary = ", ".join(langs_represented)
-    all_cite_tags = ", ".join(f"[{r['cit_id']}]" for r in ref_entries) if ref_entries else "[1]"
+    all_cite_tags = ", ".join(f"[{r['cit_id']}]" for r in ref_entries) if ref_entries else ""
 
     # Build Abstract
     if ref_entries:
@@ -327,19 +317,49 @@ def synthesize_multilingual_research_paper(
     else:
         conclusion_content = f"This study synthesized the core principles and empirical findings for {paper_title} [1]."
 
-    # If GPU LLM (generator_service) is loaded, allow it to refine the Executive Synthesis / Introduction
-    if generator_service is not None and retrieved_contexts:
+    # If Gemini / LLM service is active, generate genuine authored research paper prose in 1 compact call
+    llm_authored: Optional[Dict[str, str]] = None
+    if generator_service is not None and hasattr(generator_service, "chat"):
         try:
-            llm_res = generator_service.answer_query(
-                query=f"Write a formal academic Introduction and Related Work synthesis for a research paper titled '{paper_title}' citing all provided reference papers {all_cite_tags}. {instructions or ''}",
-                retrieved_contexts=retrieved_contexts,
-                mode="authoring",
-                reference_papers=reference_papers
+            ref_summaries = []
+            for r in ref_entries[:8]:
+                snip = (r["findingsSnippet"] or r["abstract"] or r["methodSnippet"])[:320]
+                ref_summaries.append(f"[{r['cit_id']}] {r['paperTitle']} ({r['authors']}, {r['year']}): {snip}")
+            cite_rule = (
+                f"Cite ONLY using bracketed IDs {', '.join('[' + str(r['cit_id']) + ']' for r in ref_entries)} grounded in the excerpts."
+                if ref_entries
+                else "No reference PDFs uploaded yet: draft original academic prose clearly and mark [Citation Needed] where empirical evidence should be attached. Do NOT invent DOIs or fake studies."
             )
-            if llm_res and llm_res.get("text") and len(llm_res["text"]) > 80:
-                intro_content = llm_res["text"] + "\n\n" + intro_content
+            sys_prompt = (
+                "You are an expert academic researcher authoring a structured manuscript. "
+                f"{cite_rule} Concise formal English, no emojis, no markdown fences. "
+                "Return ONLY valid JSON with keys: abstract, introduction, related_work, methodology, results, conclusion."
+            )
+            usr_prompt = (
+                f"Title: {paper_title}\n"
+                f"Style: {style}\n"
+                f"Instructions: {instructions or 'Write a rigorous research paper draft.'}\n"
+                f"References:\n" + ("\n".join(ref_summaries) if ref_summaries else "(none)")
+            )
+            raw_json = generator_service.chat(
+                [{"role": "system", "content": sys_prompt}, {"role": "user", "content": usr_prompt}],
+                max_new_tokens=1500,
+                temperature=0.2,
+            ).strip()
+            cleaned_json = re.sub(r"^```(?:json)?\s*|\s*```$", "", raw_json)
+            parsed = json.loads(cleaned_json)
+            if isinstance(parsed, dict):
+                llm_authored = {str(k): str(v) for k, v in parsed.items() if v}
         except Exception as e:
-            print(f"[ResearchPaperSynthesizer] LLM refinement note: {e}")
+            print(f"[ResearchPaperSynthesizer] Gemini single-call authoring fallback: {e}")
+
+    if llm_authored:
+        abstract_text = llm_authored.get("abstract", abstract_text)
+        intro_content = llm_authored.get("introduction", intro_content)
+        lit_content = llm_authored.get("related_work", lit_content)
+        method_content = llm_authored.get("methodology", method_content)
+        results_content = llm_authored.get("results", results_content)
+        conclusion_content = llm_authored.get("conclusion", conclusion_content)
 
     # Section 6: References Bibliography
     bib_lines = []
@@ -405,6 +425,8 @@ class LiteratureAssistant:
         Loads the instruction-tuned LLM through the shared runtime: NF4 / INT8 / FP16 on CUDA,
         FP16 on MPS, dynamic INT8 on CPU; SDPA / FlashAttention-2 attention; KV cache enabled.
         """
+        from app import model_runtime as mr
+        self._mr = mr
         self.model_id = model_id
         print(f"[LiteratureAssistant] Loading '{model_id}'...")
         self.tokenizer, self.model, self.device, self.quant = mr.load_causal_lm(
@@ -414,7 +436,7 @@ class LiteratureAssistant:
 
     def warmup(self) -> None:
         """Runs one tiny generation so the first user request is not cold."""
-        mr.warmup_llm(self.tokenizer, self.model, self.device, name="llm")
+        self._mr.warmup_llm(self.tokenizer, self.model, self.device, name="llm")
 
     def chat(
         self,
@@ -423,7 +445,7 @@ class LiteratureAssistant:
         temperature: float = 0.1,
     ) -> str:
         """Low-level chat completion used by the project chat + synthesis handlers."""
-        return mr.generate_chat(
+        return self._mr.generate_chat(
             self.tokenizer, self.model, self.device, messages,
             max_new_tokens=max_new_tokens, temperature=temperature,
         )

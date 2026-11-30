@@ -480,16 +480,16 @@ export const OverleafPreview: React.FC = () => {
 
         {/* Zoom & Action Controls */}
         <div style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}>
-          <button onClick={handleZoomOut} className="ol-icon-btn" title="Zoom Out">
+          <button type="button" onClick={handleZoomOut} className="ol-icon-btn" title="Zoom Out" aria-label="Zoom Out">
             <ZoomOut size={13} />
           </button>
           <span style={{ fontSize: "11px", width: "34px", textAlign: "center", fontFamily: "monospace" }}>
             {Math.round(scale * 100)}%
           </span>
-          <button onClick={handleZoomIn} className="ol-icon-btn" title="Zoom In">
+          <button type="button" onClick={handleZoomIn} className="ol-icon-btn" title="Zoom In" aria-label="Zoom In">
             <ZoomIn size={13} />
           </button>
-          <button onClick={handleResetZoom} className="ol-icon-btn" title="Fit Preview Width">
+          <button type="button" onClick={handleResetZoom} className="ol-icon-btn" title="Fit Preview Width" aria-label="Fit Preview Width">
             <RotateCcw size={13} />
           </button>
 
@@ -509,9 +509,11 @@ export const OverleafPreview: React.FC = () => {
 
           {!selectedRef && (
             <button
+              type="button"
               onClick={() => setShowLog((v) => !v)}
               className={`ol-icon-btn ${showLog ? "active" : ""}`}
               title="Toggle Compiler Log"
+              aria-label="Toggle Compiler Log"
             >
               <Terminal size={13} />
             </button>
@@ -596,7 +598,7 @@ export const OverleafPreview: React.FC = () => {
           <div className="ol-pdf-pages-wrapper">
             {Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
               <PdfPageCard
-                key={`${activePdfUrl}-p${pageNum}-${scale}`}
+                key={`${activePdfUrl}-p${pageNum}`}
                 pdf={pdfDoc}
                 pageNumber={pageNum}
                 scale={scale}

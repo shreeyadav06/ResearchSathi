@@ -24,9 +24,9 @@ export async function GET() {
       opendataloader: { ok: false, detail: "FastAPI Backend offline (http://127.0.0.1:8000)" },
       mineru: { ok: false, detail: "FastAPI Backend offline" },
       latex: { ok: true, engine: "tectonic", detail: "Next.js internal Tectonic compiler online" },
-      llm: { ok: false, backend: "offline", detail: "Client-side fallback active" },
+      llm: { ok: false, backend: "offline", detail: "Backend API disconnected" },
     },
-    { status: 200 }
+    { status: 503 }
   );
 }
 

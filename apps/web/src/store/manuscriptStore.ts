@@ -50,7 +50,8 @@ interface ManuscriptState {
   updateBib: (newBib: string, immediateHistory?: boolean) => void;
   undoFile: (file: "main.tex" | "refs.bib") => boolean;
   redoFile: (file: "main.tex" | "refs.bib") => boolean;
-  saveManuscript: () => Promise<void>;
+  saveManuscript: (forceOverwrite?: boolean) => Promise<void>;
+  mergeBib: (newBib: string) => void;
   compileManuscript: () => Promise<void>;
 
   setPendingPatch: (patch: AiEditResponse | null) => void;
@@ -390,13 +391,18 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     return true;
   },
 
-  saveManuscript: async () => {
+  saveManuscript: async (forceOverwrite: boolean = false) => {
     const { projectId, source, bib, version, isDirty } = get();
-    if (!isDirty && get().saveStatus === "saved") return;
+    if (!forceOverwrite && !isDirty && get().saveStatus === "saved") return;
 
     set({ saveStatus: "saving" });
     try {
-      const updated = await projectApi.saveManuscript(projectId, source, bib, version);
+      const updated = await projectApi.saveManuscript(
+        projectId,
+        source,
+        bib,
+        forceOverwrite ? undefined : version
+      );
       set({
         version: updated.version,
         isDirty: false,
@@ -415,19 +421,45 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
     }
   },
 
+  mergeBib: (newBib: string) => {
+    const incoming = (newBib || "").trim();
+    if (!incoming) return;
+    const current = (get().bib || "").trim();
+    if (!current) {
+      get().updateBib(incoming, true);
+      return;
+    }
+    const existingKeys = new Set<string>();
+    const re = /@\w+\s*\{\s*([^,\s]+)\s*,/g;
+    let m;
+    while ((m = re.exec(current)) !== null) existingKeys.add(m[1].trim());
+    const additions: string[] = [];
+    const blocks = incoming.split(/(?=@\w+\s*\{)/).map((b) => b.trim()).filter(Boolean);
+    for (const blk of blocks) {
+      const km = blk.match(/^@\w+\s*\{\s*([^,\s]+)\s*,/);
+      if (!km || !existingKeys.has(km[1].trim())) {
+        additions.push(blk);
+      }
+    }
+    if (additions.length > 0) {
+      get().updateBib(`${current}\n\n${additions.join("\n\n")}`, true);
+    }
+  },
+
   compileManuscript: async () => {
     const { projectId, source, bib } = get();
+    const submittedSourceHash = sha1Short(source);
     set({ compileStatus: "compiling" });
 
     try {
       const result = await projectApi.compileLatex(projectId, source, bib);
-      const currentHash = sha1Short(source);
-      const isStale = currentHash !== result.sourceHash;
+      const latestSourceHash = sha1Short(get().source);
+      const isStale = latestSourceHash !== submittedSourceHash;
 
       set({
         compileStatus: !result.ok ? "error" : isStale ? "stale" : "ready",
         pdfUrl: result.pdfUrl || get().pdfUrl,
-        compiledSourceHash: result.sourceHash,
+        compiledSourceHash: submittedSourceHash,
         diagnostics: result.diagnostics || [],
         compileLog: result.log || "",
         compileEngine: result.engine || "tectonic"

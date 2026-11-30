@@ -5,11 +5,13 @@ ResearchSathi - Single Manuscript LaTeX Workspace & Ingestion Router.
 import os
 import json
 import time
+import logging
 from typing import List, Dict, Any, Optional
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth import require_workspace_user
+from app.database import get_messages, create_session, add_message, get_session
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
 from app.ingestion.router import ingest_reference_pdf
 from app.ingestion.storage import (
@@ -31,7 +33,7 @@ from app.report_generator import synthesize_project_report
 from app.synthesis import synthesize_literature_review
 from app.ai_author import process_ai_edit, process_ai_chat
 from app.gemini_client import NO_GEMINI_API_MESSAGE
-from app.security_utils import read_bounded_upload, sanitize_identifier
+from app.security_utils import read_bounded_upload, sanitize_identifier, atomic_write_text
 from app.schemas import (
     ManuscriptUpdateRequest,
     CompileRequest,
@@ -64,8 +66,7 @@ def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool 
             pass
     elif allow_claim and uid:
         try:
-            with open(owner_file, "w", encoding="utf-8") as f:
-                json.dump({"owner": uid}, f)
+            atomic_write_text(owner_file, json.dumps({"owner": uid}))
         except OSError:
             pass
     return clean_pid
@@ -299,14 +300,15 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest, use
 
     def report_worker(job_id: str, proj_id: str, topic: Optional[str], inst: Optional[str], ref_ids: Optional[List[str]]):
         update_job(job_id, status="running", progress=0.3, stage="Extracting empirical evidence and tables")
-        res = synthesize_project_report(proj_id, topic=topic, instructions=inst, reference_ids=ref_ids)
+        llm = state.get_llm_service()
+        res = synthesize_project_report(proj_id, topic=topic, instructions=inst, reference_ids=ref_ids, llm=llm)
         bib = generate_project_bib(proj_id)
-        update_job(job_id, status="done", progress=1.0, stage="Synthesis complete", result={
+        return {
             "source": res["source"],
             "bib": bib,
             "citationsCount": len(res.get("citations", [])) if isinstance(res.get("citations"), list) else res.get("citationsCount", 0),
             "tablesCount": res.get("tableCount", res.get("tablesCount", 0))
-        })
+        }
 
     run_async_job(job.id, report_worker, clean_pid, payload.topic, payload.instructions, payload.referenceIds)
     return {"jobId": job.id, "status": job.status}
@@ -318,9 +320,10 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
     topic = (payload or {}).get("topic")
     instructions = (payload or {}).get("instructions")
     ref_ids = (payload or {}).get("referenceIds")
+    inline_refs = (payload or {}).get("inlineReferences")
     job = create_job("synthesize_review", stage="Gathering project literature evidence", owner_id=str(user.get("uid") or ""))
 
-    def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]]):
+    def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]], i_refs: Optional[List[Dict[str, Any]]]):
         def on_step(progress: float, stage: str):
             update_job(job_id, status="running", progress=progress, stage=stage)
 
@@ -335,7 +338,8 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
             reference_ids=r_ids,
             llm=llm,
             retriever=state.retriever_service,
-            on_step=on_step
+            on_step=on_step,
+            inline_references=i_refs,
         )
         if not res.get("ok"):
             err_msg = "; ".join(res.get("warnings") or []) or "No indexed reference PDFs found in this workspace. Upload PDFs in the References panel first."
@@ -354,20 +358,37 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
             "mode": res.get("mode", "generative"),
         }
 
-    run_async_job(job.id, review_worker, clean_pid, topic, instructions, ref_ids)
+    run_async_job(job.id, review_worker, clean_pid, topic, instructions, ref_ids, inline_refs)
     return {"jobId": job.id, "status": job.status}
 
 
 @router.post("/api/projects/{pid}/ai/chat")
 def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     clean_pid = _resolve_owned_project_id(pid, user)
+    uid = str(user.get("uid") or "")
+    copilot_sid = sanitize_identifier(f"copilot_{clean_pid}_{uid}")
+    if not get_session(copilot_sid):
+        create_session(copilot_sid, f"Workspace Copilot ({clean_pid})", clean_pid, "authoring", project_id=clean_pid, user_id=uid)
+    history_rows = get_messages(copilot_sid, limit=12)
+    history = [{"role": r.get("sender", "user"), "text": r.get("text", "")} for r in history_rows]
+
     res = process_ai_chat(
         project_id=clean_pid,
         message=payload.message,
         source=payload.source,
         selection=payload.selection,
+        history=history,
         llm=state.get_llm_service(),
         retriever=state.retriever_service,
-        scraper=state.scraper_bot_service
+        scraper=state.scraper_bot_service,
+        session_key=copilot_sid,
     )
+
+    now_ts = time.strftime("%I:%M %p").lstrip("0")
+    try:
+        import uuid
+        add_message(copilot_sid, f"cmsg-u-{uuid.uuid4().hex[:8]}", "user", payload.message, citations=[], timestamp=now_ts, user_id=uid)
+        add_message(copilot_sid, f"cmsg-a-{uuid.uuid4().hex[:8]}", "assistant", str(res.get("reply") or ""), citations=[], timestamp=now_ts, user_id=uid)
+    except Exception:
+        pass
     return res

@@ -40,7 +40,7 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
     selectReference,
     deleteReference,
     loadReferences,
-    loadManuscript
+    mergeBib
   } = useManuscriptStore();
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -141,7 +141,14 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
         await Promise.allSettled(jobs.map((j) => projectApi.pollJob(j.id)));
       }
       await loadReferences();
-      await loadManuscript(projectId);
+      try {
+        const latest = await projectApi.getManuscript(projectId);
+        if (latest?.bib) {
+          mergeBib(latest.bib);
+        }
+      } catch {
+        // Ignore transient bib sync error so unsaved editor work is preserved
+      }
       if (newRefs && newRefs.length > 0) {
         selectReference(newRefs[0].id);
       }
@@ -161,10 +168,12 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
           Files
         </span>
         <button
+          type="button"
           onClick={onToggleCollapse}
           className="ol-icon-btn"
           style={{ width: "24px", height: "24px" }}
           title="Collapse file tree"
+          aria-label="Collapse file tree"
         >
           <ChevronRight size={14} />
         </button>
@@ -202,10 +211,12 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
         <div className="ol-section-title" style={{ marginTop: "12px" }}>
           <span>References ({references.length})</span>
           <button
+            type="button"
             onClick={() => fileInputRef.current?.click()}
             className="ol-icon-btn"
             style={{ width: "20px", height: "20px" }}
             title="Upload PDF Reference"
+            aria-label="Upload PDF Reference"
           >
             <Upload size={12} />
           </button>
@@ -232,6 +243,7 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
           </div>
           <select
             value={selectedEngine}
+            aria-label="Select PDF parser engine"
             onChange={(e) => setSelectedEngine(e.target.value as any)}
             style={{
               width: "100%",
@@ -257,6 +269,7 @@ export const OverleafFileTree: React.FC<OverleafFileTreeProps> = ({
           type="file"
           multiple
           accept=".pdf,application/pdf"
+          aria-label="Select reference PDF files to upload"
           style={{ display: "none" }}
           onChange={(e) => handleUploadFiles(e.target.files)}
         />
