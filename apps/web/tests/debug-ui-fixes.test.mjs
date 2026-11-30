@@ -510,8 +510,15 @@ check(
 check(
   overleafCssSrc.includes(".ol-slash-popover") &&
   overleafCssSrc.includes(".ol-slash-item") &&
-  !overleafCssSrc.includes("rgba(124, 58, 237"),
-  "overleaf.css styles polished slash popover and removes hardcoded purple accents"
+  !overleafCssSrc.includes("rgba(124, 58, 237") &&
+  /\.ol-copilot-tool-strip\s*\{[^}]*flex-wrap:\s*wrap/.test(overleafCssSrc),
+  "overleaf.css styles polished slash popover, prevents tool-strip overlap with wrap, and removes hardcoded purple accents"
+);
+check(
+  overleafWsSrc.includes("ResizeHandle") &&
+  overleafWsSrc.includes("copilotWidth") &&
+  overleafCopilotSrc.includes("widthPx"),
+  "OverleafWorkspace wires ResizeHandle for resizing OverleafCopilot panel width"
 );
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);

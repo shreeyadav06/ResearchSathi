@@ -891,16 +891,15 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 
 /* --- 5. Docked AI Copilot Drawer --- */
 .ol-copilot {
-  width: 330px;
+  width: 340px;
   min-width: 280px;
-  max-width: 440px;
+  max-width: 640px;
   height: 100%;
   background-color: var(--ol-bg-copilot);
   border-left: 1px solid var(--ol-border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
-  transition: width 0.2s cubic-bezier(0.16, 1, 0.3, 1);
   z-index: 25;
 }
 
@@ -1309,9 +1308,8 @@ body.dark .ol-copilot-active-cmd,
   padding: 4px 10px;
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 6px;
-  flex-wrap: nowrap;
+  flex-wrap: wrap;
 }
 
 .ol-copilot-tool-btn {
@@ -1327,6 +1325,7 @@ body.dark .ol-copilot-active-cmd,
   border: 1px solid var(--ol-border);
   cursor: pointer;
   white-space: nowrap;
+  flex-shrink: 0;
   transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out;
 }
 

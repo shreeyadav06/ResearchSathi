@@ -42,12 +42,14 @@ interface OverleafCopilotProps {
   isOpen: boolean;
   onToggle: () => void;
   currentSelection?: { from: number; to: number; text: string };
+  widthPx?: number;
 }
 
 export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   isOpen,
   onToggle,
-  currentSelection
+  currentSelection,
+  widthPx,
 }) => {
   const {
     projectId,
@@ -431,7 +433,10 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   };
 
   return (
-    <aside className={`ol-copilot ${!isOpen ? "collapsed" : ""}`}>
+    <aside
+      className={`ol-copilot ${!isOpen ? "collapsed" : ""}`}
+      style={isOpen && widthPx ? { width: `${widthPx}px` } : undefined}
+    >
       {/* Header */}
       <div className="ol-copilot-header">
         <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
@@ -738,30 +743,31 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             onChange={(e) => handlePdfUpload(e.target.files)}
             style={{ display: "none" }}
           />
-          <div style={{ display: "flex", alignItems: "center", gap: "5px", minWidth: 0 }}>
-            <button
-              type="button"
-              onClick={() => pdfInputRef.current?.click()}
-              disabled={isUploadingPdf}
-              className="ol-copilot-tool-btn"
-            >
-              {isUploadingPdf ? <Loader2 size={11} className="spin" /> : <Upload size={11} />}
-              <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowRefPicker((prev) => !prev)}
-              className={`ol-copilot-tool-btn ${showRefPicker ? "active" : ""}`}
-            >
-              <BookOpen size={11} />
-              <span>Refs ({references.length})</span>
-              <ChevronDown size={10} />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => pdfInputRef.current?.click()}
+            disabled={isUploadingPdf}
+            className="ol-copilot-tool-btn"
+            title="Upload Reference PDF"
+            aria-label="Upload Reference PDF"
+          >
+            {isUploadingPdf ? <Loader2 size={11} className="spin" /> : <Upload size={11} />}
+            <span>{isUploadingPdf ? "Uploading..." : "Upload PDF"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRefPicker((prev) => !prev)}
+            className={`ol-copilot-tool-btn ${showRefPicker ? "active" : ""}`}
+          >
+            <BookOpen size={11} />
+            <span>Refs ({references.length})</span>
+            <ChevronDown size={10} />
+          </button>
           <button
             type="button"
             onClick={handleToggleSlashTrigger}
             className={`ol-copilot-tool-btn ${isSlashMenuOpen ? "active" : ""}`}
+            style={{ marginLeft: "auto" }}
             aria-label="Toggle slash commands"
             title="Type / for commands"
           >

@@ -1026,7 +1026,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
 
         {/* Reference Upload, Picker & Commands Trigger */}
-        <div className="px-3 py-1 flex items-center justify-between gap-1.5">
+        <div className="px-3 py-1 flex items-center gap-1.5 flex-wrap">
           <input
             ref={pdfUploadInputRef}
             type="file"
@@ -1035,34 +1035,34 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             onChange={(e) => handlePdfUpload(e.target.files)}
             className="hidden"
           />
-          <div className="flex items-center gap-1.5 min-w-0">
-            <button
-              type="button"
-              onClick={() => pdfUploadInputRef.current?.click()}
-              disabled={isUploadingPdf}
-              className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-[10.5px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 transition-colors whitespace-nowrap"
-            >
-              {isUploadingPdf ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
-              <span>{isUploadingPdf ? "Uploading PDF..." : "Upload Reference PDF"}</span>
-            </button>
-            <button
-              type="button"
-              onClick={() => setShowRefPicker((prev) => !prev)}
-              className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap ${
-                showRefPicker
-                  ? "bg-teal-50 border-teal-400 text-teal-800"
-                  : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700"
-              }`}
-            >
-              <BookOpen size={11} />
-              <span>Refs ({projectRefs.length + readingListPapers.length})</span>
-              <ChevronDown size={10} />
-            </button>
-          </div>
+          <button
+            type="button"
+            onClick={() => pdfUploadInputRef.current?.click()}
+            disabled={isUploadingPdf}
+            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-[10.5px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 transition-colors whitespace-nowrap shrink-0"
+            title="Upload Reference PDF"
+            aria-label="Upload Reference PDF"
+          >
+            {isUploadingPdf ? <Loader2 size={11} className="animate-spin" /> : <Upload size={11} />}
+            <span>{isUploadingPdf ? "Uploading..." : "Upload PDF"}</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setShowRefPicker((prev) => !prev)}
+            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+              showRefPicker
+                ? "bg-teal-50 border-teal-400 text-teal-800"
+                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700"
+            }`}
+          >
+            <BookOpen size={11} />
+            <span>Refs ({projectRefs.length + readingListPapers.length})</span>
+            <ChevronDown size={10} />
+          </button>
           <button
             type="button"
             onClick={handleToggleSlashTrigger}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
               isSlashMenuOpen
                 ? "bg-teal-50 border-teal-400 text-teal-800"
                 : "bg-white border-gray-200 text-gray-600 hover:border-teal-500 hover:text-teal-700"

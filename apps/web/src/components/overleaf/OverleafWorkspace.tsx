@@ -10,6 +10,7 @@ import { OverleafEditor } from "./OverleafEditor";
 import { OverleafPreview } from "./OverleafPreview";
 import { OverleafCopilot } from "./OverleafCopilot";
 import { IconRail } from "@/components/layout/IconRail";
+import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
@@ -212,9 +213,36 @@ export const OverleafWorkspace: React.FC = () => {
   const [activeFile, setActiveFile] = useState<"main.tex" | "refs.bib">("main.tex");
   const [isFileTreeCollapsed, setIsFileTreeCollapsed] = useState<boolean>(false);
   const [isCopilotOpen, setIsCopilotOpen] = useState<boolean>(true);
+  const [copilotWidth, setCopilotWidth] = useState<number>(340);
+  const [copilotWidthHydrated, setCopilotWidthHydrated] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
+
+  useEffect(() => {
+    try {
+      const saved = localStorage.getItem("rs_ol_copilot_width");
+      if (saved) {
+        const parsed = Number(saved);
+        if (Number.isFinite(parsed)) {
+          setCopilotWidth(Math.max(280, Math.min(640, parsed)));
+        }
+      }
+    } catch {
+      // ignore storage errors
+    } finally {
+      setCopilotWidthHydrated(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (!copilotWidthHydrated) return;
+    try {
+      localStorage.setItem("rs_ol_copilot_width", String(copilotWidth));
+    } catch {
+      // ignore storage errors
+    }
+  }, [copilotWidth, copilotWidthHydrated]);
 
   const handleRecompile = useCallback(async () => {
     selectReference(null);
@@ -660,11 +688,22 @@ export const OverleafWorkspace: React.FC = () => {
         )}
         </div>
 
-        {/* 5. Docked Scholar Assistant */}
+        {/* 5. Resizable Docked Scholar Assistant */}
+        {isCopilotOpen && (
+          <ResizeHandle
+            handleId="chat"
+            label="Resize ResearchSathi Copilot panel"
+            onResize={(deltaX) =>
+              setCopilotWidth((w) => Math.max(280, Math.min(640, w - deltaX)))
+            }
+            onReset={() => setCopilotWidth(340)}
+          />
+        )}
         <OverleafCopilot
           isOpen={isCopilotOpen}
           onToggle={() => setIsCopilotOpen((v) => !v)}
           currentSelection={currentSelection}
+          widthPx={copilotWidth}
         />
       </div>
 
