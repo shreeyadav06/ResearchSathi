@@ -58,8 +58,8 @@ router = APIRouter(tags=["workspace"])
 def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool = True) -> str:
     clean_pid = sanitize_identifier(pid)
     uid = str(user.get("uid") or "")
-    if clean_pid == "default" and uid:
-        clean_pid = sanitize_identifier(f"ws_{uid}_default")
+    if clean_pid in ("default", "manuscript") and uid:
+        clean_pid = sanitize_identifier(f"ws_{uid}_{clean_pid}")
     proj_dir = get_project_dir(clean_pid)
     owner_file = os.path.join(proj_dir, "owner.json")
     if os.path.exists(owner_file):

@@ -330,14 +330,33 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     try {
       const orderedIds = getOrderedSelectedIds();
       const inlineRefs = getSelectedInlineRefs();
-      const resp = await projectApi.aiChat(
-        projectId,
+      let effectivePid = projectId;
+      let resp = await projectApi.aiChat(
+        effectivePid,
         textToSend,
         source,
         currentSelection,
         orderedIds.length > 0 ? orderedIds : undefined,
         inlineRefs.length > 0 ? inlineRefs : undefined
       );
+      if (
+        resp?.reply?.toLowerCase().includes("do not have access to this project workspace") &&
+        effectivePid !== "manuscript"
+      ) {
+        try {
+          sessionStorage.removeItem("rs_active_project_id");
+        } catch {}
+        effectivePid = "manuscript";
+        useManuscriptStore.getState().setProjectId("manuscript");
+        resp = await projectApi.aiChat(
+          effectivePid,
+          textToSend,
+          source,
+          currentSelection,
+          orderedIds.length > 0 ? orderedIds : undefined,
+          inlineRefs.length > 0 ? inlineRefs : undefined
+        );
+      }
 
       if (resp.bib) {
         mergeBib(resp.bib);
@@ -362,7 +381,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
 
       if (resp.action?.type === "synthesize") {
         const job = await projectApi.synthesizeReview(
-          projectId,
+          effectivePid,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
           resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),
@@ -394,7 +413,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         }
       } else if (resp.action?.type === "generate_report") {
         const job = await projectApi.generateReport(
-          projectId,
+          effectivePid,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
           resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),

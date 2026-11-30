@@ -578,6 +578,15 @@ check(
   Buffer.compare(publicWorkerBuf, nmWorkerBuf) === 0,
   "apps/web/public/pdf.worker.min.mjs matches pdfjs-dist worker version byte-for-byte"
 );
+const backendWorkspaceSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend/app/routers/workspace.py"), "utf-8");
+const backendChatSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend/app/routers/chat.py"), "utf-8");
+check(
+  backendWorkspaceSrc.includes('("default", "manuscript")') &&
+  backendChatSrc.includes('("default", "manuscript")') &&
+  authTsSrc.includes('sessionStorage.removeItem("rs_active_project_id")') &&
+  manuscriptStoreSrc.includes("err?.status === 403"),
+  "Shared logical default/manuscript workspaces are per-user namespaced and stale 403 workspace IDs auto-recover"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

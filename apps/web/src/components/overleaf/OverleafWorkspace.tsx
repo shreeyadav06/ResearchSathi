@@ -149,7 +149,17 @@ export const OverleafWorkspace: React.FC = () => {
     const uid = getCurrentFirebaseUid() || user.id;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
     const localList = loadLocalWorkspaces(uid);
-    let pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "";
+    let pid = match && match[1] ? match[1] : "";
+    if (!pid) {
+      const storedPid = sessionStorage.getItem("rs_active_project_id") || "";
+      if (storedPid && (localList.length === 0 || localList.some((w) => w.id === storedPid))) {
+        pid = storedPid;
+      } else if (storedPid) {
+        try {
+          sessionStorage.removeItem("rs_active_project_id");
+        } catch {}
+      }
+    }
     if (!pid && localList.length > 0) {
       pid = localList[0].id;
     }

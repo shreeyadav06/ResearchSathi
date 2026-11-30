@@ -226,6 +226,20 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
       // Initial background compile
       get().compileManuscript();
     } catch (err: any) {
+      if (err?.status === 403 && pid !== "manuscript") {
+        try {
+          if (typeof window !== "undefined") {
+            sessionStorage.removeItem("rs_active_project_id");
+          }
+        } catch {}
+        set({
+          projectId: "manuscript",
+          saveError: null,
+        });
+        await get().loadManuscript("manuscript");
+        await get().loadReferences();
+        return;
+      }
       set({ saveStatus: "error", saveError: err.message || "Failed to load manuscript" });
     }
   },

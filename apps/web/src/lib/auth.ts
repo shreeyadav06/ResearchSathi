@@ -329,6 +329,18 @@ export function getStoredUser(): User | null {
 export function setStoredUser(user: User | null): void {
   if (typeof window === "undefined") return;
   try {
+    let prevId = "";
+    try {
+      const prevRaw = localStorage.getItem(STORAGE_KEY);
+      if (prevRaw) {
+        prevId = (JSON.parse(prevRaw) as Partial<User>)?.id || "";
+      }
+    } catch {}
+    if (!user || (prevId && prevId !== user.id)) {
+      try {
+        sessionStorage.removeItem("rs_active_project_id");
+      } catch {}
+    }
     if (user) {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
       document.cookie = `rr_session=1; path=/; max-age=2592000; SameSite=Lax`;
