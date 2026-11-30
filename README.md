@@ -16,11 +16,10 @@ Autonomous Multilingual Academic Research, Scholarly Literature Ingestion, Natur
 ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates high-throughput reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), local vector-embedded semantic search, Natural Language Inference claim verification, and an Overleaf-style four-column authoring IDE powered by an embedded Tectonic typesetting engine.
 
 ### Runtime Stack
-- **Frontend Client (`:5173`):** React 18.3, TypeScript 5.7, Vite 6.1, CodeMirror 6, PDF.js (`pdfjs-dist`), Zustand state store.
-- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, PyTorch (CUDA FP16 acceleration).
+- **Frontend Client (`:3000`):** Next.js 15, React 19, TypeScript 5.7, CodeMirror 6, PDF.js (`pdfjs-dist`), Zustand state store, and Cytoscape.js citation graphs with live 3-theme CSS switching (`Neo-Brutalism`, `Minimalist`, `Dark Glass`).
+- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, PyTorch (optional local CUDA acceleration via `DISABLE_LOCAL_ML_MODELS=0`) + Google Gemini (`gemini-flash-lite-latest`).
 - **Storage & Vector Indexing:** SQLite 3 binary vector store with FP16 quantized embedding blobs and BM25 lexical index.
-- **Resident Neural Pipeline:** `Qwen2.5-1.5B` (4-bit NF4 LLM), `cross-encoder/nli-deberta-v3-base` (FP16 NLI Verifier), `paraphrase-multilingual-MiniLM-L12-v2` (FP16 Dense Retriever), and `xlm-roberta-base` (FP16 6-Class IMRaD Scholarly Section Classifier).
-- **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (dense multi-page text), MinerU (vision extraction for formulas and graphics), PyPDF (fallback parser), and Tectonic (MSVC standalone LaTeX engine).
+- **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (dense multi-page text), MinerU (vision extraction for formulas and graphics), PyPDF (fallback parser), and Tectonic (standalone IEEEtran LaTeX engine).
 
 ---
 
@@ -196,21 +195,21 @@ Launch the FastAPI application:
 python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
 ```
 
-### Step 3: Frontend Client Setup (`:5173`)
+### Step 3: Frontend Client Setup (`:3000`)
 Open a secondary terminal:
 ```bash
-cd frontend
+cd apps/web
 npm install
 npm run dev
 ```
 
-Navigate to `http://localhost:5173` in your browser. Workspaces are accessible at `http://localhost:5173/workspace/{projectId}`.
+Navigate to `http://localhost:3000` in your browser. The discovery canvas is at `/app`, workspace hub at `/projects`, and the Overleaf IEEEtran LaTeX workspace at `/split-academic-workspace`.
 
 ---
 
 ## 6. API Reference Table
 
-All API routes are served under the `/api` prefix and proxied through Vite in development.
+All API routes are served under the `/api` prefix and proxied through Next.js in development.
 
 | Method | Endpoint | Request Payload | Response Schema | Description |
 | :--- | :--- | :--- | :--- | :--- |
@@ -248,20 +247,12 @@ backend/tests/test_latex_workspace.py::test_ai_direct_authoring_edit_ops PASSED
 ```
 
 ### 7.2 Frontend Static & Production Build Check
-Run TypeScript type-checking and the Vite production asset bundler:
+Run TypeScript type-checking, Next.js production build, and module verification:
 ```bash
-cd frontend
+cd apps/web
+npx tsc --noEmit
 npm run build
-```
-
-Expected output:
-```
-> tsc && vite build
-vite v6.4.3 building for production...
-transforming...
-[ok] 2185 modules transformed.
-rendering chunks...
-[ok] built in ~16s
+npm run test:m1
 ```
 
 ---
@@ -279,9 +270,11 @@ rendering chunks...
 
 ---
 
-## 9. Research Paper & Publication Specifications
+## 9. Documentation Index
 
-For the comprehensive research paper revision guide, discrepancy audit against early CPU-only test runs, verified ML empirical benchmarks, and ready-to-paste LaTeX snippets for co-authors, refer to:
-* **[Research Paper Revision & Correction Guide](file:///c:/GitHub/ResearchSathi/docs/RESEARCH_PAPER_CORRECTIONS_AND_UPDATE_GUIDE.md)**
-* **[System Architecture & ML Benchmark Specifications](file:///c:/GitHub/ResearchSathi/docs/ARCHITECTURE.md)**
+* **[System Architecture](docs/ARCHITECTURE.md)**
+* **[API Reference](docs/API.md)**
+* **[Security Threat Model](docs/SECURITY.md)**
+* **[Testing Strategy](docs/TESTING.md)**
+* **[Development Setup](docs/DEVELOPMENT.md)**
 
