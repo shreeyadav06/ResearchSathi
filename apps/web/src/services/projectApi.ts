@@ -853,16 +853,21 @@ class ProjectApiService {
           body: JSON.stringify({ message, source, selection })
         }
       );
-    } catch (err) {
-      const isGreeting = /^\s*(hi|hello|hey|greetings|namaste|hola)\b/i.test((message || "").trim());
-      if (isGreeting) {
+    } catch (err: any) {
+      const errMsg = err instanceof Error ? err.message : String(err || "");
+      const isNetworkOffline =
+        !errMsg ||
+        errMsg.includes("Failed to fetch") ||
+        errMsg.includes("NetworkError") ||
+        errMsg.includes("Client offline mode");
+      if (!isNetworkOffline) {
         return {
-          reply: "Hello! I am your ResearchSathi Scholar Assistant. I can help answer literature questions, synthesize evidence, and edit your LaTeX manuscript. How can I assist you today?",
+          reply: `AI Assistant error: ${errMsg}`,
           citations: []
         };
       }
       return {
-        reply: `The backend model on port 8000 is currently disconnected. To enable full Qwen2.5-1.5B literature generation and DeBERTa citation verification, please ensure the backend is running.\n\nIn the meantime, you can explore the manuscript editor or inspect existing references.`,
+        reply: `No Gemini API key detected or the backend on port 8000 is disconnected. Start the backend server and configure GEMINI_API_KEY in .env to enable the Gemini AI Copilot.`,
         citations: []
       };
     }

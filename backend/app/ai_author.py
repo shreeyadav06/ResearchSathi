@@ -19,6 +19,7 @@ from typing import Any, Dict, List, Optional, Tuple
 
 from pydantic import BaseModel, ConfigDict, Field
 
+from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.ingestion.storage import get_reference_detail, list_project_references
 from app.manuscript_manager import bib_keys, get_or_create_manuscript
 from app.scraper_service import AcademicScraperService
@@ -405,33 +406,11 @@ def process_ai_edit(
     allowed = sorted({e["citeKey"] for e in evidence if e["citeKey"] in valid_keys})
 
     if llm is None:
-        # Extractive fallback when local LLM is offline
-        fallback_lines = [original] if original else []
-        if allowed:
-            cite_str = r"\cite{" + ", ".join(allowed[:2]) + "}"
-            fallback_lines.append(f"Recent empirical literature underscores these findings~{cite_str}.")
-        else:
-            fallback_lines.append("Further investigation reveals consistent methodological patterns across comparative corpora.")
-        expanded_text = "\n\n".join(l.strip() for l in fallback_lines if l.strip())
-
-        if op_kind == "range" and selection is not None:
-            op = {"op": "replace_range", "from": int(selection.get("from", 0)), "to": int(selection.get("to", 0)), "text": expanded_text}
-            explanation = "Updated the selected passage (extractive fallback; local LLM offline)."
-        elif target is not None:
-            op = {"op": "replace_section", "section": target[0], "text": f"{target[1]}\n{expanded_text}\n"}
-            explanation = f"Expanded the '{target[0]}' section using project evidence (local LLM offline)."
-        else:
-            return AiEditResponse(
-                ops=[],
-                explanation="Tell me what to edit: select the passage in the editor, or name a section "
-                            "(for example \"/rewrite the introduction\").",
-                sourceHash=source_hash)
-
         return AiEditResponse(
-            ops=[op],
-            explanation=explanation,
-            citations=allowed,
-            warnings=["Local language model offline; edit synthesized using evidence fallback"],
+            ops=[],
+            explanation=NO_GEMINI_API_MESSAGE,
+            citations=[],
+            warnings=[NO_GEMINI_API_MESSAGE],
             sourceHash=source_hash
         )
     if evidence:
@@ -493,10 +472,7 @@ NO_PAPERS_GUIDANCE = (
     "citations. In the meantime I'm happy to help with general research questions, methodology, or paper structure."
 )
 
-LLM_OFFLINE_REPLY = (
-    "The local language model isn't loaded on the server (it starts only when a CUDA GPU or RS_DEVICE is available), "
-    "so I can't generate answers right now. Check the backend startup log and `/api/health/runtime`."
-)
+LLM_OFFLINE_REPLY = NO_GEMINI_API_MESSAGE
 
 _GREETING_RE = re.compile(r"^\s*(hi|hello|hey|namaste|hola|good (morning|afternoon|evening))\b[\s!.,?]*$", re.I)
 
@@ -628,16 +604,11 @@ def process_ai_chat(
         return {**base, "reply": edit.explanation}
 
     # ---- conversation / grounded Q&A ----------------------------------------------------
+    if llm is None:
+        return {**base, "reply": NO_GEMINI_API_MESSAGE}
+
     if n_refs == 0 and _MY_PAPERS_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
         return {**base, "reply": NO_PAPERS_GUIDANCE}
-
-    if llm is None:
-        if _GREETING_RE.match(message):
-            return {**base, "reply": "Hello! I'm the ResearchSathi Scholar Assistant. "
-                                     + ("Upload reference PDFs and I can answer questions grounded in them." if n_refs == 0
-                                        else f"I have {n_refs} reference paper(s) indexed for this project.")
-                                     + " (My language model is currently offline, so I can only greet you for now.)"}
-        return {**base, "reply": LLM_OFFLINE_REPLY}
 
     evidence: List[Dict[str, Any]] = []
     if n_refs > 0 and not _GREETING_RE.match(message):

@@ -254,25 +254,11 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         throw new Error("Local fallback synthesis");
       }
     } catch {
-      // Graceful scholar assistant synthesis fallback
-      const isGreeting = /^(hi|hello|hey|greetings|namaste|hola|good\s+(morning|afternoon|evening))[\s!?.]*$/i.test(q);
-      let fallbackText = "";
-      if (isGreeting) {
-        fallbackText = activePaper
-          ? `Hello! I am your **ResearchSathi Copilot**. Ready to analyze *"${activePaper.title}"* — ask me about its methodology, key findings, or limitations.`
-          : `Hello! I am your **ResearchSathi Copilot**. Ask me a scholarly question or select a paper on the canvas to examine citations and findings.`;
-      } else if (activePaper) {
-        fallbackText = `**Analysis for "${q}"**:\n\nRegarding *"${activePaper.title}"* (${activePaper.year}):\n${activePaper.abstract}\n\n*Key Contribution*: This paper introduces critical architectural insights into ${activePaper.venue || "academic literature"}, cited ${activePaper.citationCount || 100}+ times.`;
-      } else {
-        fallbackText = `**Analysis for "${q}"**:\n\nSelect a reference paper from the canvas or upload a PDF to synthesize evidence-grounded insights and verified citations.`;
-      }
-
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: "ai",
-        text: fallbackText,
+        text: "No Gemini API key detected or the AI backend is offline. Set `GEMINI_API_KEY` in `.env` (or `backend/.env`) and ensure the backend server is running to activate the Gemini AI Assistant.",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
-        citations: !isGreeting && activePaper ? [{ title: activePaper.title, year: activePaper.year, doi: activePaper.doi }] : undefined,
       };
       setMessages((prev) => [...prev, aiMsg]);
     } finally {

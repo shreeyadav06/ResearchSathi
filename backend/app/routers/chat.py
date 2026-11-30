@@ -11,6 +11,7 @@ logger = logging.getLogger("researchsathi.chat")
 from fastapi import APIRouter, HTTPException, Depends, Query
 
 from app.auth import require_workspace_user
+from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.database import (
     create_session,
     list_sessions,
@@ -215,7 +216,14 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     result: Optional[Dict[str, Any]] = None
     retrieved_chunks: List[Dict[str, Any]] = []
 
-    if is_greeting:
+    llm = state.get_llm_service()
+    if llm is None:
+        result = {
+            "text": NO_GEMINI_API_MESSAGE,
+            "citations": [],
+            "model": "gemini-unconfigured",
+        }
+    elif is_greeting:
         result = {
             "text": "Hello! I am your **ResearchSathi Copilot**. Ask a scholarly question, request literature synthesis, or select an indexed paper to explore citations.",
             "citations": [],
@@ -698,10 +706,10 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     "raw_text": paper_abstract[:600]
                 })
 
-        if state.generator_service:
+        if llm:
             try:
                 ref_papers = state.get_reference_papers()
-                result = state.generator_service.answer_query(
+                result = llm.answer_query(
                     query=clean_query,
                     retrieved_contexts=retrieved_chunks,
                     conversation_memory_text=conv_memory_prompt,

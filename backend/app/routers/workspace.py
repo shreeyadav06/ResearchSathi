@@ -30,6 +30,7 @@ from app.manuscript_manager import (
 from app.report_generator import synthesize_project_report
 from app.synthesis import synthesize_literature_review
 from app.ai_author import process_ai_edit, process_ai_chat
+from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.security_utils import read_bounded_upload, sanitize_identifier
 from app.schemas import (
     ManuscriptUpdateRequest,
@@ -285,7 +286,7 @@ def edit_project_manuscript(pid: str, payload: AiEditRequest, user: Dict[str, An
         source=payload.source,
         selection=payload.selection,
         compile_log=payload.compileLog,
-        llm=state.generator_service,
+        llm=state.get_llm_service(),
         retriever=state.retriever_service
     )
     return res
@@ -323,12 +324,16 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
         def on_step(progress: float, stage: str):
             update_job(job_id, status="running", progress=progress, stage=stage)
 
+        llm = state.get_llm_service()
+        if llm is None:
+            raise RuntimeError(NO_GEMINI_API_MESSAGE)
+
         res = synthesize_literature_review(
             project_id=proj_id,
             topic=top,
             instructions=inst,
             reference_ids=r_ids,
-            llm=state.generator_service,
+            llm=llm,
             retriever=state.retriever_service,
             on_step=on_step
         )
@@ -361,7 +366,7 @@ def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Dep
         message=payload.message,
         source=payload.source,
         selection=payload.selection,
-        llm=state.generator_service,
+        llm=state.get_llm_service(),
         retriever=state.retriever_service,
         scraper=state.scraper_bot_service
     )

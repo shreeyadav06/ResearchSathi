@@ -102,6 +102,16 @@ class Settings(BaseSettings):
         description="Fast mock pipeline flag for low-overhead unit testing",
     )
 
+    # Google Gemini API Integration (AI Agent & Synthesis)
+    GEMINI_API_KEY: str = Field(
+        default="",
+        description="Google Gemini API key (leave blank until configured)",
+    )
+    GEMINI_MODEL: str = Field(
+        default="gemini-2.5-flash",
+        description="Target Gemini model identifier",
+    )
+
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod
     def parse_cors_origins(cls, value: Union[List[str], str]) -> List[str]:

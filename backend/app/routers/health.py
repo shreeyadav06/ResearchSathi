@@ -46,16 +46,10 @@ def health():
 
 
 def _probe_local_llm() -> tuple[bool, str]:
-    if state.generator_service is not None:
-        return True, "In-process Qwen2.5 generator loaded"
-    base = os.getenv("LOCAL_MODEL_API_BASE", "http://127.0.0.1:1234").rstrip("/")
-    try:
-        r = httpx.get(f"{base}/v1/models", timeout=0.35)
-        if r.status_code == 200:
-            return True, f"LM Studio ({base}) online"
-    except Exception:
-        pass
-    return False, "Local neural LLM inactive (CPU/model-free mode)"
+    llm = state.get_llm_service()
+    if llm is not None:
+        return True, f"Gemini API configured ({llm.model})"
+    return False, "No Gemini API key detected (set GEMINI_API_KEY in .env)"
 
 
 def _guest_quota_keys(request: Request) -> List[str]:
@@ -94,7 +88,7 @@ def get_parser_health():
         },
         "llm": {
             "ok": llm_ok,
-            "backend": "local" if llm_ok else "offline",
+            "backend": "gemini" if llm_ok else "gemini-unconfigured",
             "detail": llm_detail
         }
     }
