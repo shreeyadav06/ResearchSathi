@@ -228,22 +228,17 @@ export default function ProjectsPage() {
                       ))}
                     </div>
 
-                    {/* Card Title & Desc */}
-                    <h2 className="text-base font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors leading-snug mb-2">
-                      <button
-                        type="button"
-                        onClick={(e) => {
-                          e.stopPropagation();
-                          handleOpenWorkspace(proj.id);
-                        }}
-                        className="text-left focus-visible:outline-none focus-visible:underline"
-                      >
-                        {proj.title}
-                      </button>
-                    </h2>
-                    <p className="text-xs text-[#47453F] font-medium line-clamp-2 leading-relaxed">
-                      {proj.description}
-                    </p>
+                    <button
+                      type="button"
+                      onClick={(e) => {
+                        void handleDeleteProject(proj.id, e);
+                      }}
+                      className="p-1.5 border border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] transition-colors cursor-pointer"
+                      title="Delete workspace"
+                      aria-label={`Delete ${proj.title}`}
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
                   </div>
 
                   {/* Card Title & Desc */}
@@ -270,10 +265,15 @@ export default function ProjectsPage() {
                     <BookOpen className="w-3.5 h-3.5 text-[#C4452D]" aria-hidden="true" />
                     <span>{proj.paperCount} saved items</span>
                   </div>
+                  <div className="flex items-center gap-1 text-[11px] text-[#47453F] font-semibold tabular-nums">
+                    <Calendar className="w-3 h-3" aria-hidden="true" />
+                    <span>{formattedDate}</span>
+                  </div>
                 </div>
-              );
-            })}
-          </div>
+              </div>
+            );
+          })}
+        </div>
         )}
       </main>
 
