@@ -262,36 +262,24 @@ export const FloatingMascotWidget: React.FC = () => {
         className={`fixed z-40 flex flex-col ${posClass}`}
         data-testid="floating-mascot-widget"
       >
-        <div className="flex items-center gap-1">
-          <button
-            type="button"
-            onPointerDown={startDrag}
-            onDoubleClick={resetPosition}
-            aria-label="Move Companion button"
-            data-testid="mascot-move-btn"
-            title="Drag to move (double-click to reset)"
-            className="nb-icon-btn px-1.5 py-1.5 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none"
-          >
-            <GripVertical size={13} />
-          </button>
-          <button
-            type="button"
-            onPointerDown={startDrag}
-            onClick={() => {
-              if (didDragRef.current) {
-                didDragRef.current = false;
-                return;
-              }
-              handleRestore();
-            }}
-            data-testid="mascot-restore-btn"
-            aria-label="Open ResearchSathi Panda Companion"
-            className="nb-btn nb-btn-surface flex items-center gap-2 px-3 py-1.5 text-xs font-extrabold text-[#141413] cursor-grab active:cursor-grabbing touch-none"
-          >
-            <Mascot variant="logo" size={24} decorative />
-            <span>Companion</span>
-          </button>
-        </div>
+        <button
+          type="button"
+          onPointerDown={startDrag}
+          onDoubleClick={resetPosition}
+          onClick={() => {
+            if (didDragRef.current) {
+              didDragRef.current = false;
+              return;
+            }
+            handleRestore();
+          }}
+          data-testid="mascot-restore-btn"
+          title="Open ResearchSathi Companion (drag to move, double-click to reset)"
+          aria-label="Open ResearchSathi Panda Companion"
+          className="nb-btn nb-btn-surface w-12 h-12 p-0 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none"
+        >
+          <Mascot variant="logo" size={32} decorative />
+        </button>
       </div>
     );
   }
