@@ -663,6 +663,11 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   border: 1.5px solid #141413;
   font-size: 10.5px;
   font-weight: 700;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  flex-shrink: 1;
 }
 
 .ol-status-tag.ready {

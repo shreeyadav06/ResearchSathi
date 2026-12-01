@@ -460,8 +460,10 @@ export const OverleafPreview: React.FC = () => {
               )}
               {compileStatus === "ready" && (
                 <span className="ol-status-tag ready" title="Typeset natively with Tectonic v0.15.0">
-                  <CheckCircle2 size={12} />
-                  Tectonic Engine (v0.15.0)
+                  <CheckCircle2 size={12} style={{ flexShrink: 0 }} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+                    Tectonic v0.15
+                  </span>
                 </span>
               )}
               {compileStatus === "error" && (
@@ -478,7 +480,7 @@ export const OverleafPreview: React.FC = () => {
           )}
 
           {numPages > 0 && (
-            <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ol-text-muted)", whiteSpace: "nowrap" }}>
+            <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ol-text-muted)", whiteSpace: "nowrap", flexShrink: 0 }}>
               · {numPages}p
             </span>
           )}
