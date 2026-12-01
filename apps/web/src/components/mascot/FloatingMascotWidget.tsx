@@ -3,12 +3,18 @@
 import React, { useEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { X, Minus, MessageSquare, Compass, FileCode2, FolderOpen } from "lucide-react";
+import { X, Minus, MessageSquare, Compass, FileCode2, FolderOpen, GripVertical } from "lucide-react";
 import { Mascot, type MascotState } from "./Mascot";
 import { subscribeMascotState } from "./mascotEvents";
 
 const MINIMIZED_KEY = "rs_mascot_minimized_v1";
 const VISITED_KEY = "rs_mascot_visited_v1";
+const POSITION_KEY = "rs_mascot_pos_v1";
+
+interface WidgetPos {
+  x: number;
+  y: number;
+}
 
 function getContextualTip(pathname: string, state: MascotState): string {
   if (state === "thinking" || state === "loading") {
@@ -44,14 +50,35 @@ export const FloatingMascotWidget: React.FC = () => {
   const [customTip, setCustomTip] = useState<string | null>(null);
   const [quickPrompt, setQuickPrompt] = useState<string>("");
   const [quickAnswer, setQuickAnswer] = useState<string>("");
+  const [position, setPosition] = useState<WidgetPos | null>(null);
+  const [isDragging, setIsDragging] = useState<boolean>(false);
   const timerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
+  const dragStartRef = useRef<{ ptrX: number; ptrY: number; origX: number; origY: number; width: number; height: number } | null>(null);
+  const didDragRef = useRef<boolean>(false);
+
+  const clampPosition = useCallback((x: number, y: number, width: number, height: number): WidgetPos => {
+    if (typeof window === "undefined") return { x, y };
+    const maxX = Math.max(8, window.innerWidth - width - 8);
+    const maxY = Math.max(8, window.innerHeight - height - 8);
+    return {
+      x: Math.round(Math.min(Math.max(8, x), maxX)),
+      y: Math.round(Math.min(Math.max(8, y), maxY)),
+    };
+  }, []);
 
   useEffect(() => {
     try {
       const savedMin = localStorage.getItem(MINIMIZED_KEY);
       if (savedMin === "1") {
         setMinimized(true);
+      }
+      const savedPos = localStorage.getItem(POSITION_KEY);
+      if (savedPos) {
+        const parsed = JSON.parse(savedPos);
+        if (parsed && typeof parsed.x === "number" && typeof parsed.y === "number") {
+          setPosition(clampPosition(parsed.x, parsed.y, 180, 120));
+        }
       }
       const visited = localStorage.getItem(VISITED_KEY);
       if (!visited) {
@@ -98,6 +125,79 @@ export const FloatingMascotWidget: React.FC = () => {
     return () => window.removeEventListener("keydown", onKeyDown);
   }, [expanded]);
 
+  const startDrag = useCallback((e: React.PointerEvent) => {
+    if (e.button !== 0 && e.pointerType === "mouse") return;
+    const el = panelRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    didDragRef.current = false;
+    dragStartRef.current = {
+      ptrX: e.clientX,
+      ptrY: e.clientY,
+      origX: rect.left,
+      origY: rect.top,
+      width: rect.width,
+      height: rect.height,
+    };
+    setIsDragging(true);
+  }, []);
+
+  useEffect(() => {
+    if (!isDragging) return;
+
+    const onPointerMove = (e: PointerEvent) => {
+      const start = dragStartRef.current;
+      if (!start) return;
+      const dx = e.clientX - start.ptrX;
+      const dy = e.clientY - start.ptrY;
+      if (!didDragRef.current && Math.hypot(dx, dy) < 5) return;
+      didDragRef.current = true;
+      const next = clampPosition(start.origX + dx, start.origY + dy, start.width, start.height);
+      setPosition(next);
+    };
+
+    const onPointerUp = () => {
+      setIsDragging(false);
+      if (didDragRef.current) {
+        setPosition((curr) => {
+          if (curr) {
+            try {
+              localStorage.setItem(POSITION_KEY, JSON.stringify(curr));
+            } catch {}
+          }
+          return curr;
+        });
+      }
+      dragStartRef.current = null;
+    };
+
+    window.addEventListener("pointermove", onPointerMove);
+    window.addEventListener("pointerup", onPointerUp);
+    window.addEventListener("pointercancel", onPointerUp);
+    return () => {
+      window.removeEventListener("pointermove", onPointerMove);
+      window.removeEventListener("pointerup", onPointerUp);
+      window.removeEventListener("pointercancel", onPointerUp);
+    };
+  }, [isDragging, clampPosition]);
+
+  useEffect(() => {
+    if (!position) return;
+    const onResize = () => {
+      const rect = panelRef.current?.getBoundingClientRect();
+      setPosition((curr) => (curr ? clampPosition(curr.x, curr.y, rect?.width || 160, rect?.height || 100) : null));
+    };
+    window.addEventListener("resize", onResize);
+    return () => window.removeEventListener("resize", onResize);
+  }, [position, clampPosition]);
+
+  const resetPosition = useCallback(() => {
+    setPosition(null);
+    try {
+      localStorage.removeItem(POSITION_KEY);
+    } catch {}
+  }, []);
+
   const handleMinimize = useCallback(() => {
     setExpanded(false);
     setMinimized(true);
@@ -137,25 +237,61 @@ export const FloatingMascotWidget: React.FC = () => {
 
   // Position left on split LaTeX IDE so we never overlap Copilot chat input on bottom-right
   const isSplitWorkspace = pathname.startsWith("/split");
-  const posClass = isSplitWorkspace
+  const isLeftSide =
+    position !== null
+      ? typeof window !== "undefined" && position.x < window.innerWidth / 2
+      : isSplitWorkspace;
+  const posClass = position
+    ? isLeftSide
+      ? "items-start"
+      : "items-end"
+    : isSplitWorkspace
     ? "left-4 bottom-12 items-start"
     : "right-3 bottom-3 sm:right-6 sm:bottom-5 items-end";
+  const posStyle: React.CSSProperties | undefined = position
+    ? { left: `${position.x}px`, top: `${position.y}px`, touchAction: "none" }
+    : undefined;
 
   const tipText = customTip || getContextualTip(pathname, mascotState);
 
   if (minimized) {
     return (
-      <div className={`fixed z-40 flex flex-col ${posClass}`} data-testid="floating-mascot-widget">
-        <button
-          type="button"
-          onClick={handleRestore}
-          data-testid="mascot-restore-btn"
-          aria-label="Open ResearchSathi Panda Companion"
-          className="nb-btn nb-btn-surface flex items-center gap-2 px-3 py-1.5 text-xs font-extrabold text-[#141413]"
-        >
-          <Mascot variant="logo" size={24} decorative />
-          <span>Companion</span>
-        </button>
+      <div
+        ref={panelRef}
+        style={posStyle}
+        className={`fixed z-40 flex flex-col ${posClass}`}
+        data-testid="floating-mascot-widget"
+      >
+        <div className="flex items-center gap-1">
+          <button
+            type="button"
+            onPointerDown={startDrag}
+            onDoubleClick={resetPosition}
+            aria-label="Move Companion button"
+            data-testid="mascot-move-btn"
+            title="Drag to move (double-click to reset)"
+            className="nb-icon-btn px-1.5 py-1.5 flex items-center justify-center cursor-grab active:cursor-grabbing touch-none"
+          >
+            <GripVertical size={13} />
+          </button>
+          <button
+            type="button"
+            onPointerDown={startDrag}
+            onClick={() => {
+              if (didDragRef.current) {
+                didDragRef.current = false;
+                return;
+              }
+              handleRestore();
+            }}
+            data-testid="mascot-restore-btn"
+            aria-label="Open ResearchSathi Panda Companion"
+            className="nb-btn nb-btn-surface flex items-center gap-2 px-3 py-1.5 text-xs font-extrabold text-[#141413] cursor-grab active:cursor-grabbing touch-none"
+          >
+            <Mascot variant="logo" size={24} decorative />
+            <span>Companion</span>
+          </button>
+        </div>
       </div>
     );
   }
@@ -163,6 +299,7 @@ export const FloatingMascotWidget: React.FC = () => {
   return (
     <div
       ref={panelRef}
+      style={posStyle}
       className={`fixed z-40 flex flex-col gap-2.5 pointer-events-none ${posClass}`}
       data-testid="floating-mascot-widget"
     >
@@ -174,8 +311,13 @@ export const FloatingMascotWidget: React.FC = () => {
           data-testid="mascot-helper-panel"
           className="pointer-events-auto w-[290px] sm:w-[320px] bg-[#EEE4D1] text-[#141413] border-[3px] border-[#141413] shadow-[5px_5px_0_#141413] rounded-[6px] p-3.5 space-y-3"
         >
-          <div className="flex items-center justify-between gap-2 pb-2 border-b-[2px] border-[#141413]">
+          <div
+            onPointerDown={startDrag}
+            className="flex items-center justify-between gap-2 pb-2 border-b-[2px] border-[#141413] cursor-grab active:cursor-grabbing touch-none"
+            title="Drag to move Companion"
+          >
             <div className="flex items-center gap-2">
+              <GripVertical size={13} className="text-[#4A443A]" />
               <Mascot variant="logo" size={28} decorative />
               <span className="font-extrabold text-xs uppercase tracking-wider text-[#141413]">
                 Research Companion
@@ -284,6 +426,17 @@ export const FloatingMascotWidget: React.FC = () => {
       <div className="pointer-events-auto flex items-end gap-2">
         <button
           type="button"
+          onPointerDown={startDrag}
+          onDoubleClick={resetPosition}
+          aria-label="Move companion"
+          data-testid="mascot-move-btn"
+          title="Drag to move (double-click to reset)"
+          className="nb-icon-btn w-7 h-7 flex items-center justify-center bg-[#EEE4D1] text-[#141413] cursor-grab active:cursor-grabbing touch-none"
+        >
+          <GripVertical size={13} />
+        </button>
+        <button
+          type="button"
           onClick={handleMinimize}
           aria-label="Minimize companion"
           data-testid="mascot-quick-minimize"
@@ -295,14 +448,19 @@ export const FloatingMascotWidget: React.FC = () => {
 
         <button
           type="button"
+          onPointerDown={startDrag}
           onClick={() => {
+            if (didDragRef.current) {
+              didDragRef.current = false;
+              return;
+            }
             setExpanded((v) => !v);
             setBubbleOpen(false);
           }}
           aria-expanded={expanded}
           aria-label={expanded ? "Close ResearchSathi companion helper" : "Open ResearchSathi companion helper"}
           data-testid="floating-mascot-trigger"
-          className="group relative flex items-center justify-center w-[64px] h-[64px] md:w-[104px] md:h-[104px] rounded-full bg-[#EEE4D1] border-[3px] border-[#141413] shadow-[4px_4px_0_#141413] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[6px_6px_0_#141413] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0_#141413] transition-transform duration-150 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#C4452D] cursor-pointer overflow-visible"
+          className="group relative flex items-center justify-center w-[64px] h-[64px] md:w-[104px] md:h-[104px] rounded-full bg-[#EEE4D1] border-[3px] border-[#141413] shadow-[4px_4px_0_#141413] hover:translate-x-[-1px] hover:translate-y-[-1px] hover:shadow-[6px_6px_0_#141413] active:translate-x-[2px] active:translate-y-[2px] active:shadow-[2px_2px_0_#141413] transition-transform duration-150 focus-visible:outline focus-visible:outline-[3px] focus-visible:outline-offset-2 focus-visible:outline-[#C4452D] cursor-grab active:cursor-grabbing touch-none overflow-visible"
         >
           <span className="w-[54px] h-[54px] md:w-[92px] md:h-[92px] flex items-center justify-center">
             <Mascot variant="full" state={mascotState} size="auto" className="w-full h-full" decorative />
