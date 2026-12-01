@@ -1060,6 +1060,275 @@ def test_collect_evidence_guarantees_per_paper_coverage_across_multilingual_disk
             delete_reference(pid, r.id)
 
 
+def test_ai_chat_rewrite_uses_conversation_history_and_preserves_target_section():
+    from app.ai_author import route_intent
+
+    assert route_intent("can you write this summary into my introduction part of the research paper which I am writing currently ?")[0] == "edit"
+    assert route_intent("can you summarize the attached reference papers here?")[0] == "chat"
+    assert route_intent("what does the introduction say?")[0] == "chat"
+
+    class _HistoryAwareEditLLM:
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, messages, max_new_tokens=900, temperature=0.2):
+            self.calls.append(messages)
+            return (
+                "\\chapter{Introduction}\n"
+                "Digital technologies and the Internet of Things (IoT) are playing a transformative role in "
+                "specialized agriculture such as tea cultivation \\cite{youcang20269indd} and broader industrial "
+                "systemic frameworks \\cite{author2026}."
+            )
+
+    source = (
+        "\\documentclass[11pt,a4paper]{report}\n"
+        "\\begin{document}\n"
+        "\\chapter{Introduction}\n"
+        "\\label{ch:introduction}\n"
+        "Old unrelated introduction text.\n"
+        "\\chapter{Conclusion and Future Work}\n"
+        "\\label{ch:conclusion}\n"
+        "Old conclusion text.\n"
+        "\\end{document}\n"
+    )
+    prior_summary = (
+        "Here is a draft you can use for your manuscript:\n\n"
+        "Digital technologies and the Internet of Things (IoT) are playing a transformative role in "
+        "advancing specialized agricultural sectors such as tea cultivation \\cite{youcang20269indd}. "
+        "Concurrently, in broader industrial and systemic frameworks, optimizing system performance "
+        "is critical \\cite{author2026}."
+    )
+    history = [
+        {"role": "user", "text": "can you summarize the attached reference papers here?"},
+        {"role": "assistant", "text": prior_summary},
+    ]
+    inline_refs = [
+        {"id": "ref-tea", "citeKey": "youcang20269indd", "title": "Tea IoT Paper", "abstract": "Smart agriculture for tea cultivation."},
+        {"id": "ref-iiot", "citeKey": "author2026", "title": "IIoT Paper", "abstract": "Industrial systemic frameworks for sensing and control."},
+    ]
+    llm = _HistoryAwareEditLLM()
+
+    # 1. /rewrite referencing the earlier generated summary in chat history
+    res_hist = process_ai_chat(
+        project_id="test-rewrite-history",
+        message="/rewrite the introduction part in my paper with the introduction which you just recently gave .",
+        source=source,
+        history=history,
+        llm=llm,
+        inline_references=inline_refs,
+    )
+    assert res_hist["intent"] == "edit"
+    edit1 = res_hist.get("suggestedEdit")
+    assert edit1 and len(edit1["ops"]) == 1
+    assert edit1["ops"][0]["op"] == "replace_section"
+    assert edit1["ops"][0]["section"] == "Introduction"
+    text1 = edit1["ops"][0]["text"]
+    assert text1.count("\\chapter{Introduction}") == 1
+    assert "\\label{ch:introduction}" in text1
+    assert "\\cite{youcang20269indd}" in text1
+    assert "\\cite{author2026}" in text1
+    # Verify conversation history was forwarded to the edit LLM call
+    sent_contents = "\n".join(m["content"] for m in llm.calls[-1])
+    assert "tea cultivation" in sent_contents
+    assert "industrial and systemic frameworks" in sent_contents
+
+    # 2. Pasting text containing "frameworks" must NOT hijack "Conclusion and Future Work" via substring "work"
+    res_pasted = process_ai_chat(
+        project_id="test-rewrite-history",
+        message='/rewrite the introduction with this -> "Digital technologies and broader industrial and systemic frameworks."',
+        source=source,
+        history=history,
+        llm=llm,
+        inline_references=inline_refs,
+    )
+    assert res_pasted["intent"] == "edit"
+    edit2 = res_pasted.get("suggestedEdit")
+    assert edit2 and edit2["ops"][0]["section"] == "Introduction"
+
+    # 3. Direct restatement ("I had asked you to rewrite ...") and missing section ("Literature Review")
+    direct_msg = (
+        "I had asked you to rewrite the introduction with this --> "
+        "Smart Agriculture and IoT: Digital tech in tea cultivation \\cite{youcang20269indd}."
+    )
+    assert route_intent(direct_msg)[0] == "edit"
+    res_missing = process_ai_chat(
+        project_id="test-rewrite-history",
+        message="/rewrite literature review with the summary on the 4 papers which you just generated",
+        source=source,
+        history=[
+            {"role": "assistant", "text": "Here is a draft:\nOld prose from an hour ago."},
+            {"role": "user", "text": "Generate a summary from the 4 reference papers."},
+            {
+                "role": "assistant",
+                "text": (
+                    "Based on the 4 indexed reference papers, here is a summary:\n\n"
+                    "- **Smart Agriculture and IoT:** Tea cultivation \\cite{youcang20269indd}.\n"
+                    "- **Industrial IoT:** Control fusion \\cite{author2026}."
+                ),
+            },
+            {"role": "assistant", "text": "Tell me what to edit: select a passage."},
+        ],
+        llm=llm,
+        inline_references=inline_refs,
+    )
+    assert res_missing["intent"] == "edit"
+    edit_missing = res_missing.get("suggestedEdit")
+    assert edit_missing and edit_missing["ops"][0]["op"] == "upsert_section"
+    assert edit_missing["ops"][0]["section"] == "Literature Review"
+    assert "\\chapter{Literature Review}" in edit_missing["ops"][0]["text"]
+    last_edit_prompt = "\n".join(m["content"] for m in llm.calls[-1])
+    assert "Smart Agriculture and IoT" in last_edit_prompt
+    assert "Old prose from an hour ago" not in last_edit_prompt
+
+    # 4. Preserving structured fenced LaTeX (\begin{itemize}) created just now in chat verbatim + resolving refIds
+    fenced_intro_msg = (
+        "I apologize for the oversight. Here is the revised introduction:\n\n"
+        "```latex\n"
+        "\\chapter{Introduction}\n"
+        "\\label{ch:introduction}\n"
+        "Modern literature highlights key advances:\n"
+        "\\begin{itemize}\n"
+        "  \\item \\textbf{Tea IoT:} Tea cultivation \\cite{youcang20269indd}.\n"
+        "  \\item \\textbf{Industrial IoT:} Control fusion \\cite{author2026}.\n"
+        "\\end{itemize}\n"
+        "```"
+    )
+    res_fenced = process_ai_chat(
+        project_id="test-rewrite-history",
+        message="/rewrite the introduction with the introduction created just now in the chat",
+        source=source,
+        history=[{"role": "assistant", "text": fenced_intro_msg}],
+        llm=llm,
+        inline_references=inline_refs,
+    )
+    edit_fenced = res_fenced.get("suggestedEdit")
+    assert edit_fenced and edit_fenced["ops"][0]["op"] == "replace_section"
+    fenced_out = edit_fenced["ops"][0]["text"]
+    assert "\\begin{itemize}" in fenced_out
+    assert fenced_out.count("\\chapter{Introduction}") == 1
+    assert "\\cite{youcang20269indd}" in fenced_out
+    assert "\\cite{author2026}" in fenced_out
+    cit_ref_ids = {c["citeKey"]: c["refId"] for c in res_fenced["citations"]}
+    assert cit_ref_ids.get("youcang20269indd") == "ref-tea"
+    assert cit_ref_ids.get("author2026") == "ref-iiot"
+
+    # 5. Compiler auto-injects bibliography command so report templates with \cite{...} do not render [?]
+    from app.latex_compiler import _prepare_compile_source
+
+    sample_bib = "@misc{youcang20269indd, title={Tea}, author={Youcang}, year={2026}}"
+    prepared = _prepare_compile_source(source.replace("Old unrelated introduction text.", "Tea \\cite{youcang20269indd}."), sample_bib)
+    assert "\\bibliographystyle{unsrt}" in prepared
+    assert "\\bibliography{refs}" in prepared
+
+
+def test_copilot_chat_history_persists_and_clears():
+    headers = _guest_headers("copilot-history-tab")
+    pid = "test-copilot-hist-tab"
+
+    # Empty initially
+    empty_res = client.get(f"/api/projects/{pid}/ai/chat", headers=headers)
+    assert empty_res.status_code == 200
+    assert empty_res.json()["messages"] == []
+
+    # Post a message -> saved to DB and readable across tab reloads via GET
+    post_res = client.post(
+        f"/api/projects/{pid}/ai/chat",
+        json={"message": "hello", "source": ""},
+        headers=headers,
+    )
+    assert post_res.status_code == 200
+
+    hist_res = client.get(f"/api/projects/{pid}/ai/chat", headers=headers)
+    assert hist_res.status_code == 200
+    msgs = hist_res.json()["messages"]
+    assert len(msgs) >= 2
+    assert msgs[0]["sender"] == "user"
+    assert msgs[0]["text"] == "hello"
+    assert msgs[1]["sender"] == "ai"
+
+    # Another guest user cannot read the first guest's project chat history
+    other_headers = _guest_headers("copilot-history-tab-other")
+    forbidden_res = client.get(f"/api/projects/{pid}/ai/chat", headers=other_headers)
+    assert forbidden_res.status_code == 403
+
+    # Clear removes persisted conversation cleanly
+    del_res = client.delete(f"/api/projects/{pid}/ai/chat", headers=headers)
+    assert del_res.status_code == 200
+    assert client.get(f"/api/projects/{pid}/ai/chat", headers=headers).json()["messages"] == []
+
+
+def test_natural_free_chat_manuscript_visibility_and_above_provided_summary_rewrite():
+    from app.ai_author import route_intent
+
+    assert route_intent("Use the above summary to rewrite the introduction")[0] == "edit"
+    assert route_intent("Please update the abstract based on what you wrote above")[0] == "edit"
+    assert route_intent("What does the introduction say about IoT?")[0] == "chat"
+    assert route_intent("Summarize the 4 reference papers")[0] == "chat"
+
+    class _CaptureChatAndEditLLM:
+        def __init__(self):
+            self.calls = []
+
+        def chat(self, messages, max_new_tokens=950, temperature=0.2):
+            self.calls.append({"messages": messages, "max_new_tokens": max_new_tokens})
+            return (
+                "\\begin{itemize}\n"
+                "  \\item \\textbf{Tea IoT:} Digital tech \\cite{youcang20269indd}.\n"
+                "  \\item \\textbf{Duolingo AI:} Foreign languages \\cite{author2026lintelligence}.\n"
+                "\\end{itemize}"
+            )
+
+    source = (
+        "\\documentclass[11pt,a4paper]{report}\n"
+        "\\begin{document}\n"
+        "\\chapter{Introduction}\n"
+        "\\label{ch:introduction}\n"
+        "Legacy introduction body.\n"
+        "\\end{document}\n"
+    )
+    summary_msg = (
+        "Based on your four indexed reference papers, here is a summary:\n\n"
+        "* **Tea IoT:** Digital tech in tea cultivation \\cite{youcang20269indd}.\n"
+        "* **Duolingo AI:** Foreign language education \\cite{author2026lintelligence}."
+    )
+    llm = _CaptureChatAndEditLLM()
+
+    # 1. Natural Q&A sees ACTIVE MANUSCRIPT EXCERPT and gets 1500-token headroom
+    qa_res = process_ai_chat(
+        project_id="test-free-chat-qa",
+        message="What does my introduction say right now?",
+        source=source,
+        llm=llm,
+    )
+    assert qa_res["intent"] == "chat"
+    qa_sys = llm.calls[-1]["messages"][0]["content"]
+    assert "ACTIVE MANUSCRIPT EXCERPT" in qa_sys
+    assert "Legacy introduction body." in qa_sys
+    assert llm.calls[-1]["max_new_tokens"] >= 1200
+
+    # 2. "/rewrite the introduction present in the research paper with the above provided summary by you"
+    # must match back-reference and pass the summary directly without reverting to Legacy introduction body
+    rew_res = process_ai_chat(
+        project_id="test-free-chat-qa",
+        message="/rewrite the introduction present in the research paper with the above provided summary by you",
+        source=source,
+        history=[{"role": "assistant", "text": summary_msg}],
+        llm=llm,
+        inline_references=[
+            {"id": "ref-tea", "citeKey": "youcang20269indd", "title": "Tea Paper", "abstract": "Tea IoT."},
+            {"id": "ref-duo", "citeKey": "author2026lintelligence", "title": "Duolingo Paper", "abstract": "Language AI."},
+        ],
+    )
+    assert rew_res["intent"] == "edit"
+    edit = rew_res.get("suggestedEdit")
+    assert edit and edit["ops"][0]["section"] == "Introduction"
+    assert "\\begin{itemize}" in edit["ops"][0]["text"]
+    prompt_blob = "\n".join(m["content"] for m in llm.calls[-1]["messages"])
+    assert "Tea IoT" in prompt_blob
+    assert "Duolingo AI" in prompt_blob
+    assert "Legacy introduction body." not in prompt_blob
+
+
 
 
 

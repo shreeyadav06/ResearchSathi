@@ -89,6 +89,7 @@ class ProjectApiService {
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
   private detailCache: Record<string, ReferenceDetail> = {};
+  private clientCopilotMsgs: Record<string, any[]> = {};
   private inFlightHealthCheck: Promise<boolean> | null = null;
   private inFlightRefs: Record<string, Promise<ReferenceSummary[]> | undefined> = {};
 
@@ -889,6 +890,66 @@ class ProjectApiService {
         body: JSON.stringify({ question, referenceIds, topK }),
       }
     );
+  }
+
+  public getClientCopilotMessages(projectId: string): any[] {
+    if (this.clientCopilotMsgs[projectId] && this.clientCopilotMsgs[projectId].length > 0) {
+      return this.clientCopilotMsgs[projectId];
+    }
+    try {
+      const stored = localStorage.getItem(`rs_copilot_msgs_${projectId}`);
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) {
+          this.clientCopilotMsgs[projectId] = parsed;
+          return parsed;
+        }
+      }
+    } catch {}
+    return [];
+  }
+
+  public saveClientCopilotMessages(projectId: string, messages: any[]): void {
+    const bounded = Array.isArray(messages) ? messages.slice(-60) : [];
+    this.clientCopilotMsgs[projectId] = bounded;
+    try {
+      if (bounded.length === 0) {
+        localStorage.removeItem(`rs_copilot_msgs_${projectId}`);
+      } else {
+        localStorage.setItem(`rs_copilot_msgs_${projectId}`, JSON.stringify(bounded));
+      }
+    } catch (err) {
+      console.warn("[ProjectAPI] Failed to persist copilot messages:", err);
+    }
+  }
+
+  public async getCopilotHistory(projectId: string): Promise<any[]> {
+    try {
+      const data = await this.request<{ messages: any[] }>(
+        `/projects/${encodeURIComponent(projectId)}/ai/chat`
+      );
+      if (data && Array.isArray(data.messages)) {
+        return data.messages;
+      }
+    } catch {
+      // Fall back cleanly to localStorage cache when backend is unreachable
+    }
+    return this.getClientCopilotMessages(projectId);
+  }
+
+  public async clearCopilotHistory(projectId: string): Promise<void> {
+    this.clientCopilotMsgs[projectId] = [];
+    try {
+      localStorage.removeItem(`rs_copilot_msgs_${projectId}`);
+    } catch {}
+    try {
+      await this.request<{ ok: boolean }>(
+        `/projects/${encodeURIComponent(projectId)}/ai/chat`,
+        { method: "DELETE" }
+      );
+    } catch {
+      // Ignore backend error if offline
+    }
   }
 
   async aiChat(

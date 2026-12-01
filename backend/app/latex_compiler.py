@@ -126,14 +126,32 @@ def _with_citation_diagnostics(result: "CompileResult", undefined: List[str]) ->
 def _prepare_compile_source(source: str, bib: str) -> str:
     """
     Prepares a temporary build copy of LaTeX source for Tectonic.
-    IEEEtran + BibTeX raises 'missing \\item' if \\bibliography{refs} is active with zero
-    citations or an empty refs.bib; guard the build copy while leaving main.tex untouched.
+    - Defers empty \\bibliography{refs} when zero citations/entries exist so Tectonic doesn't raise 'missing \\item'.
+    - Auto-injects \\bibliographystyle + \\bibliography{refs} before \\end{document} when citations and refs.bib entries
+      exist without an explicit bibliography command, preventing [?] markers in report/custom templates.
     """
     has_bib_cmd = bool(re.search(r"\\bibliography\{[^}]+\}", source or ""))
-    if not has_bib_cmd:
-        return source
+    has_bib_env = bool(re.search(r"\\begin\{thebibliography\}", source or ""))
     has_cite = bool(re.search(r"\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]+\}", source or ""))
     has_bib_entry = bool(re.search(r"(?m)^@\w+\s*\{", bib or ""))
+
+    if not has_bib_cmd:
+        if has_cite and has_bib_entry and not has_bib_env:
+            is_ieee = bool(re.search(r"\\documentclass(?:\[[^\]]*\])?\{IEEEtran\}", source or ""))
+            has_style = bool(re.search(r"\\bibliographystyle\{[^}]+\}", source or ""))
+            style_name = "IEEEtran" if is_ieee else "unsrt"
+            bib_insert = "" if has_style else f"\\bibliographystyle{{{style_name}}}\n"
+            bib_insert += "\\bibliography{refs}\n"
+            if "\\end{document}" in (source or ""):
+                return re.sub(
+                    r"(\\end\{document\})",
+                    lambda m: f"\n{bib_insert}\n{m.group(1)}",
+                    source,
+                    count=1,
+                )
+            return f"{source}\n{bib_insert}"
+        return source
+
     if has_cite and has_bib_entry:
         return source
     return re.sub(

@@ -363,11 +363,11 @@ def get_messages(session_id: str, limit: int = 100) -> List[Dict[str, Any]]:
         cursor.execute(
             """
             SELECT * FROM (
-                SELECT * FROM messages 
+                SELECT *, rowid AS _rid FROM messages 
                 WHERE session_id = ?
-                ORDER BY created_at DESC
+                ORDER BY created_at DESC, rowid DESC
                 LIMIT ?
-            ) ORDER BY created_at ASC
+            ) ORDER BY created_at ASC, _rid ASC
             """,
             (session_id, limit)
         )

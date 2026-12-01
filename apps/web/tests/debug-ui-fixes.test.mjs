@@ -611,6 +611,21 @@ check(
   overleafCopilotSrc.includes("projectApi.getInlineReferenceDetails"),
   "projectApi refreshes online probe on upload, merges client references, and OverleafCopilot forwards cached sections inline"
 );
+check(
+  projectApiSrc.includes("getCopilotHistory") &&
+  projectApiSrc.includes("saveClientCopilotMessages") &&
+  projectApiSrc.includes("rs_copilot_msgs_") &&
+  overleafCopilotSrc.includes("projectApi.getCopilotHistory") &&
+  overleafCopilotSrc.includes("projectApi.saveClientCopilotMessages") &&
+  backendWorkspaceSrc.includes('@router.get("/api/projects/{pid}/ai/chat")'),
+  "OverleafCopilot persists and restores conversation history across tab switches via localStorage and backend GET /ai/chat"
+);
+check(
+  compileRouteSrc.includes("!hasBibCmd") &&
+  compileRouteSrc.includes("\\\\bibliography{refs}") &&
+  compileRouteSrc.includes("bibInsert"),
+  "Next.js compile/route.ts auto-injects bibliography refs when citations exist without explicit \\bibliography{refs}"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -6,13 +6,13 @@ import os
 import json
 import time
 import logging
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Tuple
 from concurrent.futures import ThreadPoolExecutor
 from fastapi import APIRouter, BackgroundTasks, HTTPException, UploadFile, File, Form, Depends, status
 from fastapi.responses import FileResponse, JSONResponse
 
 from app.auth import require_workspace_user
-from app.database import get_messages, create_session, add_message, get_session, save_paper_record
+from app.database import get_messages, create_session, add_message, get_session, delete_session, save_paper_record
 from app.ingestion.schema import ReferenceSummary, ReferenceDetail, Job
 from app.ingestion.router import ingest_reference_pdf
 from app.ingestion.storage import (
@@ -555,11 +555,44 @@ def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, us
     return {"jobId": job.id, "status": job.status}
 
 
-@router.post("/api/projects/{pid}/ai/chat")
-def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+def _copilot_session_id(pid: str, user: Dict[str, Any]) -> Tuple[str, str, str]:
     clean_pid = _resolve_owned_project_id(pid, user)
     uid = str(user.get("uid") or "")
     copilot_sid = sanitize_identifier(f"copilot_{clean_pid}_{uid}")
+    return clean_pid, uid, copilot_sid
+
+
+@router.get("/api/projects/{pid}/ai/chat")
+def get_project_ai_chat_history(pid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid, _uid, copilot_sid = _copilot_session_id(pid, user)
+    if not get_session(copilot_sid):
+        return {"messages": [], "sessionId": copilot_sid, "projectId": clean_pid}
+    rows = get_messages(copilot_sid, limit=60)
+    messages = []
+    for idx, r in enumerate(rows):
+        meta = r.get("metadata") or {}
+        messages.append({
+            "id": r.get("id") or f"db-{idx}",
+            "sender": "ai" if r.get("sender") in ("assistant", "ai") else "user",
+            "text": r.get("text") or "",
+            "citations": r.get("citations") or [],
+            **({"suggestedEdit": meta["suggestedEdit"]} if meta.get("suggestedEdit") else {}),
+            **({"scrapedPapers": meta["recommendations"]} if meta.get("recommendations") else {}),
+            "timestamp": r.get("timestamp") or "",
+        })
+    return {"messages": messages, "sessionId": copilot_sid, "projectId": clean_pid}
+
+
+@router.delete("/api/projects/{pid}/ai/chat")
+def clear_project_ai_chat_history(pid: str, user: Dict[str, Any] = Depends(require_workspace_user)):
+    _clean_pid, _uid, copilot_sid = _copilot_session_id(pid, user)
+    deleted = delete_session(copilot_sid)
+    return {"ok": True, "deleted": deleted, "sessionId": copilot_sid}
+
+
+@router.post("/api/projects/{pid}/ai/chat")
+def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
+    clean_pid, uid, copilot_sid = _copilot_session_id(pid, user)
     if not get_session(copilot_sid):
         create_session(copilot_sid, f"Workspace Copilot ({clean_pid})", clean_pid, "authoring", project_id=clean_pid, user_id=uid)
     history_rows = get_messages(copilot_sid, limit=12)
@@ -593,7 +626,22 @@ def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Dep
     try:
         import uuid
         add_message(copilot_sid, f"cmsg-u-{uuid.uuid4().hex[:8]}", "user", payload.message, citations=[], timestamp=now_ts, user_id=uid)
-        add_message(copilot_sid, f"cmsg-a-{uuid.uuid4().hex[:8]}", "assistant", str(res.get("reply") or ""), citations=[], timestamp=now_ts, user_id=uid)
+        assistant_meta: Dict[str, Any] = {}
+        if isinstance(res, dict):
+            if res.get("suggestedEdit"):
+                assistant_meta["suggestedEdit"] = res["suggestedEdit"]
+            if res.get("recommendations"):
+                assistant_meta["recommendations"] = res["recommendations"][:10]
+        add_message(
+            copilot_sid,
+            f"cmsg-a-{uuid.uuid4().hex[:8]}",
+            "assistant",
+            str(res.get("reply") or ""),
+            citations=(res.get("citations") or []) if isinstance(res, dict) else [],
+            metadata=assistant_meta or None,
+            timestamp=now_ts,
+            user_id=uid,
+        )
     except Exception:
         pass
     return res

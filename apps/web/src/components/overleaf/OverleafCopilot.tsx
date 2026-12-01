@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
 import {
@@ -46,6 +46,12 @@ interface OverleafCopilotProps {
   widthPx?: number;
 }
 
+const DEFAULT_WELCOME_MESSAGE: Message = {
+  id: "init",
+  sender: "ai",
+  text: "ResearchSathi **Scholar Assistant**. Type `/` for commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`) and type your prompt right after."
+};
+
 export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   isOpen,
   onToggle,
@@ -67,13 +73,29 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     selectReference
   } = useManuscriptStore();
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "init",
-      sender: "ai",
-      text: "ResearchSathi **Scholar Assistant**. Type `/` for commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`) and type your prompt right after."
-    }
-  ]);
+  const [chatState, setChatState] = useState<{ pid: string; list: Message[] }>({
+    pid: projectId,
+    list: [DEFAULT_WELCOME_MESSAGE],
+  });
+  const messages: Message[] = useMemo(
+    () => (chatState.pid === projectId ? chatState.list : [DEFAULT_WELCOME_MESSAGE]),
+    [chatState.pid, chatState.list, projectId]
+  );
+
+  const setMessages = (updater: Message[] | ((prev: Message[]) => Message[])) => {
+    setChatState((prev) => {
+      const currentList =
+        prev.pid === projectId
+          ? prev.list
+          : (() => {
+              const cached = projectApi.getClientCopilotMessages(projectId);
+              return cached.length > 0 ? cached : [DEFAULT_WELCOME_MESSAGE];
+            })();
+      const next = typeof updater === "function" ? updater(currentList) : updater;
+      projectApi.saveClientCopilotMessages(projectId, next);
+      return { pid: projectId, list: next };
+    });
+  };
   const [input, setInput] = useState<string>("");
   const [isTyping, setIsTyping] = useState<boolean>(false);
   const [showScrapePanel, setShowScrapePanel] = useState<boolean>(false);
@@ -114,6 +136,53 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       return valid.length > 0 ? valid : references.map((r) => r.id);
     });
   }, [references]);
+
+  useEffect(() => {
+    let active = true;
+    const localCached = projectApi.getClientCopilotMessages(projectId);
+    setChatState({
+      pid: projectId,
+      list: localCached.length > 0 ? localCached : [DEFAULT_WELCOME_MESSAGE],
+    });
+
+    projectApi.getCopilotHistory(projectId).then((serverMsgs) => {
+      if (!active || !Array.isArray(serverMsgs) || serverMsgs.length === 0) return;
+      const normalizedServer: Message[] = serverMsgs.map((m: any, idx: number) => ({
+        id: String(m.id || `srv-${idx}`),
+        sender: m.sender === "user" ? "user" : "ai",
+        text: String(m.text || ""),
+        citations: Array.isArray(m.citations) ? m.citations : undefined,
+        suggestedEdit: m.suggestedEdit,
+        scrapedPapers: Array.isArray(m.scrapedPapers) ? m.scrapedPapers : undefined,
+      }));
+      const nonInitLocal = localCached.filter((m) => m.id !== "init");
+      if (nonInitLocal.length === 0 || normalizedServer.length > nonInitLocal.length) {
+        // Reconcile server turns while preserving rich client metadata if present
+        const mergedList: Message[] = [
+          DEFAULT_WELCOME_MESSAGE,
+          ...normalizedServer.map((srv) => {
+            const match = nonInitLocal.find(
+              (loc) => loc.sender === srv.sender && loc.text.slice(0, 80) === srv.text.slice(0, 80)
+            );
+            return match
+              ? {
+                  ...srv,
+                  suggestedEdit: srv.suggestedEdit || match.suggestedEdit,
+                  scrapedPapers: srv.scrapedPapers || match.scrapedPapers,
+                  citations: (srv.citations && srv.citations.length > 0) ? srv.citations : match.citations,
+                }
+              : srv;
+          }),
+        ];
+        projectApi.saveClientCopilotMessages(projectId, mergedList);
+        setChatState({ pid: projectId, list: mergedList });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
 
   useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
@@ -479,16 +548,34 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             </span>
           </span>
         </span>
-        <button
-          type="button"
-          onClick={onToggle}
-          className="ol-icon-btn"
-          style={{ width: "24px", height: "24px" }}
-          title="Close Copilot"
-          aria-label="Close Copilot"
-        >
-          <ChevronRight size={14} />
-        </button>
+        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              disabled={isTyping}
+              onClick={async () => {
+                await projectApi.clearCopilotHistory(projectId);
+                setChatState({ pid: projectId, list: [DEFAULT_WELCOME_MESSAGE] });
+              }}
+              className="ol-icon-btn"
+              style={{ width: "24px", height: "24px" }}
+              title="Clear Copilot conversation"
+              aria-label="Clear Copilot conversation"
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggle}
+            className="ol-icon-btn"
+            style={{ width: "24px", height: "24px" }}
+            title="Close Copilot"
+            aria-label="Close Copilot"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </span>
       </div>
 
       {/* Messages */}
