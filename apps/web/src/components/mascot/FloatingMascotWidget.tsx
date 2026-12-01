@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useState, useCallback, useRef } from "react";
+import React, { useEffect, useLayoutEffect, useState, useCallback, useRef } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { X, Minus, MessageSquare, Compass, FileCode2, FolderOpen, GripVertical } from "lucide-react";
@@ -181,6 +181,20 @@ export const FloatingMascotWidget: React.FC = () => {
     };
   }, [isDragging, clampPosition]);
 
+  useLayoutEffect(() => {
+    if (!position) return;
+    const el = panelRef.current;
+    if (!el) return;
+    const rect = el.getBoundingClientRect();
+    const clamped = clampPosition(position.x, position.y, rect.width, rect.height);
+    if (clamped.x !== position.x || clamped.y !== position.y) {
+      setPosition(clamped);
+      try {
+        localStorage.setItem(POSITION_KEY, JSON.stringify(clamped));
+      } catch {}
+    }
+  }, [position, minimized, expanded, bubbleOpen, customTip, clampPosition]);
+
   useEffect(() => {
     if (!position) return;
     const onResize = () => {
@@ -259,7 +273,7 @@ export const FloatingMascotWidget: React.FC = () => {
       <div
         ref={panelRef}
         style={posStyle}
-        className={`fixed z-40 flex flex-col ${posClass}`}
+        className={`fixed z-40 flex flex-col max-w-[calc(100vw-16px)] ${posClass}`}
         data-testid="floating-mascot-widget"
       >
         <button
