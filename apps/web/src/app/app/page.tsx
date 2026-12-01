@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
-import { Check, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal, Maximize2, GitGraph } from "lucide-react";
 
 import dynamic from "next/dynamic";
 
@@ -184,6 +184,7 @@ function DashboardContent() {
   const [customWidths, setCustomWidths] = useState<{ candidates: number; detail: number; chat: number } | null>(null);
 
   const [viewportWidth, setViewportWidth] = useState(1280);
+  const [isGraphCollapsed, setIsGraphCollapsed] = useState(false);
 
   useEffect(() => {
 
@@ -842,63 +843,107 @@ function DashboardContent() {
 
               <CandidateListColumn
 
-                className="shrink-0"
+                className={
+                  isGraphCollapsed &&
+                  !(columns.deepDiveOpen && activePaper && deepDiveMode) &&
+                  !(columns.detailOpen && activePaper)
+                    ? "flex-1 min-w-0"
+                    : "shrink-0"
+                }
 
-                style={{ width: `${effectiveCandW}px` }}
+                style={
+                  isGraphCollapsed &&
+                  !(columns.deepDiveOpen && activePaper && deepDiveMode) &&
+                  !(columns.detailOpen && activePaper)
+                    ? undefined
+                    : { width: `${effectiveCandW}px` }
+                }
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
-                onFindRelated={handleGenerateGraph}
+                onFindRelated={async () => {
+                  setIsGraphCollapsed(false);
+                  await handleGenerateGraph();
+                }}
 
               />
 
-              <ResizeHandle
+              {!isGraphCollapsed && (
+                <ResizeHandle
 
-                handleId="candidates"
+                  handleId="candidates"
 
-                label="Resize search results and graph"
+                  label="Resize search results and graph"
 
-                onResize={handleResizeCandidates}
+                  onResize={handleResizeCandidates}
 
-                onReset={resetPanelWidths}
-
-              />
-
-              {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
-
-              <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
-
-                <CytoscapeGraph
-
-                  data={effectiveGraphData}
-
-                  selectedPaperId={activePaper?.id}
-
-                  isLayoutResized={isResized}
-
-                  onResetLayout={resetPanelWidths}
-
-                  onSelectPaper={(paperId) => {
-                    const pool = activeView === "reading-list"
-                      ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
-                      : searchResults;
-
-                    const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
-
-                    if (p) {
-                      if (!columns.candidateListOpen) {
-                        setCandidateListOpen(true);
-                      }
-                      openPaperDetail(p as any);
-                      if (typeof window !== "undefined") {
-                        window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
-                      }
-                    }
-                  }}
+                  onReset={resetPanelWidths}
 
                 />
+              )}
 
-              </div>
+              {/* Column 2 of 3: Cytoscape Graph Canvas (Collapsible Flexible Center) */}
+
+              {isGraphCollapsed ? (
+                <div className="w-10 h-full bg-[#EEE4D1] border-l-[2.5px] border-r-[2.5px] border-[#141413] flex flex-col items-center py-3 gap-3 shrink-0 z-10">
+                  <button
+                    type="button"
+                    onClick={() => setIsGraphCollapsed(false)}
+                    className="nb-icon-btn p-1.5"
+                    title="Expand graph canvas"
+                    aria-label="Expand graph canvas"
+                  >
+                    <Maximize2 className="w-3.5 h-3.5" />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setIsGraphCollapsed(false)}
+                    className="flex flex-col items-center gap-1.5 text-[11px] font-extrabold text-[#141413] hover:text-[#C4452D] transition-colors"
+                    title="Show Graph Canvas"
+                  >
+                    <GitGraph className="w-3.5 h-3.5" />
+                    <span style={{ writingMode: "vertical-rl" }} className="tracking-wider uppercase">
+                      Graph
+                    </span>
+                  </button>
+                </div>
+              ) : (
+                <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
+
+                  <CytoscapeGraph
+
+                    data={effectiveGraphData}
+
+                    selectedPaperId={activePaper?.id}
+
+                    isLayoutResized={isResized}
+
+                    onResetLayout={resetPanelWidths}
+
+                    onMinimize={() => setIsGraphCollapsed(true)}
+
+                    onSelectPaper={(paperId) => {
+                      const pool = activeView === "reading-list"
+                        ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
+                        : searchResults;
+
+                      const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
+
+                      if (p) {
+                        if (!columns.candidateListOpen) {
+                          setCandidateListOpen(true);
+                        }
+                        openPaperDetail(p as any);
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
+                        }
+                      }
+                    }}
+
+                  />
+
+                </div>
+              )}
 
               {/* Column 3 of 3: Context Panel (Paper Detail OR Cascade List, strictly 1 panel max) */}
 
@@ -966,9 +1011,13 @@ function DashboardContent() {
 
                   <div
 
-                    style={{ width: `${effectiveDetailW}px` }}
+                    style={isGraphCollapsed ? undefined : { width: `${effectiveDetailW}px` }}
 
-                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+                    className={
+                      isGraphCollapsed
+                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-[260px] z-20 shadow-lg"
+                        : "h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+                    }
 
                   >
 

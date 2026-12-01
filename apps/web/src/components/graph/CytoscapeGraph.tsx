@@ -1,100 +1,103 @@
-"use client";
-
-import { useEffect, useRef, useState, useCallback } from "react";
-import cytoscape, { Core } from "cytoscape";
-import cola from "cytoscape-cola";
-import coseBilkent from "cytoscape-cose-bilkent";
-import {
-  ZoomIn,
-  ZoomOut,
-  Maximize2,
-  Move,
-  MousePointer,
-  GitGraph,
-  Calendar,
-  Layers,
-} from "lucide-react";
-import { GraphData } from "@/types";
-
-// Register Cytoscape layout extensions safely in browser
-if (typeof window !== "undefined") {
-  try {
-    cytoscape.use(cola);
-    cytoscape.use(coseBilkent);
-  } catch (e) {
-    // Ignore duplicate extension registration
-  }
-}
-
-interface CytoscapeGraphProps {
-  data: GraphData;
-  selectedPaperId?: string;
-  onSelectPaper: (paperId: string) => void;
-  className?: string;
-  isLayoutResized?: boolean;
-  onResetLayout?: () => void;
-}
-
-export function CytoscapeGraph({
-  data,
-  selectedPaperId,
-  onSelectPaper,
-  className = "",
-  isLayoutResized = false,
-  onResetLayout,
-}: CytoscapeGraphProps) {
-  const containerRef = useRef<HTMLDivElement>(null);
-  const cyRef = useRef<Core | null>(null);
-  const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
-  const [panMode, setPanMode] = useState(false);
-  const [hoveredNode, setHoveredNode] = useState<any>(null);
-
-  // Initialize and update Cytoscape instance
-  useEffect(() => {
-    if (!containerRef.current) return;
-
-    // Build elements array for Cytoscape
-    const elements: any[] = [];
-
-    data.nodes.forEach((n) => {
-      elements.push({
-        group: "nodes",
-        data: {
-          id: n.id,
-          title: n.title,
-          label: `${n.firstAuthor} ${n.year}`,
-          year: n.year,
-          citationCount: n.citationCount,
-          isSeed: n.isSeed ? "true" : "false",
-          cluster: n.cluster,
-        },
-      });
-    });
-
-    data.edges.forEach((e) => {
-      elements.push({
-        group: "edges",
-        data: {
-          id: e.id,
-          source: e.source,
-          target: e.target,
-          type: e.type || "cites",
-        },
-      });
-    });
-
-    // Destroy existing instance before creating new one
-    if (cyRef.current) {
-      cyRef.current.destroy();
-      cyRef.current = null;
-    }
-
-    if (elements.length === 0) return;
-
-    const cy = cytoscape({
-      container: containerRef.current,
-      elements,
-      style: [
+"use client";
+
+import { useEffect, useRef, useState, useCallback } from "react";
+import cytoscape, { Core } from "cytoscape";
+import cola from "cytoscape-cola";
+import coseBilkent from "cytoscape-cose-bilkent";
+import {
+  ZoomIn,
+  ZoomOut,
+  Maximize2,
+  Move,
+  MousePointer,
+  GitGraph,
+  Calendar,
+  Layers,
+  Minus,
+} from "lucide-react";
+import { GraphData } from "@/types";
+
+// Register Cytoscape layout extensions safely in browser
+if (typeof window !== "undefined") {
+  try {
+    cytoscape.use(cola);
+    cytoscape.use(coseBilkent);
+  } catch (e) {
+    // Ignore duplicate extension registration
+  }
+}
+
+interface CytoscapeGraphProps {
+  data: GraphData;
+  selectedPaperId?: string;
+  onSelectPaper: (paperId: string) => void;
+  className?: string;
+  isLayoutResized?: boolean;
+  onResetLayout?: () => void;
+  onMinimize?: () => void;
+}
+
+export function CytoscapeGraph({
+  data,
+  selectedPaperId,
+  onSelectPaper,
+  className = "",
+  isLayoutResized = false,
+  onResetLayout,
+  onMinimize,
+}: CytoscapeGraphProps) {
+  const containerRef = useRef<HTMLDivElement>(null);
+  const cyRef = useRef<Core | null>(null);
+  const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
+  const [panMode, setPanMode] = useState(false);
+  const [hoveredNode, setHoveredNode] = useState<any>(null);
+
+  // Initialize and update Cytoscape instance
+  useEffect(() => {
+    if (!containerRef.current) return;
+
+    // Build elements array for Cytoscape
+    const elements: any[] = [];
+
+    data.nodes.forEach((n) => {
+      elements.push({
+        group: "nodes",
+        data: {
+          id: n.id,
+          title: n.title,
+          label: `${n.firstAuthor} ${n.year}`,
+          year: n.year,
+          citationCount: n.citationCount,
+          isSeed: n.isSeed ? "true" : "false",
+          cluster: n.cluster,
+        },
+      });
+    });
+
+    data.edges.forEach((e) => {
+      elements.push({
+        group: "edges",
+        data: {
+          id: e.id,
+          source: e.source,
+          target: e.target,
+          type: e.type || "cites",
+        },
+      });
+    });
+
+    // Destroy existing instance before creating new one
+    if (cyRef.current) {
+      cyRef.current.destroy();
+      cyRef.current = null;
+    }
+
+    if (elements.length === 0) return;
+
+    const cy = cytoscape({
+      container: containerRef.current,
+      elements,
+      style: [
         {
           selector: "node",
           style: {
@@ -174,173 +177,173 @@ export function CytoscapeGraph({
             "z-index": 99,
           },
         },
-      ] as any,
-      userZoomingEnabled: true,
-      userPanningEnabled: true,
-      boxSelectionEnabled: false,
-    });
-
-    cyRef.current = cy;
-
-    // Apply layout based on mode
-    runLayout(cy, layoutMode);
-
-    // Event listeners
-    cy.on("tap", "node", (evt) => {
-      const node = evt.target;
-      const paperId = node.id();
-      onSelectPaper(paperId);
-      cy.nodes().removeClass("selected");
-      node.addClass("selected");
-    });
-
-    cy.on("mouseover", "node", (evt) => {
-      const node = evt.target;
-      setHoveredNode(node.data());
-      node.addClass("hovered");
-      node.connectedEdges().addClass("highlighted");
-    });
-
-    cy.on("mouseout", "node", (evt) => {
-      const node = evt.target;
-      setHoveredNode(null);
-      node.removeClass("hovered");
-      cy.edges().removeClass("highlighted");
-    });
-
-    return () => {
-      cy.destroy();
-    };
-  }, [data, layoutMode, onSelectPaper]);
-
-  // Highlight selected paper if changed externally
-  useEffect(() => {
-    if (!cyRef.current || !selectedPaperId) return;
-    const cy = cyRef.current;
-    cy.nodes().removeClass("selected");
-    const target = cy.getElementById(selectedPaperId);
-    if (target && target.length > 0) {
-      target.addClass("selected");
-    }
-  }, [selectedPaperId]);
-
-  // Dynamic resize listener for sliding columns & live drag resizing
-  useEffect(() => {
-    let rafId = 0;
-    const handleResize = () => {
-      if (cyRef.current) {
-        cyRef.current.resize();
-      }
-    };
-
-    const el = containerRef.current;
-    const ro =
-      el && typeof ResizeObserver !== "undefined"
-        ? new ResizeObserver(() => {
-            cancelAnimationFrame(rafId);
-            rafId = requestAnimationFrame(handleResize);
-          })
-        : null;
-    if (ro && el) {
-      ro.observe(el);
-    }
-
-    window.addEventListener("rr:graph-resize", handleResize);
-    window.addEventListener("resize", handleResize);
-
-    return () => {
-      cancelAnimationFrame(rafId);
-      ro?.disconnect();
-      window.removeEventListener("rr:graph-resize", handleResize);
-      window.removeEventListener("resize", handleResize);
-    };
-  }, []);
-
-  // Execute Layout
-  const runLayout = (cy: Core, mode: "network" | "timeline") => {
-    if (mode === "timeline") {
-      // Timeline layout: X = publication year, Y = citation volume
-      const nodes = cy.nodes();
-      const years = nodes.map((n) => n.data("year") || 2020);
-      const citations = nodes.map((n) => n.data("citationCount") || 0);
-
-      const minYear = Math.min(...years);
-      const maxYear = Math.max(...years);
-      const yearRange = Math.max(1, maxYear - minYear);
-
-      const maxCite = Math.max(1, ...citations);
-
-      cy.layout({
-        name: "preset",
-        fit: true,
-        padding: 50,
-        positions: (node: any) => {
-          const y = node.data("year") || 2020;
-          const cites = node.data("citationCount") || 0;
-          // X-axis: mapped from minYear to maxYear (left to right)
-          const posX = ((y - minYear) / yearRange) * 700 - 350;
-          // Y-axis: log scale mapped inverted (higher citations at top)
-          const logCites = Math.log10(cites + 1);
-          const maxLog = Math.log10(maxCite + 1);
-          const posY = -((logCites / maxLog) * 450 - 225);
-
-          return { x: posX + (Math.random() - 0.5) * 40, y: posY + (Math.random() - 0.5) * 40 };
-        },
-      } as any).run();
-    } else {
-      // Network layout using cola force-directed
-      try {
-        cy.layout({
-          name: "cola",
-          animate: true,
-          refresh: 1,
-          maxSimulationTime: 1200,
-          ungrabifyWhileSimulating: false,
-          fit: true,
-          padding: 40,
-          nodeSpacing: 45,
-          edgeLengthVal: 90,
-        } as any).run();
-      } catch (e) {
-        // Fallback to cose / concentric if cola fails
-        cy.layout({
-          name: "cose",
-          fit: true,
-          padding: 40,
-          animate: true,
-        }).run();
-      }
-    }
-  };
-
-  const handleZoomIn = () => {
-    if (cyRef.current) {
-      cyRef.current.zoom(cyRef.current.zoom() * 1.25);
-    }
-  };
-
-  const handleZoomOut = () => {
-    if (cyRef.current) {
-      cyRef.current.zoom(cyRef.current.zoom() * 0.8);
-    }
-  };
-
-  const handleRecenter = () => {
-    if (cyRef.current) {
-      cyRef.current.fit(undefined, 40);
-      cyRef.current.center();
-    }
-  };
-
-  const togglePanMode = () => {
-    if (cyRef.current) {
-      const next = !panMode;
-      setPanMode(next);
-      cyRef.current.panningEnabled(next);
-      cyRef.current.boxSelectionEnabled(!next);
-    }
-  };
-
+      ] as any,
+      userZoomingEnabled: true,
+      userPanningEnabled: true,
+      boxSelectionEnabled: false,
+    });
+
+    cyRef.current = cy;
+
+    // Apply layout based on mode
+    runLayout(cy, layoutMode);
+
+    // Event listeners
+    cy.on("tap", "node", (evt) => {
+      const node = evt.target;
+      const paperId = node.id();
+      onSelectPaper(paperId);
+      cy.nodes().removeClass("selected");
+      node.addClass("selected");
+    });
+
+    cy.on("mouseover", "node", (evt) => {
+      const node = evt.target;
+      setHoveredNode(node.data());
+      node.addClass("hovered");
+      node.connectedEdges().addClass("highlighted");
+    });
+
+    cy.on("mouseout", "node", (evt) => {
+      const node = evt.target;
+      setHoveredNode(null);
+      node.removeClass("hovered");
+      cy.edges().removeClass("highlighted");
+    });
+
+    return () => {
+      cy.destroy();
+    };
+  }, [data, layoutMode, onSelectPaper]);
+
+  // Highlight selected paper if changed externally
+  useEffect(() => {
+    if (!cyRef.current || !selectedPaperId) return;
+    const cy = cyRef.current;
+    cy.nodes().removeClass("selected");
+    const target = cy.getElementById(selectedPaperId);
+    if (target && target.length > 0) {
+      target.addClass("selected");
+    }
+  }, [selectedPaperId]);
+
+  // Dynamic resize listener for sliding columns & live drag resizing
+  useEffect(() => {
+    let rafId = 0;
+    const handleResize = () => {
+      if (cyRef.current) {
+        cyRef.current.resize();
+      }
+    };
+
+    const el = containerRef.current;
+    const ro =
+      el && typeof ResizeObserver !== "undefined"
+        ? new ResizeObserver(() => {
+            cancelAnimationFrame(rafId);
+            rafId = requestAnimationFrame(handleResize);
+          })
+        : null;
+    if (ro && el) {
+      ro.observe(el);
+    }
+
+    window.addEventListener("rr:graph-resize", handleResize);
+    window.addEventListener("resize", handleResize);
+
+    return () => {
+      cancelAnimationFrame(rafId);
+      ro?.disconnect();
+      window.removeEventListener("rr:graph-resize", handleResize);
+      window.removeEventListener("resize", handleResize);
+    };
+  }, []);
+
+  // Execute Layout
+  const runLayout = (cy: Core, mode: "network" | "timeline") => {
+    if (mode === "timeline") {
+      // Timeline layout: X = publication year, Y = citation volume
+      const nodes = cy.nodes();
+      const years = nodes.map((n) => n.data("year") || 2020);
+      const citations = nodes.map((n) => n.data("citationCount") || 0);
+
+      const minYear = Math.min(...years);
+      const maxYear = Math.max(...years);
+      const yearRange = Math.max(1, maxYear - minYear);
+
+      const maxCite = Math.max(1, ...citations);
+
+      cy.layout({
+        name: "preset",
+        fit: true,
+        padding: 50,
+        positions: (node: any) => {
+          const y = node.data("year") || 2020;
+          const cites = node.data("citationCount") || 0;
+          // X-axis: mapped from minYear to maxYear (left to right)
+          const posX = ((y - minYear) / yearRange) * 700 - 350;
+          // Y-axis: log scale mapped inverted (higher citations at top)
+          const logCites = Math.log10(cites + 1);
+          const maxLog = Math.log10(maxCite + 1);
+          const posY = -((logCites / maxLog) * 450 - 225);
+
+          return { x: posX + (Math.random() - 0.5) * 40, y: posY + (Math.random() - 0.5) * 40 };
+        },
+      } as any).run();
+    } else {
+      // Network layout using cola force-directed
+      try {
+        cy.layout({
+          name: "cola",
+          animate: true,
+          refresh: 1,
+          maxSimulationTime: 1200,
+          ungrabifyWhileSimulating: false,
+          fit: true,
+          padding: 40,
+          nodeSpacing: 45,
+          edgeLengthVal: 90,
+        } as any).run();
+      } catch (e) {
+        // Fallback to cose / concentric if cola fails
+        cy.layout({
+          name: "cose",
+          fit: true,
+          padding: 40,
+          animate: true,
+        }).run();
+      }
+    }
+  };
+
+  const handleZoomIn = () => {
+    if (cyRef.current) {
+      cyRef.current.zoom(cyRef.current.zoom() * 1.25);
+    }
+  };
+
+  const handleZoomOut = () => {
+    if (cyRef.current) {
+      cyRef.current.zoom(cyRef.current.zoom() * 0.8);
+    }
+  };
+
+  const handleRecenter = () => {
+    if (cyRef.current) {
+      cyRef.current.fit(undefined, 40);
+      cyRef.current.center();
+    }
+  };
+
+  const togglePanMode = () => {
+    if (cyRef.current) {
+      const next = !panMode;
+      setPanMode(next);
+      cyRef.current.panningEnabled(next);
+      cyRef.current.boxSelectionEnabled(!next);
+    }
+  };
+
   return (
     <div className={`relative w-full h-full bg-[#FFFFFF] overflow-hidden select-none ${className}`}>
       {/* Background Dot Grid */}
@@ -381,7 +384,22 @@ export function CytoscapeGraph({
 
       {/* Empty State Overlay when no nodes exist */}
       {data.nodes.length === 0 ? (
-        <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center p-6 select-none z-10">
+        <>
+          {onMinimize && (
+            <div className="absolute top-3 right-3 z-20">
+              <button
+                type="button"
+                onClick={onMinimize}
+                className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
+                title="Minimize graph canvas"
+                aria-label="Minimize graph canvas"
+              >
+                <Minus className="w-3 h-3" />
+                <span>Minimize</span>
+              </button>
+            </div>
+          )}
+          <div className="absolute inset-0 flex flex-col items-center justify-center pointer-events-none text-center p-6 select-none z-10">
           <div className="nb-card bg-[#EEE4D1] px-6 py-5 flex flex-col items-center max-w-sm">
             <div className="w-12 h-12 rounded-[6px] bg-[#FFFFFF] flex items-center justify-center text-[#141413] mb-3 border-2 border-[#141413] shadow-[3px_3px_0_#141413]">
               <GitGraph className="w-6 h-6 text-[#C4452D]" />
@@ -391,7 +409,8 @@ export function CytoscapeGraph({
               Search for papers or select seed articles to generate an interactive citation network.
             </p>
           </div>
-        </div>
+          </div>
+        </>
       ) : (
         <>
           {/* Floating Canvas Action Bar */}
@@ -495,16 +514,30 @@ export function CytoscapeGraph({
                   Cluster 3
                 </span>
               </div>
-              {isLayoutResized && onResetLayout && (
-                <button
-                  type="button"
-                  onClick={onResetLayout}
-                  className="pointer-events-auto nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
-                  title="Reset section widths to defaults"
-                >
-                  Reset layout
-                </button>
-              )}
+              <div className="pointer-events-auto flex items-center gap-1.5">
+                {isLayoutResized && onResetLayout && (
+                  <button
+                    type="button"
+                    onClick={onResetLayout}
+                    className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
+                    title="Reset section widths to defaults"
+                  >
+                    Reset layout
+                  </button>
+                )}
+                {onMinimize && (
+                  <button
+                    type="button"
+                    onClick={onMinimize}
+                    className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
+                    title="Minimize graph canvas"
+                    aria-label="Minimize graph canvas"
+                  >
+                    <Minus className="w-3 h-3" />
+                    <span>Minimize</span>
+                  </button>
+                )}
+              </div>
             </div>
 
             {layoutMode === "timeline" && (
@@ -522,4 +555,4 @@ export function CytoscapeGraph({
       )}
     </div>
   );
-}
+}
