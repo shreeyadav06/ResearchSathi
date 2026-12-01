@@ -147,7 +147,7 @@ export default function ProjectsPage() {
           <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/split-academic-workspace"
-              className="nb-btn px-3.5 py-2 text-xs"
+              className="nb-btn nb-btn-surface px-3.5 py-2 text-xs"
             >
               <Code2 className="w-4 h-4 text-[#C4452D]" />
               <span>Overleaf LaTeX Editor</span>
