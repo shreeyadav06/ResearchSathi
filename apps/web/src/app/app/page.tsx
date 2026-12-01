@@ -854,21 +854,9 @@ function DashboardContent() {
 
               <CandidateListColumn
 
-                className={
-                  isGraphCollapsed &&
-                  !(columns.deepDiveOpen && activePaper && deepDiveMode) &&
-                  !(columns.detailOpen && activePaper)
-                    ? "flex-1 min-w-0"
-                    : "shrink-0"
-                }
+                className={isGraphCollapsed ? "flex-1 min-w-0" : "shrink-0"}
 
-                style={
-                  isGraphCollapsed &&
-                  !(columns.deepDiveOpen && activePaper && deepDiveMode) &&
-                  !(columns.detailOpen && activePaper)
-                    ? undefined
-                    : { width: `${effectiveCandW}px` }
-                }
+                style={isGraphCollapsed ? undefined : { width: `${effectiveCandW}px` }}
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
@@ -945,23 +933,29 @@ function DashboardContent() {
 
                 <>
 
-                  <ResizeHandle
+                  {!isGraphCollapsed && (
+                    <ResizeHandle
 
-                    handleId="detail"
+                      handleId="detail"
 
-                    label="Resize graph and deep dive panel"
+                      label="Resize graph and deep dive panel"
 
-                    onResize={handleResizeDetail}
+                      onResize={handleResizeDetail}
 
-                    onReset={resetPanelWidths}
+                      onReset={resetPanelWidths}
 
-                  />
+                    />
+                  )}
 
                   <div
 
-                    style={{ width: `${effectiveDetailW}px` }}
+                    style={isGraphCollapsed ? undefined : { width: `${effectiveDetailW}px` }}
 
-                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+                    className={
+                      isGraphCollapsed
+                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-0 z-30 shadow-xl"
+                        : "h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+                    }
 
                   >
 
@@ -991,17 +985,19 @@ function DashboardContent() {
 
                 <>
 
-                  <ResizeHandle
+                  {!isGraphCollapsed && (
+                    <ResizeHandle
 
-                    handleId="detail"
+                      handleId="detail"
 
-                    label="Resize graph and paper detail panel"
+                      label="Resize graph and paper detail panel"
 
-                    onResize={handleResizeDetail}
+                      onResize={handleResizeDetail}
 
-                    onReset={resetPanelWidths}
+                      onReset={resetPanelWidths}
 
-                  />
+                    />
+                  )}
 
                   <div
 
@@ -1009,7 +1005,7 @@ function DashboardContent() {
 
                     className={
                       isGraphCollapsed
-                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-[260px] z-20 shadow-lg"
+                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-0 z-20 shadow-lg"
                         : "h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
                     }
 
