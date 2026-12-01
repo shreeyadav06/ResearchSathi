@@ -160,7 +160,7 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
             zIndex: 3
           }}
         >
-          <Loader2 size={16} className="spin" color="#0284c7" />
+          <Loader2 size={16} className="spin" color="#C4452D" />
           <span>Rendering page {pageNumber}...</span>
         </div>
       )}
@@ -415,21 +415,22 @@ export const OverleafPreview: React.FC = () => {
       {/* If viewing reference paper, show banner with Cite and Back buttons */}
       {selectedRef && (
         <div className="ol-ref-view-banner">
-          <div style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-            <FileText size={15} color="#0d9488" />
-            <span style={{ fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
-              Viewing Reference: {selectedRef.title}
+          <div className="ol-ref-view-title-wrap">
+            <FileText size={14} color="#0f766e" style={{ flexShrink: 0 }} />
+            <span className="ol-ref-view-badge">REF</span>
+            <span className="ol-ref-view-title" title={selectedRef.title}>
+              {selectedRef.title}
             </span>
           </div>
-          <div style={{ display: "flex", alignItems: "center", gap: "6px", flexShrink: 0 }}>
+          <div className="ol-ref-view-actions">
             <button
               type="button"
               onClick={() => dispatchInsertLatex("cite")}
               className="ol-ref-cite-banner-btn"
               title={`Insert \\cite{${selectedRef.citeKey}} into main.tex`}
             >
-              <BookOpen size={12} />
-              <span>Cite {`\\cite{${selectedRef.citeKey}}`}</span>
+              <BookOpen size={12} style={{ flexShrink: 0 }} />
+              <span className="ol-ref-cite-banner-label">Cite {`\\cite{${selectedRef.citeKey}}`}</span>
             </button>
             <button
               type="button"
@@ -445,7 +446,7 @@ export const OverleafPreview: React.FC = () => {
       {/* Preview Header / Controls Bar */}
       <div className="ol-preview-header">
         <div style={{ display: "flex", alignItems: "center", gap: "6px", minWidth: 0, overflow: "hidden" }}>
-          <span style={{ fontSize: "12px", fontWeight: 600, color: "var(--ol-text-primary)", whiteSpace: "nowrap" }}>
+          <span style={{ fontSize: "12px", fontWeight: 800, color: "var(--ol-text-primary)", whiteSpace: "nowrap" }}>
             {selectedRef ? "Reference PDF" : "PDF Preview"}
           </span>
 
@@ -477,14 +478,14 @@ export const OverleafPreview: React.FC = () => {
           )}
 
           {numPages > 0 && (
-            <span style={{ fontSize: "11px", color: "var(--ol-text-muted)", whiteSpace: "nowrap" }}>
+            <span style={{ fontSize: "11px", fontWeight: 700, color: "var(--ol-text-muted)", whiteSpace: "nowrap" }}>
               · {numPages}p
             </span>
           )}
         </div>
 
         {/* Zoom & Action Controls */}
-        <div style={{ display: "flex", alignItems: "center", gap: "2px", flexShrink: 0 }}>
+        <div style={{ display: "flex", alignItems: "center", gap: "4px", flexShrink: 0 }}>
           <button type="button" onClick={handleZoomOut} className="ol-icon-btn" title="Zoom Out" aria-label="Zoom Out">
             <ZoomOut size={13} />
           </button>
@@ -539,7 +540,7 @@ export const OverleafPreview: React.FC = () => {
       >
         {loading && (
           <div style={{ display: "flex", alignItems: "center", gap: "8px", margin: "auto", color: "var(--ol-text-secondary)", fontSize: "12px" }}>
-            <Loader2 size={16} className="spin" color="#0284c7" />
+            <Loader2 size={16} className="spin" color="#C4452D" />
             Rendering PDF document...
           </div>
         )}
@@ -567,7 +568,7 @@ export const OverleafPreview: React.FC = () => {
         {!loading && !pdfError && !activePdfUrl && (
           <div className="ol-empty-pdf-card">
             <div className="ol-empty-pdf-icon">
-              <FileCode size={30} color="#0284c7" />
+              <FileCode size={30} color="#C4452D" />
             </div>
             <h3 className="ol-empty-pdf-title">No Compiled PDF Yet</h3>
             <p className="ol-empty-pdf-desc">
@@ -668,7 +669,7 @@ export const OverleafPreview: React.FC = () => {
         <div className="ol-log-drawer">
           <div className="ol-log-drawer-header">
             <span style={{ display: "flex", alignItems: "center", gap: "6px" }}>
-              <Terminal size={12} color="#0284c7" />
+              <Terminal size={12} color="#C4452D" />
               Tectonic Compiler Output
             </span>
             <button onClick={() => setShowLog(false)} className="ol-icon-btn" style={{ width: "20px", height: "20px" }}>

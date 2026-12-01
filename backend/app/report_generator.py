@@ -126,7 +126,8 @@ def build_reference_dossier(ref_details: List[ReferenceDetail], max_total_chars:
             + ")"
         )
         if (ref.abstract or "").strip():
-            parts.append(f"  Abstract: {re.sub(r'\s+', ' ', ref.abstract).strip()[:900]}")
+            clean_abs = re.sub(r"\s+", " ", ref.abstract).strip()[:900]
+            parts.append(f"  Abstract: {clean_abs}")
 
         # Prioritize Method, Results, Discussion, then any remaining sections
         ordered_secs = sorted(

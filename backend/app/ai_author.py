@@ -30,6 +30,7 @@ from app.synthesis import (
     ensure_indexed,
     gather_evidence,
     load_last_synthesis,
+    merge_inline_details,
     validate_citation_markers,
 )
 
@@ -391,71 +392,165 @@ def _format_grounded_citations(raw_text: str, valid_keys: List[str]) -> str:
     return re.sub(r"[ \t]{2,}", " ", text).strip()
 
 
+def _balance_evidence_by_paper(
+    details: List[Any],
+    candidates_by_id: Dict[str, List[Dict[str, Any]]],
+    limit: int,
+) -> List[Dict[str, Any]]:
+    """Selects up to `limit` chunks while guaranteeing at least one chunk per active paper."""
+    queues: Dict[str, List[Dict[str, Any]]] = {
+        d.id: sorted(candidates_by_id.get(d.id, []), key=lambda c: c["score"], reverse=True)
+        for d in details
+    }
+    selected: List[Dict[str, Any]] = []
+    picked_counts: Dict[str, int] = {d.id: 0 for d in details}
+
+    # Pass 1: guarantee at least one representative chunk for every paper
+    for d in details:
+        if len(selected) >= limit:
+            break
+        q = queues[d.id]
+        if q:
+            selected.append(q.pop(0))
+            picked_counts[d.id] += 1
+
+    # Pass 2: fill remaining slots by highest query relevance, or round-robin on ties/cross-lingual queries
+    order_idx = {d.id: idx for idx, d in enumerate(details)}
+    while len(selected) < limit:
+        available = [(q[0], d.id) for d in details for q in (queues[d.id],) if q]
+        if not available:
+            break
+        best_score = max(c["score"] for c, _ in available)
+        if best_score > 0:
+            _, chosen_id = min(
+                ((c, pid) for c, pid in available if c["score"] == best_score),
+                key=lambda item: (picked_counts[item[1]], order_idx[item[1]]),
+            )
+        else:
+            _, chosen_id = min(
+                available,
+                key=lambda item: (picked_counts[item[1]], order_idx[item[1]]),
+            )
+        selected.append(queues[chosen_id].pop(0))
+        picked_counts[chosen_id] += 1
+
+    selected.sort(key=lambda c: c["score"], reverse=True)
+    return selected
+
+
 def _collect_evidence(
     project_id: str,
     query: str,
     retriever: Any,
     k: int = 5,
     reference_ids: Optional[List[str]] = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
 ) -> Tuple[List[Dict[str, Any]], List[Any]]:
-    """Top-k evidence chunks across the project's indexed papers (sections + structured blocks), each tagged with a citeKey."""
+    """Top-k evidence chunks across indexed & inline papers with per-paper coverage."""
     summaries = [r for r in list_project_references(project_id) if r.status != "error"]
     if reference_ids:
         ref_filter = set(reference_ids)
         summaries = [r for r in summaries if r.id in ref_filter]
     details = [d for d in (get_reference_detail(project_id, r.id) for r in summaries) if d]
+    details = merge_inline_details(details, inline_references, reference_ids=reference_ids)
     if not details:
         return [], []
     ensure_indexed(details, retriever)
 
-    pool: List[Dict[str, Any]] = []
+    effective_k = max(k, min(len(details), 16))
     by_id = {d.id: d for d in details}
+    candidates_by_id: Dict[str, List[Dict[str, Any]]] = {d.id: [] for d in details}
+    seen_sigs: Dict[str, Dict[str, Dict[str, Any]]] = {d.id: {} for d in details}
+
+    def _add_candidate(ref_id: str, chunk: Dict[str, Any]) -> None:
+        txt = (chunk.get("text") or "").strip()
+        if not txt or ref_id not in candidates_by_id:
+            return
+        sig = re.sub(r"\s+", " ", txt[:100])
+        prev = seen_sigs[ref_id].get(sig)
+        if prev is not None:
+            if chunk.get("score", 0.0) > prev.get("score", 0.0):
+                prev["score"] = chunk["score"]
+            return
+        seen_sigs[ref_id][sig] = chunk
+        candidates_by_id[ref_id].append(chunk)
+
     if retriever is not None:
         try:
-            hits = retriever.hybrid_retrieve(query=query, top_k=k, document_ids=list(by_id.keys()))
+            hits = retriever.hybrid_retrieve(query=query, top_k=effective_k, document_ids=list(by_id.keys()))
             for h in hits:
                 d = by_id.get(h.get("document_id"))
                 if d:
-                    pool.append({"citeKey": d.citeKey, "refId": d.id, "title": d.title, "text": h["raw_text"],
-                                 "section": h.get("section", ""), "page": h.get("page", 1), "score": h.get("score", 0.0)})
+                    _add_candidate(d.id, {
+                        "citeKey": d.citeKey,
+                        "refId": d.id,
+                        "title": d.title,
+                        "text": h["raw_text"],
+                        "section": h.get("section", ""),
+                        "page": h.get("page", 1),
+                        "score": float(h.get("score", 0.0)),
+                    })
         except Exception as e:
             print(f"[Copilot] Retrieval fallback: {e}")
 
     q_tokens = set(_tokens(query))
-    block_chunks: List[Dict[str, Any]] = []
     for d in details:
+        if len(candidates_by_id[d.id]) < 2:
+            for ev in gather_evidence(d, query, retriever, k=2):
+                _add_candidate(d.id, {
+                    "citeKey": d.citeKey,
+                    "refId": d.id,
+                    "title": d.title,
+                    "text": ev["text"],
+                    "section": ev["section"],
+                    "page": ev["page"],
+                    "score": float(ev["score"]),
+                })
+
         for blk in getattr(d, "blocks", []) or []:
             txt = _block_to_text(blk)
-            if len(txt) < 18:
+            if len(txt) < 15:
                 continue
             btype = getattr(blk, "type", "text") or "text"
             overlap = len(q_tokens & set(_tokens(txt))) if q_tokens else 0
             bonus = 1 if btype in ("table", "figure", "equation") else 0
-            block_chunks.append({
-                "citeKey": d.citeKey,
-                "refId": d.id,
-                "title": d.title,
-                "text": txt,
-                "section": getattr(blk, "section", None) or btype.title(),
-                "page": getattr(blk, "page", 1) or 1,
-                "score": float(overlap + bonus * (0.5 if overlap > 0 else 0.1)),
-            })
+            score = float(overlap + bonus * (0.5 if overlap > 0 else 0.1))
+            if score > 0 or len(candidates_by_id[d.id]) < 2:
+                _add_candidate(d.id, {
+                    "citeKey": d.citeKey,
+                    "refId": d.id,
+                    "title": d.title,
+                    "text": txt,
+                    "section": getattr(blk, "section", None) or btype.title(),
+                    "page": getattr(blk, "page", 1) or 1,
+                    "score": score,
+                })
 
-    if not pool:
-        for d in details:
-            for ev in gather_evidence(d, query, None, k=2):
-                pool.append({"citeKey": d.citeKey, "refId": d.id, "title": d.title, "text": ev["text"],
-                             "section": ev["section"], "page": ev["page"], "score": float(ev["score"])})
+        if not candidates_by_id[d.id]:
+            lead_sec = next(
+                (
+                    s for s in (getattr(d, "sections", None) or [])
+                    if isinstance(s, dict) and str(s.get("translated_content") or s.get("content") or s.get("raw_text") or "").strip()
+                ),
+                None,
+            )
+            fallback_txt = (
+                str(lead_sec.get("translated_content") or lead_sec.get("content") or lead_sec.get("raw_text") or "").strip()
+                if lead_sec
+                else (d.abstract or d.title or "").strip()
+            )
+            if fallback_txt:
+                _add_candidate(d.id, {
+                    "citeKey": d.citeKey,
+                    "refId": d.id,
+                    "title": d.title,
+                    "text": fallback_txt,
+                    "section": str(lead_sec.get("label") or "Abstract") if lead_sec else "Abstract",
+                    "page": int(lead_sec.get("page") or 1) if lead_sec else 1,
+                    "score": 0.0,
+                })
 
-    seen_texts = {re.sub(r"\s+", " ", p["text"][:100]) for p in pool}
-    for bc in sorted(block_chunks, key=lambda c: c["score"], reverse=True):
-        sig = re.sub(r"\s+", " ", bc["text"][:100])
-        if sig not in seen_texts and (bc["score"] > 0 or len(pool) < k):
-            seen_texts.add(sig)
-            pool.append(bc)
-
-    pool.sort(key=lambda c: c["score"], reverse=True)
-    return pool[:k], details
+    return _balance_evidence_by_paper(details, candidates_by_id, effective_k), details
 
 
 def _clip(text: str, n: int) -> str:
@@ -562,6 +657,18 @@ def _find_special_target(source: str, instruction: str) -> Optional[Tuple[str, i
     return None
 
 
+def _safe_llm_chat(
+    llm: Any,
+    messages: List[Dict[str, str]],
+    max_new_tokens: int,
+) -> Tuple[Optional[str], Optional[str]]:
+    """Executes llm.chat safely, returning (text, error_message) so API routes never emit opaque HTTP 500s."""
+    try:
+        return llm.chat(messages, max_new_tokens=max_new_tokens, temperature=LLM_TEMPERATURE), None
+    except Exception as exc:
+        return None, str(exc) or type(exc).__name__
+
+
 def process_ai_edit(
     project_id: str,
     instruction: str,
@@ -570,6 +677,8 @@ def process_ai_edit(
     compile_log: Optional[str] = None,
     llm: Any = None,
     retriever: Any = None,
+    reference_ids: Optional[List[str]] = None,
+    inline_references: Optional[List[Dict[str, Any]]] = None,
 ) -> AiEditResponse:
     """LLM-generated, evidence-grounded EditOps. Returns no ops (with an explanation) when it cannot act safely."""
     source_hash = get_source_hash(source)
@@ -614,8 +723,20 @@ def process_ai_edit(
                         "(for example \"/rewrite the title\", \"/rewrite the abstract\", or \"/rewrite the introduction\").",
             sourceHash=source_hash)
 
-    evidence, details = _collect_evidence(project_id, f"{instruction}\n{original[:400]}", retriever, k=4)
-    allowed = sorted({e["citeKey"] for e in evidence if e["citeKey"] in valid_keys})
+    is_header_edit = op_kind in ("header", "author", "title")
+    if is_header_edit:
+        evidence, allowed = [], []
+    else:
+        evidence, _details = _collect_evidence(
+            project_id,
+            f"{instruction}\n{original[:400]}",
+            retriever,
+            k=4,
+            reference_ids=reference_ids,
+            inline_references=inline_references,
+        )
+        all_valid = set(valid_keys) | {d.citeKey for d in _details if getattr(d, "citeKey", "")}
+        allowed = sorted({e["citeKey"] for e in evidence if e["citeKey"] in all_valid})
 
     if llm is None:
         return AiEditResponse(
@@ -632,7 +753,6 @@ def process_ai_edit(
         ev_text = "(no reference papers are indexed)"
         cite_rule = "No reference papers are indexed: do NOT add any \\cite{} commands."
 
-    is_header_edit = op_kind in ("header", "author", "title")
     if is_header_edit:
         system = (
             "You are a meticulous IEEEtran LaTeX header editor. Output ONLY the revised LaTeX header commands "
@@ -648,8 +768,19 @@ def process_ai_edit(
             "Never invent facts, numbers, datasets, or references. " + cite_rule
         )
     user = f"INSTRUCTION: {instruction}\n\nEVIDENCE:\n{ev_text}\n\nORIGINAL PASSAGE:\n{original[:3000]}\n\nREVISED PASSAGE:"
-    raw = llm.chat([{"role": "system", "content": system}, {"role": "user", "content": user}],
-                   max_new_tokens=700, temperature=LLM_TEMPERATURE)
+    raw, llm_err = _safe_llm_chat(
+        llm,
+        [{"role": "system", "content": system}, {"role": "user", "content": user}],
+        max_new_tokens=700,
+    )
+    if llm_err is not None or raw is None:
+        err_detail = llm_err or "Gemini did not return a response."
+        return AiEditResponse(
+            ops=[],
+            explanation=f"Gemini AI request failed: {err_detail}",
+            warnings=[err_detail],
+            sourceHash=source_hash,
+        )
     new_text = _strip_llm_wrappers(raw)
     if not new_text or "\\documentclass" in new_text or "\\begin{document}" in new_text:
         return AiEditResponse(ops=[], explanation="The model did not return a usable LaTeX passage. Please rephrase the instruction.",
@@ -763,11 +894,21 @@ def process_ai_chat(
     `action` ({type: synthesize|generate_report, ...}) is executed as a background job by the API layer.
     """
     refs = [r for r in list_project_references(project_id) if r.status != "error"]
-    inline_count = len(inline_references or []) if inline_references else 0
     n_refs = len(refs)
-    effective_ref_count = n_refs + (inline_count if n_refs == 0 else 0)
+    disk_ids = {r.id for r in refs}
+    extra_inline = [
+        item for item in (inline_references or [])
+        if isinstance(item, dict) and (not item.get("id") or str(item.get("id")) not in disk_ids)
+    ]
+    effective_ref_count = n_refs + len(extra_inline)
     intent, command, argument = route_intent(message)
-    base: Dict[str, Any] = {"citations": [], "suggestedEdit": None, "intent": intent, "grounded": False, "referenceCount": n_refs}
+    base: Dict[str, Any] = {
+        "citations": [],
+        "suggestedEdit": None,
+        "intent": intent,
+        "grounded": False,
+        "referenceCount": effective_ref_count,
+    }
     search_cache_key = session_key or project_id
 
     # ---- handle scraper follow-ups (download N / next) ---------------------------------
@@ -925,7 +1066,16 @@ def process_ai_chat(
     if intent == "edit":
         if not source:
             return {**base, "reply": "I need the current manuscript to edit it - open the .tex editor and try again."}
-        edit = process_ai_edit(project_id, argument or message, source, selection, llm=llm, retriever=retriever)
+        edit = process_ai_edit(
+            project_id,
+            argument or message,
+            source,
+            selection,
+            llm=llm,
+            retriever=retriever,
+            reference_ids=reference_ids,
+            inline_references=inline_references,
+        )
         if edit.ops:
             proposed_text = edit.ops[0].get("text", "").strip()
             reply_lines = [
@@ -951,38 +1101,29 @@ def process_ai_chat(
     if llm is None:
         return {**base, "reply": NO_GEMINI_API_MESSAGE}
 
-    if n_refs == 0 and _MY_PAPERS_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
+    if effective_ref_count == 0 and _MY_PAPERS_QUESTION_RE.search(message) and not _GREETING_RE.match(message):
         return {**base, "reply": NO_PAPERS_GUIDANCE}
 
     evidence: List[Dict[str, Any]] = []
-    if n_refs > 0 and not _GREETING_RE.match(message):
-        evidence, _ = _collect_evidence(project_id, message, retriever, k=6, reference_ids=reference_ids)
-    elif inline_references and not _GREETING_RE.match(message):
-        from app.synthesis import _inline_to_detail
+    active_details: List[Any] = []
+    if effective_ref_count > 0 and not _GREETING_RE.match(message):
+        evidence, active_details = _collect_evidence(
+            project_id,
+            message,
+            retriever,
+            k=6,
+            reference_ids=reference_ids,
+            inline_references=inline_references,
+        )
 
-        for idx, item in enumerate(inline_references[:6]):
-            if not isinstance(item, dict):
-                continue
-            d = _inline_to_detail(item, idx)
-            snippet = (d.abstract or d.title or "").strip()
-            if snippet:
-                evidence.append({
-                    "citeKey": d.citeKey,
-                    "refId": d.id,
-                    "title": d.title,
-                    "text": snippet,
-                    "section": "Abstract",
-                    "page": 1,
-                    "score": 0.5,
-                })
-
-    eff_count = max(n_refs, len(evidence) if inline_references else 0)
+    eff_count = max(effective_ref_count, len(active_details))
     status = f"PROJECT STATUS: {eff_count} reference paper(s) indexed."
     if evidence:
-        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 750)}" for e in evidence)
+        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 900)}" for e in evidence)
         grounding = (
             "EVIDENCE from the user's uploaded PDFs is below. For any claim about those papers, rely strictly on it "
             "and cite inline using LaTeX \\cite{key} (for example \\cite{" + evidence[0]["citeKey"] + "}) using ONLY the exact keys shown. "
+            "When multiple papers appear in EVIDENCE, address each represented paper accurately. "
             "If the evidence does not answer the question, say so plainly. "
             "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx
         )
@@ -998,7 +1139,9 @@ def process_ai_chat(
     messages += _history_messages(history)
     messages.append({"role": "user", "content": message})
 
-    raw = llm.chat(messages, max_new_tokens=450, temperature=LLM_TEMPERATURE)
+    raw, llm_err = _safe_llm_chat(llm, messages, max_new_tokens=650)
+    if llm_err is not None or raw is None:
+        return {**base, "reply": f"Gemini AI encountered an issue: {llm_err or 'No response returned'}. Please retry shortly."}
     valid = [e["citeKey"] for e in evidence if e["citeKey"]]
     reply = _format_grounded_citations(raw, valid)
     reply = strip_emojis(reply).strip() or "I couldn't produce an answer for that. Could you rephrase?"
@@ -1016,6 +1159,7 @@ def process_ai_chat(
         "citations": citations,
         "bib": synced_bib,
         "grounded": bool(evidence),
+        "referenceCount": eff_count,
     }
 
 
@@ -1082,13 +1226,16 @@ def query_project_references(
             + ". Do not invent facts, tables, or citation keys. If the excerpts lack the requested detail, say so plainly.\n\n"
             + ctx
         )
-        raw = llm.chat(
+        raw, llm_err = _safe_llm_chat(
+            llm,
             [{"role": "system", "content": system}, {"role": "user", "content": question}],
             max_new_tokens=500,
-            temperature=LLM_TEMPERATURE,
         )
-        answer = strip_emojis(_format_grounded_citations(raw, valid_keys))
+        answer = strip_emojis(_format_grounded_citations(raw or "", valid_keys)) if raw and not llm_err else ""
     else:
+        answer = ""
+
+    if not answer:
         lines = []
         for e in evidence[:4]:
             key = e.get("citeKey")

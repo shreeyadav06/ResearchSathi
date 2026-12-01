@@ -88,6 +88,7 @@ class ProjectApiService {
   private isBackendAlive: boolean = false;
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
+  private detailCache: Record<string, ReferenceDetail> = {};
   private inFlightHealthCheck: Promise<boolean> | null = null;
   private inFlightRefs: Record<string, Promise<ReferenceSummary[]> | undefined> = {};
 
@@ -242,10 +243,60 @@ class ProjectApiService {
     return null;
   }
 
+  private cleanPlaceholderAbstract(abstractText?: string | null, sections?: Array<{ content?: string }>): string {
+    const trimmed = (abstractText || "").trim();
+    if (trimmed && trimmed !== "Extracted via client-side PDF parser.") {
+      return trimmed;
+    }
+    const lead = (sections || []).find((s) => (s?.content || "").trim().length > 0)?.content?.trim() || "";
+    return lead ? lead.slice(0, 600) : "";
+  }
+
+  /**
+   * Build compact reference payloads enriched with locally cached sections/blocks so
+   * Copilot chat, synthesis, and report endpoints retain full text for client-parsed PDFs.
+   */
+  public getInlineReferenceDetails(projectId: string, refs: ReferenceSummary[]): any[] {
+    return (refs || []).map((ref) => {
+      const cached = this.getClientReferenceDetail(projectId, ref.id) || this.detailCache[ref.id];
+      const rawSections = Array.isArray(cached?.sections) ? cached.sections : [];
+      const compactSections = rawSections
+        .filter((s) => (s?.content || "").trim().length > 0)
+        .slice(0, 14)
+        .map((s) => ({
+          label: s.label || "Section",
+          page: s.page || 1,
+          content: String(s.content || "").slice(0, 3500),
+          ...(s.translated_content ? { translated_content: String(s.translated_content).slice(0, 3500) } : {}),
+        }));
+      const rawBlocks = Array.isArray(cached?.blocks) ? cached.blocks : [];
+      const compactBlocks =
+        compactSections.length === 0
+          ? rawBlocks
+              .filter((b) => (b?.text || "").trim().length > 0)
+              .slice(0, 14)
+              .map((b) => ({
+                id: b.id,
+                type: b.type || "text",
+                page: b.page || 1,
+                text: String(b.text || "").slice(0, 2500),
+              }))
+          : [];
+      const abstract = this.cleanPlaceholderAbstract(cached?.abstract || ref.abstract, compactSections);
+      return {
+        ...ref,
+        abstract,
+        sections: compactSections,
+        ...(compactBlocks.length > 0 ? { blocks: compactBlocks } : {}),
+      };
+    });
+  }
+
   private removeClientReference(projectId: string, refId: string) {
     const list = this.getClientReferences(projectId).filter((r) => r.id !== refId);
     this.clientRefs[projectId] = list;
     delete this.clientRefDetails[refId];
+    delete this.detailCache[refId];
     try {
       localStorage.setItem(`rs_refs_${projectId}`, JSON.stringify(list));
       localStorage.removeItem(`rs_ref_detail_${refId}`);
@@ -317,22 +368,36 @@ class ProjectApiService {
   ): Promise<{ references: ReferenceSummary[]; jobs: Job[] }> {
     // 1. If user explicitly selected client-side zero-GPU mode, bypass backend entirely
     if (technique !== "client") {
-      const isOnline = await this.checkBackendOnline();
+      const isOnline = await this.checkBackendOnline(true);
       if (isOnline) {
         try {
-          const formData = new FormData();
-          for (const f of files) {
-            formData.append("files", f);
-          }
-          formData.append("technique", technique);
-
-          const authHeaders = await this.getAuthHeaders();
-          const res = await fetch(`${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`, {
+          const buildFormData = () => {
+            const fd = new FormData();
+            for (const f of files) {
+              fd.append("files", f);
+            }
+            fd.append("technique", technique);
+            return fd;
+          };
+          const uploadUrl = `${this.baseUrl}/projects/${encodeURIComponent(projectId)}/references`;
+          let authHeaders = await this.getAuthHeaders();
+          let res = await fetch(uploadUrl, {
             method: "POST",
             headers: authHeaders,
             credentials: "include",
-            body: formData
+            body: buildFormData(),
           });
+          if (res.status === 401) {
+            const refreshed = await this.getAuthHeaders(true);
+            if (refreshed["Authorization"]) {
+              res = await fetch(uploadUrl, {
+                method: "POST",
+                headers: refreshed,
+                credentials: "include",
+                body: buildFormData(),
+              });
+            }
+          }
 
           if (res.ok) {
             return await res.json();
@@ -369,7 +434,7 @@ class ProjectApiService {
           authors: rawAuthor ? [rawAuthor] : ["Research Scholar"],
           year,
           doi: extracted.doi || "",
-          abstract: extracted.abstract || "Extracted via client-side PDF parser.",
+          abstract: this.cleanPlaceholderAbstract(extracted.abstract, extracted.sections),
           totalPages: extracted.totalPages || 1,
           languages: extracted.languages && extracted.languages.length > 0 ? extracted.languages : ["EN"],
           citeKey,
@@ -452,15 +517,20 @@ class ProjectApiService {
       return existing;
     }
     const fetchPromise = (async () => {
+      const clientRefs = this.getClientReferences(projectId);
       try {
         const data = await this.request<{ references: ReferenceSummary[] }>(
           `/projects/${encodeURIComponent(projectId)}/references`
         );
-        if (data && data.references) return data.references;
+        if (data && Array.isArray(data.references)) {
+          const seenIds = new Set(data.references.map((r) => r.id));
+          const unsyncedClientRefs = clientRefs.filter((r) => r?.id && !seenIds.has(r.id));
+          return [...data.references, ...unsyncedClientRefs];
+        }
       } catch {
         // Backend offline, fallback to client-cached references
       }
-      return this.getClientReferences(projectId);
+      return clientRefs;
     })();
     this.inFlightRefs[projectId] = fetchPromise;
     try {
@@ -501,9 +571,13 @@ class ProjectApiService {
 
   async getReferenceDetail(projectId: string, refId: string): Promise<ReferenceDetail> {
     try {
-      return await this.request<ReferenceDetail>(
+      const detail = await this.request<ReferenceDetail>(
         `/projects/${encodeURIComponent(projectId)}/references/${encodeURIComponent(refId)}`
       );
+      if (detail) {
+        this.detailCache[refId] = detail;
+      }
+      return detail;
     } catch {
       // Backend offline, fallback to client-cached reference detail
     }

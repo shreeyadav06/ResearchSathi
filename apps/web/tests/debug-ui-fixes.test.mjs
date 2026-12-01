@@ -587,6 +587,25 @@ check(
   manuscriptStoreSrc.includes("err?.status === 403"),
   "Shared logical default/manuscript workspaces are per-user namespaced and stale 403 workspace IDs auto-recover"
 );
+check(
+  !overleafCssSrc.includes("#0f172a") &&
+  overleafCssSrc.includes(".ol-ref-view-badge") &&
+  overleafPreviewSrc.includes("ol-ref-view-badge"),
+  "OverleafPreview reference banner uses Neo-Brutalism styling instead of legacy dark slate bar"
+);
+check(
+  /\.ol-chat-bubble\.user\s*\{[^}]*#C4452D/i.test(overleafCssSrc) &&
+  /\.ol-chat-bubble\s*\{[^}]*border-radius:\s*0/.test(overleafCssSrc) &&
+  !overleafCssSrc.includes("color: #38bdf8"),
+  "OverleafCopilot user chat bubble and inline code use Neo-Brutalism styling instead of legacy green/cyan"
+);
+check(
+  projectApiSrc.includes("getInlineReferenceDetails") &&
+  projectApiSrc.includes("checkBackendOnline(true)") &&
+  projectApiSrc.includes("unsyncedClientRefs") &&
+  overleafCopilotSrc.includes("projectApi.getInlineReferenceDetails"),
+  "projectApi refreshes online probe on upload, merges client references, and OverleafCopilot forwards cached sections inline"
+);
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

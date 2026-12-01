@@ -143,7 +143,10 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     references.filter((r) => selectedRefIds.includes(r.id)).map((r) => r.id);
 
   const getSelectedInlineRefs = () =>
-    references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id));
+    projectApi.getInlineReferenceDetails(
+      projectId,
+      references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id))
+    );
 
   const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
     if (!papers || papers.length === 0) return;
@@ -470,7 +473,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
         <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
           <PandaMascot size={24} interactive={false} state={isTyping ? "thinking" : "idle"} />
           <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-            <span style={{ fontWeight: 600, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
+            <span style={{ fontWeight: 800, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
             <span style={{ fontSize: "10px", fontWeight: 500, color: "var(--ol-text-muted)", lineHeight: 1.15 }}>
               LaTeX &amp; Literature ({selectedRefIds.length}/{references.length} refs)
             </span>

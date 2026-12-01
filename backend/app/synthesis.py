@@ -16,7 +16,7 @@ import unicodedata
 from typing import Any, Callable, Dict, List, Optional
 
 from app.core.cache import ContentAddressedCache, compute_sha256
-from app.ingestion.schema import ReferenceDetail
+from app.ingestion.schema import ReferenceBlock, ReferenceDetail
 from app.ingestion.storage import get_project_dir, get_reference_detail, list_project_references
 
 CITE_MARKER = re.compile(r"\[([A-Za-z0-9_:\-]+(?:\s*[,;]\s*[A-Za-z0-9_:\-]+)*)\]")
@@ -105,12 +105,25 @@ def _lexical_evidence(detail: ReferenceDetail, query: str, k: int) -> List[Dict[
     chunks: List[Dict[str, Any]] = []
     for sec in detail.sections or []:
         label = sec.get("label") or sec.get("title") or "Section"
-        for para in re.split(r"\n+", sec.get("content") or ""):
+        raw_sec = sec.get("translated_content") or sec.get("content") or sec.get("raw_text") or ""
+        for para in re.split(r"\n+", raw_sec):
             para = para.strip()
-            if len(para) < 50:
+            if len(para) < 15:
                 continue
             overlap = len(q & set(_tokens(para))) if q else 0
             chunks.append({"text": para, "section": label, "page": sec.get("page", 1), "score": overlap})
+    if not chunks:
+        # Fallback for short sections or abstract-only papers
+        for sec in detail.sections or []:
+            raw_sec = (sec.get("translated_content") or sec.get("content") or sec.get("raw_text") or "").strip()
+            if raw_sec:
+                overlap = len(q & set(_tokens(raw_sec))) if q else 0
+                chunks.append({
+                    "text": raw_sec,
+                    "section": sec.get("label") or sec.get("title") or "Section",
+                    "page": sec.get("page", 1),
+                    "score": overlap,
+                })
     if not chunks and detail.abstract:
         chunks.append({"text": detail.abstract, "section": "Abstract", "page": 1, "score": 0})
     chunks.sort(key=lambda c: c["score"], reverse=True)
@@ -210,6 +223,9 @@ def _batched_synthesis_llm(
     return {"paper_notes": {}, "cross_paper_synthesis": raw}
 
 
+_CLIENT_ABSTRACT_PLACEHOLDER = "Extracted via client-side PDF parser."
+
+
 def _inline_to_detail(item: Dict[str, Any], idx: int) -> ReferenceDetail:
     raw_authors = item.get("authors") or item.get("author") or []
     if isinstance(raw_authors, str):
@@ -220,8 +236,57 @@ def _inline_to_detail(item: Dict[str, Any], idx: int) -> ReferenceDetail:
         authors = []
     rid = str(item.get("id") or f"inline-{idx + 1}")
     cite_key = re.sub(r"[^a-zA-Z0-9_-]", "", str(item.get("citeKey") or f"ref{idx + 1}")) or f"ref{idx + 1}"
-    abstract = str(item.get("abstract") or "")
-    secs = item.get("sections") or ([{"label": "Abstract", "page": 1, "content": abstract}] if abstract else [])
+
+    secs: List[Dict[str, Any]] = []
+    for s_idx, sec in enumerate(item.get("sections") or []):
+        if isinstance(sec, dict):
+            content = str(sec.get("translated_content") or sec.get("content") or sec.get("raw_text") or "").strip()
+            if not content:
+                continue
+            secs.append({
+                "label": str(sec.get("label") or sec.get("title") or f"Section {s_idx + 1}"),
+                "page": int(sec.get("page") or 1),
+                "content": content,
+            })
+
+    blocks: List[ReferenceBlock] = []
+    for blk in item.get("blocks") or []:
+        if isinstance(blk, ReferenceBlock):
+            blocks.append(blk)
+        elif isinstance(blk, dict):
+            try:
+                blocks.append(ReferenceBlock(**blk))
+            except Exception:
+                txt = str(blk.get("translated_text") or blk.get("text") or blk.get("caption") or "").strip()
+                if txt:
+                    blocks.append(ReferenceBlock(
+                        id=str(blk.get("id") or ""),
+                        type=str(blk.get("type") or "text"),
+                        page=int(blk.get("page") or 1),
+                        text=txt,
+                        section=blk.get("section"),
+                    ))
+
+    if not secs and blocks:
+        for b_idx, blk in enumerate(blocks):
+            txt = (blk.translated_text or blk.text or blk.caption or "").strip()
+            if txt:
+                secs.append({
+                    "label": blk.section or f"Excerpt {b_idx + 1}",
+                    "page": blk.page or 1,
+                    "content": txt,
+                })
+
+    raw_abstract = str(item.get("abstract") or "").strip()
+    abstract = "" if raw_abstract == _CLIENT_ABSTRACT_PLACEHOLDER else raw_abstract
+    if not abstract and secs:
+        abstract = secs[0]["content"][:600]
+    if not secs and abstract:
+        secs = [{"label": "Abstract", "page": 1, "content": abstract}]
+
+    raw_langs = item.get("languages")
+    languages = [str(l) for l in raw_langs if l] if isinstance(raw_langs, list) and raw_langs else ["EN"]
+
     return ReferenceDetail(
         id=rid,
         projectId="inline",
@@ -231,10 +296,43 @@ def _inline_to_detail(item: Dict[str, Any], idx: int) -> ReferenceDetail:
         year=item.get("year"),
         doi=item.get("doi"),
         abstract=abstract,
+        languages=languages,
         citeKey=cite_key,
         status="ready",
+        blocks=blocks,
         sections=secs,
     )
+
+
+def merge_inline_details(
+    details: List[ReferenceDetail],
+    inline_references: Optional[List[Dict[str, Any]]],
+    reference_ids: Optional[List[str]] = None,
+) -> List[ReferenceDetail]:
+    """Merges client-parsed/inline references with disk details, enriching empty disk records without duplicating IDs."""
+    if not inline_references:
+        return list(details)
+    ref_filter = set(reference_ids) if reference_ids else None
+    by_id: Dict[str, ReferenceDetail] = {d.id: d for d in details}
+    merged = list(details)
+    for idx, item in enumerate(inline_references):
+        if not isinstance(item, dict):
+            continue
+        cand = _inline_to_detail(item, idx)
+        if ref_filter is not None and cand.id not in ref_filter:
+            continue
+        existing = by_id.get(cand.id)
+        if existing is not None:
+            if not existing.sections and cand.sections:
+                existing.sections = cand.sections
+            if not existing.abstract and cand.abstract:
+                existing.abstract = cand.abstract
+            if not existing.blocks and cand.blocks:
+                existing.blocks = cand.blocks
+            continue
+        by_id[cand.id] = cand
+        merged.append(cand)
+    return merged
 
 
 def synthesize_literature_review(
@@ -266,8 +364,8 @@ def synthesize_literature_review(
         if d:
             details.append(d)
 
-    if not details and inline_references:
-        details = [_inline_to_detail(item, i) for i, item in enumerate(inline_references) if item]
+    if inline_references:
+        details = merge_inline_details(details, inline_references, reference_ids=reference_ids)
 
     if not details:
         return {

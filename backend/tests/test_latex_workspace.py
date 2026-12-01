@@ -896,6 +896,171 @@ def test_ai_chat_rewrite_title_and_abstract_without_selection():
     assert r"\end{abstract}" in patched_abs
 
 
+def test_ai_chat_uses_client_inline_sections_and_merges_with_disk_refs():
+    class _CaptureLLM:
+        def __init__(self):
+            self.last_system = ""
+
+        def chat(self, messages, max_new_tokens=650, temperature=0.2):
+            self.last_system = messages[0]["content"]
+            return (
+                r"Summary covers \cite{hinkelmann2026ki}, \cite{wang2026vol43}, "
+                r"\cite{zhang2026vol47}, and \cite{disk2026ref}."
+            )
+
+    pid = "test-inline-sections-merge"
+    disk_ref = ReferenceDetail(
+        id="disk-ref-1",
+        projectId=pid,
+        filename="disk.pdf",
+        title="Existing Workspace Disk Reference",
+        authors=["Alice Smith"],
+        year=2026,
+        abstract="Baseline disk abstract analyzing federated learning convergence.",
+        citeKey="disk2026ref",
+        sections=[{"label": "Introduction", "page": 1, "content": "Federated learning convergence guarantees under non-IID clients."}],
+    )
+    save_reference(pid, disk_ref)
+    try:
+        llm = _CaptureLLM()
+        inline_refs = [
+            {
+                "id": "client-de-1",
+                "title": "Wissensbasierte KI Knut Hinkelmann Einleitung",
+                "authors": ["Knut Hinkelmann"],
+                "year": 2025,
+                "citeKey": "hinkelmann2026ki",
+                "languages": ["DE"],
+                "abstract": "Extracted via client-side PDF parser.",
+                "sections": [
+                    {
+                        "label": "Einleitung",
+                        "page": 1,
+                        "content": "Wissensbasierte Systeme kombinieren Ontologien, Regeln und logisches Schliessen fuer erklaerbare KI.",
+                    }
+                ],
+            },
+            {
+                "id": "client-zh-2",
+                "title": "第43卷第4期计算机应用与软件 Vol.43",
+                "authors": ["Wei Wang"],
+                "year": 2024,
+                "citeKey": "wang2026vol43",
+                "languages": ["ZH"],
+                "abstract": "",
+                "sections": [
+                    {
+                        "label": "引言",
+                        "page": 1,
+                        "content": "本文提出基于多尺度卷积与注意力机制的医学影像分割算法，提升边界精度。",
+                    }
+                ],
+            },
+            {
+                "id": "client-zh-3",
+                "title": "第47卷第4期电子与信息学报 Vol.47 No.4",
+                "authors": ["Lei Zhang"],
+                "year": 2025,
+                "citeKey": "zhang2026vol47",
+                "languages": ["ZH"],
+                "abstract": "",
+                "sections": [
+                    {
+                        "label": "摘要",
+                        "page": 1,
+                        "content": "针对低信噪比雷达目标检测问题，设计了一种自适应时频特征增强网络。",
+                    }
+                ],
+            },
+        ]
+        res = process_ai_chat(
+            project_id=pid,
+            message="check the 3 references uploaded just now and summarize them for me.",
+            llm=llm,
+            inline_references=inline_refs,
+        )
+        assert res["grounded"] is True
+        assert res["referenceCount"] == 4
+        assert "Ontologien, Regeln" in llm.last_system
+        assert "医学影像分割" in llm.last_system
+        assert "雷达目标检测" in llm.last_system
+        assert "Federated learning convergence" in llm.last_system
+        cited_keys = {c["citeKey"] for c in res["citations"]}
+        assert {"hinkelmann2026ki", "wang2026vol43", "zhang2026vol47", "disk2026ref"}.issubset(cited_keys)
+    finally:
+        delete_reference(pid, "disk-ref-1")
+
+
+def test_collect_evidence_guarantees_per_paper_coverage_across_multilingual_disk_refs():
+    class _MultiCaptureLLM:
+        def __init__(self):
+            self.last_system = ""
+
+        def chat(self, messages, max_new_tokens=650, temperature=0.2):
+            self.last_system = messages[0]["content"]
+            return r"Reviewed \cite{de2026ref}, \cite{zhA2026}, and \cite{zhB2026}."
+
+    pid = "test-multilingual-per-paper"
+    refs = [
+        ReferenceDetail(
+            id="multi-de-1",
+            projectId=pid,
+            filename="de.pdf",
+            title="Wissensbasierte KI",
+            authors=["Knut Hinkelmann"],
+            year=2025,
+            abstract="",
+            languages=["DE"],
+            citeKey="de2026ref",
+            sections=[{"label": "Einleitung", "page": 1, "content": "Symbolische Wissensrepraesentation und regelbasierte Inferenz im Unternehmenseinsatz."}],
+        ),
+        ReferenceDetail(
+            id="multi-zh-2",
+            projectId=pid,
+            filename="zh1.pdf",
+            title="计算机应用与软件 Vol.43",
+            authors=["Chen Li"],
+            year=2024,
+            abstract="",
+            languages=["ZH"],
+            citeKey="zhA2026",
+            sections=[{"label": "方法", "page": 2, "content": "融合图神经网络实现工业故障诊断与异常检测。"}],
+        ),
+        ReferenceDetail(
+            id="multi-zh-3",
+            projectId=pid,
+            filename="zh2.pdf",
+            title="电子与信息学报 Vol.47",
+            authors=["Bo Zhao"],
+            year=2025,
+            abstract="",
+            languages=["ZH"],
+            citeKey="zhB2026",
+            sections=[{"label": "结论", "page": 3, "content": "面向毫米波通信的波束赋形优化策略显著降低误码率。"}],
+        ),
+    ]
+    for r in refs:
+        save_reference(pid, r)
+    try:
+        llm = _MultiCaptureLLM()
+        res = process_ai_chat(
+            project_id=pid,
+            message="check the 3 references uploaded just now and summarize them for me.",
+            llm=llm,
+            reference_ids=[r.id for r in refs],
+        )
+        assert res["grounded"] is True
+        assert "Symbolische Wissensrepraesentation" in llm.last_system
+        assert "图神经网络" in llm.last_system
+        assert "波束赋形优化" in llm.last_system
+        cited_keys = {c["citeKey"] for c in res["citations"]}
+        assert cited_keys == {"de2026ref", "zhA2026", "zhB2026"}
+    finally:
+        for r in refs:
+            delete_reference(pid, r.id)
+
+
+
 
 
 
