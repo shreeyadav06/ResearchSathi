@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, useCallback } from "react";
+import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import cytoscape, { Core } from "cytoscape";
 import cola from "cytoscape-cola";
 import coseBilkent from "cytoscape-cose-bilkent";
@@ -50,18 +50,28 @@ export function CytoscapeGraph({
   const cyRef = useRef<Core | null>(null);
   const onSelectPaperRef = useRef(onSelectPaper);
   onSelectPaperRef.current = onSelectPaper;
+  const dataRef = useRef(data);
+  dataRef.current = data;
   const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
   const [panMode, setPanMode] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<any>(null);
 
-  // Initialize and update Cytoscape instance
+  const graphKey = useMemo(() => {
+    const nodeIds = data.nodes.map((n) => n.id).join(",");
+    const edgeIds = data.edges.map((e) => `${e.source}->${e.target}`).join(",");
+    return `${layoutMode}::${nodeIds}::${edgeIds}`;
+  }, [data.nodes, data.edges, layoutMode]);
+
+  // Initialize and update Cytoscape instance only when graph topology or layoutMode changes
   useEffect(() => {
     if (!containerRef.current) return;
+
+    const currentData = dataRef.current;
 
     // Build elements array for Cytoscape
     const elements: any[] = [];
 
-    data.nodes.forEach((n) => {
+    currentData.nodes.forEach((n) => {
       elements.push({
         group: "nodes",
         data: {
@@ -76,7 +86,7 @@ export function CytoscapeGraph({
       });
     });
 
-    data.edges.forEach((e) => {
+    currentData.edges.forEach((e) => {
       elements.push({
         group: "edges",
         data: {
@@ -216,7 +226,22 @@ export function CytoscapeGraph({
     return () => {
       cy.destroy();
     };
-  }, [data, layoutMode]);
+  }, [graphKey]);
+
+  // Sync seed/cluster metadata in place without rebuilding or moving nodes
+  useEffect(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    data.nodes.forEach((n) => {
+      const target = cy.getElementById(n.id);
+      if (target && target.length > 0) {
+        const nextSeed = n.isSeed ? "true" : "false";
+        if (target.data("isSeed") !== nextSeed) {
+          target.data("isSeed", nextSeed);
+        }
+      }
+    });
+  }, [data]);
 
   // Highlight selected paper if changed externally
   useEffect(() => {
