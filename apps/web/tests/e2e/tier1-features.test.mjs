@@ -604,7 +604,7 @@ export function buildTier1Suite() {
 
   suite.test("F21.2 Dive Deeper Tray — Positioned in sticky bottom footer", (t) => {
     const detailPanel = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "panels", "PaperDetailPanel.tsx"), "utf-8");
-    t.assert(detailPanel.includes("border-t-[2.5px] border-[#141413] bg-[#D9C9A5] shrink-0"), "Expected shrink-0 sticky footer container");
+    t.assert(detailPanel.includes("border-t-[2.5px] border-[#141413] bg-[#EEE4D1] shrink-0"), "Expected shrink-0 sticky footer container");
   });
 
   suite.test("F21.3 Dive Deeper Tray — Header omits Sparkles icon", (t) => {
@@ -821,9 +821,13 @@ export function buildTier1Suite() {
     t.assert(cytoscape.includes("border-width"), "Expected border-width styling in cytoscape stylesheet");
   });
 
-  suite.test("F28.5 Node Capsule — Background dot grid overlay present on canvas", (t) => {
+  suite.test("F28.5 Node Capsule — Graph canvas exposes transparent global DotGrid background", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("radial-gradient(#141413 1.25px, transparent 1.25px)"), "Expected Neo-Brutalist radial-gradient dot grid");
+    const rootLayout = fs.readFileSync(path.join(WEB_ROOT, "src", "app", "layout.tsx"), "utf-8");
+    t.assert(
+      cytoscape.includes("bg-transparent") && rootLayout.includes("<DotGrid"),
+      "Expected transparent graph container over global interactive DotGrid"
+    );
   });
 
   // --------------------------------------------------------------------------

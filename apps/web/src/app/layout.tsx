@@ -2,6 +2,7 @@ import type { Metadata, Viewport } from "next";
 import { Plus_Jakarta_Sans, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import { SmoothScrollProvider } from "@/components/common/SmoothScrollProvider";
+import DotGrid from "@/components/common/DotGrid";
 import { FloatingMascotWidget } from "@/components/mascot/FloatingMascotWidget";
 
 const plusJakartaSans = Plus_Jakarta_Sans({
@@ -79,7 +80,34 @@ export default function RootLayout({
   return (
     <html lang="en" data-theme="neo-brutalism">
       <body className={`min-h-screen font-sans antialiased ${plusJakartaSans.variable} ${jetbrainsMono.variable}`}>
-        <SmoothScrollProvider>{children}</SmoothScrollProvider>
+        <div
+          className="fixed inset-0 z-0 pointer-events-none bg-[#FFFFFF]"
+          aria-hidden="true"
+        >
+          <DotGrid
+            baseColor="#CFCED0"
+            activeColor="#8C8A85"
+            shape="circle"
+            dotSize={2.5}
+            gap={18}
+            proximity={140}
+            strength={0.5}
+            bounce={0.3}
+            tension={0.4}
+            returnDuration={1.4}
+            shockRadius={320}
+            shockStrength={5}
+            swell={0.4}
+            stretch={0.2}
+            glow={0.05}
+            opacity={0.75}
+            fade={0}
+            intro={true}
+          />
+        </div>
+        <div className="relative z-[1] min-h-screen">
+          <SmoothScrollProvider>{children}</SmoothScrollProvider>
+        </div>
         <FloatingMascotWidget />
       </body>
     </html>

@@ -1,12 +1,12 @@
 /* ==========================================================================
    ResearchSathi — Neo-Brutalist Landing Stylesheet
-   Warm Cream (#EEE4D1), Tan Canvas (#D9C9A5), Ink (#141413), Terracotta (#C4452D)
+   Warm Cream (#EEE4D1), White Interactive DotGrid (#FFFFFF), Ink (#141413), Terracotta (#C4452D)
    ========================================================================== */
 
 .rr-landing {
   min-height: 100vh;
   width: 100%;
-  background: #D9C9A5;
+  background: transparent;
   color: #141413;
   font-family: var(--font-plus-jakarta-sans), system-ui, -apple-system, sans-serif;
   overflow-x: hidden;

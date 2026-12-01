@@ -34,8 +34,8 @@
   --grey-primary: #141413;
   --grey-secondary: #3f3a32;
   --grey-tertiary: #5c5549;
-  --ui-bg: #E5D6BC;
-  --ui-hover: #D9C9A5;
+  --ui-bg: #EEE4D1;
+  --ui-hover: #EEE4D1;
   --ui-nested: #EEE4D1;
   --border-subtle: #141413;
 
@@ -49,8 +49,8 @@
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Unified Neo-Brutalist Tokens (#D9C9A5 canvas, #EEE4D1 header/cards, #C4452D sole accent) */
-  --rs-bg: #D9C9A5;
+  /* Unified Neo-Brutalist Tokens (#FFFFFF dotted canvas, #EEE4D1 header/cards, #C4452D sole accent) */
+  --rs-bg: #FFFFFF;
   --rs-header: #EEE4D1;
   --rs-surface: #EEE4D1;
   --rs-surface-alt: #FFFFFF;

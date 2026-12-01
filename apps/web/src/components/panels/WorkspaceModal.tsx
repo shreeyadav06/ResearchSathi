@@ -124,7 +124,7 @@ export function WorkspaceModal({
         </div>
 
         {/* Toolbar */}
-        <div className="px-5 py-3 border-b-[2.5px] border-[#141413] bg-[#D9C9A5] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+        <div className="px-5 py-3 border-b-[2.5px] border-[#141413] bg-[#EEE4D1] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
           <div className="nb-input flex items-center gap-2 px-3 py-1.5 flex-1 min-w-[180px]">
             <Search className="w-3.5 h-3.5 text-[#141413] shrink-0" />
             <input

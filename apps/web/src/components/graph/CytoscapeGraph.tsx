@@ -347,16 +347,7 @@ export function CytoscapeGraph({
   };
 
   return (
-    <div className={`relative w-full h-full bg-[#FFFFFF] overflow-hidden select-none ${className}`}>
-      {/* Background Dot Grid */}
-      <div
-        className="absolute inset-0 pointer-events-none opacity-20"
-        style={{
-          backgroundImage: "radial-gradient(#141413 1.25px, transparent 1.25px)",
-          backgroundSize: "20px 20px",
-        }}
-      />
-
+    <div className={`relative w-full h-full bg-transparent overflow-hidden select-none ${className}`}>
       {/* Hover Paper Tooltip */}
       {hoveredNode && (
         <div className="absolute bottom-16 left-6 max-w-sm p-3 bg-[#EEE4D1] rounded-[6px] shadow-[4px_4px_0_#141413] border-2 border-[#141413] pointer-events-none z-20 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -418,7 +409,7 @@ export function CytoscapeGraph({
           {/* Floating Canvas Action Bar */}
           <div className="absolute bottom-4 right-4 z-20 flex flex-wrap items-center gap-2 max-w-[calc(100%-24px)] bg-[#EEE4D1] p-1.5 rounded-[6px] border-[2.5px] border-[#141413] shadow-[4px_4px_0_#141413] text-xs">
             {/* Layout Switcher Pill */}
-            <div className="flex items-center bg-[#D9C9A5] border-2 border-[#141413] p-0.5 rounded-[5px] mr-1">
+            <div className="flex items-center bg-[#FFFFFF] border-2 border-[#141413] p-0.5 rounded-[5px] mr-1">
               <button
                 type="button"
                 onClick={() => setLayoutMode("network")}

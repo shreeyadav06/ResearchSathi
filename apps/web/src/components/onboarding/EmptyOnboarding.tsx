@@ -124,7 +124,7 @@ export function EmptyOnboarding({
       <div className="relative overflow-hidden rounded-[6px] bg-[#EEE4D1] border-[3px] border-[#141413] p-6 sm:p-8 md:p-10 shadow-[5px_5px_0_#141413]">
         <div className="flex flex-col md:flex-row items-center gap-6 md:gap-10">
           {/* Left Illustration: Concept B Panda Mascot */}
-          <div className="shrink-0 w-36 sm:w-44 md:w-48 h-36 sm:h-44 md:h-44 bg-[#D9C9A5] border-[2.5px] border-[#141413] rounded-[6px] shadow-[4px_4px_0_#141413] flex items-center justify-center p-2">
+          <div className="shrink-0 w-36 sm:w-44 md:w-48 h-36 sm:h-44 md:h-44 bg-[#FFFFFF] border-[2.5px] border-[#141413] rounded-[6px] shadow-[4px_4px_0_#141413] flex items-center justify-center p-2">
             <PandaMascot size={140} variant="full" state="waving" interactive={true} />
           </div>
 
@@ -177,7 +177,7 @@ export function EmptyOnboarding({
                 <button
                   type="button"
                   onClick={onBrowseLibrary}
-                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] px-4 py-2 sm:py-2.5 text-xs sm:text-sm"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-4 py-2 sm:py-2.5 text-xs sm:text-sm"
                 >
                   <BookOpen className="w-4 h-4 text-[#141413]" />
                   <span>Browse Library</span>
@@ -342,7 +342,7 @@ export function EmptyOnboarding({
                 <button
                   type="button"
                   onClick={() => setShowCreateColInput(true)}
-                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] px-3.5 py-1.5 text-xs"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3.5 py-1.5 text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create New Collection</span>

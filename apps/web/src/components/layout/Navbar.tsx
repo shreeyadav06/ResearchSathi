@@ -175,7 +175,7 @@ export function Navbar({
         {!hideWorkspaceTools && workspaceCtx?.currentWorkspace && (
           <Link
             href="/projects"
-            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-[4px] border-[2px] border-[#141413] text-[11px] font-extrabold text-[#141413] bg-[#FFFFFF] hover:bg-[#D9C9A5] transition-colors max-w-[160px] truncate"
+            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-[4px] border-[2px] border-[#141413] text-[11px] font-extrabold text-[#141413] bg-[#FFFFFF] hover:bg-[#EEE4D1] transition-colors max-w-[160px] truncate"
             title="Manage Workspaces"
           >
             {workspaceCtx.currentWorkspace}

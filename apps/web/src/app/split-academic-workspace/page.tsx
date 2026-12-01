@@ -11,7 +11,7 @@ const OverleafWorkspace = dynamic(
   {
     ssr: false,
     loading: () => (
-      <div className="w-screen h-screen flex flex-col items-center justify-center bg-[#D9C9A5] text-[#141413] gap-3">
+      <div className="w-screen h-screen flex flex-col items-center justify-center text-[#141413] gap-3">
         <Mascot state="loading" size={88} alt="Initializing Overleaf Workspace" />
         <p className="text-xs font-bold text-[#141413]">Initializing ResearchSathi Overleaf Workspace...</p>
       </div>
@@ -21,7 +21,7 @@ const OverleafWorkspace = dynamic(
 
 export default function SplitAcademicWorkspacePage() {
   return (
-    <main className="w-screen h-screen overflow-hidden bg-[#D9C9A5]">
+    <main className="w-screen h-screen overflow-hidden">
       <OverleafWorkspace />
     </main>
   );

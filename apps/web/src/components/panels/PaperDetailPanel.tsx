@@ -126,7 +126,7 @@ export function PaperDetailPanel({
   return (
     <div className="w-full h-full bg-[#EEE4D1] border-l-[2.5px] border-[#141413] flex flex-col z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
       {/* Top Header with Tabs & Close */}
-      <div className="h-12 border-b-[2.5px] border-[#141413] px-3 flex items-center justify-between gap-1.5 shrink-0 bg-[#D9C9A5]">
+      <div className="h-12 border-b-[2.5px] border-[#141413] px-3 flex items-center justify-between gap-1.5 shrink-0 bg-[#EEE4D1]">
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
@@ -454,7 +454,7 @@ export function PaperDetailPanel({
       </div>
 
       {/* Sticky Bottom Discovery Tray: "Dive deeper on this article" */}
-      <div className="p-4 border-t-[2.5px] border-[#141413] bg-[#D9C9A5] shrink-0 flex flex-col gap-2">
+      <div className="p-4 border-t-[2.5px] border-[#141413] bg-[#EEE4D1] shrink-0 flex flex-col gap-2">
         <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#141413] flex items-center gap-1.5">
           Dive deeper on this article
         </div>

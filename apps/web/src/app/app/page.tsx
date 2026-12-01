@@ -726,7 +726,7 @@ function DashboardContent() {
 
   return (
 
-    <div className="w-screen h-screen flex flex-col bg-[#D9C9A5] text-[#141413] overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col bg-transparent text-[#141413] overflow-hidden font-sans">
 
       {/* 1. Header (Fixed 46px ResearchRabbit Navbar) */}
 

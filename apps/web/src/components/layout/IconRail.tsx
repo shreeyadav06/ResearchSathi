@@ -93,7 +93,7 @@ export const IconRail: React.FC<IconRailProps> = ({
           className={`w-10 h-10 flex items-center justify-center border-2 transition-all relative group cursor-pointer ${
             isReadingListActive
               ? "bg-[#C4452D] text-[#FFFFFF] border-[#141413] shadow-[2px_2px_0_#141413]"
-              : "bg-[#FFFFFF] text-[#141413] border-[#141413] hover:bg-[#D9C9A5] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413]"
+              : "bg-[#FFFFFF] text-[#141413] border-[#141413] hover:bg-[#EEE4D1] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413]"
           }`}
           title={`Library: Reading List (${readingListCount}) & Collections`}
         >
@@ -113,7 +113,7 @@ export const IconRail: React.FC<IconRailProps> = ({
             if (onOpenWorkspaces) onOpenWorkspaces();
             else router.push("/projects");
           }}
-          className="w-10 h-10 flex items-center justify-center border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#D9C9A5] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413] transition-all cursor-pointer"
+          className="w-10 h-10 flex items-center justify-center border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#EEE4D1] hover:-translate-x-px hover:-translate-y-px hover:shadow-[2px_2px_0_#141413] transition-all cursor-pointer"
           title="Workspaces (Create / Switch)"
           aria-label="Open Workspaces"
         >

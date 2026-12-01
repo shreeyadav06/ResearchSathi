@@ -8,9 +8,9 @@
 html[data-theme="neo-brutalism"] {
   --ol-bg-topbar: #EEE4D1;
   --ol-bg-header: #EEE4D1;
-  --ol-bg-filetree: #E5D6BC;
+  --ol-bg-filetree: #EEE4D1;
   --ol-bg-editor: #FFFFFF;
-  --ol-bg-preview: #D9C9A5;
+  --ol-bg-preview: transparent;
   --ol-bg-copilot: #EEE4D1;
   --ol-border: #141413;
   --ol-border-subtle: rgba(20, 20, 19, 0.25);
@@ -83,7 +83,7 @@ html[data-theme="neo-brutalism"] {
 }
 
 .ol-back-btn:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
   color: var(--ol-text-primary) !important;
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0 #141413;
@@ -188,7 +188,7 @@ html[data-theme="neo-brutalism"] {
 }
 
 .ol-report-btn:hover:not(:disabled) {
-  background: #D9C9A5;
+  background: #EEE4D1;
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0 #141413;
 }
@@ -218,7 +218,7 @@ html[data-theme="neo-brutalism"] {
 }
 
 .ol-icon-btn:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
   color: #141413;
   transform: translate(-1px, -1px);
   box-shadow: 2px 2px 0 #141413;
@@ -821,7 +821,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 
 .ol-reference-banner button:hover,
 .ol-ref-back-btn:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0 #141413;
 }
@@ -954,7 +954,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 .ol-citation-pill:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
   transform: translate(-1px, -1px);
 }
 
@@ -1450,7 +1450,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 .ol-scrape-save-btn:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
   color: #141413;
 }
 
@@ -1489,7 +1489,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   height: 56px;
   border-radius: 0;
   border: 2px solid #141413;
-  background: #D9C9A5;
+  background: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1806,7 +1806,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 .ol-sel-pop-btn:hover {
-  background: #D9C9A5;
+  background: #EEE4D1;
 }
 
 .ol-sel-pop-btn.primary {

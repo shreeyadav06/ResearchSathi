@@ -520,7 +520,7 @@ export function CandidateListColumn({
   return (
     <div
       style={style}
-      className={`h-full border-r-[2.5px] border-[#141413] bg-[#D9C9A5] flex flex-col z-10 select-none ${
+      className={`h-full border-r-[2.5px] border-[#141413] bg-transparent flex flex-col z-10 select-none ${
         className || (style?.width ? "shrink-0" : "w-[275px] xl:w-[320px] shrink-0")
       }`}
     >
@@ -636,7 +636,7 @@ export function CandidateListColumn({
       {isReadingListMode ? (
         <div className="bg-[#EEE4D1] border-b-[2.5px] border-[#141413] flex flex-col shrink-0">
           <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center p-0.5 rounded-[5px] bg-[#D9C9A5] border-2 border-[#141413]">
+            <div className="flex items-center p-0.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413]">
               <button
                 type="button"
                 onClick={() => {
@@ -700,7 +700,7 @@ export function CandidateListColumn({
                       className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-extrabold border-2 border-[#141413] transition-colors ${
                         isSel
                           ? "bg-[#141413] text-[#EEE4D1]"
-                          : "bg-[#FFFFFF] text-[#141413] hover:bg-[#D9C9A5]"
+                          : "bg-[#FFFFFF] text-[#141413] hover:bg-[#EEE4D1]"
                       }`}
                     >
                       <span className="truncate max-w-[120px]">{col.name}</span>
@@ -713,7 +713,7 @@ export function CandidateListColumn({
                 <button
                   type="button"
                   onClick={() => setShowNewLibCol((prev) => !prev)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] text-[11px] font-extrabold bg-[#FFFFFF] border-2 border-dashed border-[#141413] text-[#141413] hover:bg-[#D9C9A5]"
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] text-[11px] font-extrabold bg-[#FFFFFF] border-2 border-dashed border-[#141413] text-[#141413] hover:bg-[#EEE4D1]"
                 >
                   <Plus className="w-3 h-3" />
                   <span>New</span>
@@ -910,7 +910,7 @@ export function CandidateListColumn({
               <button
                 type="button"
                 onClick={() => setShowAutoSaveMenu((prev) => !prev)}
-                className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] px-2.5 py-1 text-[10.5px] max-w-[155px]"
+                className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[10.5px] max-w-[155px]"
                 title="Add selected papers to a collection"
               >
                 <FolderOpen className="w-3 h-3 shrink-0" />

@@ -105,7 +105,7 @@ export function SettingsModal({
         </div>
 
         {/* Tab Strip */}
-        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#D9C9A5] border-b-[2.5px] border-[#141413] text-xs font-extrabold">
+        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#FFFFFF] border-b-[2.5px] border-[#141413] text-xs font-extrabold">
           <button
             type="button"
             onClick={() => setActiveTab("preferences")}
@@ -228,7 +228,7 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-[6px] bg-[#D9C9A5] border-2 border-[#141413] shadow-[3px_3px_0_#141413] text-[#141413] text-xs">
+                  <div className="p-4 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] text-[#141413] text-xs">
                     <div className="font-extrabold flex items-center gap-1.5 mb-1">
                       Keep your collections forever
                     </div>
@@ -321,7 +321,7 @@ export function SettingsModal({
                 <button
                   type="button"
                   onClick={handleExportAll}
-                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] w-full py-2 px-3 text-xs"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] w-full py-2 px-3 text-xs"
                 >
                   <Download className="w-3.5 h-3.5" /> Export All Data & Collections (JSON)
                 </button>

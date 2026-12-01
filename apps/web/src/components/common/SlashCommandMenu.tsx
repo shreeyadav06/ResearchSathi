@@ -191,7 +191,7 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
       aria-label="Slash commands"
       className="absolute bottom-full left-3 right-3 mb-2 rounded-[6px] bg-[#EEE4D1] border-[2.5px] border-[#141413] shadow-[5px_5px_0_#141413] overflow-hidden z-40"
     >
-      <div className="px-3 py-1.5 bg-[#D9C9A5] border-b-2 border-[#141413] flex items-center justify-between text-[10px] font-bold text-[#141413]">
+      <div className="px-3 py-1.5 bg-[#EEE4D1] border-b-2 border-[#141413] flex items-center justify-between text-[10px] font-bold text-[#141413]">
         <span>Slash commands</span>
         <span className="text-[#4A443A]">Up/Down · Enter · Esc</span>
       </div>

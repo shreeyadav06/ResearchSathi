@@ -202,7 +202,7 @@ export function AuthCard({ mode }: AuthCardProps) {
 
       {/* Mode Switcher Tabs */}
       {!isForgot && (
-        <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-[#D9C9A5] border-2 border-[#141413] mb-6 text-xs font-bold">
+        <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-[#FFFFFF] border-2 border-[#141413] mb-6 text-xs font-bold">
           <Link
             href={`/login${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ""}`}
             className={`py-2 text-center transition-all border-2 ${
@@ -322,7 +322,7 @@ export function AuthCard({ mode }: AuthCardProps) {
             className={`nb-btn w-full mt-2.5 py-2.5 px-4 text-xs ${
               guestStatus.allowed
                 ? "bg-[#FFFFFF] text-[#141413] cursor-pointer"
-                : "bg-[#D9C9A5] text-[#6E6A60] cursor-not-allowed opacity-60"
+                : "bg-[#EEE4D1] text-[#6E6A60] cursor-not-allowed opacity-60"
             }`}
           >
             <UserCheck className={`w-4 h-4 ${guestStatus.allowed ? "text-[#C4452D]" : "text-[#6E6A60]"}`} />

@@ -111,7 +111,7 @@ export function ShareCollectionModal({
         </div>
 
         {/* Tabs */}
-        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#D9C9A5] border-b-[2.5px] border-[#141413] text-xs font-extrabold">
+        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#FFFFFF] border-b-[2.5px] border-[#141413] text-xs font-extrabold">
           <button
             type="button"
             onClick={() => setActiveTab("export")}
@@ -165,7 +165,7 @@ export function ShareCollectionModal({
                 <button
                   type="button"
                   onClick={handleCopyBibtex}
-                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] py-2.5 px-4 text-xs"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] py-2.5 px-4 text-xs"
                 >
                   {copiedBibtex ? <Check className="w-3.5 h-3.5 text-[#15803D]" /> : <Copy className="w-3.5 h-3.5" />}
                   {copiedBibtex ? "Copied!" : "Copy BibTeX"}

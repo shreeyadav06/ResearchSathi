@@ -397,7 +397,7 @@ export const FloatingMascotWidget: React.FC = () => {
           </form>
 
           {quickAnswer && (
-            <div className="text-[11.5px] font-semibold text-[#141413] bg-[#D9C9A5] border-[2px] border-[#141413] rounded-[4px] p-2">
+            <div className="text-[11.5px] font-semibold text-[#141413] bg-[#FFFFFF] border-[2px] border-[#141413] rounded-[4px] p-2">
               {quickAnswer}
             </div>
           )}

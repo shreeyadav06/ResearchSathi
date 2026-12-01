@@ -299,17 +299,22 @@ check(
 );
 const aiAuthorSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend", "app", "ai_author.py"), "utf-8");
 const mascotCompSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/mascot/Mascot.tsx"), "utf-8");
+const layoutTsxSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/layout.tsx"), "utf-8");
+const dotGridSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/common/DotGrid.tsx"), "utf-8");
 check(
-  globalsCssSrc.includes("#D9C9A5") &&
+  globalsCssSrc.includes("#FFFFFF") &&
   globalsCssSrc.includes("#EEE4D1") &&
   globalsCssSrc.includes("#C4452D") &&
   globalsCssSrc.includes("#141413") &&
+  !globalsCssSrc.includes("#D9C9A5") &&
   !globalsCssSrc.includes('data-theme="minimalist"') &&
   !globalsCssSrc.includes('data-theme="dark-glass"') &&
   globalsCssSrc.includes("rs-m-wave-arm") &&
   globalsCssSrc.includes("prefers-reduced-motion") &&
-  mascotCompSrc.includes("rs-m-wave-arm"),
-  "Unified Neo-Brutalist palette (#D9C9A5/#EEE4D1/#C4452D/#141413) and Concept B Mascot animations configured"
+  mascotCompSrc.includes("rs-m-wave-arm") &&
+  layoutTsxSrc.includes("<DotGrid") &&
+  dotGridSrc.includes("webgl2"),
+  "Unified Neo-Brutalist palette (#FFFFFF+DotGrid/#EEE4D1/#C4452D/#141413) and Concept B Mascot animations configured"
 );
 check(
   projectApiSrc.includes("Department / Institution") &&

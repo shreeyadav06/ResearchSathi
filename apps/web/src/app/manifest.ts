@@ -7,7 +7,7 @@ export default function manifest(): MetadataRoute.Manifest {
     description: "Multilingual Academic Research Assistant & LaTeX Synthesis Studio",
     start_url: "/",
     display: "standalone",
-    background_color: "#D9C9A5",
+    background_color: "#FFFFFF",
     theme_color: "#EEE4D1",
     icons: [
       {

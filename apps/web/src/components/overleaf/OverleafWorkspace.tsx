@@ -437,7 +437,7 @@ export const OverleafWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex overflow-hidden bg-[#D9C9A5]" data-theme="neo-brutalism">
+    <div className="w-screen h-screen flex overflow-hidden bg-transparent" data-theme="neo-brutalism">
       {/* 0. Sleek Vertical Quick Access Rail (56px) */}
       <IconRail
         onOpenWorkspaces={() => router.push("/projects")}

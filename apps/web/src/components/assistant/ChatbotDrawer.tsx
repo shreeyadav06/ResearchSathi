@@ -674,7 +674,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       )}
 
       {/* 3. Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs bg-[#D9C9A5]">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs bg-[#FFFFFF]">
         {messages.map((m) => (
           <div
             key={m.id}
@@ -1013,7 +1013,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       )}
 
       {/* 4. Unified Composer Dock + Slash Popover */}
-      <div className="relative border-t-[2.5px] border-[#141413] bg-[#D9C9A5] shrink-0">
+      <div className="relative border-t-[2.5px] border-[#141413] bg-[#EEE4D1] shrink-0">
         {isSlashMenuOpen && (
           <SlashCommandMenu
             commands={slashMatches}
