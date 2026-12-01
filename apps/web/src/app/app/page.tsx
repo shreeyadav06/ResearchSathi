@@ -627,7 +627,18 @@ function DashboardContent() {
 
     }
 
-    if (graphData.nodes.length > 0) return graphData;
+    if (graphData.nodes.length > 0) {
+      if (searchResults.length > 0) {
+        const allowedIds = new Set(searchResults.map((p) => p.id));
+        const filteredNodes = graphData.nodes.filter((n) => allowedIds.has(n.id));
+        const keptIds = new Set(filteredNodes.map((n) => n.id));
+        return {
+          nodes: filteredNodes,
+          edges: graphData.edges.filter((e) => keptIds.has(e.source) && keptIds.has(e.target)),
+        };
+      }
+      return graphData;
+    }
 
     if (searchResults.length === 0) return { nodes: [], edges: [] };
 
@@ -861,6 +872,10 @@ function DashboardContent() {
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
+                isGraphCollapsed={isGraphCollapsed}
+
+                onToggleGraph={() => setIsGraphCollapsed((prev) => !prev)}
+
                 onFindRelated={async () => {
                   setIsGraphCollapsed(false);
                   await handleGenerateGraph();
@@ -884,30 +899,7 @@ function DashboardContent() {
 
               {/* Column 2 of 3: Cytoscape Graph Canvas (Collapsible Flexible Center) */}
 
-              {isGraphCollapsed ? (
-                <div className="w-10 h-full bg-[#EEE4D1] border-l-[2.5px] border-r-[2.5px] border-[#141413] flex flex-col items-center py-3 gap-3 shrink-0 z-10">
-                  <button
-                    type="button"
-                    onClick={() => setIsGraphCollapsed(false)}
-                    className="nb-icon-btn p-1.5"
-                    title="Expand graph canvas"
-                    aria-label="Expand graph canvas"
-                  >
-                    <Maximize2 className="w-3.5 h-3.5" />
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setIsGraphCollapsed(false)}
-                    className="flex flex-col items-center gap-1.5 text-[11px] font-extrabold text-[#141413] hover:text-[#C4452D] transition-colors"
-                    title="Show Graph Canvas"
-                  >
-                    <GitGraph className="w-3.5 h-3.5" />
-                    <span style={{ writingMode: "vertical-rl" }} className="tracking-wider uppercase">
-                      Graph
-                    </span>
-                  </button>
-                </div>
-              ) : (
+              {!isGraphCollapsed && (
                 <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
 
                   <CytoscapeGraph
@@ -923,9 +915,11 @@ function DashboardContent() {
                     onMinimize={() => setIsGraphCollapsed(true)}
 
                     onSelectPaper={(paperId) => {
-                      const pool = activeView === "reading-list"
-                        ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
-                        : searchResults;
+                      const pool = [
+                        ...searchResults,
+                        ...activeCollectionPapers,
+                        ...readingListPapers,
+                      ];
 
                       const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
 

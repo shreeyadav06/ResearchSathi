@@ -688,7 +688,15 @@ export function WorkspaceProvider({ children }: { children: ReactNode }) {
             if (recRes.ok) {
               const recData = await recRes.json();
               if (recData.graph) {
-                setGraphData(recData.graph);
+                const matchedIds = new Set(results.map((r) => r.id));
+                const filteredNodes = (recData.graph.nodes || []).filter((n: any) =>
+                  matchedIds.has(n.id)
+                );
+                const keptIds = new Set(filteredNodes.map((n: any) => n.id));
+                const filteredEdges = (recData.graph.edges || []).filter(
+                  (e: any) => keptIds.has(e.source) && keptIds.has(e.target)
+                );
+                setGraphData({ nodes: filteredNodes, edges: filteredEdges });
               }
             }
           } catch (graphErr) {

@@ -48,6 +48,8 @@ export function CytoscapeGraph({
 }: CytoscapeGraphProps) {
   const containerRef = useRef<HTMLDivElement>(null);
   const cyRef = useRef<Core | null>(null);
+  const onSelectPaperRef = useRef(onSelectPaper);
+  onSelectPaperRef.current = onSelectPaper;
   const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
   const [panMode, setPanMode] = useState(false);
   const [hoveredNode, setHoveredNode] = useState<any>(null);
@@ -192,7 +194,7 @@ export function CytoscapeGraph({
     cy.on("tap", "node", (evt) => {
       const node = evt.target;
       const paperId = node.id();
-      onSelectPaper(paperId);
+      onSelectPaperRef.current(paperId);
       cy.nodes().removeClass("selected");
       node.addClass("selected");
     });
@@ -214,7 +216,7 @@ export function CytoscapeGraph({
     return () => {
       cy.destroy();
     };
-  }, [data, layoutMode, onSelectPaper]);
+  }, [data, layoutMode]);
 
   // Highlight selected paper if changed externally
   useEffect(() => {

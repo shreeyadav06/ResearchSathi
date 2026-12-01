@@ -21,6 +21,7 @@ import {
   RotateCcw,
   Plus,
   Trash2,
+  GitGraph,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
 import { Mascot } from "@/components/mascot/Mascot";
@@ -302,6 +303,8 @@ export interface CandidateListColumnProps {
   pageSize?: number;
   onOpenSettings?: () => void;
   onFindRelated?: () => void | Promise<void>;
+  isGraphCollapsed?: boolean;
+  onToggleGraph?: () => void;
 }
 
 export function CandidateListColumn({
@@ -310,6 +313,8 @@ export function CandidateListColumn({
   pageSize = 10,
   onOpenSettings,
   onFindRelated,
+  isGraphCollapsed = false,
+  onToggleGraph,
 }: CandidateListColumnProps) {
   const {
     searchResults,
@@ -606,6 +611,24 @@ export function CandidateListColumn({
           >
             <Columns2 className="w-3.5 h-3.5" />
           </button>
+
+          {/* Graph Canvas Toggle */}
+          {onToggleGraph && (
+            <button
+              type="button"
+              onClick={onToggleGraph}
+              className={`nb-icon-btn p-1.5 ${
+                !isGraphCollapsed
+                  ? "!bg-[#141413] !text-[#EEE4D1]"
+                  : ""
+              }`}
+              title={isGraphCollapsed ? "Show graph canvas" : "Minimize graph canvas"}
+              aria-label={isGraphCollapsed ? "Show graph canvas" : "Minimize graph canvas"}
+              aria-pressed={!isGraphCollapsed}
+            >
+              <GitGraph className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
