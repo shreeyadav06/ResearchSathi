@@ -134,6 +134,12 @@ body {
 .nb-btn:hover:not(:disabled) {
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0px #141413;
+  background-color: #141413 !important;
+  color: #FFFFFF !important;
+}
+
+.nb-btn:hover:not(:disabled) svg {
+  color: #FFFFFF !important;
 }
 
 .nb-btn:active:not(:disabled) {
@@ -159,7 +165,8 @@ body {
 }
 
 .nb-btn-primary:hover:not(:disabled) {
-  background-color: #a93822;
+  background-color: #141413;
+  color: #FFFFFF;
 }
 
 .nb-btn-surface {
@@ -168,7 +175,8 @@ body {
 }
 
 .nb-btn-surface:hover:not(:disabled) {
-  background-color: #FFFFFF;
+  background-color: #141413;
+  color: #FFFFFF;
 }
 
 .nb-btn-dark {
@@ -177,7 +185,7 @@ body {
 }
 
 .nb-btn-dark:hover:not(:disabled) {
-  background-color: #C4452D;
+  background-color: #141413;
   color: #FFFFFF;
 }
 
@@ -188,13 +196,18 @@ body {
   color: #141413;
   box-shadow: 2px 2px 0px #141413;
   cursor: pointer;
-  transition: transform 0.12s var(--ease-out-expo), box-shadow 0.12s var(--ease-out-expo), background-color 0.12s ease;
+  transition: transform 0.12s var(--ease-out-expo), box-shadow 0.12s var(--ease-out-expo), background-color 0.12s ease, color 0.12s ease;
 }
 
 .nb-icon-btn:hover:not(:disabled) {
   transform: translate(-1px, -1px);
   box-shadow: 3px 3px 0px #141413;
-  background-color: #EEE4D1;
+  background-color: #141413 !important;
+  color: #FFFFFF !important;
+}
+
+.nb-icon-btn:hover:not(:disabled) svg {
+  color: #FFFFFF !important;
 }
 
 .nb-icon-btn:active:not(:disabled) {

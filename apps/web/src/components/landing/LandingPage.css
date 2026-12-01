@@ -91,7 +91,8 @@
 }
 
 .rr-btn-outline:hover {
-  background: #EEE4D1;
+  background: #141413;
+  color: #FFFFFF;
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0px #141413;
 }
@@ -119,7 +120,8 @@
 }
 
 .rr-btn-black:hover {
-  background: #a93822;
+  background: #141413;
+  color: #FFFFFF;
   transform: translate(-1px, -1px);
   box-shadow: 5px 5px 0px #141413;
 }
@@ -259,7 +261,8 @@
 }
 
 .rs-btn-primary:hover {
-  background: #a93822;
+  background: #141413;
+  color: #FFFFFF;
   transform: translate(-1px, -1px);
   box-shadow: 6px 6px 0px #141413;
 }
@@ -287,7 +290,8 @@
 }
 
 .rs-btn-white:hover {
-  background: #FFFFFF;
+  background: #141413;
+  color: #FFFFFF;
   transform: translate(-1px, -1px);
   box-shadow: 6px 6px 0px #141413;
 }
