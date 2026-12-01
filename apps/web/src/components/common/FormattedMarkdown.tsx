@@ -55,18 +55,31 @@ function renderInline(line: string, keyPrefix: string, variant: "default" | "ove
         </strong>
       );
     } else if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
-      parts.push(
-        <code
-          key={`c-${keyBase}`}
-          className={
-            variant === "overleaf"
-              ? "ol-inline-code"
-              : "px-1 py-0.5 rounded bg-black/10 font-mono text-[0.9em]"
-          }
-        >
-          {token.slice(1, -1)}
-        </code>
-      );
+      const inner = token.slice(1, -1);
+      if (/^\/(?:[A-Za-z][A-Za-z0-9\- ]*)?$/.test(inner)) {
+        parts.push(
+          <span
+            key={`cmd-${keyBase}`}
+            className="font-mono font-semibold"
+            style={{ color: "#ea580c" }}
+          >
+            {inner}
+          </span>
+        );
+      } else {
+        parts.push(
+          <code
+            key={`c-${keyBase}`}
+            className={
+              variant === "overleaf"
+                ? "ol-inline-code"
+                : "px-1 py-0.5 rounded bg-black/10 font-mono text-[0.9em]"
+            }
+          >
+            {inner}
+          </code>
+        );
+      }
     } else if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
       parts.push(
         <em key={`i-${keyBase}`} className="italic opacity-90">
