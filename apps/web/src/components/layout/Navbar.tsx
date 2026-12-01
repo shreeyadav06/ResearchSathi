@@ -334,33 +334,33 @@ export function Navbar({
           </button>
 
           {showUserDropdown && (
-            <div className="absolute right-0 top-9 w-60 bg-white rounded-2xl shadow-rr-m border border-gray-200 p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-3 py-2 border-b border-gray-100">
+            <div className="absolute right-0 top-10 w-64 bg-[#EEE4D1] rounded-[6px] shadow-[5px_5px_0_#141413] border-[2.5px] border-[#141413] p-2.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-3 py-2.5 bg-[#FFFFFF] border-2 border-[#141413] rounded-[5px] shadow-[2px_2px_0_#141413] mb-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-gray-900 truncate">
+                  <span className="text-xs font-extrabold text-[#141413] truncate">
                     {isGuest ? "Guest Researcher" : user?.fullName || "Scholar Researcher"}
                   </span>
                   {isGuest ? (
-                    <span className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[9px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border border-[#141413] text-[9px] font-extrabold shrink-0">
                       Guest
                     </span>
                   ) : isGoogle ? (
-                    <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#EEE4D1] text-[#141413] border border-[#141413] text-[9px] font-extrabold shrink-0">
                       Google
                     </span>
                   ) : null}
                 </div>
-                <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                <div className="text-[11px] font-semibold text-[#4A443A] truncate mt-0.5">
                   {user?.email || (isGuest ? "guest@researchsathi.org" : "scholar@researchsathi.org")}
                 </div>
               </div>
 
-              <div className="py-1">
+              <div className="py-1 space-y-1">
                 {isGuest && (
                   <Link
                     href="/signup"
                     onClick={() => setShowUserDropdown(false)}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100/80 text-left transition-colors mb-1"
+                    className="nb-btn nb-btn-primary w-full px-3 py-2 text-xs mb-1 justify-start"
                   >
                     Sign Up Free (Unlimited)
                   </Link>
@@ -371,30 +371,30 @@ export function Navbar({
                     setShowUserDropdown(false);
                     handleSettingsClick();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#FFFFFF] text-xs font-bold text-[#141413] text-left transition-colors"
                 >
-                  <Settings className="w-3.5 h-3.5 text-gray-400" />
+                  <Settings className="w-3.5 h-3.5 text-[#141413]" />
                   Account Settings
                 </button>
                 <Link
                   href="/pricing"
                   onClick={() => setShowUserDropdown(false)}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#FFFFFF] text-xs font-bold text-[#141413] text-left transition-colors"
                 >
                   Upgrade to Institutional
                 </Link>
               </div>
 
-              <div className="pt-1 border-t border-gray-100">
+              <div className="pt-1.5 mt-1 border-t-2 border-[#141413]/20">
                 <button
                   type="button"
                   onClick={() => {
                     setShowUserDropdown(false);
                     onLogout?.();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-red-600 hover:bg-red-50 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] text-xs font-extrabold text-[#C4452D] text-left transition-colors group"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-red-500" />
+                  <LogOut className="w-3.5 h-3.5 text-[#C4452D] group-hover:text-[#FFFFFF]" />
                   {isGuest ? "Exit Guest Session" : "Log Out"}
                 </button>
               </div>

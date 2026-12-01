@@ -167,7 +167,7 @@ export function EmptyOnboarding({
 
               {/* Divider 'or' */}
               <div className="flex items-center justify-center">
-                <span className="text-xs sm:text-sm text-gray-600 font-medium select-none">
+                <span className="text-xs sm:text-sm text-[#4A443A] font-extrabold uppercase tracking-wider select-none">
                   or
                 </span>
               </div>
@@ -177,12 +177,12 @@ export function EmptyOnboarding({
                 <button
                   type="button"
                   onClick={onBrowseLibrary}
-                  className="bg-white hover:bg-gray-50 border border-gray-300 rounded-full px-4 py-2 sm:py-2.5 flex items-center gap-2 shadow-sm text-xs sm:text-sm font-semibold text-gray-900 transition-colors"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] px-4 py-2 sm:py-2.5 text-xs sm:text-sm"
                 >
-                  <BookOpen className="w-4 h-4 text-gray-700" />
+                  <BookOpen className="w-4 h-4 text-[#141413]" />
                   <span>Browse Library</span>
                 </button>
-                <p className="text-[11px] sm:text-xs text-[#065f46] font-semibold mt-1">
+                <p className="text-[11px] sm:text-xs text-[#C4452D] font-bold mt-1.5">
                   Grow what you&apos;ve found
                 </p>
               </div>
@@ -198,40 +198,40 @@ export function EmptyOnboarding({
         {/* ------------------------------------------------------- */}
         {/* CARD 1: Recently saved                                  */}
         {/* ------------------------------------------------------- */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 p-6 flex flex-col justify-between shadow-sm min-h-[420px] transition-all hover:border-gray-300">
+        <div className="nb-card bg-[#EEE4D1] p-6 flex flex-col justify-between min-h-[420px]">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-gray-950">Recently saved</h2>
+              <h2 className="text-base font-extrabold text-[#141413]">Recently saved</h2>
               {readingListPapers.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold tabular-nums">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] text-[11px] font-extrabold tabular-nums">
                   {readingListPapers.length}
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 mt-0.5">Dive deeper on your new finds</p>
+            <p className="text-xs font-semibold text-[#4A443A] mt-0.5">Dive deeper on your new finds</p>
           </div>
 
           {readingListPapers.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center my-auto py-12">
-              <div className="w-12 h-12 rounded-full bg-gray-50 border border-gray-100 flex items-center justify-center text-gray-300 mb-3">
-                <BookOpen className="w-6 h-6 stroke-1" />
+              <div className="w-12 h-12 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex items-center justify-center text-[#141413] mb-3.5">
+                <BookOpen className="w-6 h-6 stroke-[2.2]" />
               </div>
-              <p className="text-sm font-medium text-gray-700">Nothing here... yet</p>
-              <p className="text-xs text-gray-500 mt-1">Start a search to find articles</p>
+              <p className="text-sm font-extrabold text-[#141413]">Nothing here... yet</p>
+              <p className="text-xs font-semibold text-[#4A443A] mt-1">Start a search to find articles</p>
             </div>
           ) : (
-            <div className="my-4 flex-1 flex flex-col gap-2 overflow-y-auto max-h-[270px]">
+            <div className="my-4 flex-1 flex flex-col gap-2.5 overflow-y-auto max-h-[270px] pr-0.5">
               {readingListPapers.slice(0, 5).map((paper) => (
                 <button
                   key={paper.id}
                   type="button"
                   onClick={() => onSelectPaper?.(paper)}
-                  className="w-full text-left p-2.5 rounded-xl border border-gray-100 hover:border-teal-400 hover:bg-teal-50/30 transition-all group"
+                  className="w-full text-left p-2.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#141413] transition-transform group"
                 >
-                  <div className="text-xs font-semibold text-gray-900 group-hover:text-teal-800 line-clamp-2 leading-snug">
+                  <div className="text-xs font-bold text-[#141413] group-hover:text-[#C4452D] line-clamp-2 leading-snug">
                     {paper.title}
                   </div>
-                  <div className="text-[11px] text-gray-500 mt-1 flex items-center gap-2 tabular-nums">
+                  <div className="text-[11px] font-semibold text-[#4A443A] mt-1 flex items-center gap-2 tabular-nums">
                     <span className="truncate">{paper.authors?.[0]?.name || "Researcher"}</span>
                     <span>•</span>
                     <span>{paper.year}</span>
@@ -241,18 +241,18 @@ export function EmptyOnboarding({
             </div>
           )}
 
-          <div className="pt-4 border-t border-gray-100 text-center">
+          <div className="pt-4 border-t-2 border-[#141413]/20 text-center">
             {readingListPapers.length > 0 ? (
               <button
                 type="button"
                 onClick={onBrowseLibrary}
-                className="text-xs font-semibold text-teal-800 hover:text-teal-950 inline-flex items-center gap-1 transition-colors"
+                className="text-xs font-extrabold text-[#C4452D] hover:underline inline-flex items-center gap-1"
               >
                 <span>View all saved articles</span>
                 <ArrowRight className="w-3.5 h-3.5" />
               </button>
             ) : (
-              <span className="text-[11px] text-gray-500">Articles you save will appear here</span>
+              <span className="text-[11px] font-semibold text-[#4A443A]">Articles you save will appear here</span>
             )}
           </div>
         </div>
@@ -260,47 +260,47 @@ export function EmptyOnboarding({
         {/* ------------------------------------------------------- */}
         {/* CARD 2: Library (Synced Collections)                    */}
         {/* ------------------------------------------------------- */}
-        <div className="bg-white rounded-2xl border border-gray-200/80 p-6 flex flex-col justify-between shadow-sm min-h-[420px] transition-all hover:border-gray-300">
+        <div className="nb-card bg-[#EEE4D1] p-6 flex flex-col justify-between min-h-[420px]">
           <div>
             <div className="flex items-center justify-between gap-2">
-              <h2 className="text-base font-bold text-gray-950">Library</h2>
+              <h2 className="text-base font-extrabold text-[#141413]">Library</h2>
               {collections.length > 0 && (
-                <span className="px-2 py-0.5 rounded-full bg-gray-100 text-gray-700 text-[11px] font-bold tabular-nums">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFFFF] text-[#141413] border-2 border-[#141413] shadow-[2px_2px_0_#141413] text-[11px] font-extrabold tabular-nums">
                   {collections.length}
                 </span>
               )}
             </div>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <p className="text-xs font-semibold text-[#4A443A] mt-0.5">
               Find new articles for your favourite topics
             </p>
           </div>
 
           {collections.length === 0 ? (
             <div className="flex flex-col items-center justify-center text-center my-auto py-12">
-              <div className="w-12 h-12 rounded-full bg-teal-50/60 border border-teal-100 flex items-center justify-center text-teal-600 mb-3">
-                <Plus className="w-6 h-6 stroke-1.5" />
+              <div className="w-12 h-12 rounded-[6px] bg-[#C4452D] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex items-center justify-center text-[#FFFFFF] mb-3.5">
+                <Plus className="w-6 h-6 stroke-[2.5]" />
               </div>
-              <p className="text-sm font-medium text-gray-700">You have no collections</p>
-              <p className="text-xs text-gray-500 mt-1 max-w-[220px] leading-relaxed">
+              <p className="text-sm font-extrabold text-[#141413]">You have no collections</p>
+              <p className="text-xs font-semibold text-[#4A443A] mt-1 max-w-[220px] leading-relaxed">
                 Create collections as you explore to organize your research.
               </p>
             </div>
           ) : (
-            <div className="my-4 flex-1 flex flex-col gap-2 overflow-y-auto max-h-[270px]">
+            <div className="my-4 flex-1 flex flex-col gap-2.5 overflow-y-auto max-h-[270px] pr-0.5">
               {collections.slice(0, 5).map((col) => (
                 <button
                   key={col.id}
                   type="button"
                   onClick={() => onSelectCollection?.(col.id)}
-                  className="w-full text-left p-2.5 rounded-xl border border-gray-100 hover:border-teal-400 hover:bg-teal-50/30 transition-all flex items-center justify-between gap-2 group"
+                  className="w-full text-left p-2.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#141413] transition-transform flex items-center justify-between gap-2 group"
                 >
                   <div className="flex items-center gap-2 min-w-0">
-                    <FolderOpen className="w-4 h-4 text-teal-700 shrink-0" />
-                    <span className="text-xs font-semibold text-gray-900 group-hover:text-teal-800 truncate">
+                    <FolderOpen className="w-4 h-4 text-[#C4452D] shrink-0" />
+                    <span className="text-xs font-bold text-[#141413] group-hover:text-[#C4452D] truncate">
                       {col.name}
                     </span>
                   </div>
-                  <span className="text-[11px] text-gray-500 font-medium tabular-nums shrink-0">
+                  <span className="text-[11px] text-[#4A443A] font-bold tabular-nums shrink-0">
                     {col.paperIds.length} papers
                   </span>
                 </button>
@@ -308,7 +308,7 @@ export function EmptyOnboarding({
             </div>
           )}
 
-          <div className="pt-4 border-t border-gray-100">
+          <div className="pt-4 border-t-2 border-[#141413]/20">
             {showCreateColInput ? (
               <form onSubmit={handleCreateColSubmit} className="flex items-center gap-1.5">
                 <input
@@ -317,11 +317,11 @@ export function EmptyOnboarding({
                   value={newCollectionName}
                   onChange={(e) => setNewCollectionName(e.target.value)}
                   placeholder="Collection name..."
-                  className="flex-1 min-w-0 px-2.5 py-1.5 rounded-lg border border-gray-300 text-xs outline-none focus:border-teal-600"
+                  className="nb-input flex-1 min-w-0 px-2.5 py-1.5 text-xs"
                 />
                 <button
                   type="submit"
-                  className="px-2.5 py-1.5 rounded-lg bg-black hover:bg-gray-800 text-white text-xs font-semibold shrink-0"
+                  className="nb-btn nb-btn-dark px-2.5 py-1.5 text-xs shrink-0"
                 >
                   Add
                 </button>
@@ -331,7 +331,7 @@ export function EmptyOnboarding({
                     setShowCreateColInput(false);
                     setNewCollectionName("");
                   }}
-                  className="p-1.5 rounded-lg text-gray-500 hover:bg-gray-100"
+                  className="nb-icon-btn p-1.5 shrink-0"
                   aria-label="Cancel creating collection"
                 >
                   <X className="w-3.5 h-3.5" />
@@ -342,7 +342,7 @@ export function EmptyOnboarding({
                 <button
                   type="button"
                   onClick={() => setShowCreateColInput(true)}
-                  className="text-xs font-semibold text-teal-800 hover:text-teal-950 flex items-center gap-1.5 transition-colors"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] px-3.5 py-1.5 text-xs"
                 >
                   <Plus className="w-3.5 h-3.5" />
                   <span>Create New Collection</span>
@@ -357,8 +357,8 @@ export function EmptyOnboarding({
         {/* ------------------------------------------------------- */}
         <div className="flex flex-col space-y-4">
           <div>
-            <h2 className="text-base font-bold text-gray-950">What&apos;s New</h2>
-            <p className="text-xs text-gray-500 mt-0.5">
+            <h2 className="text-base font-extrabold text-[#141413]">What&apos;s New</h2>
+            <p className="text-xs font-semibold text-[#4A443A] mt-0.5">
               Learn about all things ResearchSathi.
             </p>
           </div>
@@ -375,27 +375,27 @@ export function EmptyOnboarding({
               }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="group nb-card bg-[#FFFFFF] overflow-hidden hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-transform cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4452D]"
             >
-              <div className="h-24 bg-slate-50 border-b border-gray-100 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="h-24 bg-[#EEE4D1] border-b-[2.5px] border-[#141413] px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-gray-500">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#4A443A]">
                     ResearchSathi™
                   </span>
-                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                  <span className="text-xs font-extrabold text-[#141413] max-w-[170px] leading-snug">
                     Search workflow under two minutes
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white border border-gray-200 flex items-center justify-center text-teal-700 shrink-0">
+                <div className="w-10 h-10 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-center text-[#141413] group-hover:bg-[#C4452D] group-hover:text-[#FFFFFF] transition-colors shrink-0">
                   <Compass className="w-5 h-5" />
                 </div>
               </div>
               <div className="p-3.5">
-                <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
+                <div className="flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors">
                   <span>Get started in 2 minutes</span>
-                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
+                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-[#4A443A] group-hover:text-[#C4452D]" />
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                <p className="text-[11px] font-medium text-[#4A443A] mt-1 leading-relaxed">
                   Learn how ResearchSathi accelerates your literature discovery workflow.
                 </p>
               </div>
@@ -412,27 +412,27 @@ export function EmptyOnboarding({
               }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="group nb-card bg-[#FFFFFF] overflow-hidden hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-transform cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4452D]"
             >
-              <div className="h-24 bg-teal-50/60 border-b border-teal-100 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="h-24 bg-[#EEE4D1] border-b-[2.5px] border-[#141413] px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-teal-800">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#C4452D]">
                     ResearchSathi™
                   </span>
-                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                  <span className="text-xs font-extrabold text-[#141413] max-w-[170px] leading-snug">
                     Import your library from Zotero
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+                <div className="w-10 h-10 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-center text-[#141413] group-hover:bg-[#C4452D] group-hover:text-[#FFFFFF] transition-colors shrink-0">
                   <ArrowLeftRight className="w-5 h-5" />
                 </div>
               </div>
               <div className="p-3.5">
-                <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
+                <div className="flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors">
                   <span>Zotero workflows</span>
-                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
+                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-[#4A443A] group-hover:text-[#C4452D]" />
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                <p className="text-[11px] font-medium text-[#4A443A] mt-1 leading-relaxed">
                   Find out how to move references between ResearchSathi and Zotero.
                 </p>
               </div>
@@ -449,27 +449,27 @@ export function EmptyOnboarding({
               }}
               role="button"
               tabIndex={0}
-              className="group bg-white rounded-2xl border border-gray-200 overflow-hidden shadow-xs hover:border-teal-500 transition-colors cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-600"
+              className="group nb-card bg-[#FFFFFF] overflow-hidden hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-transform cursor-pointer text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-[#C4452D]"
             >
-              <div className="h-24 bg-sky-50/60 border-b border-sky-100 px-4 py-3 flex items-center justify-between gap-3">
+              <div className="h-24 bg-[#EEE4D1] border-b-[2.5px] border-[#141413] px-4 py-3 flex items-center justify-between gap-3">
                 <div className="flex flex-col justify-between h-full">
-                  <span className="text-[10px] font-semibold uppercase tracking-wider text-sky-900">
+                  <span className="text-[10px] font-extrabold uppercase tracking-wider text-[#141413]">
                     ResearchSathi™
                   </span>
-                  <span className="text-xs font-bold text-gray-900 max-w-[170px] leading-snug">
+                  <span className="text-xs font-extrabold text-[#141413] max-w-[170px] leading-snug">
                     Documentation &amp; reading guides
                   </span>
                 </div>
-                <div className="w-10 h-10 rounded-xl bg-white border border-sky-200 flex items-center justify-center text-sky-700 shrink-0">
+                <div className="w-10 h-10 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-center text-[#141413] group-hover:bg-[#C4452D] group-hover:text-[#FFFFFF] transition-colors shrink-0">
                   <BookOpen className="w-5 h-5" />
                 </div>
               </div>
               <div className="p-3.5">
-                <div className="flex items-center gap-1 text-xs sm:text-sm font-bold text-gray-900 group-hover:text-teal-700 transition-colors">
+                <div className="flex items-center gap-1 text-xs sm:text-sm font-extrabold text-[#141413] group-hover:text-[#C4452D] transition-colors">
                   <span>Browse the Guides</span>
-                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-gray-500 group-hover:text-teal-700" />
+                  <ExternalLink className="w-3.5 h-3.5 ml-0.5 inline-block text-[#4A443A] group-hover:text-[#C4452D]" />
                 </div>
-                <p className="text-[11px] text-gray-500 mt-1 leading-relaxed">
+                <p className="text-[11px] font-medium text-[#4A443A] mt-1 leading-relaxed">
                   Getting started? Check out our walkthrough guides.
                 </p>
               </div>
@@ -483,40 +483,40 @@ export function EmptyOnboarding({
         typeof document !== "undefined" &&
         createPortal(
           <div
-            className="fixed inset-0 bg-black/40 backdrop-blur-[2px] flex items-center justify-center p-4 z-[100]"
+            className="fixed inset-0 bg-[#141413]/50 flex items-center justify-center p-4 z-[100]"
             onClick={() => setActiveGuide(null)}
           >
             <div
-              className="w-full max-w-lg bg-white rounded-2xl border border-gray-200 shadow-2xl p-6 space-y-4"
+              className="w-full max-w-lg nb-card bg-[#EEE4D1] border-[3px] border-[#141413] shadow-[6px_6px_0_#141413] p-6 space-y-4"
               onClick={(e) => e.stopPropagation()}
             >
               <div className="flex items-start justify-between gap-3">
                 <div>
-                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-teal-50 text-teal-800 text-[11px] font-bold">
+                  <span className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] text-[11px] font-extrabold">
                     {GUIDE_CONTENT[activeGuide].eyebrow}
                   </span>
-                  <h3 className="text-lg font-extrabold text-gray-950 mt-2">
+                  <h3 className="text-lg font-extrabold text-[#141413] mt-2.5">
                     {GUIDE_CONTENT[activeGuide].title}
                   </h3>
                 </div>
                 <button
                   type="button"
                   onClick={() => setActiveGuide(null)}
-                  className="p-1.5 rounded-lg text-gray-400 hover:text-gray-900 hover:bg-gray-100"
+                  className="nb-icon-btn p-1.5"
                   aria-label="Close guide"
                 >
                   <X className="w-4 h-4" />
                 </button>
               </div>
 
-              <p className="text-xs text-gray-600 leading-relaxed">
+              <p className="text-xs font-semibold text-[#4A443A] leading-relaxed">
                 {GUIDE_CONTENT[activeGuide].summary}
               </p>
 
-              <ol className="space-y-2.5 bg-slate-50 rounded-xl p-4 border border-gray-100">
+              <ol className="space-y-2.5 bg-[#FFFFFF] rounded-[6px] p-4 border-2 border-[#141413] shadow-[3px_3px_0_#141413]">
                 {GUIDE_CONTENT[activeGuide].steps.map((step, i) => (
-                  <li key={i} className="flex items-start gap-2.5 text-xs text-gray-800 leading-relaxed">
-                    <span className="w-5 h-5 rounded-full bg-teal-700 text-white text-[10px] font-bold flex items-center justify-center shrink-0 mt-0.5">
+                  <li key={i} className="flex items-start gap-2.5 text-xs font-semibold text-[#141413] leading-relaxed">
+                    <span className="w-5 h-5 rounded-[4px] bg-[#141413] text-[#EEE4D1] text-[10px] font-extrabold flex items-center justify-center shrink-0 mt-0.5">
                       {i + 1}
                     </span>
                     <span>{step}</span>
@@ -524,11 +524,11 @@ export function EmptyOnboarding({
                 ))}
               </ol>
 
-              <div className="flex items-center justify-end gap-2 pt-2">
+              <div className="flex items-center justify-end gap-2.5 pt-2">
                 <button
                   type="button"
                   onClick={() => setActiveGuide(null)}
-                  className="px-3.5 py-2 rounded-xl border border-gray-200 text-xs font-semibold text-gray-700 hover:bg-gray-50"
+                  className="nb-btn nb-btn-surface px-3.5 py-2 text-xs"
                 >
                   Close
                 </button>
@@ -543,7 +543,7 @@ export function EmptyOnboarding({
                       onSearch?.("Attention Is All You Need");
                     }
                   }}
-                  className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-bold inline-flex items-center gap-1.5"
+                  className="nb-btn nb-btn-primary px-4 py-2 text-xs"
                 >
                   <span>{GUIDE_CONTENT[activeGuide].actionLabel}</span>
                   <ArrowRight className="w-3.5 h-3.5" />

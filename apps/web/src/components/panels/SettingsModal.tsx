@@ -84,31 +84,35 @@ export function SettingsModal({
   };
 
   return (
-    <div className="fixed inset-0 z-50 bg-black/40 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150" role="dialog" aria-modal="true" aria-label="Settings and Preferences">
-      <div className="w-full max-w-lg bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col">
+    <div className="fixed inset-0 z-50 bg-[#141413]/55 flex items-center justify-center p-4 animate-in fade-in duration-150" role="dialog" aria-modal="true" aria-label="Settings and Preferences">
+      <div className="w-full max-w-lg nb-card bg-[#EEE4D1] border-[3px] border-[#141413] shadow-[6px_6px_0_#141413] overflow-hidden flex flex-col">
         {/* Header */}
-        <div className="p-5 border-b border-gray-200 bg-gray-50/50 flex items-center justify-between">
-          <div className="flex items-center gap-2">
-            <Settings className="w-4 h-4 text-teal-600" aria-hidden="true" />
-            <h2 className="text-base font-bold text-gray-950">Settings & Preferences</h2>
+        <div className="p-5 border-b-[2.5px] border-[#141413] bg-[#EEE4D1] flex items-center justify-between">
+          <div className="flex items-center gap-2.5">
+            <div className="w-8 h-8 rounded-[5px] bg-[#C4452D] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-center text-[#FFFFFF]">
+              <Settings className="w-4 h-4" aria-hidden="true" />
+            </div>
+            <h2 className="text-base font-extrabold text-[#141413]">Settings & Preferences</h2>
           </div>
           <button
             type="button"
             aria-label="Close settings modal"
             onClick={onClose}
-            className="p-1 rounded-lg hover:bg-gray-200 text-gray-500 hover:text-black transition-colors"
+            className="nb-icon-btn p-1.5"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Tab Strip */}
-        <div className="grid grid-cols-3 p-1.5 bg-gray-100 border-b border-gray-200 text-xs font-semibold">
+        <div className="grid grid-cols-3 gap-1.5 p-2 bg-[#D9C9A5] border-b-[2.5px] border-[#141413] text-xs font-extrabold">
           <button
             type="button"
             onClick={() => setActiveTab("preferences")}
-            className={`py-2 text-center rounded-lg transition-all ${
-              activeTab === "preferences" ? "bg-white text-black shadow-sm font-bold" : "text-gray-500"
+            className={`py-2 text-center rounded-[5px] border-2 transition-colors ${
+              activeTab === "preferences"
+                ? "bg-[#FFFFFF] text-[#141413] border-[#141413] shadow-[2px_2px_0_#141413]"
+                : "border-transparent text-[#4A443A] hover:text-[#141413]"
             }`}
           >
             Search & Graph
@@ -116,8 +120,10 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => setActiveTab("account")}
-            className={`py-2 text-center rounded-lg transition-all ${
-              activeTab === "account" ? "bg-white text-black shadow-sm font-bold" : "text-gray-500"
+            className={`py-2 text-center rounded-[5px] border-2 transition-colors ${
+              activeTab === "account"
+                ? "bg-[#FFFFFF] text-[#141413] border-[#141413] shadow-[2px_2px_0_#141413]"
+                : "border-transparent text-[#4A443A] hover:text-[#141413]"
             }`}
           >
             Account
@@ -125,8 +131,10 @@ export function SettingsModal({
           <button
             type="button"
             onClick={() => setActiveTab("zotero")}
-            className={`py-2 text-center rounded-lg transition-all ${
-              activeTab === "zotero" ? "bg-white text-black shadow-sm font-bold" : "text-gray-500"
+            className={`py-2 text-center rounded-[5px] border-2 transition-colors ${
+              activeTab === "zotero"
+                ? "bg-[#FFFFFF] text-[#141413] border-[#141413] shadow-[2px_2px_0_#141413]"
+                : "border-transparent text-[#4A443A] hover:text-[#141413]"
             }`}
           >
             Zotero Sync
@@ -137,8 +145,8 @@ export function SettingsModal({
         <div className="p-6">
           {activeTab === "preferences" && (
             <div className="flex flex-col gap-4">
-              <div>
-                <label htmlFor="settings-min-cite" className="block text-xs font-bold text-gray-700 uppercase tracking-wider mb-1">
+              <div className="p-4 bg-[#FFFFFF] border-2 border-[#141413] rounded-[6px] shadow-[3px_3px_0_#141413]">
+                <label htmlFor="settings-min-cite" className="block text-xs font-extrabold text-[#141413] uppercase tracking-wider mb-2">
                   Minimum Citation Threshold: {minCiteVal}
                 </label>
                 <input
@@ -149,19 +157,19 @@ export function SettingsModal({
                   step="50"
                   value={minCiteVal}
                   onChange={(e) => setMinCiteVal(parseInt(e.target.value))}
-                  className="w-full accent-teal-600 cursor-pointer"
+                  className="w-full accent-[#C4452D] cursor-pointer"
                 />
-                <div className="flex justify-between text-[10px] text-gray-500 mt-1 font-mono">
+                <div className="flex justify-between text-[10px] text-[#4A443A] mt-1 font-mono font-bold">
                   <span>0 (All papers)</span>
                   <span>500</span>
                   <span>1000+</span>
                 </div>
               </div>
 
-              <div className="flex items-center justify-between py-2 border-y border-gray-100">
+              <div className="flex items-center justify-between p-4 bg-[#FFFFFF] border-2 border-[#141413] rounded-[6px] shadow-[3px_3px_0_#141413]">
                 <div>
-                  <label htmlFor="settings-oa-only" className="text-xs font-bold text-gray-900 cursor-pointer">Open Access Only</label>
-                  <div className="text-[11px] text-gray-500">
+                  <label htmlFor="settings-oa-only" className="text-xs font-extrabold text-[#141413] cursor-pointer">Open Access Only</label>
+                  <div className="text-[11px] font-medium text-[#4A443A]">
                     Prioritize papers with freely downloadable full-text PDFs
                   </div>
                 </div>
@@ -170,20 +178,20 @@ export function SettingsModal({
                   type="checkbox"
                   checked={oaVal}
                   onChange={(e) => setOaVal(e.target.checked)}
-                  className="w-4 h-4 accent-teal-600 cursor-pointer rounded"
+                  className="w-4 h-4 accent-[#C4452D] cursor-pointer"
                 />
               </div>
 
               {savedSuccess && (
-                <div className="p-2.5 rounded-xl bg-emerald-50 text-emerald-800 text-xs font-semibold flex items-center gap-1.5">
-                  <Check className="w-4 h-4 text-emerald-600" /> Preferences saved!
+                <div className="p-2.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#15803D] text-[#141413] text-xs font-extrabold flex items-center gap-1.5">
+                  <Check className="w-4 h-4 text-[#15803D]" /> Preferences saved!
                 </div>
               )}
 
               <button
                 type="button"
                 onClick={handleSavePreferences}
-                className="mt-2 py-2.5 px-4 rounded-full bg-black hover:bg-gray-800 text-white font-bold text-xs shadow-sm transition-all text-center"
+                className="nb-btn nb-btn-primary mt-1 py-2.5 px-4 text-xs text-center"
               >
                 Apply Preferences
               </button>
@@ -195,22 +203,22 @@ export function SettingsModal({
               {isGuest ? (
                 /* Guest Account View */
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-teal-50/70 border border-teal-200/90 shadow-sm">
-                    <div className="w-12 h-12 rounded-full bg-teal-700 text-white font-extrabold flex items-center justify-center text-lg shadow-sm shrink-0">
+                  <div className="flex items-center gap-3.5 p-4 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413]">
+                    <div className="w-12 h-12 rounded-[6px] bg-[#C4452D] text-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] font-extrabold flex items-center justify-center text-lg shrink-0">
                       <UserCheck className="w-6 h-6" />
                     </div>
                     <div className="flex-1 min-w-0">
                       <div className="flex items-center gap-2">
-                        <span className="text-sm font-extrabold text-gray-950">Guest Researcher</span>
-                        <span className="px-2 py-0.5 rounded-full bg-teal-200/80 text-teal-900 text-[10px] font-bold uppercase tracking-wider">
+                        <span className="text-sm font-extrabold text-[#141413]">Guest Researcher</span>
+                        <span className="px-2 py-0.5 rounded-[4px] bg-[#EEE4D1] text-[#141413] border border-[#141413] text-[10px] font-extrabold uppercase tracking-wider">
                           Guest Mode
                         </span>
                       </div>
-                      <div className="text-xs text-gray-600 mt-0.5 truncate">
+                      <div className="text-xs font-semibold text-[#4A443A] mt-0.5 truncate">
                         {user?.email || "guest@researchsathi.org"}
                       </div>
-                      <div className="text-[11px] text-teal-800 font-semibold mt-1 flex items-center gap-1">
-                        <Clock className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+                      <div className="text-[11px] text-[#C4452D] font-bold mt-1 flex items-center gap-1">
+                        <Clock className="w-3.5 h-3.5 text-[#C4452D] shrink-0" />
                         <span>
                           {guestStatus.remainingMinutes > 0
                             ? `${guestStatus.remainingMinutes}m remaining today (1 hr/24 hrs limit)`
@@ -220,25 +228,25 @@ export function SettingsModal({
                     </div>
                   </div>
 
-                  <div className="p-4 rounded-2xl bg-amber-50/90 border border-amber-200 text-amber-950 text-xs">
-                    <div className="font-bold flex items-center gap-1.5 mb-1 text-amber-900">
+                  <div className="p-4 rounded-[6px] bg-[#D9C9A5] border-2 border-[#141413] shadow-[3px_3px_0_#141413] text-[#141413] text-xs">
+                    <div className="font-extrabold flex items-center gap-1.5 mb-1">
                       Keep your collections forever
                     </div>
-                    <p className="text-[11px] text-amber-800 leading-relaxed mb-3">
+                    <p className="text-[11px] font-medium text-[#4A443A] leading-relaxed mb-3">
                       Guest mode is temporary. Create a free researcher account or sign in with Google to save your literature maps, reading lists, and Zotero sync indefinitely.
                     </p>
                     <div className="flex items-center gap-2">
                       <Link
                         href="/signup"
                         onClick={onClose}
-                        className="py-1.5 px-3.5 rounded-full bg-black hover:bg-gray-800 text-white font-bold text-xs shadow-sm transition-all text-center"
+                        className="nb-btn nb-btn-primary py-1.5 px-3.5 text-xs text-center"
                       >
                         Sign Up Free
                       </Link>
                       <Link
                         href="/login"
                         onClick={onClose}
-                        className="py-1.5 px-3.5 rounded-full border border-gray-300 hover:border-black text-gray-800 font-semibold text-xs bg-white transition-all text-center"
+                        className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] py-1.5 px-3.5 text-xs text-center"
                       >
                         Log In
                       </Link>
@@ -248,27 +256,27 @@ export function SettingsModal({
               ) : (
                 /* Authenticated (Google or Email) Account View */
                 <div className="flex flex-col gap-3">
-                  <div className="flex items-center gap-3.5 p-4 rounded-2xl bg-gray-50 border border-gray-200/80 shadow-sm">
+                  <div className="flex items-center gap-3.5 p-4 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413]">
                     {user?.avatarUrl ? (
                       /* eslint-disable-next-line @next/next/no-img-element */
                       <img
                         src={user.avatarUrl}
                         alt={user.fullName || "User Avatar"}
-                        className="w-12 h-12 rounded-full object-cover border border-teal-200 shadow-sm shrink-0"
+                        className="w-12 h-12 rounded-[6px] object-cover border-2 border-[#141413] shadow-[2px_2px_0_#141413] shrink-0"
                         referrerPolicy="no-referrer"
                       />
                     ) : (
-                      <div className="w-12 h-12 rounded-full bg-teal-100 text-teal-900 font-extrabold flex items-center justify-center text-sm border border-teal-200 shadow-sm shrink-0">
+                      <div className="w-12 h-12 rounded-[6px] bg-[#C4452D] text-[#FFFFFF] font-extrabold flex items-center justify-center text-sm border-2 border-[#141413] shadow-[2px_2px_0_#141413] shrink-0">
                         {user?.fullName?.slice(0, 2).toUpperCase() || "RS"}
                       </div>
                     )}
                     <div className="flex-1 min-w-0">
-                      <div className="flex items-center gap-2">
-                        <span className="text-sm font-extrabold text-gray-950 truncate">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-extrabold text-[#141413] truncate">
                           {user?.fullName || "Scholar Researcher"}
                         </span>
                         {isGoogle ? (
-                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-50 border border-blue-200 text-blue-700 text-[10px] font-bold shrink-0">
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#EEE4D1] border-2 border-[#141413] text-[#141413] text-[10px] font-extrabold shrink-0">
                             <svg className="w-3 h-3" viewBox="0 0 24 24">
                               <path
                                 fill="#4285F4"
@@ -290,16 +298,16 @@ export function SettingsModal({
                             Google Account
                           </span>
                         ) : (
-                          <span className="px-2 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-teal-800 text-[10px] font-bold shrink-0">
+                          <span className="px-2 py-0.5 rounded-[4px] bg-[#EEE4D1] border-2 border-[#141413] text-[#141413] text-[10px] font-extrabold shrink-0">
                             Researcher
                           </span>
                         )}
                       </div>
-                      <div className="text-xs text-gray-600 mt-0.5 truncate">
+                      <div className="text-xs font-semibold text-[#4A443A] mt-0.5 truncate">
                         {user?.email || "scholar@researchsathi.org"}
                       </div>
                       {user?.institution && (
-                        <div className="text-[11px] text-gray-400 mt-0.5 truncate">
+                        <div className="text-[11px] font-semibold text-[#4A443A] mt-0.5 truncate">
                           {user.institution}
                         </div>
                       )}
@@ -309,11 +317,11 @@ export function SettingsModal({
               )}
 
               {/* Data Export & Actions */}
-              <div className="pt-2 border-t border-gray-100 flex flex-col gap-2">
+              <div className="pt-2 border-t-2 border-[#141413]/20 flex flex-col gap-2.5">
                 <button
                   type="button"
                   onClick={handleExportAll}
-                  className="w-full py-2 px-3 rounded-xl border border-gray-300 hover:border-black text-xs font-semibold text-gray-700 flex items-center justify-center gap-1.5 transition-colors"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#D9C9A5] text-[#141413] w-full py-2 px-3 text-xs"
                 >
                   <Download className="w-3.5 h-3.5" /> Export All Data & Collections (JSON)
                 </button>
@@ -325,7 +333,7 @@ export function SettingsModal({
                       onClose();
                       onLogout();
                     }}
-                    className="w-full py-2 px-3 rounded-xl border border-red-200 hover:border-red-400 text-xs font-semibold text-red-600 hover:bg-red-50 flex items-center justify-center gap-1.5 transition-colors"
+                    className="nb-btn bg-[#FFFFFF] hover:bg-[#C4452D] text-[#C4452D] hover:text-[#FFFFFF] w-full py-2 px-3 text-xs"
                   >
                     <LogOut className="w-3.5 h-3.5" />
                     {isGuest ? "Exit Guest Session" : "Log Out"}
@@ -337,13 +345,13 @@ export function SettingsModal({
 
           {activeTab === "zotero" && (
             <div className="flex flex-col gap-3">
-              <div className="text-xs text-gray-600 leading-relaxed">
+              <div className="text-xs font-semibold text-[#4A443A] leading-relaxed">
                 Connect your Zotero account to automatically synchronize paper collections, tags, and
                 PDF annotations bidirectionally.
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-extrabold text-[#141413] uppercase tracking-wider mb-1">
                   Zotero User ID
                 </label>
                 <input
@@ -351,12 +359,12 @@ export function SettingsModal({
                   value={zoteroUserId}
                   onChange={(e) => setZoteroUserId(e.target.value)}
                   placeholder="e.g. 1234567"
-                  className="w-full p-2.5 rounded-xl border border-gray-300 text-xs outline-none focus:border-black"
+                  className="nb-input w-full p-2.5 text-xs"
                 />
               </div>
 
               <div>
-                <label className="block text-[11px] font-bold text-gray-700 uppercase tracking-wider mb-1">
+                <label className="block text-[11px] font-extrabold text-[#141413] uppercase tracking-wider mb-1">
                   Zotero Private API Key
                 </label>
                 <input
@@ -364,7 +372,7 @@ export function SettingsModal({
                   value={zoteroKey}
                   onChange={(e) => setZoteroKey(e.target.value)}
                   placeholder="••••••••••••••••"
-                  className="w-full p-2.5 rounded-xl border border-gray-300 text-xs outline-none focus:border-black"
+                  className="nb-input w-full p-2.5 text-xs"
                 />
               </div>
 
@@ -374,7 +382,7 @@ export function SettingsModal({
                   setSavedSuccess(true);
                   setTimeout(() => setSavedSuccess(false), 2000);
                 }}
-                className="mt-2 py-2.5 px-4 rounded-full bg-black hover:bg-gray-800 text-white font-bold text-xs shadow-sm transition-all"
+                className="nb-btn nb-btn-primary mt-2 py-2.5 px-4 text-xs"
               >
                 Link Zotero Library
               </button>
