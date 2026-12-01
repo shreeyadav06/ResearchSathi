@@ -255,7 +255,7 @@ export function Navbar({
             {/* Overleaf LaTeX Suite Trigger */}
             <Link
               href="/split-academic-workspace"
-              className="nb-btn nb-btn-surface px-3 py-1.5 text-xs"
+              className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3 py-1.5 text-xs"
               title="Open Overleaf LaTeX Scholarly Editor"
             >
               <Code2 className="w-3.5 h-3.5 text-[#C4452D]" />
@@ -268,7 +268,7 @@ export function Navbar({
               onClick={handleAssistantClick}
               className={`nb-btn px-3 py-1.5 text-xs ${isChatbotOpen
                 ? "nb-btn-primary"
-                : "nb-btn-surface"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
                 }`}
               title="Ask Research Assistant (AI Chatbot)"
             >
@@ -280,7 +280,7 @@ export function Navbar({
             <button
               type="button"
               onClick={handleExportShareClick}
-              className="hidden sm:flex nb-btn nb-btn-surface px-3 py-1.5 text-xs"
+              className="hidden sm:flex nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3 py-1.5 text-xs"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Export / Share</span>
