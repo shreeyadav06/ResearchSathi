@@ -363,9 +363,9 @@ export function buildTier1Suite() {
     t.assert(appPage.includes("bg-teal-500 hover:bg-teal-600"), "Expected bg-teal-500 CTA button");
   });
 
-  suite.test("F12.5 Mint Seed Banner — Seed badge has turquoise indicator in Cytoscape legend", (t) => {
+  suite.test("F12.5 Seed Banner — Seed badge has Neo-Brutalist crimson indicator in Cytoscape legend", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("bg-turq") && cytoscape.includes("Seed ("), "Expected bg-turq Seed indicator in legend");
+    t.assert(cytoscape.includes("bg-[#C4452D]") && cytoscape.includes("Seed ("), "Expected Neo-Brutalist #C4452D Seed indicator in legend");
   });
 
   // --------------------------------------------------------------------------
@@ -604,7 +604,7 @@ export function buildTier1Suite() {
 
   suite.test("F21.2 Dive Deeper Tray — Positioned in sticky bottom footer", (t) => {
     const detailPanel = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "panels", "PaperDetailPanel.tsx"), "utf-8");
-    t.assert(detailPanel.includes("border-t border-gray-200 bg-gray-50/80 shrink-0"), "Expected shrink-0 sticky footer container");
+    t.assert(detailPanel.includes("border-t-[2.5px] border-[#141413] bg-[#D9C9A5] shrink-0"), "Expected shrink-0 sticky footer container");
   });
 
   suite.test("F21.3 Dive Deeper Tray — Header omits Sparkles icon", (t) => {
@@ -675,9 +675,9 @@ export function buildTier1Suite() {
     t.assertEqual(formatted, "112.5k", "Expected 112.5k formatting");
   });
 
-  suite.test("F23.5 Active Deep Dive — White card pills have border border-gray-200", (t) => {
+  suite.test("F23.5 Active Deep Dive — White card pills have Neo-Brutalist border", (t) => {
     const detailPanel = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "panels", "PaperDetailPanel.tsx"), "utf-8");
-    t.assert(detailPanel.includes("bg-white border border-gray-200"), "Expected white card pill styling");
+    t.assert(detailPanel.includes("bg-[#FFFFFF] border-2 border-[#141413]"), "Expected white card pill styling with Neo-Brutalist border");
   });
 
   // --------------------------------------------------------------------------
@@ -726,14 +726,14 @@ export function buildTier1Suite() {
     t.assert(cytoscape.includes("cytoscape.use(coseBilkent)"), "Expected cytoscape.use(coseBilkent)");
   });
 
-  suite.test("F25.4 Network Cluster — Node color maps seeds to turquoise #61dce2", (t) => {
+  suite.test("F25.4 Network Cluster — Node color maps seeds to Neo-Brutalist crimson #C4452D", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("#61dce2"), "Expected turquoise seed color #61dce2");
+    t.assert(cytoscape.includes("#C4452D"), "Expected Neo-Brutalist seed color #C4452D");
   });
 
-  suite.test("F25.5 Network Cluster — Node color maps clusters to green, lavender, peach", (t) => {
+  suite.test("F25.5 Network Cluster — Node color maps clusters to green, cobalt, amber", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("#8add8a") && cytoscape.includes("#a49edb") && cytoscape.includes("#f2af97"), "Expected cluster palette tokens");
+    t.assert(cytoscape.includes("#15803D") && cytoscape.includes("#1D4ED8") && cytoscape.includes("#D97706"), "Expected Neo-Brutalist cluster palette tokens");
   });
 
   // --------------------------------------------------------------------------
@@ -793,9 +793,9 @@ export function buildTier1Suite() {
     t.assert(cytoscape.includes("pointer-events-none"), "Expected pointer-events-none on axis indicators");
   });
 
-  suite.test("F27.5 Axis Labels — Styled with backdrop-blur-sm and border", (t) => {
+  suite.test("F27.5 Axis Labels — Styled with Neo-Brutalist cream surface and border", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("backdrop-blur-sm") && cytoscape.includes("border border-gray-200"), "Expected backdrop blur styling");
+    t.assert(cytoscape.includes("bg-[#EEE4D1]") && cytoscape.includes("border-2 border-[#141413]"), "Expected Neo-Brutalist axis label styling");
   });
 
   // --------------------------------------------------------------------------
@@ -823,7 +823,7 @@ export function buildTier1Suite() {
 
   suite.test("F28.5 Node Capsule — Background dot grid overlay present on canvas", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("radial-gradient(#cbd5e1 1px, transparent 1px)"), "Expected radial-gradient dot grid");
+    t.assert(cytoscape.includes("radial-gradient(#141413 1.25px, transparent 1.25px)"), "Expected Neo-Brutalist radial-gradient dot grid");
   });
 
   // --------------------------------------------------------------------------
@@ -849,9 +849,9 @@ export function buildTier1Suite() {
     t.assert(cytoscape.includes("togglePanMode") && cytoscape.includes("panningEnabled"), "Expected Pan mode toggle handler");
   });
 
-  suite.test("F29.5 Floating Dock — Styled with backdrop-blur-md and rounded-2xl", (t) => {
+  suite.test("F29.5 Floating Dock — Styled with Neo-Brutalist surface and hard shadow", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("backdrop-blur-md") && cytoscape.includes("rounded-2xl"), "Expected floating pill container styling");
+    t.assert(cytoscape.includes("bg-[#EEE4D1]") && cytoscape.includes("shadow-[4px_4px_0_#141413]"), "Expected Neo-Brutalist floating dock styling");
   });
 
   // --------------------------------------------------------------------------

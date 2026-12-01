@@ -1013,7 +1013,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       )}
 
       {/* 4. Unified Composer Dock + Slash Popover */}
-      <div className="relative border-t border-gray-200/80 bg-stone-50/60 shrink-0">
+      <div className="relative border-t-[2.5px] border-[#141413] bg-[#D9C9A5] shrink-0">
         {isSlashMenuOpen && (
           <SlashCommandMenu
             commands={slashMatches}
@@ -1029,7 +1029,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={() => handleSendMessage("/Summarize")}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0"
           >
             <FileText size={11} />
             <span>Summarize</span>
@@ -1040,10 +1040,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
               setShowScrapePanel((prev) => !prev);
             }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+            className={`nb-btn px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
               showScrapePanel
-                ? "bg-teal-50 border-teal-500 text-teal-800"
-                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
           >
             <Search size={11} />
@@ -1056,7 +1056,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 activePaper?.title ? `/Write Paper ${activePaper.title.slice(0, 60)}` : "/Write Paper"
               )
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0"
           >
             <FileCode2 size={11} />
             <span>Write Paper</span>
@@ -1064,7 +1064,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
 
         {/* Reference Upload, Picker & Commands Trigger */}
-        <div className="px-3 py-1 flex items-center gap-1.5 flex-wrap">
+        <div className="px-3 py-1.5 flex items-center gap-1.5 flex-wrap">
           <input
             ref={pdfUploadInputRef}
             type="file"
@@ -1077,7 +1077,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             type="button"
             onClick={() => pdfUploadInputRef.current?.click()}
             disabled={isUploadingPdf}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-[10.5px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 transition-colors whitespace-nowrap shrink-0"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0"
             title="Upload Reference PDF"
             aria-label="Upload Reference PDF"
           >
@@ -1087,10 +1087,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={() => setShowRefPicker((prev) => !prev)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`nb-btn px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
               showRefPicker
-                ? "bg-teal-50 border-teal-400 text-teal-800"
-                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
           >
             <BookOpen size={11} />
@@ -1100,10 +1100,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={handleToggleSlashTrigger}
-            className={`ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`nb-btn ml-auto px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
               isSlashMenuOpen
-                ? "bg-teal-50 border-teal-400 text-teal-800"
-                : "bg-white border-gray-200 text-gray-600 hover:border-teal-500 hover:text-teal-700"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
             aria-label="Toggle slash commands"
             title="Type / for commands"
@@ -1116,14 +1116,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         {/* 5. Input Dock */}
         <div className="px-3 pb-3 pt-1">
           {activeCommand && (
-            <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-teal-50/90 border border-teal-200/80 flex items-center justify-between gap-2 text-[10.5px] text-teal-900">
+            <div className="mb-1.5 px-2.5 py-1 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-between gap-2 text-[10.5px] font-bold text-[#141413]">
               <span className="truncate">
-                <span className="font-mono font-semibold">{activeCommand.command}</span> · {activeCommand.argHint}
+                <span className="font-mono font-bold text-[#C4452D]">{activeCommand.command}</span> · {activeCommand.argHint}
               </span>
               <button
                 type="button"
                 onClick={() => handleInputChange("")}
-                className="text-teal-700 hover:text-teal-950 p-0.5 rounded"
+                className="text-[#141413] hover:text-[#C4452D] p-0.5"
                 aria-label="Clear active command"
                 title="Clear command"
               >
@@ -1136,7 +1136,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 transition-colors"
+            className="nb-input flex items-center gap-1.5 px-2.5 py-1.5 shadow-[3px_3px_0_#141413] focus-within:outline focus-within:outline-2 focus-within:outline-[#C4452D]"
           >
             <input
               ref={inputRef}
@@ -1150,12 +1150,12 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   ? `Ask about "${activePaper.title.slice(0, 20)}..." or type /`
                   : "Ask Copilot or type / for commands..."
               }
-              className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs text-gray-800 placeholder-gray-500 py-0.5"
+              className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs font-semibold text-[#141413] placeholder:text-[#4A443A] py-0.5"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading}
-              className="w-7 h-7 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
+              className="nb-btn nb-btn-primary w-8 h-8 p-0 shrink-0"
               title="Send query"
               aria-label="Send query"
             >

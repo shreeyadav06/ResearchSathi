@@ -189,11 +189,11 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
     <div
       role="listbox"
       aria-label="Slash commands"
-      className="absolute bottom-full left-3 right-3 mb-2 rounded-xl bg-white border border-gray-200 shadow-lg overflow-hidden z-40"
+      className="absolute bottom-full left-3 right-3 mb-2 rounded-[6px] bg-[#EEE4D1] border-[2.5px] border-[#141413] shadow-[5px_5px_0_#141413] overflow-hidden z-40"
     >
-      <div className="px-3 py-1.5 bg-stone-50 border-b border-gray-100 flex items-center justify-between text-[10px] text-gray-500">
-        <span className="font-semibold text-gray-700">Slash commands</span>
-        <span>Up/Down · Enter · Esc</span>
+      <div className="px-3 py-1.5 bg-[#D9C9A5] border-b-2 border-[#141413] flex items-center justify-between text-[10px] font-bold text-[#141413]">
+        <span>Slash commands</span>
+        <span className="text-[#4A443A]">Up/Down · Enter · Esc</span>
       </div>
       <div className="max-h-60 overflow-y-auto py-1">
         {commands.map((cmd, idx) => {
@@ -209,29 +209,29 @@ export const SlashCommandMenu: React.FC<SlashCommandMenuProps> = ({
                 onSelect(cmd);
               }}
               onMouseEnter={() => onHover(idx)}
-              className={`w-full px-3 py-2 flex items-start gap-2.5 text-left transition-colors ${
+              className={`w-full px-3 py-2 flex items-start gap-2.5 text-left transition-colors border-l-4 ${
                 isActive
-                  ? "bg-teal-50/90 text-teal-950"
-                  : "text-gray-700 hover:bg-stone-50"
+                  ? "bg-[#FFFFFF] text-[#141413] border-[#C4452D]"
+                  : "border-transparent text-[#141413] hover:bg-[#FFFFFF]/70"
               }`}
             >
               <span
                 className={`mt-0.5 shrink-0 ${
-                  isActive ? "text-teal-700" : "text-gray-500"
+                  isActive ? "text-[#C4452D]" : "text-[#4A443A]"
                 }`}
               >
                 {COMMAND_ICONS[cmd.id]}
               </span>
               <span className="min-w-0 flex-1">
                 <span className="flex items-center gap-1.5 flex-wrap">
-                  <span className="font-mono text-[11px] font-semibold text-teal-800">
+                  <span className="font-mono text-[11px] font-bold text-[#C4452D]">
                     {cmd.command}
                   </span>
-                  <span className="text-[10px] text-gray-400 truncate">
+                  <span className="text-[10px] font-semibold text-[#4A443A] truncate">
                     {cmd.argHint}
                   </span>
                 </span>
-                <span className="block text-[10.5px] text-gray-500 leading-snug mt-0.5">
+                <span className="block text-[10.5px] font-medium text-[#4A443A] leading-snug mt-0.5">
                   {cmd.description}
                 </span>
               </span>
