@@ -352,18 +352,6 @@ export function CytoscapeGraph({
         }}
       />
 
-      {/* Timeline Mode Axis Indicators */}
-      {layoutMode === "timeline" && (
-        <div className="absolute top-14 left-6 right-6 flex justify-between pointer-events-none z-10 text-[11px] font-extrabold text-[#141413] uppercase tracking-wider">
-          <div className="flex items-center gap-1.5 bg-[#EEE4D1] px-2.5 py-1 rounded-[5px] border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
-            <span>↑ More Citations</span>
-          </div>
-          <div className="flex items-center gap-1.5 bg-[#EEE4D1] px-2.5 py-1 rounded-[5px] border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
-            <span>More Recently Published →</span>
-          </div>
-        </div>
-      )}
-
       {/* Hover Paper Tooltip */}
       {hoveredNode && (
         <div className="absolute bottom-16 left-6 max-w-sm p-3 bg-[#EEE4D1] rounded-[6px] shadow-[4px_4px_0_#141413] border-2 border-[#141413] pointer-events-none z-20 animate-in fade-in slide-in-from-bottom-2 duration-150">
@@ -483,38 +471,51 @@ export function CytoscapeGraph({
             </button>
           </div>
 
-          {/* Cluster Legend & Layout Reset Header Row (non-overlapping flex wrap) */}
-          <div className="absolute top-3 left-3 right-3 z-20 flex flex-wrap items-center justify-between gap-2 pointer-events-none">
-            <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-[#EEE4D1] px-3 py-1.5 rounded-[6px] border-2 border-[#141413] shadow-[3px_3px_0_#141413] text-[11px] text-[#141413] font-extrabold">
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#C4452D]" />
-                Seed ({data.nodes.filter((n) => n.isSeed).length})
-              </span>
-              <span className="text-[#4A443A]">•</span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#15803D]" />
-                Cluster 1
-              </span>
-              <span className="text-[#4A443A]">•</span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#1D4ED8]" />
-                Cluster 2
-              </span>
-              <span className="text-[#4A443A]">•</span>
-              <span className="flex items-center gap-1.5">
-                <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#D97706]" />
-                Cluster 3
-              </span>
+          {/* Top HUD Stack: Legend + Reset Layout + Timeline Axes (zero overlap) */}
+          <div className="absolute top-3 left-3 right-3 z-20 flex flex-col gap-2 pointer-events-none">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div className="pointer-events-auto flex flex-wrap items-center gap-2 bg-[#EEE4D1] px-3 py-1.5 rounded-[6px] border-2 border-[#141413] shadow-[3px_3px_0_#141413] text-[11px] text-[#141413] font-extrabold">
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#C4452D]" />
+                  Seed ({data.nodes.filter((n) => n.isSeed).length})
+                </span>
+                <span className="text-[#4A443A]">•</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#15803D]" />
+                  Cluster 1
+                </span>
+                <span className="text-[#4A443A]">•</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#1D4ED8]" />
+                  Cluster 2
+                </span>
+                <span className="text-[#4A443A]">•</span>
+                <span className="flex items-center gap-1.5">
+                  <span className="w-2.5 h-2.5 rounded-[3px] border border-[#141413] bg-[#D97706]" />
+                  Cluster 3
+                </span>
+              </div>
+              {isLayoutResized && onResetLayout && (
+                <button
+                  type="button"
+                  onClick={onResetLayout}
+                  className="pointer-events-auto nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
+                  title="Reset section widths to defaults"
+                >
+                  Reset layout
+                </button>
+              )}
             </div>
-            {isLayoutResized && onResetLayout && (
-              <button
-                type="button"
-                onClick={onResetLayout}
-                className="pointer-events-auto nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px]"
-                title="Reset section widths to defaults"
-              >
-                Reset layout
-              </button>
+
+            {layoutMode === "timeline" && (
+              <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-extrabold text-[#141413] uppercase tracking-wider">
+                <div className="flex items-center gap-1.5 bg-[#EEE4D1] px-2.5 py-1 rounded-[5px] border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
+                  <span>↑ More Citations</span>
+                </div>
+                <div className="flex items-center gap-1.5 bg-[#EEE4D1] px-2.5 py-1 rounded-[5px] border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
+                  <span>More Recently Published →</span>
+                </div>
+              </div>
             )}
           </div>
         </>
