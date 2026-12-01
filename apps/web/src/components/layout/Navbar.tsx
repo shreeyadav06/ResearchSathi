@@ -307,7 +307,7 @@ export function Navbar({
             aria-label="Open account menu"
             aria-expanded={showUserDropdown}
             onClick={() => setShowUserDropdown(!showUserDropdown)}
-            className="flex items-center gap-2 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
+            className="flex items-center gap-2 p-0.5 rounded-[5px] hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform"
           >
             {user?.avatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -316,18 +316,18 @@ export function Navbar({
                 alt={user.fullName || "User"}
                 width={28}
                 height={28}
-                className="w-7 h-7 rounded-full object-cover border border-teal-200 shadow-sm"
+                className="w-7 h-7 rounded-[5px] object-cover border-2 border-[#141413] shadow-[2px_2px_0_#141413]"
                 referrerPolicy="no-referrer"
               />
             ) : isGuest ? (
               <div
-                className="w-7 h-7 rounded-full bg-teal-50 text-teal-900 font-extrabold text-[11px] flex items-center justify-center border border-teal-300 shadow-sm"
+                className="w-7 h-7 rounded-[5px] bg-[#FFFFFF] text-[#141413] font-extrabold text-[11px] flex items-center justify-center border-2 border-[#141413] shadow-[2px_2px_0_#141413]"
                 title="Guest Account"
               >
                 G
               </div>
             ) : (
-              <div className="w-7 h-7 rounded-full bg-teal-100 text-teal-900 font-extrabold text-[11px] flex items-center justify-center border border-teal-200 shadow-sm">
+              <div className="w-7 h-7 rounded-[5px] bg-[#C4452D] text-[#FFFFFF] font-extrabold text-[11px] flex items-center justify-center border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
                 {user?.fullName?.slice(0, 2).toUpperCase() || "RS"}
               </div>
             )}
