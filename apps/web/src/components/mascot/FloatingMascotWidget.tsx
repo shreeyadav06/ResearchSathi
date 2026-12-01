@@ -56,6 +56,7 @@ export const FloatingMascotWidget: React.FC = () => {
   const panelRef = useRef<HTMLDivElement>(null);
   const dragStartRef = useRef<{ ptrX: number; ptrY: number; origX: number; origY: number; width: number; height: number } | null>(null);
   const didDragRef = useRef<boolean>(false);
+  const anchorBottomRightRef = useRef<{ right: number; bottom: number } | null>(null);
 
   const clampPosition = useCallback((x: number, y: number, width: number, height: number): WidgetPos => {
     if (typeof window === "undefined") return { x, y };
@@ -186,7 +187,14 @@ export const FloatingMascotWidget: React.FC = () => {
     const el = panelRef.current;
     if (!el) return;
     const rect = el.getBoundingClientRect();
-    const clamped = clampPosition(position.x, position.y, rect.width, rect.height);
+    let targetX = position.x;
+    let targetY = position.y;
+    if (!minimized && anchorBottomRightRef.current) {
+      targetX = anchorBottomRightRef.current.right - rect.width;
+      targetY = anchorBottomRightRef.current.bottom - rect.height;
+      anchorBottomRightRef.current = null;
+    }
+    const clamped = clampPosition(targetX, targetY, rect.width, rect.height);
     if (clamped.x !== position.x || clamped.y !== position.y) {
       setPosition(clamped);
       try {
@@ -213,14 +221,28 @@ export const FloatingMascotWidget: React.FC = () => {
   }, []);
 
   const handleMinimize = useCallback(() => {
+    if (position && panelRef.current) {
+      const rect = panelRef.current.getBoundingClientRect();
+      const nextPos = clampPosition(rect.right - 48, rect.bottom - 48, 48, 48);
+      setPosition(nextPos);
+      try {
+        localStorage.setItem(POSITION_KEY, JSON.stringify(nextPos));
+      } catch {}
+    }
     setExpanded(false);
     setMinimized(true);
     try {
       localStorage.setItem(MINIMIZED_KEY, "1");
     } catch {}
-  }, []);
+  }, [position, clampPosition]);
 
   const handleRestore = useCallback(() => {
+    if (position) {
+      anchorBottomRightRef.current = {
+        right: position.x + 48,
+        bottom: position.y + 48,
+      };
+    }
     setMinimized(false);
     setMascotState("waving");
     setBubbleOpen(true);
@@ -229,7 +251,7 @@ export const FloatingMascotWidget: React.FC = () => {
     } catch {}
     if (timerRef.current) clearTimeout(timerRef.current);
     timerRef.current = setTimeout(() => setMascotState("idle"), 2600);
-  }, []);
+  }, [position]);
 
   const handleQuickSubmit = (e: React.FormEvent) => {
     e.preventDefault();
