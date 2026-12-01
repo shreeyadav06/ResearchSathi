@@ -342,7 +342,7 @@ export function CytoscapeGraph({
   };
 
   return (
-    <div className={`relative w-full h-full bg-[#D9C9A5] overflow-hidden select-none ${className}`}>
+    <div className={`relative w-full h-full bg-[#FFFFFF] overflow-hidden select-none ${className}`}>
       {/* Background Dot Grid */}
       <div
         className="absolute inset-0 pointer-events-none opacity-20"
