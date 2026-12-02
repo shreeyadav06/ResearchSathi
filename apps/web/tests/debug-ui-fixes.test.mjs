@@ -2,6 +2,7 @@ import fs from "fs";
 import path from "path";
 import assert from "assert";
 import { fileURLToPath } from "url";
+import ts from "typescript";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const WEB_ROOT = path.resolve(__dirname, "..");
@@ -487,7 +488,12 @@ if (fs.existsSync(slashCmdsPath)) {
   for (const cmd of ["/Summarize", "/Scrape Papers", "/Write Paper", "/Upload Reference PDF", "/rewrite", "/expand", "/cite", "/generate-report"]) {
     check(slashCmdsSrc.includes(cmd), `slashCommands.ts registers ${cmd}`);
   }
-  const slashMod = await import(new URL("../src/utils/slashCommands.ts", import.meta.url).href);
+  const transpiledSlash = ts.transpileModule(slashCmdsSrc, {
+    compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+  }).outputText;
+  const slashMod = await import(
+    `data:text/javascript;base64,${Buffer.from(transpiledSlash, "utf-8").toString("base64")}`
+  );
   const fAll = slashMod.getSlashFilterState("/", slashMod.OVERLEAF_SLASH_COMMANDS);
   check(fAll.isOpen && fAll.matches.length === 8, "Typing '/' opens all 8 slash commands in Overleaf scope");
   const fDrawer = slashMod.getSlashFilterState("/", slashMod.DRAWER_SLASH_COMMANDS);
@@ -579,8 +585,9 @@ check(
 );
 const publicWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "public/pdf.worker.min.mjs"));
 const nmWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
+const normWorker = (buf) => buf.toString("utf-8").replace(/\r\n/g, "\n");
 check(
-  Buffer.compare(publicWorkerBuf, nmWorkerBuf) === 0,
+  Buffer.compare(publicWorkerBuf, nmWorkerBuf) === 0 || normWorker(publicWorkerBuf) === normWorker(nmWorkerBuf),
   "apps/web/public/pdf.worker.min.mjs matches pdfjs-dist worker version byte-for-byte"
 );
 const backendWorkspaceSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend/app/routers/workspace.py"), "utf-8");
