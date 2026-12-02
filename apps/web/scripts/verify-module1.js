@@ -49,8 +49,8 @@ for (const v of requiredVars) {
   assert(globalsCss.includes(v), `CSS variable '${v}' defined`);
 }
 assert(
-  globalsCss.includes("#D9C9A5") && globalsCss.includes("#EEE4D1") && globalsCss.includes("#C4452D") && globalsCss.includes("#141413"),
-  "Unified Neo-Brutalist palette (#D9C9A5, #EEE4D1, #C4452D, #141413) defined in globals.css"
+  globalsCss.includes("#FFFFFF") && globalsCss.includes("#EEE4D1") && globalsCss.includes("#C4452D") && globalsCss.includes("#141413") && !globalsCss.includes("#D9C9A5"),
+  "Unified Neo-Brutalist palette (#FFFFFF+DotGrid, #EEE4D1, #C4452D, #141413) defined in globals.css"
 );
 assert(
   !globalsCss.includes('data-theme="minimalist"') && !globalsCss.includes('data-theme="dark-glass"'),

@@ -242,6 +242,10 @@ class AcademicScraperService:
             try:
                 if src == "arxiv":
                     _collect_objs(self.arxiv.search(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                    if not raw_items:
+                        raw_items.extend(_search_openalex(query, limit=capped_limit, start_year=start_year, end_year=end_year))
+                    if not raw_items:
+                        raw_items.extend(_search_crossref(query, limit=capped_limit, start_year=start_year, end_year=end_year))
                 elif src == "openalex":
                     raw_items.extend(_search_openalex(query, limit=capped_limit, start_year=start_year, end_year=end_year))
                 elif src == "crossref":
