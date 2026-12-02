@@ -2,24 +2,25 @@
 
 Autonomous Multilingual Academic Research, Scholarly Literature Ingestion, Natural Language Inference (NLI) Citation Verification, and Overleaf-Style LaTeX Authoring Platform.
 
-[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/shlokbshetty/ResearchSathi)
+[![Build Status](https://img.shields.io/badge/build-passing-brightgreen.svg)](https://github.com/shreeyadav06/ResearchSathi)
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![FastAPI 0.110+](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![React 18](https://img.shields.io/badge/React-18.3-61DAFB.svg)](https://react.dev/)
+[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000.svg)](https://nextjs.org/)
+[![React 19](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![PyTorch CUDA](https://img.shields.io/badge/PyTorch-CUDA%20FP16-EE4C2C.svg)](https://pytorch.org/)
 
 ---
 
 ## 1. System Overview
 
-ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates high-throughput reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), local vector-embedded semantic search, Natural Language Inference claim verification, and an Overleaf-style four-column authoring IDE powered by an embedded Tectonic typesetting engine.
+ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), hybrid dense + BM25 semantic retrieval, Natural Language Inference claim verification, Cytoscape citation graph discovery, and an Overleaf-style split-pane authoring IDE powered by Tectonic.
 
 ### Runtime Stack
-- **Frontend Client (`:3000`):** Next.js 15, React 19, TypeScript 5.7, CodeMirror 6, PDF.js (`pdfjs-dist`), Zustand state store, and Cytoscape.js citation graphs with live 3-theme CSS switching (`Neo-Brutalism`, `Minimalist`, `Dark Glass`).
-- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, PyTorch (optional local CUDA acceleration via `DISABLE_LOCAL_ML_MODELS=0`) + Google Gemini (`gemini-flash-lite-latest`).
-- **Storage & Vector Indexing:** SQLite 3 binary vector store with FP16 quantized embedding blobs and BM25 lexical index.
-- **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (dense multi-page text), MinerU (vision extraction for formulas and graphics), PyPDF (fallback parser), and Tectonic (standalone IEEEtran LaTeX engine).
+- **Frontend Client (`:3000`):** Next.js 15 (App Router, Turbopack), React 19, TypeScript 5.7, CodeMirror 6, HiDPI `pdfjs-dist` (`^6.5.438`) with synced local worker (`/pdf.worker.min.mjs`) and selectable `TextLayer`, Zustand state store (`manuscriptStore.ts`), Cytoscape.js citation graphs, strict Neo-Brutalist UI (`#D9C9A5`, `#EEE4D1`, `#C4452D`, `#141413`) with React Bits `DotGrid` backdrop, and Concept B Companion Panda `<Mascot />`.
+- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, Google Gemini REST (`gemini-flash-lite-latest`), and optional local PyTorch CUDA acceleration (opt out with `DISABLE_LOCAL_ML_MODELS=1`).
+- **Storage & Vector Indexing:** SQLite 3 (WAL mode) relational + binary vector store (`conversation_vectors`, `papers`, `sessions`, `messages`, `guest_quotas`) and BM25 lexical index, plus isolated per-workspace filesystem storage under `backend/data/projects/`.
+- **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (multi-column text/tables), MinerU (formulas and graphics when installed), PyPDF (fallback parser), and Tectonic (standalone IEEEtran LaTeX compiler).
 
 ---
 
@@ -27,11 +28,11 @@ ResearchSathi is an end-to-end scholarly research platform and publication-grade
 
 ```mermaid
 flowchart TD
-    subgraph ClientWorkspace ["1. Client Authoring Workspace (:5173)"]
+    subgraph ClientWorkspace ["1. Client Authoring Workspace (:3000)"]
         FileTree["OverleafFileTree<br/>(main.tex, refs.bib, PDF References)"]
         Editor["OverleafEditor<br/>(CodeMirror 6, LaTeX Autocomplete)"]
-        Preview["OverleafPreview<br/>(PDF.js Canvas, Tectonic Log Drawer)"]
-        Copilot["OverleafCopilot<br/>(Grounded AI Assistant, EditOp Diffs)"]
+        Preview["OverleafPreview<br/>(HiDPI PDF.js 6.5 Canvas + TextLayer)"]
+        Copilot["OverleafCopilot<br/>(Gemini Grounded Copilot, EditOp Diffs)"]
     end
 
     subgraph APIGateway ["2. Application Gateway (:8000)"]
@@ -111,21 +112,19 @@ flowchart TD
 - **Hardware Optimization:** Resident in CUDA FP16 consuming **530 MB VRAM** at **62 ms** inference latency; gracefully degrades to Dynamic INT8 on CPU (**280 MB RAM**, 125 ms).
 - **Targeted Evidence Retrieval:** Bridges the hybrid retriever by tagging chunk metadata with explicit section types, allowing generative modules to pull evidence specifically from methodologies or empirical result sections.
 
-### 3.5 Split-Pane Overleaf-Style IDE
-- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor, Synchronized PDF.js Preview Canvas, and Docked AI Copilot.
-- **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`.
-- **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) ensuring Tab 1 (Editable Draft) and Tab 2 (Overleaf LaTeX Workspace) maintain identical content state.
-- **Resilient Compilation Pipeline:** High-performance Tectonic compilation with an automated pure-Python multi-page PDF generator fallback (`build_pure_python_pdf`) ensuring continuous preview rendering.
-- **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` intercepts browser save to persist buffers and recompile; `Ctrl+Enter` / `Cmd+Enter` triggers incremental compilation.
-- **Single Working Manuscript Constraint:** Strictly enforces one active manuscript per project with optimistic locking (`409 Conflict`) to prevent concurrent overwrite collisions.
+### 3.5 Split-Pane Overleaf-Style IDE (`/split-academic-workspace`)
+- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor (`\documentclass[conference]{IEEEtran}`), HiDPI `PDF.js` Preview Canvas (`outputScale <= 2.5`, selectable `TextLayer`), and Docked Resizable AI Copilot with persisted chat history across tabs.
+- **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`, plus automatic BibTeX entry injection during compilation.
+- **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) keeping extracted document sections and `.tex` source aligned.
+- **Resilient Compilation Pipeline:** Tectonic LaTeX compilation with automated `\write18`/`\openout`/`\catcode` pre-checks and pure-Python multi-page fallback rendering (`build_pure_python_pdf`) on engine unavailability.
+- **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` persists buffers and recompiles; `Ctrl+Enter` / `Cmd+Enter` triggers compilation.
+- **Single Working Manuscript Constraint:** Enforces one active manuscript per workspace with per-user `default`/`manuscript` namespacing, `owner.json` isolation, and optimistic locking (`409 Conflict`).
 
 ### 3.6 Direct-Authoring AI Copilot & Anti-Hallucination Pipeline
-- **Strict Grounding:** Copilot responses anchored exclusively to retrieved SQLite 3 vector literature chunks (`temperature=0.1`).
-- **Citation Sanitization:** Deterministic regex verification against indexed BibTeX keys prevents fabricated `\cite{...}` entries.
-- **LaTeX Syntax & Brace Repair:** Deterministic balancing passes repair unbalanced `{}` and `\begin{}...\end{}` environments before compilation.
-- **Context-Aware Direct Editing:** Context-aware copilot reading active cursor selections and manuscript state.
-- **Slash Commands:** Supports `/rewrite`, `/expand`, `/cite`, and `/generate-report`.
-- **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`) with an in-editor review banner allowing one-click acceptance into `.tex`.
+- **Strict Grounding:** Copilot Q&A, literature review synthesis, and full paper generation anchor claims directly to indexed SQLite/hybrid retrieval chunks and project reference PDFs via Gemini REST (`gemini-flash-lite-latest`, cached via SHA-256).
+- **Citation Sanitization:** Deterministic verification binds `\cite{...}` tags against indexed `refs.bib` keys and repairs unbalanced LaTeX braces/environments before compilation.
+- **Context-Aware & Natural Edits:** Accepts natural-language instructions, prior summary/draft follow-ups, cursor selections, and slash commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`).
+- **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`, dynamic `header` rewrites) with an in-editor review banner and apply lock once merged into `.tex`.
 
 ### 3.7 Resident Neural Pipeline & Hardware Matrix
 
@@ -166,41 +165,49 @@ ResearchSathi incorporates multi-tier empirical evaluations across retrieval bas
 
 ### Step 1: Repository Clone
 ```bash
-git clone https://github.com/shlokbshetty/ResearchSathi.git
+git clone https://github.com/shreeyadav06/ResearchSathi.git
 cd ResearchSathi
+cp .env.example .env
 ```
 
-### Step 2: Backend Setup (`:8000`)
+Set `GEMINI_API_KEY` inside `.env` (or `backend/.env`), and add Firebase public keys in `apps/web/.env.local` if using Google/email authentication.
+
+### Step 2: Install Root, Web & Backend Dependencies
 ```bash
+# Install root dependencies (dev.js orchestrator + Playwright) and Next.js web packages
+npm install
+npm --prefix apps/web install
+
+# Create & populate Python virtual environment inside backend/venv
 cd backend
 python -m venv venv
-
-# Windows PowerShell:
-.\venv\Scripts\Activate.ps1
-# Linux / macOS:
-# source venv/bin/activate
-
+# Windows PowerShell: .\venv\Scripts\Activate.ps1
+# Linux / macOS:      source venv/bin/activate
 pip install -r requirements.txt
+cd ..
 ```
 
-Verify the Tectonic compilation binary:
+Verify the Tectonic binary if installed locally:
 ```bash
 # Windows:
-.\bin\tectonic.exe --version
-# Expected: tectonic 0.17.0 (or newer)
+.\backend\bin\tectonic.exe --version
 ```
 
-Launch the FastAPI application:
+### Step 3: Run Full Stack (`:8000` + `:3000`)
 ```bash
-python -m uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
-```
-
-### Step 3: Frontend Client Setup (`:3000`)
-Open a secondary terminal:
-```bash
-cd apps/web
-npm install
+# Starts FastAPI (:8000) and Next.js (:3000) together and cleanly terminates all child processes on Ctrl+C / exit
 npm run dev
+```
+
+For fast startup without loading local PyTorch/CUDA weights (using Gemini REST + deterministic fallbacks):
+```powershell
+$env:DISABLE_LOCAL_ML_MODELS="1"; npm run dev
+```
+
+Or run servers individually:
+```bash
+npm run dev:backend   # FastAPI only (:8000)
+npm run dev:web       # Next.js only (:3000)
 ```
 
 Navigate to `http://localhost:3000` in your browser. The discovery canvas is at `/app`, workspace hub at `/projects`, and the Overleaf IEEEtran LaTeX workspace at `/split-academic-workspace`.
@@ -209,72 +216,75 @@ Navigate to `http://localhost:3000` in your browser. The discovery canvas is at 
 
 ## 6. API Reference Table
 
-All API routes are served under the `/api` prefix and proxied through Next.js in development.
+All API routes are served by FastAPI (`:8000`) and proxied through Next.js (`/api/*` -> `http://127.0.0.1:8000/api/*`). Protected workspace, project, document, and chat routes require either a Firebase ID token or a signed 1-hour/24-hour guest session token from `POST /api/auth/guest`.
 
 | Method | Endpoint | Request Payload | Response Schema | Description |
 | :--- | :--- | :--- | :--- | :--- |
-| `GET` | `/api/health/parsers` | None | `{ opendataloader, mineru, latex, llm }` | Health status of ingestion engines, Tectonic compiler, and models. |
-| `GET` | `/api/projects/{pid}/manuscript` | None | `{ projectId, version, source, bib, updatedAt }` | Fetches active manuscript buffers or creates initial template. |
-| `PUT` | `/api/projects/{pid}/manuscript` | `{ source, bib, baseVersion }` | `{ projectId, version, source, bib, updatedAt }` | Saves manuscript with optimistic locking; returns `409 Conflict` on stale version. |
-| `POST` | `/api/projects/{pid}/compile` | `{ source, bib }` | `{ status, pdfUrl, sourceHash, log, diagnostics }` | Compiles `.tex` and `.bib` into PDF using Tectonic engine. |
-| `GET` | `/api/projects/{pid}/compile/pdf` | None (query: `ts`) | `application/pdf` binary stream | Serves the freshly compiled PDF document. |
-| `GET` | `/api/projects/{pid}/references` | None | `ReferenceSummary[]` | Lists all parsed literature papers, citation keys, and chunk counts. |
-| `POST` | `/api/projects/{pid}/references` | `multipart/form-data` (files) | `{ jobs: [{ id, status, stage }] }` | Ingests reference PDFs through ODL/MinerU pipeline in background. |
-| `GET` | `/api/jobs/{job_id}` | None | `{ id, status, progress, stage, result, error }` | Polls background ingestion or report generation progress. |
-| `POST` | `/api/projects/{pid}/ai/edit` | `{ instruction, selection, fullSource }` | `{ ops: EditOp[], explanation, citations, sourceHash }` | Computes structured diff patch for direct editor insertion. |
-| `POST` | `/api/projects/{pid}/ai/generate-report`| None | `{ id, status, stage }` | Initiates background 8-part grounded IMRaD manuscript generation. |
-| `POST` | `/api/projects/{pid}/ai/chat` | `{ message, currentSource, selection }` | `{ reply, citations, suggestedEdit }` | Contextual copilot dialogue with citation attribution and actions. |
+| `POST` | `/api/auth/guest` | Optional `X-Device-Id` header | `{ success, uid, token, expiresAt, remainingMinutes }` | Mints/resumes a 1h/day signed guest session (`rsg.*`) + cookie. |
+| `GET` | `/api/health/parsers` | None | `{ opendataloader, mineru, latex, llm }` | Health status of ingestion engines, Tectonic compiler, and Gemini API. |
+| `POST` | `/api/chat/query` | `{ query, sessionId, projectId, referenceIds, mode }` | `{ success, data: { text, citations, recommendations, draftManuscript } }` | Conversational memory + hybrid RAG Q&A or grounded draft synthesis. |
+| `GET` | `/api/projects/{pid}/manuscript` | None | `{ projectId, version, source, bib, updatedAt }` | Fetches active IEEEtran manuscript buffers or creates initial template. |
+| `PUT` | `/api/projects/{pid}/manuscript` | `{ source, bib, baseVersion }` | `{ projectId, version, source, bib, updatedAt }` | Saves manuscript with optimistic locking (`409 Conflict` on stale version). |
+| `POST` | `/api/projects/{pid}/compile` | `{ source, bib }` | `{ ok, pdfUrl, sourceHash, log, diagnostics, engine }` | Compiles `.tex` and `.bib` into PDF using Tectonic (Next.js/FastAPI). |
+| `GET` | `/api/projects/{pid}/compile/output.pdf` | None (query: `ts`) | `application/pdf` binary stream | Serves the compiled project PDF document. |
+| `GET` | `/api/projects/{pid}/references` | None | `ReferenceSummary[]` | Lists all parsed literature papers, citation keys, and block counts. |
+| `POST` | `/api/projects/{pid}/references` | `multipart/form-data` (`files`, `technique`) | `{ summaries, jobs }` | Ingests reference PDFs through ODL/MinerU/PyPDF pipeline in background. |
+| `POST` | `/api/projects/{pid}/references/query` | `{ question, referenceIds, topK }` | `{ answer, citations, chunks }` | Answers questions strictly from indexed project references. |
+| `GET` | `/api/jobs/{job_id}` | None | `{ id, status, progress, stage, result, error }` | Polls background ingestion, synthesis, or report generation progress. |
+| `POST` | `/api/projects/{pid}/ai/edit` | `{ instruction, selection, source }` | `{ ops, explanation, citations, sourceHash }` | Computes structured `EditOp` patch for direct editor insertion. |
+| `POST` | `/api/projects/{pid}/ai/synthesize-review` | `{ topic, instructions, referenceIds }` | `{ id, jobId, status }` | Starts background literature review synthesis across selected references. |
+| `POST` | `/api/projects/{pid}/ai/generate-report` | `{ topic, instructions, referenceIds }` | `{ id, jobId, status }` | Starts background grounded IMRaD research paper generation. |
+| `POST` | `/api/projects/{pid}/ai/chat` | `{ message, source, selection, referenceIds }` | `{ reply, citations, suggestedEdit, action, bib }` | Contextual Overleaf Copilot dialogue, synthesis/drafting, and editing. |
 
 ---
 
 ## 7. Verification & Testing
 
-### 7.1 Backend Test Suite
-The automated test suite verifies parser dispatching, manuscript version locking, Tectonic compilation, report generation layout, and AI authoring edit operations:
+### 7.1 Backend Test Suite (`pytest`)
+Run the backend test tiers from `backend/`:
 ```bash
 cd backend
-.\venv\Scripts\python.exe -m pytest tests/test_latex_workspace.py -v
+.\venv\Scripts\python.exe -m pytest tests/unit tests/security tests/performance tests/test_debug_ui_fixes.py tests/test_latex_workspace.py -v
+# Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 70 passed
 ```
 
-Expected output:
-```
-backend/tests/test_latex_workspace.py::test_parser_health_endpoint PASSED
-backend/tests/test_latex_workspace.py::test_manuscript_single_instance_and_version_locking PASSED
-backend/tests/test_latex_workspace.py::test_latex_compilation_with_tectonic PASSED
-backend/tests/test_latex_workspace.py::test_grounded_report_generation_structure PASSED
-backend/tests/test_latex_workspace.py::test_ai_direct_authoring_edit_ops PASSED
-==================== 5 passed in ~60s ====================
-```
-
-### 7.2 Frontend Static & Production Build Check
-Run TypeScript type-checking, Next.js production build, and module verification:
+### 7.2 Frontend Typecheck, Unit/E2E Suites & Playwright
 ```bash
-cd apps/web
-npx tsc --noEmit
+# TypeScript check and Next.js production build
+npm --prefix apps/web run typecheck
 npm run build
-npm run test:m1
+
+# Frontend regression & 4-tier E2E contract checks (127 checks + 295 E2E feature checks)
+node apps/web/tests/debug-ui-fixes.test.mjs
+node apps/web/scripts/run-e2e-suite.js
+npm --prefix apps/web run test:m1
+
+# Headless Chromium browser E2E suite (14 specs)
+npx playwright test
+
+# Full-stack batch runner
+npm run test:all
 ```
 
 ---
 
 ## 8. Development & Contribution Guidelines
 
-1. **Branch Naming:** Use feature prefixes (`feature/`, `fix/`, `refactor/`).
-2. **Commit Convention:** Follow the Conventional Commits specification:
-   - `feat(scope): description`
-   - `fix(scope): description`
-   - `docs(scope): description`
-   - `refactor(scope): description`
-3. **Single Manuscript Scope:** Do not add multi-manuscript features to existing projects. Projects are strictly 1:1 with working manuscripts.
-4. **Code Formatting:** Maintain ESLint rules for TypeScript and PEP 8 standards for Python backend code.
+1. **Branch Naming:** Use feature prefixes (`feat/`, `fix/`, `refactor/`).
+2. **Commit Convention:** Follow Conventional Commits (`feat(scope): ...`, `fix(scope): ...`, `docs(scope): ...`, `refactor(scope): ...`, `test: ...`).
+3. **Single Manuscript Scope:** Do not add multi-manuscript features to existing projects. Projects remain 1:1 with working manuscripts, while logical `"default"` and `"manuscript"` IDs are isolated per authenticated/guest `uid`.
+4. **Code Formatting:** Maintain Next.js ESLint rules for TypeScript and PEP 8 standards for Python backend code.
 
 ---
 
 ## 9. Documentation Index
 
+* **[One-Page Project Write-Up](docs/PROJECT_WRITEUP.md)**
 * **[System Architecture](docs/ARCHITECTURE.md)**
 * **[API Reference](docs/API.md)**
 * **[Security Threat Model](docs/SECURITY.md)**
 * **[Testing Strategy](docs/TESTING.md)**
 * **[Development Setup](docs/DEVELOPMENT.md)**
+* **[Design Context](DESIGN.md)**
+* **[Changelog](CHANGELOG.md)**
 

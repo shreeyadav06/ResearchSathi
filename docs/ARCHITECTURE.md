@@ -2,8 +2,8 @@
   
   # ResearchSathi — System Architecture & Engineering Specification
 
-**Platform:** ResearchSathi — Autonomous Multilingual Academic Research, Scholarly Paper Scraper, NLI Citation Verification & Manuscript Authoring Platform
-**Runtime Stack:** React 18.3 + TypeScript 5.7 + Vite 6.1 (`:5173`) | FastAPI + Python 3.12 (`:8000`) | PyTorch CUDA FP16 | SQLite 3 Binary Vector Store
+**Platform:** ResearchSathi — Autonomous Multilingual Academic Research, Scholarly Paper Scraper, NLI Citation Verification & IEEEtran LaTeX Authoring Platform
+**Runtime Stack:** Next.js 15 + React 19 + TypeScript 5.7 (`:3000`) | FastAPI + Python 3.12 (`:8000`) | Google Gemini REST + Optional PyTorch CUDA FP16 | SQLite 3 WAL & Binary Vector Store
 
 ---
 
@@ -13,11 +13,11 @@
 
 ```mermaid
 flowchart TD
-    subgraph ClientTier ["1. Client Workspace & Block Editor (:5173)"]
-        TipTapEditor["Academic TipTap Block Editor<br/>(KaTeX Math, CitationNode, FigureNode)"]
-        PDFViewer["Multi-Tab PDF.js Viewport<br/>(pdfjs-dist 4.10, Isolated Page State)"]
-        WorkspaceStore["Zustand Workspace Store<br/>(openTabs State, 60fps Split Ratio Slider)"]
-        AssistantDock["Assistant Discussion Dock<br/>(Dual Mode: Grounded Q&A / Authoring)"]
+    subgraph ClientTier ["1. Client Discovery & Authoring Workspaces (:3000)"]
+        DiscoveryCanvas["Discovery Canvas & Cytoscape Graph<br/>(CandidateListColumn, CytoscapeGraph, ChatbotDrawer)"]
+        OverleafIDE["Overleaf IEEEtran Studio<br/>(OverleafEditor CodeMirror 6 + FileTree)"]
+        PDFViewer["HiDPI PDF.js Preview<br/>(pdfjs-dist 6.5.438, Selectable TextLayer)"]
+        ManuscriptStore["Zustand Manuscript Store<br/>(manuscriptStore.ts, ResizeHandle Split)"]
     end
 
     subgraph GatewayTier ["2. API Gateway & PDF Ingestion (:8000)"]
@@ -40,13 +40,14 @@ flowchart TD
         CrossrefService["Scholarly Verifier<br/>(Live Crossref REST API + Offline Registry)"]
     end
 
-    TipTapEditor --> WorkspaceStore
-    PDFViewer --> WorkspaceStore
-    WorkspaceStore --> AssistantDock
+    DiscoveryCanvas --> ManuscriptStore
+    OverleafIDE --> ManuscriptStore
+    PDFViewer --> ManuscriptStore
 
-    TipTapEditor -->|Sync Draft| DraftSyncService
+    OverleafIDE -->|Sync Draft| DraftSyncService
     PDFViewer -->|Upload PDF| PDFParser
-    AssistantDock -->|Query / Chat| FastAPIGateway
+    OverleafIDE -->|Query / Chat| FastAPIGateway
+    DiscoveryCanvas -->|Query / Chat| FastAPIGateway
 
     DraftSyncService --> FastAPIGateway
     PDFParser --> FastAPIGateway
@@ -66,8 +67,8 @@ flowchart TD
 
 | Tier / Zone | Visual Color | Primary Modules | Architectural Responsibility |
 | :--- | :--- | :--- | :--- |
-| **Tier 1: Client Presentation & Workspace** | Royal Blue (`#1e3a8a`) | `AcademicTipTapEditor.tsx`, `TabbedPdfViewer.tsx`, `NewTabModal.tsx`, `workspaceStore.ts`, `DocumentMatrix.tsx` | Split-screen ProseMirror block authoring, one-click **"AI Write Paper"** synthesis, concurrent multi-paper PDF tabs (`pdfjs-dist`), integrated paper scraper UI, 60fps Zustand state isolation, and inline citation badging. |
-| **Tier 2: Orchestration & API Gateway** | Emerald (`#065f46`) | `concurrently`, Vite Proxy, `backend/app/main.py` | Parallel dev server orchestration, `/api/*` HTTP proxy, CORS enforcement, Pydantic v2 contract validation across 21 endpoints, and automatic GPU/CPU fallback routing. |
+| **Tier 1: Client Presentation & Workspace** | Terracotta (`#C4452D`) & Cream (`#EEE4D1`) | `OverleafWorkspace.tsx`, `OverleafEditor.tsx`, `OverleafPreview.tsx`, `OverleafCopilot.tsx`, `CytoscapeGraph.tsx`, `ChatbotDrawer.tsx`, `manuscriptStore.ts`, `Mascot.tsx` | Next.js 15 App Router pages (`/`, `/app`, `/projects`, `/split-academic-workspace`), CodeMirror 6 LaTeX editing, HiDPI PDF.js 6.5 preview + `TextLayer`, Cytoscape citation graphs, Gemini AI copilots with persisted history, and strict Neo-Brutalist UI. |
+| **Tier 2: Orchestration & API Gateway** | Ink (`#141413`) | `dev.js`, Next.js `/api/*` proxy, `backend/app/main.py`, `backend/app/auth.py` | Root `npm run dev` orchestrator (`dev.js`), `/api/*` HTTP proxy, Firebase JWT + 1h/24h guest quota verification (`require_workspace_user`), per-user `default`/`manuscript` isolation, and CORS/CSP enforcement. |
 | **Tier 3: Applied NLP, Authoring, Scraper & RAG Engines** | Deep Violet (`#4c1d95`) | `pdf_parser.py`, `classifier.py`, `translator.py`, `retriever.py`, `generator.py`, `scraper_service.py`, `backend/scrap/`, `conversation_memory.py`, `verifier.py`, `web_verifier.py`, `paper_exporter.py` | Deterministic PDF layout/table/figure extraction, XLM-RoBERTa 6-class IMRaD section categorization, academic paper scraping (arXiv, Semantic Scholar, Google Scholar), math-preserving translation, multi-reference research paper synthesis, hybrid dense/BM25 RAG, dual-vector conversational recall, DeBERTa-v3 NLI verification, and `.docx`/`.tex`/`.md` synthesis. |
 | **Tier 4: Persistence, Compute & Registries** | Amber (`#7c2d12`) | `database.py` (`researchsathi.db`), CUDA FP16 Models, Crossref / arXiv / Semantic Scholar APIs | SQLite relational & 384-d `float32` BLOB vector storage, local GPU checkpoint execution (`Qwen2.5`, `MiniLM`, `DeBERTa`, `XLM-R`), and online/offline scholarly resolution. |
 
@@ -77,8 +78,8 @@ flowchart TD
 
 | Subsystem | Technology Choice | Engineering Justification |
 | :--- | :--- | :--- |
-| **Multi-Paper State Management** | **Zustand 5.0 (`useWorkspaceStore`)** | Prevents cross-component React Context re-render cascades when dragging the split-screen divider (`editorPanelRatio`, clamped 20%–80%) or scrolling independent PDF viewports (`openTabs: PaperTabState[]`). |
-| **Scholarly Block Editor** | **TipTap 3.32 / ProseMirror + KaTeX 0.19** | Schema-enforced rich text editing supporting custom atomic nodes (`CitationNode.ts` for `@[Author Year]` pills with NLI status badges, `FigureNode.ts` for captioned figures, and structured tables). |
+| **Workspace & Manuscript State** | **Zustand 5.0 (`manuscriptStore.ts`) + React Context (`WorkspaceContext.tsx`)** | Separates IEEEtran editor/compile/undo history from Firestore & localStorage collections/reading lists without cross-pane re-render cascades. |
+| **LaTeX IDE & HiDPI PDF Preview** | **CodeMirror 6 + `pdfjs-dist` (`^6.5.438`)** | Syntax-highlighted `.tex`/`.bib` editing paired with crisp HiDPI canvas scaling (`outputScale <= 2.5`) and selectable `TextLayer` backed by local `/pdf.worker.min.mjs`. |
 | **PDF Ingestion & Sanitization** | **`pypdf` 4.0 Layout Mode + NFKC Sanitizer** | Executes 100% on CPU in `<150ms` per manuscript. Strips corrupted PDF object streams (`%PDF-`, `<<...>>`), normalizes ligatures via Unicode `NFKC`, reconstructs multi-column tables into Markdown, and extracts embedded figures as Base64 PNG/JPEG data URIs. |
 | **Academic Paper Scraping Bot** | **`backend/scrap/` + `AcademicScraperService`** | Queries arXiv Atom XML API, Semantic Scholar Graph API, and Google Scholar concurrently, deduplicates titles, downloads open-access PDFs via `httpx`, translates non-English passages, and indexes papers into the workspace. |
 | **Hybrid Document Retrieval** | **`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`** | Pure dense retrieval misses exact mathematical variables, chemical identifiers, or acronym matches; pure BM25 fails on cross-lingual queries. Weighted linear fusion ($\alpha = 0.65$) achieves high recall across 50+ languages and exact technical tokens. |
@@ -95,66 +96,39 @@ flowchart TD
 ResearchSathi/
 ├── .env.example                        # Environment variable template (ports, model IDs, DB path)
 
-├── package.json                        # Root orchestrator scripts (concurrently dev, build, test)
-
-├── dev.js                              # Node.js cross-platform process supervisor
-
+├── package.json                        # Root orchestrator scripts (dev.js -> npm run dev, build, test)
+├── dev.js                              # Cross-platform backend (:8000) + Next.js (:3000) process supervisor
+├── DESIGN.md                           # Unified Neo-Brutalist + Companion Panda design context
 ├── docs/
+│   ├── PROJECT_WRITEUP.md              # Single-page formal academic project write-up
 │   ├── ARCHITECTURE.md                 # Visual system architecture & subsystem specifications
-
-│   └── API.md                          # Complete REST API contract reference
-
+│   ├── API.md                          # Complete REST API contract reference
+│   ├── SECURITY.md                     # OWASP Top 10:2025 & GenAI threat model
+│   ├── TESTING.md                      # Multi-tier test hierarchy & verification commands
+│   └── DEVELOPMENT.md                  # Local environment setup & execution modes
+├── e2e/                                # Playwright Chromium E2E test specifications
 ├── backend/
 │   ├── requirements.txt                # Python dependencies (FastAPI, PyTorch, Transformers, pypdf)
-
-│   ├── run_backend.ps1                 # PowerShell launcher with CUDA/venv resolution
-
+│   ├── run_backend.ps1                 # PowerShell launcher with venv/uvicorn resolution
 │   ├── data/
-│   │   ├── researchsathi.db            # SQLite 3 database (sessions, messages, conversation_vectors)
-
-│   │   └── papers/                     # Local reference PDF drop-folder for /api/papers/sync
-
+│   │   ├── researchsathi.db            # SQLite 3 WAL DB (sessions, messages, conversation_vectors, papers, guest_quotas)
+│   │   ├── papers/                     # Local reference PDF drop-folder for /api/papers/sync
+│   │   └── projects/                   # Per-workspace isolated manuscripts, owner.json, and ingested PDFs
 │   ├── scrap/                          # Integrated Academic Paper Scraping Bot & Agent Tools
-
-│   │   ├── scraper/
-│   │   │   ├── arxiv.py                # arXiv Atom XML API client
-
-│   │   │   ├── semantic_scholar.py     # Semantic Scholar Graph v1 REST client
-
-│   │   │   ├── google_scholar.py       # Google Scholar HTML scraper with rate-limit backoff
-
-│   │   │   ├── downloader.py           # Sanitized PDF stream downloader
-
-│   │   │   ├── exporter.py             # CSV & JSON scraper result exporter
-
-│   │   │   └── models.py               # ResearchPaper dataclass
-
-│   │   ├── agent/
-│   │   │   ├── client.py               # OpenAI-compatible local LLM HTTP client
-
-│   │   │   ├── orchestrator.py         # Autonomous ReAct tool-calling agent loop
-
-│   │   │   └── tools.py                # 6-tool scholarly search & PDF reading registry
-
-│   │   └── test_agent.py               # Unit test suite for scraper tools & JSON parser
-
+│   │   ├── scraper/                    # arXiv, Semantic Scholar, Google Scholar, downloader, exporter
+│   │   └── agent/                      # OpenAI-compatible client, orchestrator & tools
 │   ├── app/
 │   │   ├── main.py                     # FastAPI application orchestrator & security middleware
-│   │   ├── core/                       # Core system configuration, cache, and domain exceptions
-│   │   │   ├── config.py               # Centralized pydantic-settings validated configuration
-│   │   │   ├── exceptions.py           # Typed domain exception hierarchy & RFC 7807 error envelopes
-│   │   │   └── cache.py                # Deterministic SHA-256 AST & embedding disk/LRU cache
+│   │   ├── auth.py                     # Firebase ID token & HMAC guest token verification
+│   │   ├── gemini_client.py            # Token-optimized Google Gemini REST client & SHA-256 cache
+│   │   ├── ai_author.py                # Grounded Copilot chat, natural edits, synthesis & Diff ops
+│   │   ├── latex_compiler.py           # Tectonic LaTeX engine wrapper, BibTeX injector & fallback
+│   │   ├── core/                       # config.py, exceptions.py, cache.py
 │   │   ├── schemas.py                  # Pydantic v2 data contracts & input boundary validation
 │   │   ├── state.py                    # Shared in-memory corpus & service singletons registry
 │   │   ├── security_utils.py           # SSRF defense, path traversal guard & bounded upload reader
-│   │   ├── routers/                    # Modular domain API routers
-│   │   │   ├── health.py               # Health probes, diagnostics, and auth status
-│   │   │   ├── documents.py            # Paper upload, corpus sync, and matrix endpoints
-│   │   │   ├── chat.py                 # Chat sessions, conversational memory, and grounded Q&A
-│   │   │   ├── authoring.py            # Section drafting, paper generation, and multi-format export
-│   │   │   ├── verification.py         # DeBERTa NLI claim verification & Crossref DOI validation
-│   │   │   ├── workspace.py            # Single-manuscript LaTeX editor, Tectonic compiler & AI edit
-│   │   │   └── scraper.py              # arXiv, Semantic Scholar & Google Scholar search/ingest
+│   │   ├── ingestion/                  # OpenDataLoader-PDF adapter & per-project workspace storage
+│   │   ├── routers/                    # health, documents, chat, authoring, verification, workspace, scraper
 │   │   ├── pdf_parser.py               # CPU-safe layout PDF parser, table & figure extractor
 │   │   ├── paper_ingestion.py          # Batch directory scanner, multilingual translation & indexer
 │   │   ├── scraper_service.py          # FastAPI bridge for multi-source paper scraping & ingestion
@@ -162,45 +136,32 @@ ResearchSathi/
 │   │   ├── translator.py               # Math-preserving multilingual translation engine
 │   │   ├── retriever.py                # Hybrid 384-d MiniLM dense + BM25Okapi sparse retriever
 │   │   ├── conversation_memory.py      # Sliding-window + semantic vector recall manager
-│   │   ├── database.py                 # SQLite 3 CRUD & binary float32 vector cosine search
-│   │   ├── generator.py                # Qwen2.5-1.5B-Instruct FP16 paper authoring & Q&A synthesis
+│   │   ├── database.py                 # SQLite 3 CRUD, guest quotas & binary vector cosine search
+│   │   ├── generator.py                # Grounded research paper & PRISMA synthesis orchestrator
 │   │   ├── verifier.py                 # DeBERTa-v3 NLI premise-hypothesis claim verifier
 │   │   ├── intent_classifier.py        # SciCite citation intent classifier (Background/Method/Result)
 │   │   ├── web_verifier.py             # Crossref REST API DOI validator & IEEE/APA7/ACM formatter
 │   │   └── paper_exporter.py           # DOCX, LaTeX (.tex/.zip) & Markdown (.md/.zip) compiler
-
-│   └── tests/
-│       ├── test_pdf_parser.py          # Unit tests for NFKC sanitization, tables & section parsing
-
-│       ├── test_upload_endpoint.py     # Multipart PDF upload & indexing verification
-
-│       └── test_pipeline_e2e.py        # End-to-end RAG, multilingual authoring, scraper & export tests
-
-└── frontend/
-    ├── package.json                    # React 18, TipTap, PDF.js, KaTeX, Zustand dependencies
-    ├── vite.config.ts                  # Vite bundler & /api -> http://localhost:8000 proxy config
+│   └── tests/                          # Unit, security, performance, workspace & pipeline pytest suites
+└── apps/web/
+    ├── package.json                    # Next.js 15, React 19, CodeMirror 6, pdfjs-dist 6.5, Zustand
+    ├── next.config.mjs                 # Security headers, CSP & /api -> http://127.0.0.1:8000 proxy
+    ├── public/                         # Synced pdf.worker.min.mjs, favicon.svg, icons/, assets/mascot/
     └── src/
-        ├── App.tsx                     # Root application provider & view router
-        ├── context/
-        │   └── ResearchContext.tsx     # Session, chat history & active document controller
-        ├── store/
-        │   └── workspaceStore.ts       # Zustand multi-paper tab state & draft citation registry
-        ├── services/
-        │   ├── api.ts                  # Typed HTTP client for all FastAPI endpoints
-        │   └── pdfExtractor.ts         # Client-side PDF.js viewport & text selection helpers
-        ├── utils/
-        │   └── documentSanitizer.ts    # Frontend NFKC & control-character sanitization guard
+        ├── app/                        # App Router pages (/, /app, /projects, /split-academic-workspace, /login, /pricing)
+        ├── context/WorkspaceContext.tsx# Discovery canvas collections, reading lists & workspace sync
+        ├── store/manuscriptStore.ts    # Zustand IEEEtran buffer, undo/redo, patches & compile status
+        ├── services/projectApi.ts      # Typed FastAPI workspace client & automatic guest auth refresh
+        ├── lib/                        # auth.ts, firebase.ts, firestoreWorkspaces.ts, apiAdapter.ts
+        ├── utils/                      # latexSync.ts, slashCommands.ts, referenceOrder.ts
         └── components/
-            ├── common/                 # NewTabModal.tsx, ReferencePaperUploadZone.tsx
-            ├── layout/                 # AppShell.tsx, TopBar.tsx, Sidebar.tsx, SidebarModals.tsx
-            ├── workspace/              # SplitWorkspace.tsx (resizable editor + PDF panes)
-            ├── editor/                 # AcademicTipTapEditor.tsx, CitationNode.ts, FigureNode.ts
-            ├── pdf/                    # TabbedPdfViewer.tsx (multi-tab PDF reader & jump-to-page)
-            ├── assistant/              # AssistantPanel.tsx, ChatInputDock.tsx, DiscussionFeed.tsx
-            ├── matrix/                 # DocumentMatrix.tsx (cross-paper synthesis table)
-            └── views/                  # CorpusSearch, ModelBenchmark, PrismaTasksView, SmartSummary
-
-```
+            ├── overleaf/               # OverleafWorkspace, OverleafEditor, OverleafPreview, OverleafCopilot, OverleafFileTree
+            ├── assistant/              # ChatbotDrawer.tsx (Discovery Canvas grounded Q&A drawer)
+            ├── candidates/             # CandidateListColumn.tsx & seed selection bar
+            ├── graph/                  # CytoscapeGraph.tsx (citation network & timeline with minimize/expand)
+            ├── mascot/                 # Mascot.tsx, FloatingMascotWidget.tsx, mascotEvents.ts
+            ├── common/                 # DotGrid.tsx, FormattedMarkdown.tsx, PandaMascot.tsx, SlashCommandMenu.tsx
+            └── layout/                 # Navbar.tsx, IconRail.tsx, HorizontalCanvas.tsx, ResizeHandle.tsx
 
 ---
 
@@ -210,18 +171,17 @@ ResearchSathi/
 
 ResearchSathi supports simultaneous analysis and side-by-side comparison of multiple academic papers without state collision:
 
-1. **Per-Tab Viewport Isolation (`frontend/src/store/workspaceStore.ts`)**:
-   - `useWorkspaceStore` maintains `openTabs: PaperTabState[]` and `activeTabId: string | null`.
-   - Each `PaperTabState` encapsulates its own `documentId`, `title`, `authors`, `year`, `doi`, `totalPages`, `sections`, `currentPage`, `zoomLevel` (default `100%`), and `scrollPosition`.
-   - When a researcher clicks an inline citation badge in the editor or chat feed, `jumpToCitation(citation)` checks if `citation.paperId` is already open in `openTabs`, automatically opens a new tab if absent, switches `activeTabId`, and updates `currentPage` to `citation.targetPage`.
+1. **Per-Workspace Isolation (`apps/web/src/store/manuscriptStore.ts`)**:
+   - `useManuscriptStore` tracks active `projectId`, `source`, `bib`, undo/redo stacks (`sourcePast`/`sourceFuture`), pending/applied `EditOp` patches, and `references: ReferenceSummary[]`.
+   - When selecting a reference PDF in `OverleafFileTree.tsx`, `OverleafPreview.tsx` switches smoothly to render the reference PDF via `pdfjs-dist@6.5.438` with HiDPI scaling and selectable `TextLayer`.
 2. **CPU-Safe Layout PDF Ingestion (`backend/app/pdf_parser.py`)**:
    - `extract_metadata_and_text(pdf_bytes, filename)` parses uploaded PDFs (`POST /api/documents/upload`) or local folder PDFs (`POST /api/papers/sync`) in `<150ms` without requiring GPU memory.
    - **Sanitization (`clean_scholarly_text`)**: Applies `unicodedata.normalize('NFKC', text)`, strips binary stream artifacts (`%PDF-`, `obj <<...>>`, `endstream`), repairs hyphenated line breaks (`r'(\b[A-Za-z]+)-\s*\n\s*([A-Za-z]+\b)'`), and removes unprintable control characters.
    - **Layout Table Reconstruction (`extract_tables_from_layout`)**: Detects multi-column tabular alignments (2–6 columns separated by `2+` spaces or tabs), normalizes row cells, stores structured table objects (`id`, `title`, `headers`, `rows`), and injects GFM Markdown tables directly into the section stream.
    - **Embedded Figure Extraction**: Iterates `page.images`, normalizes image MIME types (`jpeg`, `png`, `webp`), and encodes figures as `data:image/{ext};base64,...` URIs mapped by page number (`pageImages`).
    - **Section Boundary Detection**: Matches numbered and canonical academic headings (`ABSTRACT`, `INTRODUCTION`, `METHODOLOGY`, `EXPERIMENTS`, `RESULTS`, `DISCUSSION`, `REFERENCES`) via `SECTION_HEADER_PATTERN` and optionally refines labels through `SectionClassifier` (`xlm-roberta-base`).
-3. **Live Authoring Draft Synchronization (`POST /api/draft/sync`)**:
-   - As the author writes in `AcademicTipTapEditor.tsx`, the manuscript draft is synchronized into `PAPER_DATABASE["doc-draft"]` and re-indexed in `SemanticRetriever`, allowing the assistant to quote and cross-examine the user's live draft alongside uploaded reference PDFs.
+3. **Live Authoring Draft Synchronization (`POST /api/draft/sync` & `PUT /api/projects/{pid}/manuscript`)**:
+   - Edits in `OverleafEditor.tsx` (CodeMirror 6) sync to per-project disk storage (`main.tex` + `refs.bib`) with optimistic locking (`409 Conflict`), while Copilot chat persists across tab switches.
 
 ---
 
@@ -339,8 +299,8 @@ When a researcher uploads or scrapes multiple reference papers across different 
      - `4. Comparative Empirical Analysis` (including a Markdown comparison table across all reference papers)
      - `5. Discussion & Conclusion`
      - `6. References` (complete formatted bibliography with authors, title, language tag, year, and DOI)
-3. **Live Editor & Citation Shelf Population**:
-   - Synchronizes the generated manuscript into `PAPER_DATABASE["doc-draft"]` and dispatches `'authoring-manuscript-generated'` in the frontend so `AcademicTipTapEditor.tsx` populates the Title, Abstract, body paragraphs, and Verified Claims shelf in a single click.
+3. **Live Editor & Citation Shelf Integration**:
+   - Synchronizes generated LaTeX drafts and `refs.bib` citations directly into the Overleaf Copilot panel and CodeMirror editor (`replace_document` / `upsert_section` diff patches) without overwriting `main.tex` prior to explicit user confirmation.
 
 ---
 
@@ -498,7 +458,7 @@ ResearchSathi decouples literature review generation from manuscript mutation, g
 sequenceDiagram
     autonumber
     actor User as Researcher
-    participant UI as Overleaf Workspace (Vite :5173)
+    participant UI as Overleaf Studio (Next.js :3000)
     participant API as FastAPI Gateway (:8000)
     participant Synth as Grounded Synthesis Engine
     participant Vector as Vector & Bib Store
@@ -529,6 +489,6 @@ sequenceDiagram
 ```
 
 #### Academic Typesetting Standard Enforced:
-- **Two-Column Continuous Layout**: The engine renders manuscripts via `\documentclass[10pt,twocolumn,a4paper]{article}` with `mathptmx` Times typography and `geometry` margins ($0.75\text{ in}$, column separation $0.25\text{ in}$).
-- **Page 1 Continuous Scholarly Flow**: The Title, Authors, Abstract, and Section 1 (Introduction) begin immediately on Page 1 using the standard `\twocolumn[{\begin{@twocolumnfalse}\maketitle\begin{abstract}...\end{abstract}\vspace{1em}\end{@twocolumnfalse}}]` construct, eliminating wasteful blank cover pages, table of contents, and list of figures.
-- **Strict Anti-Hallucination Citation Binding**: All emitted `\cite{...}` tags are validated against the real keys present in `refs.bib`. If 0 reference papers are uploaded, citation emission is strictly prohibited and the user is guided to upload PDFs. Undefined citations are surfaced directly as actionable compiler diagnostics rather than silent `[?]` placeholders.
+- **IEEEtran Two-Column Conference Layout**: Default templates and generated manuscripts use `\documentclass[conference]{IEEEtran}` with `cite`, `amsmath`, `graphicx`, `booktabs`, and `\bibliographystyle{IEEEtran}` referencing `refs.bib` (automatically injected during compilation if missing).
+- **Page 1 Continuous Scholarly Flow**: Title, `\IEEEauthorblockN` / `\IEEEauthorblockA` header blocks, `abstract`, `IEEEkeywords`, and `\section{Introduction}` begin immediately on Page 1.
+- **Strict Anti-Hallucination Citation Binding**: All emitted `\cite{...}` tags are validated against real keys in `refs.bib`. If zero references are indexed, citation fabrication is suppressed and compiler diagnostics surface undefined keys cleanly.

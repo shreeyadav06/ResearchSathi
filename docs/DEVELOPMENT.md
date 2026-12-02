@@ -8,25 +8,22 @@ This document details local full-stack setup, GPU vs. CPU execution modes, SQLit
 
 ### 1.1 System Requirements
 
-- **Node.js**: `v18.0.0+` (recommended `v20+`) and `npm v9+`
+- **Node.js**: `v20.0.0+` and `npm v10+`
 - **Python**: `v3.12+`
 - **Operating Systems**: Windows 10/11 (PowerShell 5.1/7+), Linux, macOS
-- **GPU Acceleration (Optional)**: NVIDIA GPU with CUDA `12.1+` and at least `6 GB VRAM` (e.g., GeForce RTX 4050) for local FP16 inference of `Qwen/Qwen2.5-1.5B-Instruct`, `paraphrase-multilingual-MiniLM-L12-v2`, `nli-deberta-v3-base`, and `xlm-roberta-base`.
+- **Gemini API & Optional GPU Acceleration**: Set `GEMINI_API_KEY` in `.env` (or `backend/.env`) for cloud synthesis (`gemini-flash-lite-latest`), plus an optional NVIDIA GPU with CUDA `12.1+` (>= `6 GB VRAM`) for local FP16/NF4 models when `DISABLE_LOCAL_ML_MODELS=0`.
 
 ### 1.2 Step-by-Step Workspace Initialization
 
 ```powershell
 
-# 1. Install root process orchestrator (concurrently)
-
+# 1. Install root dependencies (dev.js orchestrator + Playwright)
 npm install
 
-# 2. Install frontend dependencies (React 18, TipTap, PDF.js, Zustand, KaTeX)
-
-npm --prefix frontend install
+# 2. Install Next.js 15 web client dependencies (and sync /pdf.worker.min.mjs via postinstall)
+npm --prefix apps/web install
 
 # 3. Create & populate Python virtual environment inside backend/venv
-
 cd backend
 python -m venv venv
 .\venv\Scripts\Activate.ps1
@@ -34,40 +31,45 @@ pip install --upgrade pip
 pip install -r requirements.txt
 cd ..
 
-# 4. Initialize .env from template
-
+# 4. Initialize .env from template (and configure GEMINI_API_KEY)
 Copy-Item .env.example .env
 
 ```
 
 ---
 
-## 2. Execution Modes: CUDA GPU vs. Deterministic CPU Mode
+## 2. Execution Modes & Process Supervision (`dev.js`)
 
-ResearchSathi is architected to run seamlessly on both GPU workstations and lightweight CPU/iGPU laptops:
-
-### Mode A: Full Neural GPU Mode (`ENABLE_HEAVY_MODELS=1`)
-
-When `torch.cuda.is_available()` is `True` or `ENABLE_HEAVY_MODELS=1` is set in `.env`:
-- `SectionClassifier` loads `./saved_classifier` or `xlm-roberta-base` in FP16.
-- `SemanticRetriever` loads `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-d) onto `cuda` alongside `BM25Okapi`.
-- `LiteratureAssistant` loads `Qwen/Qwen2.5-1.5B-Instruct` in FP16 for grounded Q&A and PRISMA synthesis.
-- `ClaimVerifier` loads `cross-encoder/nli-deberta-v3-base` in FP16 for premise-hypothesis entailment scoring.
-- `CitationIntentClassifier` loads SciCite intent classification weights.
-
-### Mode B: Fast CPU / Lightweight Mode (`ENABLE_HEAVY_MODELS=0`)
-
-When developing UI components, PDF layout parsing, or manuscript export on a machine without CUDA:
+Root `npm run dev` runs `node dev.js`, which launches the FastAPI backend (`:8000`) and Next.js Turbopack dev server (`:3000`) together and terminates all child processes synchronously on `Ctrl+C`, `SIGINT`, `SIGTERM`, `SIGBREAK`, or child exit:
 
 ```powershell
-$env:ENABLE_HEAVY_MODELS="0"
+# Launch both FastAPI (:8000) and Next.js (:3000)
 npm run dev
 
+# FastAPI-only or Next.js-only development
+npm run dev:backend
+npm run dev:web
 ```
 
-- The server starts in `<1.5 seconds`.
-- PDF upload (`POST /api/documents/upload`), table/figure extraction (`pdf_parser.py`), SQLite session/message persistence (`database.py`), Crossref DOI verification (`web_verifier.py`), and `.docx`/`.tex`/`.md` exports (`paper_exporter.py`) run with 100% fidelity on CPU.
-- AI endpoints (`/api/chat/query`, `/api/verify/claim`, `/api/classify/intent`) use deterministic evidence-grounded fallbacks.
+### Mode A: Full Local ML + Gemini Mode (`DISABLE_LOCAL_ML_MODELS=0`)
+
+When `DISABLE_LOCAL_ML_MODELS` is unset or `0` and CUDA is available:
+- `SectionClassifier` loads `./saved_classifier` or `xlm-roberta-base` in FP16.
+- `SemanticRetriever` loads `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-d) alongside `BM25Okapi`.
+- `ClaimVerifier` loads `cross-encoder/nli-deberta-v3-base` in FP16.
+- `CitationIntentClassifier` loads SciCite intent weights, while `GeminiAssistant` handles generative Q&A, literature synthesis, and LaTeX drafting.
+
+### Mode B: Lightweight Gemini / CPU Mode (`DISABLE_LOCAL_ML_MODELS=1`)
+
+When developing UI components, LaTeX workflows, or running CI without local PyTorch/HuggingFace downloads:
+
+```powershell
+$env:DISABLE_LOCAL_ML_MODELS="1"
+npm run dev
+```
+
+- FastAPI boots without loading multi-hundred-MB local transformer checkpoints.
+- Gemini REST (`backend/app/gemini_client.py`), OpenDataLoader/PyPDF parsing, Tectonic LaTeX compilation, SQLite persistence, and Crossref verification remain active.
 
 ---
 
@@ -141,18 +143,23 @@ Each NLP module in `backend/app/` includes an executable `__main__` verification
 
 ```
 
-### 4.3 Frontend Type-Checking & Production Bundle Verification
+### 4.3 Frontend Type-Checking, Production Bundle & Playwright Verification
 
 ```bash
+# TypeScript strict check
+npm --prefix apps/web run typecheck
 
-# Run TypeScript 5.7 strict compiler check and Vite 6 production build
+# Next.js 15 production build & Module 1 bundle verification
+npm run build
+npm --prefix apps/web run test:m1
 
-npm --prefix frontend run build
+# Frontend UI regression & 4-tier E2E suite
+node apps/web/tests/debug-ui-fixes.test.mjs
+node apps/web/scripts/run-e2e-suite.js
 
-# Run full workspace test script (Backend tests + Frontend build check)
-
-npm test
-
+# Chromium E2E tests and full-stack runner
+npx playwright test
+npm run test:all
 ```
 
 ---
@@ -160,14 +167,10 @@ npm test
 ## 5. Code Formatting & Linting Standards
 
 ```powershell
-
-# Python syntax and formatting checks (Ruff / Flake8)
-
+# Python linting/formatting checks (Ruff, when installed)
 .\backend\venv\Scripts\python.exe -m ruff check backend/app backend/tests
-.\backend\venv\Scripts\python.exe -m ruff format --check backend/app backend/tests
 
-# TypeScript strict type checking without emitting files
-
-npx --prefix frontend tsc --noEmit
-
+# TypeScript strict check & Next.js ESLint
+npm --prefix apps/web run typecheck
+npm --prefix apps/web run lint
 ```

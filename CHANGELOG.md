@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.3.0] - 2026-12-02
+
+### Added
+- **Google Gemini REST Client (`backend/app/gemini_client.py`):** Integrated `gemini-flash-lite-latest` with fallback chains, SHA-256 response caching, minimal thinking tokens, and clean `NO_GEMINI_API_MESSAGE` reporting when unconfigured.
+- **Companion Panda Mascot (`apps/web/src/components/mascot/`):** Added 8 Concept B SVG states (`< 8 KB` each), PNG icon exports (`32`, `180`, `512` px), `<Mascot />`, `mascotEvents.ts`, and a draggable, viewport-clamped `<FloatingMascotWidget />` with face-only minimized mode.
+- **React Bits DotGrid & Cytoscape Canvas Controls:** Integrated global subtle `DotGrid` backdrop (`apps/web/src/components/common/DotGrid.tsx`), structural Cytoscape graph keying to eliminate card-click reloads, and minimize/expand controls yielding balanced 50/50 split columns.
+- **One-Page Academic Project Write-Up:** Added `docs/PROJECT_WRITEUP.md` covering problem statement, objectives, methodology, and verified results.
+
+### Changed
+- **Unified Neo-Brutalism UI:** Standardized the entire Next.js App Router frontend on `#D9C9A5`, `#EEE4D1`, `#FFFFFF`, `#141413`, and `#C4452D` with dark hover inversions (`.nb-btn`, `.nb-icon-btn`), removing `ThemeProvider`, `ThemeSwitcher`, `minimalist`, and `dark-glass`.
+- **Overleaf IEEEtran IDE, Copilot & HiDPI PDF Preview:** Enforced `\documentclass[conference]{IEEEtran}` default templates, persistent Copilot chat across tab switches, natural-language editing across prior summaries/drafts, auto-injected `refs.bib` compilation, and synced `pdfjs-dist@6.5.438` (`/pdf.worker.min.mjs`) with HiDPI scaling and selectable `TextLayer`.
+- **Process Orchestration (`dev.js`, `package.json`):** Wired root `npm run dev` to start both FastAPI (`:8000`) and Next.js (`:3000`) with synchronous Windows `taskkill /PID /T /F` and POSIX process-group shutdown handlers.
+
+### Fixed
+- **Workspace Isolation & Auth Error Reporting:** Namespaced both `"default"` and `"manuscript"` logical workspaces per authenticated/guest `uid`, added automatic `403` stale-workspace recovery, forwarded actual FastAPI error statuses through `/api/chat/query`, added one-shot `401` token refresh retry in `ChatbotDrawer.tsx`, and enforced clean `owner.json` isolation across custom workspaces.
+
+---
+
 ## [1.2.0] - 2026-11-16
 
 ### Added

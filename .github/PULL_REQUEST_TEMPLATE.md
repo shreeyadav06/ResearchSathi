@@ -8,7 +8,7 @@ Fixes # (issue)
 
 ## Type of Change
 
-- [ ] `feat`: New feature (NLP microservice, FastAPI endpoint, or React/TipTap workspace capability)
+- [ ] `feat`: New feature (NLP microservice, FastAPI endpoint, or Next.js / CodeMirror workspace capability)
 - [ ] `fix`: Bug fix (PDF layout parser, translation masking, NLI verification, or UI state)
 - [ ] `refactor`: Code refactoring with no behavioral or API contract breaking changes
 - [ ] `docs`: Documentation or architecture diagram updates
@@ -19,10 +19,10 @@ Fixes # (issue)
 
 ## Subsystem Impact Checklist
 
-- [ ] **Multi-Paper State (`workspaceStore.ts`)**: Per-tab state (`currentPage`, `zoomLevel`, `scrollPosition`) remains isolated across concurrent tabs.
-- [ ] **CPU Fallback Safety (`backend/app/main.py`)**: All modified endpoints operate cleanly when `ENABLE_HEAVY_MODELS=0` or on machines without CUDA.
-- [ ] **Math-Preserving Translation (`translator.py`)**: LaTeX patterns (`MATH_PATTERNS`) and `PROTECTED_TERMS` remain masked and losslessly restored.
-- [ ] **Manuscript Exporter (`paper_exporter.py`)**: `.docx`, `.tex`/`.zip`, and `.md` exports compile cleanly with embedded figures.
+- [ ] **Manuscript & Workspace State (`manuscriptStore.ts` / `WorkspaceContext.tsx`):** Collections, reading lists, and Copilot history remain isolated per user and project ID.
+- [ ] **CPU / Cloud Fallback Safety (`DISABLE_LOCAL_ML_MODELS=1`):** All modified endpoints operate cleanly using Gemini REST and deterministic fallbacks when local CUDA weights are disabled.
+- [ ] **Math-Preserving Translation (`translator.py`):** LaTeX patterns (`MATH_PATTERNS`) and `PROTECTED_TERMS` remain masked and losslessly restored.
+- [ ] **LaTeX Sandboxing & Export (`latex_compiler.py`, `paper_exporter.py`):** Prohibited TeX primitives remain blocked and `.docx`/`.tex`/`.md` exports compile cleanly.
 
 ---
 
@@ -32,14 +32,15 @@ Fixes # (issue)
 
 # Backend Pytest Suite
 
-.\backend\venv\Scripts\pytest.exe backend/tests/ -v
+.\backend\venv\Scripts\python.exe -m pytest backend/tests/ -v
 
-# Frontend TypeScript & Vite Production Build
+# Frontend TypeScript & Next.js Production Build
 
-npm --prefix frontend run build
+npm --prefix apps/web run typecheck
+npm run build
 
 ```
 
-- [ ] All tests in `backend/tests/test_pdf_parser.py`, `test_upload_endpoint.py`, and `test_pipeline_e2e.py` pass.
-- [ ] `npm --prefix frontend run build` succeeds with zero TypeScript or bundler errors.
+- [ ] Backend `pytest` suites pass.
+- [ ] `npm --prefix apps/web run typecheck` and `npm run build` succeed with zero TypeScript or bundler errors.
 - [ ] I have performed a thorough self-review of my code and updated `docs/ARCHITECTURE.md` / `docs/API.md` if contracts changed.

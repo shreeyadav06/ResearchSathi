@@ -10,19 +10,32 @@ The test suite is structured into dedicated tiers under `backend/tests/`:
 
 ```text
 backend/tests/
-├── unit/                       # Level 1: Deterministic unit tests & property fuzzing
-│   ├── test_core_config.py     # Settings boundaries, CORS parsing, and domain exceptions
-│   └── test_fuzz.py            # Hypothesis property-based fuzz testing
-├── security/                   # Level 2: Red-team & OWASP compliance tests
-│   └── test_security_redteam.py# LaTeX sandboxing, SSRF, path traversal & IDOR guards
-├── performance/                # Level 3: Laptop hardware budgets & latency benchmarks
-│   └── test_vram_budget.py     # Hard VRAM ceiling (<= 2,176 MB) & sub-ms cache latency
-├── integration/                # Level 4: Router integration & state synchronization
-│   ├── test_modular_routers.py # REST router contracts, session lifecycles & IDOR
-│   └── test_storage_concurrency.py # Multithreaded SQLite WAL concurrency & atomic writes
-└── e2e/                        # Level 5: End-to-end full pipeline validation
-    └── test_pipeline_e2e.py    # Ingestion -> Classification -> Retrieval -> Synthesis
+├── unit/
+│   ├── test_core_config.py             # Settings boundaries, CORS parsing, domain exceptions
+│   ├── test_fuzz.py                    # Hypothesis property-based fuzz testing
+│   └── test_gemini_and_synthesis.py    # Gemini REST caching, fallback, and Firebase token handling
+├── security/
+│   └── test_security_redteam.py        # LaTeX sandboxing, SSRF, path traversal & IDOR guards
+├── performance/
+│   └── test_vram_budget.py             # Hard VRAM ceiling (<= 2,176 MB) & sub-ms cache latency
+├── test_debug_ui_fixes.py              # Guest quota 1h/24h, per-user workspace isolation & sanitization
+├── test_latex_workspace.py             # Single-manuscript version locking, Tectonic, AI edits & RAG
+├── test_modular_routers.py             # REST router contracts & session ownership
+├── test_storage_concurrency.py         # Multithreaded SQLite WAL concurrency & atomic writes
+├── test_firebase_auth.py               # Firebase/guest verification tests
+├── test_pdf_parser.py                  # PDF layout sanitization & table extraction
+├── test_upload_endpoint.py             # Multipart PDF upload validation
+├── test_pipeline_e2e.py                # Ingestion -> Retrieval -> Synthesis -> Export integration
+├── test_orientation_reasoning.py       # Document classification reasoning tests
+├── test_security_and_edge_cases.py     # Validation & edge-case tests
+└── test_comprehensive_benchmarks.py    # Multi-subsystem benchmark validations
 ```
+
+Frontend verification suites live in `apps/web/tests/`, `apps/web/scripts/`, and root `e2e/`:
+- `apps/web/tests/debug-ui-fixes.test.mjs` (127 static/functional UI & security checks)
+- `apps/web/scripts/run-e2e-suite.js` (295 4-tier feature & workflow assertions across 36 features)
+- `apps/web/scripts/verify-module1.js` (`npm --prefix apps/web run test:m1` build/theme/asset gate)
+- `e2e/*.spec.ts` (`npx playwright test` headless Chromium E2E across routes)
 
 ---
 
@@ -30,17 +43,25 @@ backend/tests/
 
 ### 2.1 Complete Test Suite Execution
 
-Run the complete multi-tier test suite using the activated Python virtual environment:
+Run the backend and frontend suites cleanly:
 
 ```bash
-# Windows PowerShell
-.\backend\venv\Scripts\python.exe -m pytest backend/tests
+# Backend core unit, security, performance & workspace tests
+.\backend\venv\Scripts\python.exe -m pytest backend/tests/unit backend/tests/security backend/tests/performance backend/tests/test_debug_ui_fixes.py backend/tests/test_latex_workspace.py
 
-# Linux / macOS
-./backend/venv/bin/python -m pytest backend/tests
+# Frontend static, build, and E2E suites
+npm --prefix apps/web run typecheck
+npm run build
+npm --prefix apps/web run test:m1
+node apps/web/tests/debug-ui-fixes.test.mjs
+node apps/web/scripts/run-e2e-suite.js
+npx playwright test
+
+# Unified Python + Node runner
+npm run test:all
 ```
 
-### 2.2 Running by Specific Test Tier
+### 2.2 Running by Specific Backend Test Tier
 
 ```bash
 # Run unit and Hypothesis fuzz tests
@@ -52,8 +73,8 @@ Run the complete multi-tier test suite using the activated Python virtual enviro
 # Run laptop VRAM and performance benchmarks
 .\backend\venv\Scripts\python.exe -m pytest backend/tests/performance
 
-# Run storage concurrency and router integration tests
-.\backend\venv\Scripts\python.exe -m pytest backend/tests/test_storage_concurrency.py backend/tests/test_modular_routers.py
+# Run workspace, guest auth, and concurrency tests
+.\backend\venv\Scripts\python.exe -m pytest backend/tests/test_debug_ui_fixes.py backend/tests/test_latex_workspace.py backend/tests/test_storage_concurrency.py
 ```
 
 ---

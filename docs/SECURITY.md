@@ -6,7 +6,7 @@ The following versions of ResearchSathi receive active security patches and depe
 
 | Version | Branch | Python / Node | Status |
 | :--- | :--- | :--- | :--- |
-| 1.1.0 | main | Python 3.12+ / Node 18+ | Supported (Active Production) |
+| 1.3.0 | main | Python 3.12+ / Node 20+ | Supported (Active Production) |
 
 ---
 
@@ -37,8 +37,9 @@ To report a suspected vulnerability:
 ResearchSathi implements defensive controls aligned with OWASP Top 10:2025 standards:
 
 ### 3.1 Broken Access Control and IDOR (A01:2025)
-- Server-Side Session Ownership: `backend/app/routers/chat.py` enforces `check_session_access` on all session retrieval, update, deletion, and query endpoints. Users can only access sessions they own; unauthenticated callers cannot manipulate authenticated sessions.
-- Path Traversal Defense: User-provided identifiers (`projectId`, `ref_id`, `paper_id`) are sanitized using `sanitize_identifier` which strips path traversal sequences (`../`, `..\`). File writes and reads resolve paths using `safe_resolve_path` to guarantee storage operations remain confined within `data/` and `data/projects/`.
+- Server-Side Auth & Guest Quota Gate: `backend/app/auth.py` enforces `require_workspace_user` across workspace, chat, document, authoring, verification, and scraper endpoints, requiring either a verified Firebase JWT or an unexpired signed 1-hour/24-hour guest token (`rsg.*`) issued by `POST /api/auth/guest`.
+- Server-Side Session & Project Ownership: `backend/app/routers/chat.py` enforces `check_session_access`, while `backend/app/routers/workspace.py` enforces `_resolve_owned_project_id` with per-project `owner.json` bindings (`403 Forbidden` on cross-user access) and per-user namespacing of logical `"default"` / `"manuscript"` workspaces (`ws_{uid}_{pid}`).
+- Path Traversal Defense: User-provided identifiers (`projectId`, `ref_id`, `paper_id`) are sanitized using `sanitize_identifier` stripping traversal sequences (`../`, `..\`). File writes and reads resolve paths using `safe_resolve_path` to guarantee storage operations remain confined within `data/` and `data/projects/`.
 
 ### 3.2 Cryptographic Security and Data in Transit (A02:2025 / A04:2025)
 - Transport Layer Security: All client-server communications are enforced over TLS in production.
@@ -91,10 +92,10 @@ ResearchSathi operates local LLMs (Qwen2.5-1.5B-Instruct) and embedding models (
 - Sliding-Window Rate Limiting: High-frequency API abuse is throttled at 180 requests per minute per IP using an atomic sliding-window in-memory bucket.
 
 ### 4.4 Grounding, Hallucination, and Claim Verification (LLM09)
-- Natural Language Inference Gate: Synthesized research text undergoes verification via `ClaimVerifier` (`backend/app/claim_verifier.py`) against indexed paper chunks.
+- Natural Language Inference Gate: Synthesized research text undergoes verification via `ClaimVerifier` (`backend/app/verifier.py`) against indexed paper chunks.
 - SciCite Intent Classification: Citation intents (`method`, `background`, `result`) are verified before inclusion in synthesized literature reviews.
 
-### 4.4 Untrusted Document Ingestion (LLM04)
+### 4.5 Untrusted Document Ingestion (LLM04)
 - Magic Byte Verification: Uploaded documents must begin with `%PDF-` and have a minimum byte length before parser execution.
 - Text Stream Sanitization: Raw PDF byte streams, font dictionaries, and embedded metadata are sanitized via Unicode `NFKC` normalization and regex stripping of binary streams (`%PDF-`, `<<...>>`, `endobj`) and ASCII control characters.
 - Image Sanitization: Figures extracted or embedded into reports are decoded through Pillow (`PIL.Image.open`) and re-encoded into clean PNG byte streams to neutralize embedded malicious payloads.

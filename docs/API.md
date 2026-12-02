@@ -1,19 +1,20 @@
 # ResearchSathi — REST API Reference
 
 **Base URL (Local Development):** `http://localhost:8000`
-**Frontend Vite Proxy Base URL:** `http://localhost:5173/api` → `http://localhost:8000/api`
+**Frontend Next.js Proxy Base URL:** `http://localhost:3000/api` -> `http://127.0.0.1:8000/api`
 **Interactive OpenAPI Docs:** `http://localhost:8000/docs` (Swagger UI) | `http://localhost:8000/redoc` (ReDoc)
-**API Version:** `2.1.0`
+**API Version:** `2.2.0`
 
 ---
 
 ## 1. Authentication, Headers & Response Envelope
 
-- **Authentication**: Local workstation endpoints are unauthenticated by default and protected by CORS middleware (`CORSMiddleware`). When external scholarly APIs or Hugging Face gated models are used, credentials (`HF_TOKEN`, `CROSSREF_MAILTO`) are read server-side from `.env`.
+- **Authentication (`require_workspace_user`)**: Protected endpoints (`/api/chat/*`, `/api/documents/*`, `/api/projects/*`, `/api/generate/*`, `/api/reports/*`, `/api/verify/*`, `/api/classify*`, `/api/citations/*`, `/api/export/*`, `/api/scraper/*`) require either a verified Firebase ID token (`Authorization: Bearer <jwt>`) or a valid signed 1-hour/24-hour guest token (`rsg.*` bearer or `rs_guest_token` HttpOnly cookie) issued by `POST /api/auth/guest`.
+- **Workspace Isolation**: Logical `"default"` and `"manuscript"` IDs are namespaced per user (`ws_{uid}_{pid}`), while explicit workspace IDs enforce per-directory `owner.json` checks (`403 Forbidden` on cross-user access).
 - **Content-Type**:
   - Standard JSON endpoints: `Content-Type: application/json`
-  - PDF Upload (`POST /api/documents/upload`): `Content-Type: multipart/form-data`
-  - Manuscript Export (`POST /api/export/paper`): Returns binary stream (`application/vnd.openxmlformats-officedocument.wordprocessingml.document`, `application/zip`, `text/x-tex`, or `text/markdown`).
+  - PDF Upload (`POST /api/documents/upload`, `POST /api/projects/{pid}/references`): `Content-Type: multipart/form-data`
+  - Manuscript Export / Compiled PDF (`POST /api/export/paper`, `GET /api/projects/{pid}/compile/output.pdf`): Binary stream response.
 - **Standard JSON Envelope**:
   ```json
   {
@@ -48,7 +49,20 @@
 | `POST` | `/api/scraper/ingest` | Paper Scraper Bot | Downloads PDF (or synthesizes metadata/abstract), translates non-English text, and indexes paper into workspace |
 | `GET` | `/api/documents/matrix` | Document Management | Returns 5-dimension cross-paper comparison matrix across all indexed manuscripts |
 | `GET` | `/api/documents/{document_id}` | Document Management | Retrieves full parsed manuscript metadata, sections, and Base64 page figures |
-| `POST` | `/api/draft/sync` | Authoring Workspace | Synchronizes live TipTap editor draft (`doc-draft`) into the backend corpus and hybrid retriever |
+| `POST` | `/api/auth/guest` | Guest Auth | Issues or resumes a 1-hour/24-hour signed guest session token (`rsg.*`) + cookie |
+| `GET` | `/api/auth/guest/status` | Guest Auth | Checks remaining daily guest minutes and reset window |
+| `GET` | `/api/health/parsers` | System Health | Reports OpenDataLoader, MinerU, Tectonic LaTeX, and Gemini API status |
+| `GET` | `/api/projects/{pid}/manuscript` | Overleaf Studio | Retrieves or initializes the workspace `main.tex` (`IEEEtran`) and `refs.bib` |
+| `PUT` | `/api/projects/{pid}/manuscript` | Overleaf Studio | Persists manuscript edits with optimistic concurrency version checking (`409` on conflict) |
+| `POST` | `/api/projects/{pid}/compile` | Overleaf Studio | Compiles `.tex` and `.bib` with Tectonic (plus pure-Python PDF fallback) |
+| `GET` | `/api/projects/{pid}/compile/output.pdf` | Overleaf Studio | Streams the compiled project PDF |
+| `POST` | `/api/projects/{pid}/references` | Overleaf Studio | Uploads and ingests PDF references into the workspace |
+| `POST` | `/api/projects/{pid}/references/query` | Overleaf Studio | Queries indexed workspace references with page-grounded citations |
+| `POST` | `/api/projects/{pid}/ai/chat` | Overleaf Copilot | Conversational LaTeX copilot (`GET` history persistence, natural edits, synthesis triggers) |
+| `POST` | `/api/projects/{pid}/ai/edit` | Overleaf Copilot | Returns structured `EditOp` patches against selected/named manuscript sections or header |
+| `POST` | `/api/projects/{pid}/ai/synthesize-review` | Overleaf Copilot | Queues background literature review synthesis job |
+| `POST` | `/api/projects/{pid}/ai/generate-report` | Overleaf Copilot | Queues background full grounded IEEEtran manuscript generation |
+| `POST` | `/api/draft/sync` | Authoring Workspace | Synchronizes active manuscript draft (`doc-draft`) into the backend corpus and hybrid retriever |
 | `POST` | `/api/generate/section` | Authoring Workspace | Synthesizes a grounded academic manuscript section across all multilingual reference papers with `[1]`, `[2]` citations |
 | `POST` | `/api/generate/paper` | Authoring Workspace | Synthesizes a complete 6-section research paper grounded in all uploaded/scraped multilingual reference papers |
 | `GET` | `/api/reports/{document_id}` | Literature Synthesis | Retrieves or generates a structured PRISMA literature synthesis report |
@@ -121,7 +135,7 @@ Searches **arXiv**, **Semantic Scholar**, and **Google Scholar** for research pa
     "papers": [
       {
         "title": "Cross-Lingual Representation Learning for Scientific Literature",
-        "authors": ["Elena Rostova", "K. Lindqvist"],
+        "authors": ["A. Sharma", "K. Lindqvist"],
         "year": 2026,
         "abstract": "We investigate cross-lingual representation manifolds...",
         "venue": "arXiv (cs.CL)",
@@ -147,7 +161,7 @@ Downloads a scraped paper's PDF (or constructs a structured scholarly document f
 ```json
 {
   "title": "Cross-Lingual Representation Learning for Scientific Literature",
-  "authors": ["Elena Rostova", "K. Lindqvist"],
+  "authors": ["A. Sharma", "K. Lindqvist"],
   "year": 2026,
   "abstract": "We investigate cross-lingual representation manifolds...",
   "venue": "arXiv (cs.CL)",
@@ -194,10 +208,10 @@ Synthesizes a complete, publication-grade 6-section research paper (Title, Abstr
       { "id": "sec-6", "label": "6. References", "page": 1, "content": "[1] ...\n[2] ...\n[3] ..." }
     ],
     "citations": [
-      { "id": 1, "text": "[1] E. Rostova, K. Lindqvist (2026) — \"...\" [EN]", "page": 1, "section": "Reference [1]", "document_id": "doc-ref-en" }
+      { "id": 1, "text": "[1] A. Sharma, K. Lindqvist (2026) — \"...\" [EN]", "page": 1, "section": "Reference [1]", "document_id": "doc-ref-en" }
     ],
     "references": [
-      { "ref_num": 1, "id": "doc-ref-en", "title": "...", "authors": "E. Rostova, K. Lindqvist", "year": 2026, "doi": "10.1145/...", "language": "EN" }
+      { "ref_num": 1, "id": "doc-ref-en", "title": "...", "authors": "A. Sharma, K. Lindqvist", "year": 2026, "doi": "10.1145/...", "language": "EN" }
     ],
     "markdown": "# Unified Cross-Lingual Scientific Representation Learning...\n\n## Abstract\n..."
   }
@@ -215,7 +229,7 @@ Executes the 7-stage conversational memory and hybrid dense/BM25 retrieval pipel
 
 ```json
 {
-  "query": "How does 8-bit quantization affect retrieval latency and accuracy — ,
+  "query": "How does 8-bit quantization affect retrieval latency and accuracy?",
   "documentId": "doc-upload-1730134200123",
   "sessionId": "sess-1730134250000",
   "model": "arc-1a",
@@ -335,7 +349,7 @@ curl -X POST http://localhost:8000/api/documents/upload \
   "data": {
     "id": "doc-upload-1730134200123",
     "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
-    "author": "Elena Rostova, K. Lindqvist",
+    "author": "A. Sharma, K. Lindqvist",
     "affiliation": "",
     "languages": ["EN"],
     "totalPages": 8,
@@ -391,7 +405,7 @@ Returns the cross-paper synthesis matrix for all indexed manuscripts.
     {
       "id": "doc-upload-1730134200123",
       "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
-      "authors": "Elena Rostova, K. Lindqvist",
+      "authors": "A. Sharma, K. Lindqvist",
       "year": 2026,
       "doi": "10.1145/3618480.3624012",
       "keyFindings": "Under 8-bit dynamic quantization, cross-lingual retrieval accuracy degrades by less than 0.7%...",
@@ -407,7 +421,7 @@ Returns the cross-paper synthesis matrix for all indexed manuscripts.
 
 #### `POST /api/draft/sync`
 
-Synchronizes the user's active TipTap manuscript into `PAPER_DATABASE["doc-draft"]` and indexes its sections into the hybrid retriever.
+Synchronizes the user's active manuscript text into `PAPER_DATABASE["doc-draft"]` and indexes its sections into the hybrid retriever.
 
 **Request Body (`DraftSyncRequest`):**
 
@@ -518,7 +532,7 @@ Classifies a citation sentence into SciCite categories (`BACKGROUND`, `METHOD`, 
 
 ```json
 {
-  "sentence": "We adopt the bidirectional InfoNCE contrastive objective introduced by Rostova et al. [1]."
+  "sentence": "We adopt the bidirectional InfoNCE contrastive objective introduced by Sharma et al. [1]."
 }
 
 ```
@@ -551,7 +565,7 @@ Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
   "style": "ieee",
   "items": [
     {
-      "authors": ["Elena Rostova", "K. Lindqvist"],
+      "authors": ["A. Sharma", "K. Lindqvist"],
       "title": "Cross-Lingual Representation Learning for Multilingual Scientific Literature",
       "venue": "ACM Transactions on Information Systems",
       "year": 2026,
@@ -569,7 +583,7 @@ Formats citation metadata objects into `ieee`, `apa7`, or `acm` strings.
   "success": true,
   "style": "IEEE",
   "data": [
-    "[1] Elena Rostova and K. Lindqvist, \"Cross-Lingual Representation Learning for Multilingual Scientific Literature,\" ACM Transactions on Information Systems, 2026. https://doi.org/10.1145/3618480.3624012"
+    "[1] A. Sharma and K. Lindqvist, \"Cross-Lingual Representation Learning for Multilingual Scientific Literature,\" ACM Transactions on Information Systems, 2026. https://doi.org/10.1145/3618480.3624012"
   ]
 }
 
@@ -588,7 +602,7 @@ Compiles and returns a downloadable manuscript file.
 {
   "title": "Cross-Lingual Scientific Literature Synthesis",
   "abstract": "This paper investigates cross-lingual representation learning for scientific discovery.",
-  "authors": "Elena Rostova, K. Lindqvist",
+  "authors": "A. Sharma, K. Lindqvist",
   "keywords": ["Multilingual NLP", "Semantic Retrieval", "NLI Verification"],
   "style": "ieee",
   "format": "docx",
@@ -602,7 +616,7 @@ Compiles and returns a downloadable manuscript file.
   ],
   "citations": [
     {
-      "authors": ["Elena Rostova", "K. Lindqvist"],
+      "authors": ["A. Sharma", "K. Lindqvist"],
       "title": "Cross-Lingual Representation Learning",
       "venue": "ACM TOIS",
       "year": 2026,

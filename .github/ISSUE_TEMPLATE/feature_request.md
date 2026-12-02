@@ -16,8 +16,8 @@ Detail the desired user experience, FastAPI endpoint contract (if applicable), a
 
 ## Architectural & Hardware Considerations
 
-- How should this feature behave when running in CPU-only mode (`ENABLE_HEAVY_MODELS=0`)?
-- Does it require changes to the SQLite schema (`backend/app/database.py`) or Zustand workspace state (`frontend/src/store/workspaceStore.ts`)?
+- How should this feature behave when running with `DISABLE_LOCAL_ML_MODELS=1` (CPU / Gemini-only mode)?
+- Does it require changes to the SQLite schema (`backend/app/database.py`) or Zustand manuscript store (`apps/web/src/store/manuscriptStore.ts`)?
 
 ## Alternatives Considered
 
