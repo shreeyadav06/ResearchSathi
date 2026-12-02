@@ -74,7 +74,7 @@ jobs:
 
       - name: Typecheck and Build Next.js Production Bundle
         run: |
-          npx --prefix apps/web tsc --noEmit
+          npm --prefix apps/web run typecheck
           npm run build
 
       - name: Run Web Module Verification Suite

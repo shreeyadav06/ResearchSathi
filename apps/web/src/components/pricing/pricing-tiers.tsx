@@ -5,22 +5,22 @@ export function PricingTiers() {
   return (
     <div className="max-w-5xl mx-auto px-4 sm:px-6 grid grid-cols-1 md:grid-cols-2 gap-8 items-stretch">
       {/* Free Researcher Tier */}
-      <div className="bg-white rounded-3xl p-8 border border-gray-200 shadow-rr-s flex flex-col justify-between hover:shadow-rr-m transition-all relative">
+      <div className="nb-card bg-[#EEE4D1] p-8 flex flex-col justify-between relative">
         <div>
           <div className="flex items-center justify-between gap-2 mb-4">
-            <span className="px-3 py-1 rounded-full bg-emerald-50 text-emerald-800 text-xs font-bold uppercase tracking-wider">
+            <span className="px-3 py-1 border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] text-xs font-extrabold uppercase tracking-wider">
               100% Free • Researcher Tier
             </span>
           </div>
 
-          <h2 className="text-2xl font-extrabold text-gray-950">Free Researcher</h2>
-          <p className="mt-2 text-xs sm:text-sm text-gray-600">
+          <h2 className="text-2xl font-extrabold text-[#141413]">Free Researcher</h2>
+          <p className="mt-2 text-xs sm:text-sm font-medium text-[#47453F]">
             For individual graduate students, postdocs, professors, and independent scholars.
           </p>
 
           <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-4xl sm:text-5xl font-extrabold text-gray-950">$0</span>
-            <span className="text-sm font-semibold text-gray-500">/ forever</span>
+            <span className="text-4xl sm:text-5xl font-extrabold text-[#141413]">$0</span>
+            <span className="text-sm font-bold text-[#47453F]">/ forever</span>
           </div>
 
           <ul className="mt-8 space-y-3.5 text-xs sm:text-sm text-gray-700">
@@ -55,41 +55,41 @@ export function PricingTiers() {
           </ul>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-gray-100">
+        <div className="mt-10 pt-6 border-t-2 border-[#141413]/20">
           <Link
             href="/signup"
-            className="w-full py-3 px-6 rounded-full bg-black hover:bg-gray-800 text-white font-bold text-xs sm:text-sm text-center block shadow-rr-s hover:shadow-rr-m transition-all"
+            className="nb-btn nb-btn-primary w-full py-3 px-6 text-xs sm:text-sm"
           >
             Sign Up Free Forever
           </Link>
-          <p className="text-center text-[11px] text-gray-400 mt-2">
+          <p className="text-center text-[11px] font-semibold text-[#47453F] mt-2">
             No credit card required • Instant setup
           </p>
         </div>
       </div>
 
       {/* Institutional & Lab Tier */}
-      <div className="bg-white rounded-3xl p-8 border-2 border-black shadow-rr-m flex flex-col justify-between relative">
-        <div className="absolute -top-3.5 right-8 bg-black text-white px-3 py-1 rounded-full text-[11px] font-bold uppercase tracking-wider shadow-sm flex items-center gap-1">
-          <Zap className="w-3 h-3 text-turq" />
+      <div className="nb-card bg-[#EEE4D1] p-8 flex flex-col justify-between relative">
+        <div className="absolute -top-3.5 right-8 bg-[#C4452D] text-[#FFFFFF] border-2 border-[#141413] px-3 py-1 text-[11px] font-extrabold uppercase tracking-wider shadow-[2px_2px_0_#141413] flex items-center gap-1">
+          <Zap className="w-3 h-3" />
           Universities & Labs
         </div>
 
         <div>
           <div className="flex items-center justify-between gap-2 mb-4">
-            <span className="px-3 py-1 rounded-full bg-turq-50 text-teal-900 text-xs font-bold uppercase tracking-wider">
+            <span className="px-3 py-1 border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] text-xs font-extrabold uppercase tracking-wider">
               Institutional Licensing
             </span>
           </div>
 
-          <h2 className="text-2xl font-extrabold text-gray-950">Campus & Lab Teams</h2>
-          <p className="mt-2 text-xs sm:text-sm text-gray-600">
+          <h2 className="text-2xl font-extrabold text-[#141413]">Campus & Lab Teams</h2>
+          <p className="mt-2 text-xs sm:text-sm font-medium text-[#47453F]">
             For university libraries, departmental research groups, and enterprise R&D teams.
           </p>
 
           <div className="mt-6 flex items-baseline gap-2">
-            <span className="text-4xl sm:text-5xl font-extrabold text-gray-950">Custom</span>
-            <span className="text-sm font-semibold text-gray-500">/ annual licensing</span>
+            <span className="text-4xl sm:text-5xl font-extrabold text-[#141413]">Custom</span>
+            <span className="text-sm font-bold text-[#47453F]">/ annual licensing</span>
           </div>
 
           <ul className="mt-8 space-y-3.5 text-xs sm:text-sm text-gray-700">
@@ -124,14 +124,14 @@ export function PricingTiers() {
           </ul>
         </div>
 
-        <div className="mt-10 pt-6 border-t border-gray-100">
+        <div className="mt-10 pt-6 border-t-2 border-[#141413]/20">
           <a
             href="mailto:institutions@researchsathi.org?subject=Institutional%20Inquiry%20for%20ResearchSathi"
-            className="w-full py-3 px-6 rounded-full border border-black hover:bg-gray-50 text-black font-bold text-xs sm:text-sm text-center block transition-all inline-flex items-center justify-center gap-1.5"
+            className="nb-btn w-full py-3 px-6 text-xs sm:text-sm"
           >
             Request Institutional Demo <ArrowRight className="w-4 h-4" />
           </a>
-          <p className="text-center text-[11px] text-gray-400 mt-2">
+          <p className="text-center text-[11px] font-semibold text-[#47453F] mt-2">
             Custom invoicing, FERPA & GDPR compliant
           </p>
         </div>

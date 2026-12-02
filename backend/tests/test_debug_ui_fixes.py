@@ -232,3 +232,27 @@ def test_ai_chat_and_recommendations_contain_no_emojis():
         txt = r.json()["data"]["text"]
         assert not emoji_re.search(txt), f"Unexpected emoji in chat text: {txt}"
 
+
+def test_multiple_guests_manuscript_isolated_and_idor_blocked():
+    h1 = _get_guest_headers("guest-ms-1", "UA-Ms-1")
+    h2 = _get_guest_headers("guest-ms-2", "UA-Ms-2")
+
+    # Both distinct guests can use shared logical "manuscript" workspace without 403 collision
+    m1 = client.get("/api/projects/manuscript/manuscript", headers=h1)
+    m2 = client.get("/api/projects/manuscript/manuscript", headers=h2)
+    assert m1.status_code == 200, m1.text
+    assert m2.status_code == 200, m2.text
+
+    c1 = client.post("/api/projects/manuscript/ai/chat", json={"message": "hi", "source": ""}, headers=h1)
+    c2 = client.post("/api/projects/manuscript/ai/chat", json={"message": "hi", "source": ""}, headers=h2)
+    assert c1.status_code == 200, c1.text
+    assert c2.status_code == 200, c2.text
+
+    # Explicit custom workspace IDs remain strictly owner-isolated (cross-user access -> 403)
+    custom_pid = "ws_custom_owner_lock_test"
+    own = client.get(f"/api/projects/{custom_pid}/manuscript", headers=h1)
+    assert own.status_code == 200
+    idor = client.post(f"/api/projects/{custom_pid}/ai/chat", json={"message": "hi", "source": ""}, headers=h2)
+    assert idor.status_code == 403
+
+

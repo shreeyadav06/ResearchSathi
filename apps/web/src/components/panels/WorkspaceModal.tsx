@@ -91,23 +91,23 @@ export function WorkspaceModal({
 
   return (
     <div
-      className="fixed inset-0 z-50 bg-black/45 backdrop-blur-sm flex items-center justify-center p-4 animate-in fade-in duration-150"
+      className="fixed inset-0 z-50 bg-[#141413]/55 flex items-center justify-center p-4 animate-in fade-in duration-150"
       role="dialog"
       aria-modal="true"
       aria-label="Research Workspaces"
     >
-      <div className="w-full max-w-xl bg-white rounded-2xl shadow-2xl border border-gray-200 overflow-hidden flex flex-col max-h-[85vh]">
+      <div className="w-full max-w-xl nb-card bg-[#EEE4D1] border-[3px] border-[#141413] shadow-[6px_6px_0_#141413] overflow-hidden flex flex-col max-h-[85vh]">
         {/* Header */}
-        <div className="p-5 border-b border-gray-200 bg-gray-50/70 flex items-center justify-between gap-3 shrink-0">
+        <div className="p-5 border-b-[2.5px] border-[#141413] bg-[#EEE4D1] flex items-center justify-between gap-3 shrink-0">
           <div className="flex items-center gap-2.5 min-w-0">
-            <div className="w-9 h-9 rounded-xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-700 shrink-0">
+            <div className="w-9 h-9 rounded-[6px] bg-[#C4452D] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-center text-[#FFFFFF] shrink-0">
               <FolderKanban className="w-4 h-4" />
             </div>
             <div className="min-w-0">
-              <h3 className="text-base font-bold text-gray-950 leading-tight">
+              <h3 className="text-base font-extrabold text-[#141413] leading-tight">
                 Research Workspaces
               </h3>
-              <p className="text-[11px] text-gray-500 mt-0.5">
+              <p className="text-[11px] font-semibold text-[#4A443A] mt-0.5">
                 Create or switch isolated research workspaces
               </p>
             </div>
@@ -117,22 +117,22 @@ export function WorkspaceModal({
             type="button"
             onClick={onClose}
             aria-label="Close workspaces dialog"
-            className="p-1.5 rounded-lg hover:bg-gray-200 text-gray-400 hover:text-black transition-colors shrink-0"
+            className="nb-icon-btn p-1.5 shrink-0"
           >
             <X className="w-4 h-4" />
           </button>
         </div>
 
         {/* Toolbar */}
-        <div className="px-5 py-3 border-b border-gray-100 bg-white flex flex-wrap items-center justify-between gap-2.5 shrink-0">
-          <div className="flex items-center gap-2 px-3 py-1.5 bg-gray-100 rounded-xl flex-1 min-w-[180px]">
-            <Search className="w-3.5 h-3.5 text-gray-400 shrink-0" />
+        <div className="px-5 py-3 border-b-[2.5px] border-[#141413] bg-[#EEE4D1] flex flex-wrap items-center justify-between gap-2.5 shrink-0">
+          <div className="nb-input flex items-center gap-2 px-3 py-1.5 flex-1 min-w-[180px]">
+            <Search className="w-3.5 h-3.5 text-[#141413] shrink-0" />
             <input
               type="text"
               value={filterText}
               onChange={(e) => setFilterText(e.target.value)}
               placeholder="Filter workspaces..."
-              className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400"
+              className="w-full bg-transparent outline-none text-xs font-semibold text-[#141413] placeholder:text-[#4A443A]"
             />
           </div>
 
@@ -140,14 +140,14 @@ export function WorkspaceModal({
             <Link
               href="/projects"
               onClick={onClose}
-              className="px-3 py-1.5 rounded-xl border border-gray-200 hover:border-black text-xs font-semibold text-gray-700 hover:text-black transition-colors"
+              className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3 py-1.5 text-xs"
             >
               Workspace Hub
             </Link>
             <button
               type="button"
               onClick={() => setShowCreateForm((prev) => !prev)}
-              className="px-3.5 py-1.5 rounded-xl bg-black hover:bg-gray-800 text-white text-xs font-bold flex items-center gap-1.5 shadow-sm transition-colors"
+              className="nb-btn nb-btn-primary px-3.5 py-1.5 text-xs"
             >
               <Plus className="w-3.5 h-3.5" />
               <span>{showCreateForm ? "Cancel" : "New Workspace"}</span>
@@ -160,16 +160,16 @@ export function WorkspaceModal({
           {showCreateForm && (
             <form
               onSubmit={handleCreate}
-              className="p-4 rounded-2xl bg-teal-50/50 border border-teal-200 flex flex-col gap-3"
+              className="p-4 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex flex-col gap-3"
             >
-              <div className="text-xs font-bold text-gray-900 uppercase tracking-wider">
+              <div className="text-xs font-extrabold text-[#141413] uppercase tracking-wider">
                 Create Separate Workspace
               </div>
               {errorMsg && (
-                <div className="text-xs text-red-600 font-medium">{errorMsg}</div>
+                <div className="text-xs text-[#C4452D] font-bold">{errorMsg}</div>
               )}
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                <label className="block text-[11px] font-bold text-[#141413] mb-1">
                   Workspace Name *
                 </label>
                 <input
@@ -180,11 +180,11 @@ export function WorkspaceModal({
                   value={newName}
                   onChange={(e) => setNewName(e.target.value)}
                   placeholder="e.g. ACL 2026 Draft, BioNLP Survey"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs outline-none focus:border-teal-600"
+                  className="nb-input w-full px-3 py-2 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                <label className="block text-[11px] font-bold text-[#141413] mb-1">
                   Description
                 </label>
                 <input
@@ -193,11 +193,11 @@ export function WorkspaceModal({
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
                   placeholder="Scope, research questions, or collaborators..."
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs outline-none focus:border-teal-600"
+                  className="nb-input w-full px-3 py-2 text-xs"
                 />
               </div>
               <div>
-                <label className="block text-[11px] font-semibold text-gray-700 mb-1">
+                <label className="block text-[11px] font-bold text-[#141413] mb-1">
                   Tags (comma separated)
                 </label>
                 <input
@@ -205,21 +205,21 @@ export function WorkspaceModal({
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
                   placeholder="NLP, PRISMA, DeBERTa"
-                  className="w-full px-3 py-2 rounded-xl border border-gray-300 bg-white text-xs outline-none focus:border-teal-600"
+                  className="nb-input w-full px-3 py-2 text-xs"
                 />
               </div>
               <div className="flex justify-end gap-2 pt-1">
                 <button
                   type="button"
                   onClick={() => setShowCreateForm(false)}
-                  className="px-3 py-1.5 rounded-xl text-xs font-semibold text-gray-600 hover:bg-gray-100"
+                  className="nb-btn nb-btn-surface px-3 py-1.5 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting || !newName.trim()}
-                  className="px-4 py-1.5 rounded-xl bg-teal-600 hover:bg-teal-700 text-white text-xs font-bold disabled:opacity-50 transition-colors"
+                  className="nb-btn nb-btn-primary px-4 py-1.5 text-xs"
                 >
                   {isSubmitting ? "Creating..." : "Create & Open"}
                 </button>
@@ -228,7 +228,7 @@ export function WorkspaceModal({
           )}
 
           {filtered.length === 0 ? (
-            <div className="text-center py-8 text-xs text-gray-500">
+            <div className="text-center py-8 text-xs font-semibold text-[#4A443A]">
               {workspaces.length === 0
                 ? "No workspaces yet. Create your first workspace above to start discovering and saving papers."
                 : <>No workspaces match &ldquo;{filterText}&rdquo;.</>}
@@ -239,25 +239,25 @@ export function WorkspaceModal({
               return (
                 <div
                   key={ws.id}
-                  className={`p-4 rounded-2xl border transition-all flex items-start justify-between gap-3 ${
+                  className={`p-4 rounded-[6px] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex items-start justify-between gap-3 ${
                     isActive
-                      ? "bg-teal-50/40 border-teal-500 shadow-sm"
-                      : "bg-white border-gray-200 hover:border-gray-300"
+                      ? "bg-[#FFFFFF]"
+                      : "bg-[#FFFFFF] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_#141413] transition-transform"
                   }`}
                 >
                   <div className="min-w-0 flex-1">
                     <div className="flex flex-wrap items-center gap-2">
-                      <span className="text-sm font-bold text-gray-950 truncate">
+                      <span className="text-sm font-extrabold text-[#141413] truncate">
                         {ws.title}
                       </span>
                       {isActive && (
-                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-teal-600 text-white text-[10px] font-bold">
+                        <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border border-[#141413] text-[10px] font-extrabold">
                           <Check className="w-2.5 h-2.5" /> Active
                         </span>
                       )}
                     </div>
                     {ws.description && (
-                      <p className="text-xs text-gray-600 mt-1 line-clamp-2">
+                      <p className="text-xs font-medium text-[#4A443A] mt-1 line-clamp-2">
                         {ws.description}
                       </p>
                     )}
@@ -265,12 +265,12 @@ export function WorkspaceModal({
                       {ws.tags.slice(0, 4).map((tag) => (
                         <span
                           key={tag}
-                          className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 text-[10px] font-medium"
+                          className="px-2 py-0.5 rounded-[4px] bg-[#EEE4D1] border border-[#141413] text-[#141413] text-[10px] font-bold"
                         >
                           {tag}
                         </span>
                       ))}
-                      <span className="text-[11px] text-gray-500 font-medium ml-auto tabular-nums">
+                      <span className="text-[11px] text-[#4A443A] font-bold ml-auto tabular-nums">
                         {ws.paperCount} saved items
                       </span>
                     </div>
@@ -283,10 +283,8 @@ export function WorkspaceModal({
                         onSelectWorkspace(ws.id);
                         onClose();
                       }}
-                      className={`px-3 py-1.5 rounded-xl text-xs font-bold flex items-center gap-1 transition-colors ${
-                        isActive
-                          ? "bg-teal-700 text-white hover:bg-teal-800"
-                          : "bg-gray-900 text-white hover:bg-black"
+                      className={`nb-btn px-3 py-1.5 text-xs ${
+                        isActive ? "nb-btn-primary" : "nb-btn-dark"
                       }`}
                     >
                       <span>{isActive ? "Opened" : "Open"}</span>
@@ -299,7 +297,7 @@ export function WorkspaceModal({
                         onSelectWorkspace(ws.id);
                         onClose();
                       }}
-                      className="p-2 rounded-xl border border-gray-200 hover:border-black text-emerald-700 hover:bg-emerald-50 transition-colors"
+                      className="nb-icon-btn p-2"
                       title="Open workspace in LaTeX Suite"
                       aria-label={`Open ${ws.title} in LaTeX Suite`}
                     >
@@ -311,7 +309,7 @@ export function WorkspaceModal({
                       onClick={() => {
                         void onDeleteWorkspace(ws.id);
                       }}
-                      className="p-2 rounded-xl border border-gray-200 text-gray-400 hover:text-red-600 hover:border-red-200 hover:bg-red-50 transition-colors"
+                      className="nb-icon-btn p-2 hover:bg-[#C4452D] hover:text-[#FFFFFF]"
                       title="Delete workspace"
                       aria-label={`Delete ${ws.title}`}
                     >

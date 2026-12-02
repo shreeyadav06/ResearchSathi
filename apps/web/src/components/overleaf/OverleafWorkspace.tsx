@@ -12,7 +12,7 @@ import { OverleafCopilot } from "./OverleafCopilot";
 import { IconRail } from "@/components/layout/IconRail";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
 import {
@@ -149,7 +149,17 @@ export const OverleafWorkspace: React.FC = () => {
     const uid = getCurrentFirebaseUid() || user.id;
     const match = window.location.pathname.match(/\/workspace\/([^/]+)/);
     const localList = loadLocalWorkspaces(uid);
-    let pid = match && match[1] ? match[1] : sessionStorage.getItem("rs_active_project_id") || "";
+    let pid = match && match[1] ? match[1] : "";
+    if (!pid) {
+      const storedPid = sessionStorage.getItem("rs_active_project_id") || "";
+      if (storedPid && (localList.length === 0 || localList.some((w) => w.id === storedPid))) {
+        pid = storedPid;
+      } else if (storedPid) {
+        try {
+          sessionStorage.removeItem("rs_active_project_id");
+        } catch {}
+      }
+    }
     if (!pid && localList.length > 0) {
       pid = localList[0].id;
     }
@@ -197,6 +207,7 @@ export const OverleafWorkspace: React.FC = () => {
     if (selectedReferenceId) {
       setSplitRatio(50);
       setViewMode("split");
+      dispatchMascotState("reading", "Reviewing your selected reference PDF.", 4500);
     }
   }, [selectedReferenceId]);
 
@@ -248,12 +259,15 @@ export const OverleafWorkspace: React.FC = () => {
   const handleRecompile = useCallback(async () => {
     selectReference(null);
     setViewMode((prev) => (prev === "editor-only" ? "split" : prev));
+    dispatchMascotState("loading", "Compiling manuscript PDF...", 8000);
     await compileManuscript();
     const state = useManuscriptStore.getState();
     if (state.compileStatus === "error") {
       const msg = state.diagnostics?.[0]?.message || "Compile finished with LaTeX errors";
+      dispatchMascotState("error", "Check the LaTeX log for compiler diagnostics.", 5000);
       addToast("warning", msg);
     } else if (state.compileStatus === "ready") {
+      dispatchMascotState("celebrating", "Manuscript compiled cleanly!", 3200);
       addToast("success", "Manuscript compiled");
     }
   }, [selectReference, compileManuscript, addToast]);
@@ -272,6 +286,7 @@ export const OverleafWorkspace: React.FC = () => {
         document.body.appendChild(link);
         link.click();
         document.body.removeChild(link);
+        dispatchMascotState("celebrating", "PDF manuscript exported!", 3200);
         return;
       }
       const sep = pdfUrl.includes("?") ? "&" : "?";
@@ -290,7 +305,9 @@ export const OverleafWorkspace: React.FC = () => {
       link.click();
       document.body.removeChild(link);
       setTimeout(() => URL.revokeObjectURL(objUrl), 2500);
+      dispatchMascotState("celebrating", "PDF manuscript exported!", 3200);
     } catch (err: any) {
+      dispatchMascotState("error", "Could not download the compiled PDF.", 4500);
       addToast("error", err?.message || "Compiled PDF download unavailable");
     }
   }, [pdfUrl, projectId, addToast]);
@@ -377,6 +394,7 @@ export const OverleafWorkspace: React.FC = () => {
   const handleSynthesizeReview = async () => {
     setIsGeneratingReport(true);
     setReportStage("Gathering reference PDFs...");
+    dispatchMascotState("thinking", "Synthesizing literature review from your references...", 12000);
     try {
       const currentRefs = useManuscriptStore.getState().references || [];
       const job = await projectApi.synthesizeReview(
@@ -403,11 +421,14 @@ export const OverleafWorkspace: React.FC = () => {
           referenceCount: finished.result.referenceCount ?? currentRefs.length,
           mode: finished.result.mode || "generative",
         });
+        dispatchMascotState("celebrating", "Literature review synthesized!", 3800);
         addToast("success", "Literature Review synthesized. Review the summary or insert the section into main.tex.");
       } else {
+        dispatchMascotState("error", "Upload reference PDFs before synthesizing a review.", 4500);
         addToast("warning", "Synthesis completed but returned no literature review text. Upload reference PDFs first.");
       }
     } catch (err: any) {
+      dispatchMascotState("error", "Literature synthesis hit an issue.", 4500);
       addToast("error", `Literature review synthesis failed: ${err?.message || "Unknown error"}`);
     } finally {
       setIsGeneratingReport(false);
@@ -416,7 +437,7 @@ export const OverleafWorkspace: React.FC = () => {
   };
 
   return (
-    <div className="w-screen h-screen flex overflow-hidden bg-[#fafaf9]" data-theme="light">
+    <div className="w-screen h-screen flex overflow-hidden bg-transparent" data-theme="neo-brutalism">
       {/* 0. Sleek Vertical Quick Access Rail (56px) */}
       <IconRail
         onOpenWorkspaces={() => router.push("/projects")}
@@ -525,7 +546,6 @@ export const OverleafWorkspace: React.FC = () => {
 
         {/* Right: Theme Switcher, Layout Modes & Copilot Toggle */}
         <div className="ol-toolbar-right">
-          <ThemeSwitcher compact className="mr-1 hidden xl:inline-flex" />
           <button
             type="button"
             onClick={() => setViewMode(viewMode === "editor-only" ? "split" : "editor-only")}

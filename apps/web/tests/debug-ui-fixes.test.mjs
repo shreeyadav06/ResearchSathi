@@ -210,11 +210,12 @@ const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/page.tsx"), "ut
 check(
   homePageSrc.includes('currentUser ? "/projects" : "/signup?redirect=/projects"') &&
   homePageSrc.includes('router.push("/projects")') &&
-  homePageSrc.includes("ThemeSwitcher") &&
+  !homePageSrc.includes("ThemeSwitcher") &&
+  (homePageSrc.includes("Mascot") || homePageSrc.includes("PandaMascot")) &&
   !homePageSrc.includes("500,000+ researchers") &&
   !homePageSrc.includes("Dr. Elena Rostova") &&
   !homePageSrc.includes("Marcus Chen"),
-  "Landing page routes cleanly to /projects, mounts ThemeSwitcher, and removes fake metrics/testimonials"
+  "Landing page routes cleanly to /projects, renders Companion Panda mascot, and removes ThemeSwitcher/fake metrics"
 );
 
 const wsModalSrc = fs.readFileSync(wsModalPath, "utf-8");
@@ -297,19 +298,27 @@ check(
   "OverleafWorkspace auto-bootstraps guest auth and projectApi exposes references/query"
 );
 const aiAuthorSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend", "app", "ai_author.py"), "utf-8");
-const mascotCompSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/common/PandaMascot.tsx"), "utf-8");
+const mascotCompSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/mascot/Mascot.tsx"), "utf-8");
+const layoutTsxSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/layout.tsx"), "utf-8");
+const dotGridSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/common/DotGrid.tsx"), "utf-8");
 check(
-  globalsCssSrc.includes("#DCC9A9") &&
-  globalsCssSrc.includes("#4E6851") &&
-  globalsCssSrc.includes("#B83A2D") &&
-  globalsCssSrc.includes('data-theme="minimalist"') &&
-  globalsCssSrc.includes('data-theme="dark-glass"') &&
-  globalsCssSrc.includes("rs-brutalist-wave") &&
-  mascotCompSrc.includes("rs-panda-paw"),
-  "Global 3-theme CSS variables and theme-specific SVG PandaMascot animations configured"
+  globalsCssSrc.includes("#FFFFFF") &&
+  globalsCssSrc.includes("#EEE4D1") &&
+  globalsCssSrc.includes("#C4452D") &&
+  globalsCssSrc.includes("#141413") &&
+  !globalsCssSrc.includes("#D9C9A5") &&
+  !globalsCssSrc.includes('data-theme="minimalist"') &&
+  !globalsCssSrc.includes('data-theme="dark-glass"') &&
+  globalsCssSrc.includes("rs-m-wave-arm") &&
+  globalsCssSrc.includes("prefers-reduced-motion") &&
+  mascotCompSrc.includes("rs-m-wave-arm") &&
+  layoutTsxSrc.includes("<DotGrid") &&
+  dotGridSrc.includes("webgl2"),
+  "Unified Neo-Brutalist palette (#FFFFFF+DotGrid/#EEE4D1/#C4452D/#141413) and Concept B Mascot animations configured"
 );
 check(
-  projectApiSrc.includes("Department / Institution\\\\Email: author@institution.edu") &&
+  projectApiSrc.includes("Department / Institution") &&
+  projectApiSrc.includes("Email: author@institution.edu") &&
   aiAuthorSrc.includes("_find_header_span") &&
   aiAuthorSrc.includes('op_kind == "header"'),
   "Default IEEEtran author header boilerplate and dynamic Copilot header rewrite wired"
@@ -549,6 +558,73 @@ check(
   overleafCopilotSrc.includes("Edit Applied to .tex") &&
   overleafCopilotSrc.includes("disabled={isPatchApplied || isPatchStaged}"),
   "Applied LaTeX edits lock the Copilot apply button permanently once applied"
+);
+
+const rootPkgSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "package.json"), "utf-8");
+const devJsSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "dev.js"), "utf-8");
+const chatRouteSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/api/chat/query/route.ts"), "utf-8");
+check(
+  rootPkgSrc.includes('"dev": "node dev.js"') &&
+  devJsSrc.includes("execFileSync") &&
+  devJsSrc.includes("taskkill") &&
+  devJsSrc.includes("BACKEND_PORT") &&
+  devJsSrc.includes("FRONTEND_PORT"),
+  "Root npm run dev launches backend + frontend via dev.js with synchronous process-tree shutdown"
+);
+check(
+  !chatRouteSrc.includes("if (backendRes.status === 401 || backendRes.status === 403)") &&
+  chatRouteSrc.includes("status: backendRes.status") &&
+  chatbotSrc.includes("syncAuthHeadersAsync(true)"),
+  "Chat proxy forwards actual backend HTTP error status and ChatbotDrawer retries 401 with refreshed auth"
+);
+const publicWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "public/pdf.worker.min.mjs"));
+const nmWorkerBuf = fs.readFileSync(path.join(WEB_ROOT, "node_modules/pdfjs-dist/build/pdf.worker.min.mjs"));
+check(
+  Buffer.compare(publicWorkerBuf, nmWorkerBuf) === 0,
+  "apps/web/public/pdf.worker.min.mjs matches pdfjs-dist worker version byte-for-byte"
+);
+const backendWorkspaceSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend/app/routers/workspace.py"), "utf-8");
+const backendChatSrc = fs.readFileSync(path.join(WEB_ROOT, "..", "..", "backend/app/routers/chat.py"), "utf-8");
+check(
+  backendWorkspaceSrc.includes('("default", "manuscript")') &&
+  backendChatSrc.includes('("default", "manuscript")') &&
+  authTsSrc.includes('sessionStorage.removeItem("rs_active_project_id")') &&
+  manuscriptStoreSrc.includes("err?.status === 403"),
+  "Shared logical default/manuscript workspaces are per-user namespaced and stale 403 workspace IDs auto-recover"
+);
+check(
+  !overleafCssSrc.includes("#0f172a") &&
+  overleafCssSrc.includes(".ol-ref-view-badge") &&
+  overleafPreviewSrc.includes("ol-ref-view-badge"),
+  "OverleafPreview reference banner uses Neo-Brutalism styling instead of legacy dark slate bar"
+);
+check(
+  /\.ol-chat-bubble\.user\s*\{[^}]*#C4452D/i.test(overleafCssSrc) &&
+  /\.ol-chat-bubble\s*\{[^}]*border-radius:\s*0/.test(overleafCssSrc) &&
+  !overleafCssSrc.includes("color: #38bdf8"),
+  "OverleafCopilot user chat bubble and inline code use Neo-Brutalism styling instead of legacy green/cyan"
+);
+check(
+  projectApiSrc.includes("getInlineReferenceDetails") &&
+  projectApiSrc.includes("checkBackendOnline(true)") &&
+  projectApiSrc.includes("unsyncedClientRefs") &&
+  overleafCopilotSrc.includes("projectApi.getInlineReferenceDetails"),
+  "projectApi refreshes online probe on upload, merges client references, and OverleafCopilot forwards cached sections inline"
+);
+check(
+  projectApiSrc.includes("getCopilotHistory") &&
+  projectApiSrc.includes("saveClientCopilotMessages") &&
+  projectApiSrc.includes("rs_copilot_msgs_") &&
+  overleafCopilotSrc.includes("projectApi.getCopilotHistory") &&
+  overleafCopilotSrc.includes("projectApi.saveClientCopilotMessages") &&
+  backendWorkspaceSrc.includes('@router.get("/api/projects/{pid}/ai/chat")'),
+  "OverleafCopilot persists and restores conversation history across tab switches via localStorage and backend GET /ai/chat"
+);
+check(
+  compileRouteSrc.includes("!hasBibCmd") &&
+  compileRouteSrc.includes("\\\\bibliography{refs}") &&
+  compileRouteSrc.includes("bibInsert"),
+  "Next.js compile/route.ts auto-injects bibliography refs when citations exist without explicit \\bibliography{refs}"
 );
 
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);

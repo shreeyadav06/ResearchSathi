@@ -6,6 +6,7 @@ Supports bibtex, line-error diagnostic extraction, and cached builds.
 import os
 import re
 import time
+import shutil
 import hashlib
 import subprocess
 from typing import Dict, Any, List, Optional
@@ -13,7 +14,23 @@ from pydantic import BaseModel
 from app.manuscript_manager import ensure_reference_entries, find_undefined_citations
 from app.ingestion.storage import get_project_dir
 
-TECTONIC_BIN = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin", "tectonic.exe"))
+
+def resolve_tectonic_bin() -> Optional[str]:
+    """Resolves the Tectonic binary across Windows, POSIX backend/bin, TECTONIC_PATH, or PATH."""
+    env_path = (os.environ.get("TECTONIC_PATH") or "").strip()
+    if env_path and os.path.exists(env_path):
+        return os.path.abspath(env_path)
+    bin_dir = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "bin"))
+    exe_names = ("tectonic.exe", "tectonic") if os.name == "nt" else ("tectonic", "tectonic.exe")
+    for name in exe_names:
+        candidate = os.path.join(bin_dir, name)
+        if os.path.exists(candidate):
+            return candidate
+    found = shutil.which("tectonic")
+    return os.path.abspath(found) if found else None
+
+
+TECTONIC_BIN = resolve_tectonic_bin() or ""
 
 # Dangerous TeX primitives blocked to prevent arbitrary code execution, file writes, and leaks
 DANGEROUS_TEX_COMMANDS = [
@@ -109,14 +126,32 @@ def _with_citation_diagnostics(result: "CompileResult", undefined: List[str]) ->
 def _prepare_compile_source(source: str, bib: str) -> str:
     """
     Prepares a temporary build copy of LaTeX source for Tectonic.
-    IEEEtran + BibTeX raises 'missing \\item' if \\bibliography{refs} is active with zero
-    citations or an empty refs.bib; guard the build copy while leaving main.tex untouched.
+    - Defers empty \\bibliography{refs} when zero citations/entries exist so Tectonic doesn't raise 'missing \\item'.
+    - Auto-injects \\bibliographystyle + \\bibliography{refs} before \\end{document} when citations and refs.bib entries
+      exist without an explicit bibliography command, preventing [?] markers in report/custom templates.
     """
     has_bib_cmd = bool(re.search(r"\\bibliography\{[^}]+\}", source or ""))
-    if not has_bib_cmd:
-        return source
+    has_bib_env = bool(re.search(r"\\begin\{thebibliography\}", source or ""))
     has_cite = bool(re.search(r"\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]+\}", source or ""))
     has_bib_entry = bool(re.search(r"(?m)^@\w+\s*\{", bib or ""))
+
+    if not has_bib_cmd:
+        if has_cite and has_bib_entry and not has_bib_env:
+            is_ieee = bool(re.search(r"\\documentclass(?:\[[^\]]*\])?\{IEEEtran\}", source or ""))
+            has_style = bool(re.search(r"\\bibliographystyle\{[^}]+\}", source or ""))
+            style_name = "IEEEtran" if is_ieee else "unsrt"
+            bib_insert = "" if has_style else f"\\bibliographystyle{{{style_name}}}\n"
+            bib_insert += "\\bibliography{refs}\n"
+            if "\\end{document}" in (source or ""):
+                return re.sub(
+                    r"(\\end\{document\})",
+                    lambda m: f"\n{bib_insert}\n{m.group(1)}",
+                    source,
+                    count=1,
+                )
+            return f"{source}\n{bib_insert}"
+        return source
+
     if has_cite and has_bib_entry:
         return source
     return re.sub(
@@ -180,8 +215,9 @@ def _compile_manuscript_inner(
     pdf_out_path = os.path.abspath(os.path.join(build_dir, "main.pdf"))
     final_pdf_path = os.path.abspath(os.path.join(build_dir, "output.pdf"))
 
+    tectonic_bin = resolve_tectonic_bin()
     # If tectonic binary is missing, automatically use pure-Python fallback
-    if not os.path.exists(TECTONIC_BIN):
+    if not tectonic_bin or not os.path.exists(tectonic_bin):
         pdf_bytes = build_pure_python_pdf(source, bib)
         with open(final_pdf_path, "wb") as f:
             f.write(pdf_bytes)
@@ -197,7 +233,7 @@ def _compile_manuscript_inner(
         )
 
     cmd = [
-        TECTONIC_BIN,
+        tectonic_bin,
         "--untrusted",
         "--outdir", build_dir,
         tex_path

@@ -8,7 +8,7 @@ export const metadata = {
 
 export default function LoginPage() {
   return (
-    <main className="min-h-screen bg-[#fafaf9] flex items-center justify-center p-4">
+    <main className="min-h-screen text-[#141413] flex items-center justify-center p-4">
       <Suspense fallback={<div className="text-xs text-gray-500">Loading authentication...</div>}>
         <AuthCard mode="login" />
       </Suspense>

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useRef, useEffect } from "react";
+import React, { useState, useRef, useEffect, useMemo } from "react";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
 import {
@@ -25,6 +25,7 @@ import {
 import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { CitationReference } from "@/types/project";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
 import { OVERLEAF_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
@@ -44,6 +45,12 @@ interface OverleafCopilotProps {
   currentSelection?: { from: number; to: number; text: string };
   widthPx?: number;
 }
+
+const DEFAULT_WELCOME_MESSAGE: Message = {
+  id: "init",
+  sender: "ai",
+  text: "ResearchSathi **Scholar Assistant**. Type `/` for commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`) and type your prompt right after."
+};
 
 export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   isOpen,
@@ -66,13 +73,29 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     selectReference
   } = useManuscriptStore();
 
-  const [messages, setMessages] = useState<Message[]>([
-    {
-      id: "init",
-      sender: "ai",
-      text: "ResearchSathi **Scholar Assistant**. Type `/` for commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`) and type your prompt right after."
-    }
-  ]);
+  const [chatState, setChatState] = useState<{ pid: string; list: Message[] }>({
+    pid: projectId,
+    list: [DEFAULT_WELCOME_MESSAGE],
+  });
+  const messages: Message[] = useMemo(
+    () => (chatState.pid === projectId ? chatState.list : [DEFAULT_WELCOME_MESSAGE]),
+    [chatState.pid, chatState.list, projectId]
+  );
+
+  const setMessages = (updater: Message[] | ((prev: Message[]) => Message[])) => {
+    setChatState((prev) => {
+      const currentList =
+        prev.pid === projectId
+          ? prev.list
+          : (() => {
+              const cached = projectApi.getClientCopilotMessages(projectId);
+              return cached.length > 0 ? cached : [DEFAULT_WELCOME_MESSAGE];
+            })();
+      const next = typeof updater === "function" ? updater(currentList) : updater;
+      projectApi.saveClientCopilotMessages(projectId, next);
+      return { pid: projectId, list: next };
+    });
+  };
   const [input, setInput] = useState<string>("");
   const [isTyping, setIsTyping] = useState<boolean>(false);
   const [showScrapePanel, setShowScrapePanel] = useState<boolean>(false);
@@ -115,6 +138,53 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
   }, [references]);
 
   useEffect(() => {
+    let active = true;
+    const localCached = projectApi.getClientCopilotMessages(projectId);
+    setChatState({
+      pid: projectId,
+      list: localCached.length > 0 ? localCached : [DEFAULT_WELCOME_MESSAGE],
+    });
+
+    projectApi.getCopilotHistory(projectId).then((serverMsgs) => {
+      if (!active || !Array.isArray(serverMsgs) || serverMsgs.length === 0) return;
+      const normalizedServer: Message[] = serverMsgs.map((m: any, idx: number) => ({
+        id: String(m.id || `srv-${idx}`),
+        sender: m.sender === "user" ? "user" : "ai",
+        text: String(m.text || ""),
+        citations: Array.isArray(m.citations) ? m.citations : undefined,
+        suggestedEdit: m.suggestedEdit,
+        scrapedPapers: Array.isArray(m.scrapedPapers) ? m.scrapedPapers : undefined,
+      }));
+      const nonInitLocal = localCached.filter((m) => m.id !== "init");
+      if (nonInitLocal.length === 0 || normalizedServer.length > nonInitLocal.length) {
+        // Reconcile server turns while preserving rich client metadata if present
+        const mergedList: Message[] = [
+          DEFAULT_WELCOME_MESSAGE,
+          ...normalizedServer.map((srv) => {
+            const match = nonInitLocal.find(
+              (loc) => loc.sender === srv.sender && loc.text.slice(0, 80) === srv.text.slice(0, 80)
+            );
+            return match
+              ? {
+                  ...srv,
+                  suggestedEdit: srv.suggestedEdit || match.suggestedEdit,
+                  scrapedPapers: srv.scrapedPapers || match.scrapedPapers,
+                  citations: (srv.citations && srv.citations.length > 0) ? srv.citations : match.citations,
+                }
+              : srv;
+          }),
+        ];
+        projectApi.saveClientCopilotMessages(projectId, mergedList);
+        setChatState({ pid: projectId, list: mergedList });
+      }
+    });
+
+    return () => {
+      active = false;
+    };
+  }, [projectId]);
+
+  useEffect(() => {
     chatEndRef.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
   }, [messages]);
 
@@ -142,7 +212,10 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     references.filter((r) => selectedRefIds.includes(r.id)).map((r) => r.id);
 
   const getSelectedInlineRefs = () =>
-    references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id));
+    projectApi.getInlineReferenceDetails(
+      projectId,
+      references.filter((r) => selectedRefIds.length === 0 || selectedRefIds.includes(r.id))
+    );
 
   const handleSaveScrapedPapers = async (papers: any[], cardPrefix: string) => {
     if (!papers || papers.length === 0) return;
@@ -324,18 +397,38 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
     }
 
     setIsTyping(true);
+    dispatchMascotState("thinking", "Copilot is analyzing your manuscript...", 10000);
 
     try {
       const orderedIds = getOrderedSelectedIds();
       const inlineRefs = getSelectedInlineRefs();
-      const resp = await projectApi.aiChat(
-        projectId,
+      let effectivePid = projectId;
+      let resp = await projectApi.aiChat(
+        effectivePid,
         textToSend,
         source,
         currentSelection,
         orderedIds.length > 0 ? orderedIds : undefined,
         inlineRefs.length > 0 ? inlineRefs : undefined
       );
+      if (
+        resp?.reply?.toLowerCase().includes("do not have access to this project workspace") &&
+        effectivePid !== "manuscript"
+      ) {
+        try {
+          sessionStorage.removeItem("rs_active_project_id");
+        } catch {}
+        effectivePid = "manuscript";
+        useManuscriptStore.getState().setProjectId("manuscript");
+        resp = await projectApi.aiChat(
+          effectivePid,
+          textToSend,
+          source,
+          currentSelection,
+          orderedIds.length > 0 ? orderedIds : undefined,
+          inlineRefs.length > 0 ? inlineRefs : undefined
+        );
+      }
 
       if (resp.bib) {
         mergeBib(resp.bib);
@@ -360,7 +453,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
 
       if (resp.action?.type === "synthesize") {
         const job = await projectApi.synthesizeReview(
-          projectId,
+          effectivePid,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
           resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),
@@ -388,10 +481,11 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               suggestedEdit: patch,
             },
           ]);
+          dispatchMascotState("celebrating", "Literature review synthesized!", 3500);
         }
       } else if (resp.action?.type === "generate_report") {
         const job = await projectApi.generateReport(
-          projectId,
+          effectivePid,
           resp.action.topic || undefined,
           resp.action.instructions || undefined,
           resp.action.referenceIds || (orderedIds.length > 0 ? orderedIds : undefined),
@@ -418,9 +512,13 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
               suggestedEdit: patch,
             },
           ]);
+          dispatchMascotState("celebrating", "Grounded manuscript draft ready!", 3800);
         }
+      } else {
+        dispatchMascotState("idle");
       }
     } catch (err: any) {
+      dispatchMascotState("error", "Copilot hit a communication error.", 4500);
       setMessages((prev) => [
         ...prev,
         {
@@ -442,24 +540,42 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
       {/* Header */}
       <div className="ol-copilot-header">
         <span style={{ display: "flex", alignItems: "center", gap: "8px", minWidth: 0 }}>
-          <PandaMascot size={24} interactive={false} />
+          <PandaMascot size={24} interactive={false} state={isTyping ? "thinking" : "idle"} />
           <span style={{ display: "flex", flexDirection: "column", minWidth: 0 }}>
-            <span style={{ fontWeight: 600, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
+            <span style={{ fontWeight: 800, fontSize: "12px", lineHeight: 1.15 }}>ResearchSathi Copilot</span>
             <span style={{ fontSize: "10px", fontWeight: 500, color: "var(--ol-text-muted)", lineHeight: 1.15 }}>
               LaTeX &amp; Literature ({selectedRefIds.length}/{references.length} refs)
             </span>
           </span>
         </span>
-        <button
-          type="button"
-          onClick={onToggle}
-          className="ol-icon-btn"
-          style={{ width: "24px", height: "24px" }}
-          title="Close Copilot"
-          aria-label="Close Copilot"
-        >
-          <ChevronRight size={14} />
-        </button>
+        <span style={{ display: "flex", alignItems: "center", gap: "4px" }}>
+          {messages.length > 1 && (
+            <button
+              type="button"
+              disabled={isTyping}
+              onClick={async () => {
+                await projectApi.clearCopilotHistory(projectId);
+                setChatState({ pid: projectId, list: [DEFAULT_WELCOME_MESSAGE] });
+              }}
+              className="ol-icon-btn"
+              style={{ width: "24px", height: "24px" }}
+              title="Clear Copilot conversation"
+              aria-label="Clear Copilot conversation"
+            >
+              <Trash2 size={12} />
+            </button>
+          )}
+          <button
+            type="button"
+            onClick={onToggle}
+            className="ol-icon-btn"
+            style={{ width: "24px", height: "24px" }}
+            title="Close Copilot"
+            aria-label="Close Copilot"
+          >
+            <ChevronRight size={14} />
+          </button>
+        </span>
       </div>
 
       {/* Messages */}

@@ -13,7 +13,6 @@ import {
   BotMessageSquare,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
-import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { User as UserType } from "@/lib/auth";
 
@@ -160,25 +159,23 @@ export function Navbar({
   };
 
   return (
-    <header className="h-12 border-b border-gray-200 bg-white px-4 flex items-center justify-between z-30 select-none shrink-0">
+    <header className="h-[52px] border-b-[3px] border-[#141413] bg-[#EEE4D1] px-4 flex items-center justify-between z-30 select-none shrink-0">
       {/* LEFT SECTION: Brand Logo Link */}
       <div className="flex items-center gap-3">
         <Link
           href="/"
-          className="flex items-center gap-1.5 text-gray-900 hover:text-black transition-colors group"
+          className="flex items-center gap-2 text-[#141413] hover:text-[#C4452D] transition-colors group"
           title="Back to Landing Page"
         >
-          <div className="w-8 h-8 rounded-lg bg-teal-50 flex items-center justify-center p-0.5 group-hover:scale-105 transition-transform">
-            <PandaMascot size={28} interactive={false} alt="" />
-          </div>
-          <span className="font-bold text-sm tracking-tight text-gray-950 hidden sm:inline">
+          <PandaMascot size={32} variant="logo" decorative />
+          <span className="font-extrabold text-base tracking-tight text-[#141413] leading-none hidden sm:inline">
             ResearchSathi
           </span>
         </Link>
         {!hideWorkspaceTools && workspaceCtx?.currentWorkspace && (
           <Link
             href="/projects"
-            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold text-gray-600 bg-gray-100 hover:bg-gray-200 hover:text-gray-900 transition-colors max-w-[160px] truncate"
+            className="hidden sm:inline-flex items-center px-2.5 py-0.5 rounded-[4px] border-[2px] border-[#141413] text-[11px] font-extrabold text-[#141413] bg-[#FFFFFF] hover:bg-[#EEE4D1] transition-colors max-w-[160px] truncate"
             title="Manage Workspaces"
           >
             {workspaceCtx.currentWorkspace}
@@ -195,9 +192,9 @@ export function Navbar({
           <div className="relative w-full max-w-md">
             <div className="absolute inset-y-0 left-0 pl-3 flex items-center pointer-events-none">
               {effectiveIsSearching ? (
-                <Loader2 className="w-3.5 h-3.5 text-teal-600 animate-spin" />
+                <Loader2 className="w-3.5 h-3.5 text-[#C4452D] animate-spin" />
               ) : (
-                <Search className="w-3.5 h-3.5 text-gray-400" />
+                <Search className="w-3.5 h-3.5 text-[#141413]" />
               )}
             </div>
             <input
@@ -207,7 +204,7 @@ export function Navbar({
               onChange={handleQueryChange}
               onKeyDown={handleSearchKeyDown}
               placeholder="Search papers, authors, DOIs, arXiv IDs..."
-              className="w-full pl-9 pr-8 py-1.5 text-xs bg-gray-100 hover:bg-gray-150 focus:bg-white rounded-full border border-transparent focus:border-gray-300 focus:outline-none focus:ring-1 focus:ring-teal-500 transition-all text-gray-900 placeholder:text-gray-500"
+              className="nb-input w-full pl-9 pr-8 py-1.5 text-xs placeholder:text-[#5c5549]"
             />
             {internalSearchQuery && (
               <button
@@ -218,21 +215,21 @@ export function Navbar({
                   onSearchChange?.("");
                   workspaceCtx?.setSearchQuery?.("");
                 }}
-                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-gray-500 hover:text-gray-700"
+                className="absolute inset-y-0 right-0 pr-2.5 flex items-center text-[#141413] hover:text-[#C4452D]"
               >
-                <span className="text-xs">&times;</span>
+                <span className="text-xs font-bold">&times;</span>
               </button>
             )}
           </div>
 
           {/* Mode Toggle Switch (Search | Library) */}
-          <div className="hidden md:flex items-center p-0.5 bg-gray-100 rounded-full text-xs font-semibold shrink-0">
+          <div className="hidden md:flex items-center p-0.5 bg-[#FFFFFF] border-[2px] border-[#141413] rounded-[5px] text-xs font-extrabold shrink-0">
             <button
               type="button"
               onClick={() => handleTabClick("search")}
-              className={`px-3 py-1 rounded-full transition-all ${internalTab === "search"
-                ? "bg-black text-white shadow-sm font-bold"
-                : "text-gray-600 hover:text-black"
+              className={`px-3 py-1 rounded-[3px] transition-colors ${internalTab === "search"
+                ? "bg-[#C4452D] text-[#FFFFFF] font-extrabold"
+                : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
             >
               Search
@@ -240,9 +237,9 @@ export function Navbar({
             <button
               type="button"
               onClick={() => handleTabClick("library")}
-              className={`px-3 py-1 rounded-full transition-all ${internalTab === "library"
-                ? "bg-black text-white shadow-sm font-bold"
-                : "text-gray-600 hover:text-black"
+              className={`px-3 py-1 rounded-[3px] transition-colors ${internalTab === "library"
+                ? "bg-[#C4452D] text-[#FFFFFF] font-extrabold"
+                : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
             >
               Library
@@ -251,18 +248,17 @@ export function Navbar({
         </div>
       )}
 
-      {/* RIGHT SECTION: Theme Switcher + LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
+      {/* RIGHT SECTION: LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
       <div className="flex items-center gap-2">
-        <ThemeSwitcher compact className="hidden lg:inline-flex" />
         {!hideWorkspaceTools && (
           <>
             {/* Overleaf LaTeX Suite Trigger */}
             <Link
               href="/split-academic-workspace"
-              className="flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-emerald-800 bg-emerald-50 hover:bg-emerald-100 border border-emerald-200/80 transition-all shadow-sm"
+              className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3 py-1.5 text-xs"
               title="Open Overleaf LaTeX Scholarly Editor"
             >
-              <Code2 className="w-3.5 h-3.5 text-emerald-700" />
+              <Code2 className="w-3.5 h-3.5 text-[#C4452D]" />
               <span className="hidden sm:inline">LaTeX Suite</span>
             </Link>
 
@@ -270,13 +266,13 @@ export function Navbar({
             <button
               type="button"
               onClick={handleAssistantClick}
-              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold transition-all shadow-sm ${isChatbotOpen
-                ? "bg-teal-700 text-white shadow-rr-s ring-2 ring-teal-500/30"
-                : "bg-teal-50 hover:bg-teal-100 text-teal-800 border border-teal-200/80"
+              className={`nb-btn px-3 py-1.5 text-xs ${isChatbotOpen
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
                 }`}
               title="Ask Research Assistant (AI Chatbot)"
             >
-              <BotMessageSquare className="w-3.5 h-3.5 text-teal-700 shrink-0" />
+              <BotMessageSquare className="w-3.5 h-3.5 shrink-0" />
               <span className="hidden sm:inline">Assistant</span>
             </button>
 
@@ -284,7 +280,7 @@ export function Navbar({
             <button
               type="button"
               onClick={handleExportShareClick}
-              className="hidden sm:flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-semibold text-gray-700 hover:text-black hover:bg-gray-100 border border-gray-200 transition-colors"
+              className="hidden sm:flex nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-3 py-1.5 text-xs"
             >
               <Share2 className="w-3.5 h-3.5" />
               <span>Export / Share</span>
@@ -296,7 +292,7 @@ export function Navbar({
               onClick={handleSettingsClick}
               title="Search & Graph Settings"
               aria-label="Search and Graph Settings"
-              className="p-1.5 rounded-full hover:bg-gray-100 text-gray-600 transition-colors"
+              className="nb-icon-btn p-1.5"
             >
               <SlidersHorizontal className="w-4 h-4" />
             </button>
@@ -311,7 +307,7 @@ export function Navbar({
             aria-label="Open account menu"
             aria-expanded={showUserDropdown}
             onClick={() => setShowUserDropdown(!showUserDropdown)}
-            className="flex items-center gap-2 p-0.5 rounded-full hover:bg-gray-100 transition-colors"
+            className="flex items-center gap-2 p-0.5 rounded-[5px] hover:-translate-x-0.5 hover:-translate-y-0.5 transition-transform"
           >
             {user?.avatarUrl ? (
               /* eslint-disable-next-line @next/next/no-img-element */
@@ -320,51 +316,51 @@ export function Navbar({
                 alt={user.fullName || "User"}
                 width={28}
                 height={28}
-                className="w-7 h-7 rounded-full object-cover border border-teal-200 shadow-sm"
+                className="w-7 h-7 rounded-[5px] object-cover border-2 border-[#141413] shadow-[2px_2px_0_#141413]"
                 referrerPolicy="no-referrer"
               />
             ) : isGuest ? (
               <div
-                className="w-7 h-7 rounded-full bg-teal-50 text-teal-900 font-extrabold text-[11px] flex items-center justify-center border border-teal-300 shadow-sm"
+                className="w-7 h-7 rounded-[5px] bg-[#FFFFFF] text-[#141413] font-extrabold text-[11px] flex items-center justify-center border-2 border-[#141413] shadow-[2px_2px_0_#141413]"
                 title="Guest Account"
               >
                 G
               </div>
             ) : (
-              <div className="w-7 h-7 rounded-full bg-teal-100 text-teal-900 font-extrabold text-[11px] flex items-center justify-center border border-teal-200 shadow-sm">
+              <div className="w-7 h-7 rounded-[5px] bg-[#C4452D] text-[#FFFFFF] font-extrabold text-[11px] flex items-center justify-center border-2 border-[#141413] shadow-[2px_2px_0_#141413]">
                 {user?.fullName?.slice(0, 2).toUpperCase() || "RS"}
               </div>
             )}
           </button>
 
           {showUserDropdown && (
-            <div className="absolute right-0 top-9 w-60 bg-white rounded-2xl shadow-rr-m border border-gray-200 p-2 z-50 animate-in fade-in zoom-in-95 duration-100">
-              <div className="px-3 py-2 border-b border-gray-100">
+            <div className="absolute right-0 top-10 w-64 bg-[#EEE4D1] rounded-[6px] shadow-[5px_5px_0_#141413] border-[2.5px] border-[#141413] p-2.5 z-50 animate-in fade-in zoom-in-95 duration-100">
+              <div className="px-3 py-2.5 bg-[#FFFFFF] border-2 border-[#141413] rounded-[5px] shadow-[2px_2px_0_#141413] mb-2">
                 <div className="flex items-center gap-1.5">
-                  <span className="text-xs font-bold text-gray-900 truncate">
+                  <span className="text-xs font-extrabold text-[#141413] truncate">
                     {isGuest ? "Guest Researcher" : user?.fullName || "Scholar Researcher"}
                   </span>
                   {isGuest ? (
-                    <span className="px-1.5 py-0.5 rounded bg-teal-100 text-teal-800 text-[9px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border border-[#141413] text-[9px] font-extrabold shrink-0">
                       Guest
                     </span>
                   ) : isGoogle ? (
-                    <span className="px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 text-[9px] font-bold shrink-0">
+                    <span className="px-1.5 py-0.5 rounded-[4px] bg-[#EEE4D1] text-[#141413] border border-[#141413] text-[9px] font-extrabold shrink-0">
                       Google
                     </span>
                   ) : null}
                 </div>
-                <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                <div className="text-[11px] font-semibold text-[#4A443A] truncate mt-0.5">
                   {user?.email || (isGuest ? "guest@researchsathi.org" : "scholar@researchsathi.org")}
                 </div>
               </div>
 
-              <div className="py-1">
+              <div className="py-1 space-y-1">
                 {isGuest && (
                   <Link
                     href="/signup"
                     onClick={() => setShowUserDropdown(false)}
-                    className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs font-semibold text-teal-800 bg-teal-50/80 hover:bg-teal-100/80 text-left transition-colors mb-1"
+                    className="nb-btn nb-btn-primary w-full px-3 py-2 text-xs mb-1 justify-start"
                   >
                     Sign Up Free (Unlimited)
                   </Link>
@@ -375,30 +371,30 @@ export function Navbar({
                     setShowUserDropdown(false);
                     handleSettingsClick();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#FFFFFF] text-xs font-bold text-[#141413] text-left transition-colors"
                 >
-                  <Settings className="w-3.5 h-3.5 text-gray-400" />
+                  <Settings className="w-3.5 h-3.5 text-[#141413]" />
                   Account Settings
                 </button>
                 <Link
                   href="/pricing"
                   onClick={() => setShowUserDropdown(false)}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-gray-700 hover:bg-gray-100 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#FFFFFF] text-xs font-bold text-[#141413] text-left transition-colors"
                 >
                   Upgrade to Institutional
                 </Link>
               </div>
 
-              <div className="pt-1 border-t border-gray-100">
+              <div className="pt-1.5 mt-1 border-t-2 border-[#141413]/20">
                 <button
                   type="button"
                   onClick={() => {
                     setShowUserDropdown(false);
                     onLogout?.();
                   }}
-                  className="w-full flex items-center gap-2 px-3 py-2 rounded-xl text-xs text-red-600 hover:bg-red-50 text-left transition-colors"
+                  className="w-full flex items-center gap-2 px-3 py-2 rounded-[5px] border-2 border-transparent hover:border-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] text-xs font-extrabold text-[#C4452D] text-left transition-colors group"
                 >
-                  <LogOut className="w-3.5 h-3.5 text-red-500" />
+                  <LogOut className="w-3.5 h-3.5 text-[#C4452D] group-hover:text-[#FFFFFF]" />
                   {isGuest ? "Exit Guest Session" : "Log Out"}
                 </button>
               </div>

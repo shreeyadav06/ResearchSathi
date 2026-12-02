@@ -13,6 +13,8 @@ import {
   Search,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
+import { Mascot } from "@/components/mascot/Mascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { getStoredUser, getGuestUsageStatus, logoutUser, User } from "@/lib/auth";
 import { getCurrentFirebaseUid, subscribeToFirebaseAuthState } from "@/lib/firebase";
 import {
@@ -67,7 +69,7 @@ export default function ProjectsPage() {
     const cleanId = sanitizeWorkspaceId(projId);
     try {
       sessionStorage.setItem("rs_active_project_id", cleanId);
-    } catch {}
+    } catch { }
     router.push(`/app?workspace=${encodeURIComponent(cleanId)}`);
   };
 
@@ -91,6 +93,7 @@ export default function ProjectsPage() {
       setNewDesc("");
       setNewTags("");
       setIsModalOpen(false);
+      dispatchMascotState("celebrating", "Workspace created! Opening your discovery desk.", 3500);
       handleOpenWorkspace(created.id);
     } finally {
       setIsSubmitting(false);
@@ -112,7 +115,7 @@ export default function ProjectsPage() {
   );
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col text-[#141413] overflow-hidden font-sans">
       {/* 1. Global Navigation Bar */}
       <Navbar
         user={user}
@@ -126,34 +129,34 @@ export default function ProjectsPage() {
       {/* 2. Main Content Body */}
       <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-6xl mx-auto w-full flex flex-col gap-8">
         {/* Header Strip */}
-        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
+        <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b-[3px] border-[#141413] pb-6">
           <div>
-            <div className="flex flex-wrap items-center gap-2 mb-1">
-              <span className="px-2.5 py-0.5 rounded-full text-xs font-bold bg-teal-100 text-teal-800">
+            <div className="flex flex-wrap items-center gap-2 mb-1.5">
+              <span className="px-2.5 py-0.5 border-2 border-[#141413] bg-[#EEE4D1] text-[11px] font-bold uppercase tracking-wide text-[#141413] shadow-[2px_2px_0_#141413]">
                 Workspace Hub
               </span>
             </div>
-            <h1 className="text-2xl font-semibold text-gray-950 tracking-tight">
+            <h1 className="text-2xl md:text-3xl font-bold text-[#141413] tracking-tight">
               Your Research Workspaces
             </h1>
-            <p className="text-sm text-gray-600 mt-1">
+            <p className="text-sm text-[#47453F] font-medium mt-1">
               Create and switch separate workspaces with isolated collections, reading lists, and manuscripts.
             </p>
           </div>
 
-          <div className="flex items-center gap-3">
+          <div className="flex flex-wrap items-center gap-3">
             <Link
               href="/split-academic-workspace"
-              className="px-3.5 py-2 rounded-xl border border-gray-300 hover:border-teal-700 bg-white text-gray-900 font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors"
+              className="nb-btn nb-btn-surface px-3.5 py-2 text-xs"
             >
-              <Code2 className="w-4 h-4 text-teal-700" />
+              <Code2 className="w-4 h-4 text-[#C4452D]" />
               <span>Overleaf LaTeX Editor</span>
             </Link>
 
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors"
+              className="nb-btn nb-btn-primary px-4 py-2 text-xs"
             >
               <Plus className="w-4 h-4" />
               <span>New Workspace</span>
@@ -162,40 +165,38 @@ export default function ProjectsPage() {
         </div>
 
         {/* Search & Filter Toolbar */}
-        <div className="flex items-center justify-between gap-4">
-          <div className="flex items-center gap-2 bg-white border border-gray-300 rounded-xl px-3 py-2 w-full max-w-sm shadow-sm">
-            <Search className="w-4 h-4 text-gray-400" aria-hidden="true" />
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <div className="nb-input flex items-center gap-2 px-3 py-2 w-full max-w-sm">
+            <Search className="w-4 h-4 text-[#47453F]" aria-hidden="true" />
             <input
               type="text"
               aria-label="Filter workspaces"
               placeholder="Filter workspaces by title or tags..."
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="bg-transparent outline-none text-xs text-gray-900 w-full"
+              className="bg-transparent outline-none text-xs font-medium text-[#141413] placeholder:text-[#6E6A60] w-full"
             />
           </div>
 
-          <div className="text-xs text-gray-500 font-medium tabular-nums">
+          <div className="text-xs text-[#141413] font-bold tabular-nums bg-[#EEE4D1] border-2 border-[#141413] px-3 py-1.5 shadow-[2px_2px_0_#141413]">
             Showing {filteredProjects.length} of {projects.length} workspaces
           </div>
         </div>
 
         {/* Workspaces Grid */}
         {projects.length === 0 ? (
-          <div className="bg-white border border-dashed border-gray-300 rounded-2xl p-10 text-center flex flex-col items-center justify-center gap-3">
-            <div className="w-11 h-11 rounded-2xl bg-teal-50 flex items-center justify-center text-teal-700">
-              <Plus className="w-5 h-5" />
-            </div>
-            <h2 className="text-base font-semibold text-gray-950">
+          <div className="nb-card bg-[#EEE4D1] p-10 text-center flex flex-col items-center justify-center gap-3">
+            <Mascot state="error" size={96} alt="No workspaces yet" />
+            <h2 className="text-lg font-bold text-[#141413]">
               Create your first research workspace
             </h2>
-            <p className="text-xs text-gray-600 max-w-md leading-relaxed">
+            <p className="text-xs text-[#47453F] font-medium max-w-md leading-relaxed">
               No workspaces exist yet for this account. Create one to organize discovery searches, saved collections, reading lists, and LaTeX manuscripts.
             </p>
             <button
               type="button"
               onClick={() => setIsModalOpen(true)}
-              className="mt-1 px-4 py-2 rounded-xl bg-teal-700 hover:bg-teal-800 text-white font-semibold text-xs shadow-sm flex items-center gap-2 transition-colors"
+              className="nb-btn nb-btn-primary mt-1 px-4 py-2 text-xs"
             >
               <Plus className="w-4 h-4" />
               <span>Create First Workspace</span>
@@ -211,7 +212,7 @@ export default function ProjectsPage() {
               <div
                 key={proj.id}
                 onClick={() => handleOpenWorkspace(proj.id)}
-                className="motion-card bg-white border border-gray-200 hover:border-teal-500 rounded-2xl p-5 flex flex-col justify-between cursor-pointer group"
+                className="nb-card bg-[#EEE4D1] p-5 flex flex-col justify-between cursor-pointer group hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[6px_6px_0_#141413] transition-transform"
               >
                 <div>
                   {/* Card Top: Tags & Delete */}
@@ -220,27 +221,28 @@ export default function ProjectsPage() {
                       {proj.tags.slice(0, 3).map((tag) => (
                         <span
                           key={tag}
-                          className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-700 font-medium text-[10.5px]"
+                          className="px-2 py-0.5 border border-[#141413] bg-[#FFFFFF] text-[#141413] font-bold text-[10.5px]"
                         >
                           {tag}
                         </span>
                       ))}
                     </div>
+
                     <button
                       type="button"
                       onClick={(e) => {
                         void handleDeleteProject(proj.id, e);
                       }}
-                      className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                      className="p-1.5 border border-[#141413] bg-[#FFFFFF] text-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] transition-colors cursor-pointer"
                       title="Delete workspace"
                       aria-label={`Delete ${proj.title}`}
                     >
-                      <Trash2 className="w-4 h-4" />
+                      <Trash2 className="w-3.5 h-3.5" />
                     </button>
                   </div>
 
                   {/* Card Title & Desc */}
-                  <h2 className="text-base font-bold text-gray-950 group-hover:text-teal-700 transition-colors leading-snug mb-2">
+                  <h2 className="text-base font-bold text-[#141413] group-hover:text-[#C4452D] transition-colors leading-snug mb-2">
                     <button
                       type="button"
                       onClick={(e) => {
@@ -252,18 +254,18 @@ export default function ProjectsPage() {
                       {proj.title}
                     </button>
                   </h2>
-                  <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+                  <p className="text-xs text-[#47453F] font-medium line-clamp-2 leading-relaxed">
                     {proj.description}
                   </p>
                 </div>
 
                 {/* Card Footer: Papers & Date */}
-                <div className="mt-5 pt-3 border-t border-gray-100 flex items-center justify-between text-xs text-gray-600">
-                  <div className="flex items-center gap-1.5 font-medium text-gray-700 tabular-nums">
-                    <BookOpen className="w-3.5 h-3.5 text-teal-600" aria-hidden="true" />
+                <div className="mt-5 pt-3 border-t-2 border-[#141413]/20 flex items-center justify-between text-xs text-[#141413]">
+                  <div className="flex items-center gap-1.5 font-bold tabular-nums">
+                    <BookOpen className="w-3.5 h-3.5 text-[#C4452D]" aria-hidden="true" />
                     <span>{proj.paperCount} saved items</span>
                   </div>
-                  <div className="flex items-center gap-1 text-[11px] text-gray-600 tabular-nums">
+                  <div className="flex items-center gap-1 text-[11px] text-[#47453F] font-semibold tabular-nums">
                     <Calendar className="w-3 h-3" aria-hidden="true" />
                     <span>{formattedDate}</span>
                   </div>
@@ -278,14 +280,14 @@ export default function ProjectsPage() {
       {/* Create Workspace Modal */}
       {isModalOpen && (
         <div className="fixed inset-0 z-50 bg-black/50 backdrop-blur-sm flex items-center justify-center p-4">
-          <div className="bg-white rounded-2xl shadow-2xl max-w-md w-full p-6 text-gray-900 flex flex-col gap-4 animate-in zoom-in-95 duration-150">
-            <div className="flex items-center justify-between border-b border-gray-200 pb-3">
-              <h2 className="font-bold text-base text-gray-950">Create Research Workspace</h2>
+          <div className="nb-card bg-[#EEE4D1] max-w-md w-full p-6 text-[#141413] flex flex-col gap-4 animate-in zoom-in-95 duration-150">
+            <div className="flex items-center justify-between border-b-2 border-[#141413] pb-3">
+              <h2 className="font-bold text-base text-[#141413] uppercase tracking-wide">Create Research Workspace</h2>
               <button
                 type="button"
                 aria-label="Close create workspace modal"
                 onClick={() => setIsModalOpen(false)}
-                className="text-gray-500 hover:text-black p-1 rounded hover:bg-gray-100"
+                className="nb-icon-btn w-7 h-7"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -293,7 +295,7 @@ export default function ProjectsPage() {
 
             <form onSubmit={handleCreateProject} className="flex flex-col gap-3.5 text-xs">
               <div>
-                <label htmlFor="ws-title-input" className="font-semibold text-gray-700 block mb-1">Workspace Title *</label>
+                <label htmlFor="ws-title-input" className="font-bold text-[#141413] block mb-1">Workspace Title *</label>
                 <input
                   id="ws-title-input"
                   type="text"
@@ -301,24 +303,24 @@ export default function ProjectsPage() {
                   placeholder="e.g. Cross-Lingual Knowledge Transfer in NLP"
                   value={newTitle}
                   onChange={(e) => setNewTitle(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-black outline-none"
+                  className="nb-input w-full p-2.5 text-xs"
                 />
               </div>
 
               <div>
-                <label htmlFor="ws-desc-input" className="font-semibold text-gray-700 block mb-1">Description</label>
+                <label htmlFor="ws-desc-input" className="font-bold text-[#141413] block mb-1">Description</label>
                 <textarea
                   id="ws-desc-input"
                   rows={3}
                   placeholder="Summarize research objectives, methodology, or questions..."
                   value={newDesc}
                   onChange={(e) => setNewDesc(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-black outline-none resize-none"
+                  className="nb-input w-full p-2.5 text-xs resize-none"
                 />
               </div>
 
               <div>
-                <label htmlFor="ws-tags-input" className="font-semibold text-gray-700 block mb-1">
+                <label htmlFor="ws-tags-input" className="font-bold text-[#141413] block mb-1">
                   Tags (comma separated)
                 </label>
                 <input
@@ -327,22 +329,22 @@ export default function ProjectsPage() {
                   placeholder="NLP, Transformers, PRISMA"
                   value={newTags}
                   onChange={(e) => setNewTags(e.target.value)}
-                  className="w-full p-2.5 rounded-xl border border-gray-300 focus:border-black outline-none"
+                  className="nb-input w-full p-2.5 text-xs"
                 />
               </div>
 
-              <div className="border-t border-gray-200 pt-3 flex justify-end gap-2 mt-2">
+              <div className="border-t-2 border-[#141413]/20 pt-3 flex justify-end gap-2 mt-2">
                 <button
                   type="button"
                   onClick={() => setIsModalOpen(false)}
-                  className="px-3.5 py-2 rounded-xl text-gray-600 hover:bg-gray-100 font-semibold"
+                  className="nb-btn px-3.5 py-2 text-xs"
                 >
                   Cancel
                 </button>
                 <button
                   type="submit"
                   disabled={isSubmitting}
-                  className="px-4 py-2 rounded-xl bg-black hover:bg-gray-800 text-white font-semibold shadow-sm disabled:opacity-50"
+                  className="nb-btn nb-btn-primary px-4 py-2 text-xs disabled:opacity-50"
                 >
                   {isSubmitting ? "Creating..." : "Create & Open"}
                 </button>

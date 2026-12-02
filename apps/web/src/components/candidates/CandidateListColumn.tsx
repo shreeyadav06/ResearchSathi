@@ -21,8 +21,10 @@ import {
   RotateCcw,
   Plus,
   Trash2,
+  GitGraph,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
+import { Mascot } from "@/components/mascot/Mascot";
 
 /* -------------------------------------------------------------------------- */
 /*                                SUBCOMPONENTS                               */
@@ -133,22 +135,22 @@ export function CandidateCard({
       data-paper-id={paper.id}
       data-active-paper={isActive ? "true" : "false"}
       onClick={() => onOpenDetail(paper)}
-      className={`p-4 rounded-2xl border transition-all cursor-pointer relative flex flex-col gap-2 group select-text ${
+      className={`p-4 rounded-[6px] border-2 border-[#141413] transition-transform cursor-pointer relative flex flex-col gap-2 group select-text ${
         isActive
-          ? "bg-[#eff6ff] border-2 border-[#2563eb] shadow-md ring-2 ring-[#3b82f6]/25"
+          ? "bg-[#EEE4D1] shadow-[4px_4px_0_#C4452D]"
           : isSelectedSeed
-          ? "bg-teal-50/40 border-teal-500 shadow-sm"
-          : "bg-white border-gray-200 hover:border-black hover:shadow-md shadow-[0_1px_3px_rgba(0,0,0,0.03)]"
+          ? "bg-[#FFFFFF] shadow-[4px_4px_0_#141413]"
+          : "bg-[#FFFFFF] shadow-[3px_3px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[5px_5px_0_#141413]"
       }`}
     >
       {/* Header Row: Author Pill, Selected Badge, Incomplete Badge, Selection Radio */}
       <div className="flex items-center justify-between gap-2">
         <div className="flex items-center gap-2 flex-wrap min-w-0">
-          <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-[11px] font-bold">
+          <span className="px-2 py-0.5 rounded-[4px] bg-[#EEE4D1] border border-[#141413] text-[#141413] text-[11px] font-extrabold">
             {firstAuthor} {paper.year}
           </span>
           {isActive && (
-            <span className="px-1.5 py-0.5 rounded bg-blue-600 text-white text-[10px] font-bold tracking-wide">
+            <span className="px-1.5 py-0.5 rounded-[4px] bg-[#C4452D] border border-[#141413] text-[#FFFFFF] text-[10px] font-extrabold tracking-wide">
               Selected
             </span>
           )}
@@ -164,7 +166,7 @@ export function CandidateCard({
                   void openPaperPdf(paper.pdfUrl);
                 }
               }}
-              className="px-1.5 py-0.5 rounded text-[10px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors inline-flex items-center gap-1 shadow-2xs"
+              className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-extrabold bg-[#FFFFFF] text-[#141413] border border-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] transition-colors inline-flex items-center gap-1 shadow-[1px_1px_0_#141413]"
               title="Open full-text PDF"
             >
               <span>PDF</span>
@@ -184,22 +186,22 @@ export function CandidateCard({
       </div>
 
       {/* Title */}
-      <h3 className="text-sm font-bold text-gray-950 leading-snug line-clamp-2 hover:underline">
+      <h3 className="text-sm font-extrabold text-[#141413] leading-snug line-clamp-2 group-hover:text-[#C4452D] transition-colors">
         {paper.title || "Untitled Paper"}
       </h3>
 
       {/* Venue / Journal */}
       {paper.venue && (
-        <p className="text-xs text-gray-500 italic truncate max-w-sm">
+        <p className="text-xs text-[#4A443A] font-semibold italic truncate max-w-sm">
           {paper.venue}
         </p>
       )}
 
       {/* Thin Horizontal Divider Rule */}
-      <hr className="border-t border-gray-100 my-1" />
+      <hr className="border-t-2 border-[#141413]/15 my-1" />
 
       {/* Abstract Snippet */}
-      <p className="text-xs text-gray-600 line-clamp-2 leading-relaxed">
+      <p className="text-xs text-[#4A443A] font-medium line-clamp-2 leading-relaxed">
         {paper.abstract ? (
           paper.abstract
         ) : (
@@ -244,18 +246,18 @@ export function CandidatePaginationBar({
   const endIdx = Math.min(currentPage * pageSize, totalCount);
 
   return (
-    <div className="border-t border-gray-200 bg-white py-2.5 px-4 flex items-center justify-center gap-4 text-xs font-medium text-gray-600 shrink-0 select-none">
+    <div className="border-t-[2.5px] border-[#141413] bg-[#EEE4D1] py-2.5 px-4 flex items-center justify-center gap-4 text-xs font-extrabold text-[#141413] shrink-0 select-none">
       <button
         type="button"
         disabled={currentPage <= 1}
         onClick={() => onPageChange(currentPage - 1)}
-        className="p-1 rounded hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent text-gray-700 transition-colors"
+        className="nb-icon-btn p-1 disabled:opacity-40"
         aria-label="Previous page"
       >
         <ChevronLeft className="w-4 h-4" />
       </button>
 
-      <span className="font-semibold text-gray-800 tracking-wide">
+      <span className="font-extrabold text-[#141413] tracking-wide tabular-nums">
         {startIdx} - {endIdx} of {totalCount.toLocaleString()}
       </span>
 
@@ -263,7 +265,7 @@ export function CandidatePaginationBar({
         type="button"
         disabled={currentPage >= totalPages}
         onClick={() => onPageChange(currentPage + 1)}
-        className="p-1 rounded hover:bg-gray-100 disabled:opacity-30 disabled:hover:bg-transparent text-gray-700 transition-colors"
+        className="nb-icon-btn p-1 disabled:opacity-40"
         aria-label="Next page"
       >
         <ChevronRight className="w-4 h-4" />
@@ -301,6 +303,8 @@ export interface CandidateListColumnProps {
   pageSize?: number;
   onOpenSettings?: () => void;
   onFindRelated?: () => void | Promise<void>;
+  isGraphCollapsed?: boolean;
+  onToggleGraph?: () => void;
 }
 
 export function CandidateListColumn({
@@ -309,6 +313,8 @@ export function CandidateListColumn({
   pageSize = 10,
   onOpenSettings,
   onFindRelated,
+  isGraphCollapsed = false,
+  onToggleGraph,
 }: CandidateListColumnProps) {
   const {
     searchResults,
@@ -514,19 +520,19 @@ export function CandidateListColumn({
   return (
     <div
       style={style}
-      className={`h-full border-r border-gray-200 bg-[#f9fafa] flex flex-col z-10 select-none ${
+      className={`h-full border-r-[2.5px] border-[#141413] bg-transparent flex flex-col z-10 select-none ${
         className || (style?.width ? "shrink-0" : "w-[275px] xl:w-[320px] shrink-0")
       }`}
     >
       {/* Column 1 Header: Search Pill + View Toggles */}
-      <div className="p-3 border-b border-gray-200/80 bg-white flex items-center justify-between shrink-0 gap-2">
+      <div className="p-3 border-b-[2.5px] border-[#141413] bg-[#EEE4D1] flex items-center justify-between shrink-0 gap-2">
         {/* Search Results Count & Query Pill */}
         <div className="flex items-center gap-1.5 min-w-0 flex-1">
           <form
             onSubmit={handleSearchSubmit}
-            className="flex-1 flex items-center gap-2 px-3 py-1.5 rounded-full bg-gray-100/90 border border-transparent focus-within:border-gray-400 focus-within:bg-white transition-all text-xs"
+            className="nb-input flex-1 flex items-center gap-2 px-3 py-1.5 text-xs focus-within:outline focus-within:outline-2 focus-within:outline-[#C4452D]"
           >
-            <Search className="w-3.5 h-3.5 text-gray-500 shrink-0" />
+            <Search className="w-3.5 h-3.5 text-[#141413] shrink-0" />
             <input
               type="text"
               value={isReadingListMode ? libraryFilter : localQuery}
@@ -540,7 +546,7 @@ export function CandidateListColumn({
               }}
               placeholder={isReadingListMode ? "Filter saved papers..." : "Search candidates..."}
               aria-label={isReadingListMode ? "Filter saved papers" : "Search candidate articles"}
-              className="w-full bg-transparent outline-none text-xs text-gray-900 placeholder:text-gray-400 truncate"
+              className="w-full bg-transparent outline-none text-xs font-semibold text-[#141413] placeholder:text-[#4A443A] truncate"
             />
             {isReadingListMode && libraryFilter && (
               <button
@@ -549,7 +555,7 @@ export function CandidateListColumn({
                   setLibraryFilter("");
                   setCurrentPage(1);
                 }}
-                className="text-gray-400 hover:text-gray-700 shrink-0"
+                className="text-[#141413] hover:text-[#C4452D] shrink-0"
                 aria-label="Clear library filter"
               >
                 <X className="w-3 h-3" />
@@ -559,7 +565,7 @@ export function CandidateListColumn({
         </div>
 
         {/* View Toggles & Filters */}
-        <div className="flex items-center gap-1 shrink-0">
+        <div className="flex items-center gap-1.5 shrink-0">
           {/* Filters modal trigger */}
           <button
             type="button"
@@ -567,7 +573,7 @@ export function CandidateListColumn({
               if (onOpenSettings) onOpenSettings();
               else setShowSettingsModal?.(true);
             }}
-            className="p-1.5 rounded-lg text-gray-600 hover:text-black hover:bg-gray-100 transition-colors"
+            className="nb-icon-btn p-1.5"
             title="Filters"
             aria-label="Open search filters"
           >
@@ -578,10 +584,10 @@ export function CandidateListColumn({
           <button
             type="button"
             onClick={() => setLayoutMode("list")}
-            className={`p-1.5 rounded-lg transition-colors ${
+            className={`nb-icon-btn p-1.5 ${
               layoutMode === "list"
-                ? "bg-black text-white shadow-sm"
-                : "text-gray-500 hover:text-black hover:bg-gray-100"
+                ? "!bg-[#141413] !text-[#EEE4D1]"
+                : ""
             }`}
             title="List view"
             aria-label="List view"
@@ -594,10 +600,10 @@ export function CandidateListColumn({
           <button
             type="button"
             onClick={() => setLayoutMode((prev) => (prev === "two-col" ? "list" : "two-col"))}
-            className={`p-1.5 rounded-lg transition-colors ${
+            className={`nb-icon-btn p-1.5 ${
               layoutMode === "two-col"
-                ? "bg-black text-white shadow-sm"
-                : "text-gray-500 hover:text-black hover:bg-gray-100"
+                ? "!bg-[#141413] !text-[#EEE4D1]"
+                : ""
             }`}
             title="Toggle split 2-column cards"
             aria-label="Split column layout"
@@ -605,14 +611,32 @@ export function CandidateListColumn({
           >
             <Columns2 className="w-3.5 h-3.5" />
           </button>
+
+          {/* Graph Canvas Toggle */}
+          {onToggleGraph && (
+            <button
+              type="button"
+              onClick={onToggleGraph}
+              className={`nb-icon-btn p-1.5 ${
+                !isGraphCollapsed
+                  ? "!bg-[#141413] !text-[#EEE4D1]"
+                  : ""
+              }`}
+              title={isGraphCollapsed ? "Show graph canvas" : "Minimize graph canvas"}
+              aria-label={isGraphCollapsed ? "Show graph canvas" : "Minimize graph canvas"}
+              aria-pressed={!isGraphCollapsed}
+            >
+              <GitGraph className="w-3.5 h-3.5" />
+            </button>
+          )}
         </div>
       </div>
 
       {/* Subheader with Results Count / Library Switcher */}
       {isReadingListMode ? (
-        <div className="bg-teal-50/70 border-b border-teal-100 flex flex-col shrink-0">
+        <div className="bg-[#EEE4D1] border-b-[2.5px] border-[#141413] flex flex-col shrink-0">
           <div className="px-3 py-2 flex items-center justify-between gap-2 text-xs">
-            <div className="flex items-center p-0.5 rounded-lg bg-white border border-teal-200/80 shadow-2xs">
+            <div className="flex items-center p-0.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413]">
               <button
                 type="button"
                 onClick={() => {
@@ -621,10 +645,10 @@ export function CandidateListColumn({
                   setLibraryFilter("");
                   setCurrentPage(1);
                 }}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                className={`px-2 py-1 rounded-[3px] text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
                   libraryTab === "reading-list"
-                    ? "bg-teal-600 text-white"
-                    : "text-teal-900 hover:bg-teal-50"
+                    ? "bg-[#C4452D] text-[#FFFFFF]"
+                    : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
               >
                 <Bookmark className="w-3 h-3" />
@@ -640,10 +664,10 @@ export function CandidateListColumn({
                   setLibraryFilter("");
                   setCurrentPage(1);
                 }}
-                className={`px-2 py-1 rounded-md text-[11px] font-semibold flex items-center gap-1 transition-colors ${
+                className={`px-2 py-1 rounded-[3px] text-[11px] font-extrabold flex items-center gap-1 transition-colors ${
                   libraryTab === "collections"
-                    ? "bg-teal-600 text-white"
-                    : "text-teal-900 hover:bg-teal-50"
+                    ? "bg-[#C4452D] text-[#FFFFFF]"
+                    : "text-[#141413] hover:bg-[#EEE4D1]"
                 }`}
               >
                 <Folder className="w-3 h-3" />
@@ -653,14 +677,14 @@ export function CandidateListColumn({
             <button
               type="button"
               onClick={openSearchView}
-              className="text-[11px] text-teal-700 hover:text-teal-950 font-medium hover:underline shrink-0"
+              className="text-[11px] text-[#C4452D] font-extrabold hover:underline shrink-0"
             >
               Back to Search
             </button>
           </div>
 
           {libraryTab === "collections" && (
-            <div className="px-3 pb-2.5 flex flex-col gap-1.5 border-t border-teal-100/80 pt-2">
+            <div className="px-3 pb-2.5 flex flex-col gap-1.5 border-t-2 border-[#141413]/20 pt-2">
               <div className="flex flex-wrap items-center gap-1.5">
                 {collections.map((col) => {
                   const isSel = activeCollectionId === col.id;
@@ -673,14 +697,14 @@ export function CandidateListColumn({
                         setLibraryFilter("");
                         setCurrentPage(1);
                       }}
-                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-semibold border transition-colors ${
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-[4px] text-[11px] font-extrabold border-2 border-[#141413] transition-colors ${
                         isSel
-                          ? "bg-gray-950 text-white border-gray-950"
-                          : "bg-white text-gray-700 border-gray-200 hover:border-teal-500"
+                          ? "bg-[#141413] text-[#EEE4D1]"
+                          : "bg-[#FFFFFF] text-[#141413] hover:bg-[#EEE4D1]"
                       }`}
                     >
                       <span className="truncate max-w-[120px]">{col.name}</span>
-                      <span className={`text-[10px] ${isSel ? "text-teal-300" : "text-gray-400"}`}>
+                      <span className={`text-[10px] ${isSel ? "text-[#EEE4D1]/80" : "text-[#4A443A]"}`}>
                         ({col.paperIds.length})
                       </span>
                     </button>
@@ -689,7 +713,7 @@ export function CandidateListColumn({
                 <button
                   type="button"
                   onClick={() => setShowNewLibCol((prev) => !prev)}
-                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-full text-[11px] font-semibold bg-white border border-dashed border-teal-400 text-teal-800 hover:bg-teal-50"
+                  className="inline-flex items-center gap-0.5 px-2 py-0.5 rounded-[4px] text-[11px] font-extrabold bg-[#FFFFFF] border-2 border-dashed border-[#141413] text-[#141413] hover:bg-[#EEE4D1]"
                 >
                   <Plus className="w-3 h-3" />
                   <span>New</span>
@@ -698,7 +722,7 @@ export function CandidateListColumn({
                   <button
                     type="button"
                     onClick={() => deleteCollection(activeCollection.id)}
-                    className="ml-auto p-1 rounded-md text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                    className="nb-icon-btn ml-auto p-1 hover:!bg-[#C4452D] hover:!text-[#FFFFFF]"
                     title={`Delete collection ${activeCollection.name}`}
                     aria-label={`Delete collection ${activeCollection.name}`}
                   >
@@ -725,11 +749,11 @@ export function CandidateListColumn({
                     value={libColName}
                     onChange={(e) => setLibColName(e.target.value)}
                     placeholder="Collection name..."
-                    className="flex-1 min-w-0 px-2.5 py-1 rounded-lg border border-teal-200 bg-white text-[11px] outline-none focus:border-teal-600"
+                    className="nb-input flex-1 min-w-0 px-2.5 py-1 text-[11px]"
                   />
                   <button
                     type="submit"
-                    className="px-2.5 py-1 rounded-lg bg-teal-600 text-white text-[11px] font-bold hover:bg-teal-700"
+                    className="nb-btn nb-btn-primary px-2.5 py-1 text-[11px]"
                   >
                     Add
                   </button>
@@ -739,12 +763,12 @@ export function CandidateListColumn({
           )}
         </div>
       ) : (
-        <div className="px-4 py-2 bg-gray-50/80 border-b border-gray-100 flex items-center justify-between text-xs text-gray-500">
-          <span className="font-semibold text-gray-700">
+        <div className="px-4 py-2 bg-[#EEE4D1] border-b-[2px] border-[#141413] flex items-center justify-between text-xs text-[#141413]">
+          <span className="font-extrabold">
             Search Results ({searchResults.length})
           </span>
           {searchQuery && (
-            <span className="truncate max-w-[180px] italic">
+            <span className="truncate max-w-[180px] font-semibold text-[#4A443A] italic">
               &ldquo;{searchQuery}&rdquo;
             </span>
           )}
@@ -769,15 +793,15 @@ export function CandidateListColumn({
         ) : paginatedPapers.length === 0 ? (
           isReadingListMode ? (
             libraryBaseList.length > 0 && libraryFilter.trim() ? (
-              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
-                <div className="w-12 h-12 rounded-2xl bg-slate-100 border border-slate-200 flex items-center justify-center text-slate-600 shadow-sm">
-                  <Search className="w-5 h-5 stroke-[1.8]" />
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-[#4A443A]">
+                <div className="w-12 h-12 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex items-center justify-center text-[#141413]">
+                  <Search className="w-5 h-5 stroke-[2.2]" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-gray-800">
+                  <p className="text-xs font-extrabold text-[#141413]">
                     No saved papers match &ldquo;{libraryFilter.trim()}&rdquo;
                   </p>
-                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                  <p className="text-[11px] font-semibold text-[#4A443A] max-w-[240px] leading-relaxed">
                     Clear your filter to view all {libraryBaseList.length} saved {libraryBaseList.length === 1 ? "paper" : "papers"}.
                   </p>
                 </div>
@@ -787,65 +811,63 @@ export function CandidateListColumn({
                     setLibraryFilter("");
                     setCurrentPage(1);
                   }}
-                  className="mt-1 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                  className="nb-btn nb-btn-primary mt-1 px-3 py-1.5 text-xs"
                 >
                   Clear filter
                 </button>
               </div>
             ) : libraryTab === "collections" ? (
-              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
-                  <Folder className="w-6 h-6 stroke-[1.8]" />
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-[#4A443A]">
+                <div className="w-12 h-12 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex items-center justify-center text-[#C4452D]">
+                  <Folder className="w-6 h-6 stroke-[2.2]" />
                 </div>
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-gray-800">
+                  <p className="text-xs font-extrabold text-[#141413]">
                     {collections.length === 0
                       ? "No collections created yet"
                       : activeCollection
                       ? `"${activeCollection.name}" has no saved papers yet`
                       : "Select a collection above"}
                   </p>
-                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                  <p className="text-[11px] font-semibold text-[#4A443A] max-w-[240px] leading-relaxed">
                     Open any article details card and click &ldquo;+ List&rdquo; to save papers into a collection.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={openSearchView}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                  className="nb-btn nb-btn-primary mt-2 px-3 py-1.5 text-xs"
                 >
                   Explore Literature
                 </button>
               </div>
             ) : (
-              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-gray-500">
-                <div className="w-12 h-12 rounded-2xl bg-teal-50 border border-teal-200 flex items-center justify-center text-teal-600 shadow-sm">
-                  <Bookmark className="w-6 h-6 stroke-[1.8]" />
-                </div>
+              <div className="text-center py-12 px-4 flex flex-col items-center gap-3 text-[#47453F]">
+                <Mascot state="idle" size={64} alt="Empty reading list" />
                 <div className="space-y-1">
-                  <p className="text-xs font-bold text-gray-800">
+                  <p className="text-xs font-extrabold text-[#141413]">
                     Your reading list is empty
                   </p>
-                  <p className="text-[11px] text-gray-500 max-w-[240px] leading-relaxed">
+                  <p className="text-[11px] text-[#47453F] max-w-[240px] leading-relaxed">
                     Save papers while exploring by clicking &ldquo;Save&rdquo; on any article detail panel to access them here.
                   </p>
                 </div>
                 <button
                   type="button"
                   onClick={openSearchView}
-                  className="mt-2 px-3 py-1.5 rounded-lg bg-teal-600 text-white text-xs font-semibold hover:bg-teal-700 transition-colors shadow-sm"
+                  className="nb-btn nb-btn-primary mt-2 px-3 py-1.5 text-xs"
                 >
                   Explore Literature
                 </button>
               </div>
             )
           ) : (
-            <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-gray-400">
-              <Search className="w-6 h-6 text-gray-300" />
-              <p className="text-xs font-semibold text-gray-600">
+            <div className="text-center py-12 px-4 flex flex-col items-center gap-2 text-[#47453F]">
+              <Mascot state="error" size={72} alt="No matching articles" />
+              <p className="text-xs font-extrabold text-[#141413]">
                 No candidate articles found.
               </p>
-              <p className="text-[11px] text-gray-400 max-w-[220px]">
+              <p className="text-[11px] text-[#47453F] max-w-[220px]">
                 Try searching for title keywords or DOI to discover related literature.
               </p>
             </div>
@@ -867,17 +889,17 @@ export function CandidateListColumn({
       {/* Compact Seed & Collection Action Bar (Search mode or selected papers in Library mode) */}
       {((!isReadingListMode && (searchResults.length > 0 || selectedSeedIds.length > 0)) ||
         (isReadingListMode && selectedSeedIds.length > 0)) && (
-        <div className="border-t border-gray-200 bg-white px-3 py-2.5 shrink-0 flex flex-col gap-2">
+        <div className="border-t-[2.5px] border-[#141413] bg-[#EEE4D1] px-3 py-2.5 shrink-0 flex flex-col gap-2">
           <div className="flex flex-wrap items-center justify-between gap-1.5">
             <div className="flex items-center gap-1.5 min-w-0">
-              <span className="text-[11px] font-bold text-gray-900 uppercase tracking-wide whitespace-nowrap">
+              <span className="text-[11px] font-extrabold text-[#141413] uppercase tracking-wide whitespace-nowrap">
                 {isReadingListMode ? `Selected (${selectedSeedIds.length})` : `Active Seeds (${selectedSeedIds.length})`}
               </span>
               {selectedSeedIds.length > 0 && (
                 <button
                   type="button"
                   onClick={clearSeedSelection}
-                  className="shrink-0 text-[11px] text-gray-500 hover:text-red-600 font-semibold transition-colors"
+                  className="shrink-0 text-[11px] text-[#C4452D] hover:underline font-extrabold"
                 >
                   Clear
                 </button>
@@ -888,7 +910,7 @@ export function CandidateListColumn({
               <button
                 type="button"
                 onClick={() => setShowAutoSaveMenu((prev) => !prev)}
-                className="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-gray-100 hover:bg-gray-200 text-gray-800 text-[10.5px] font-semibold transition-colors max-w-[150px]"
+                className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[10.5px] max-w-[155px]"
                 title="Add selected papers to a collection"
               >
                 <FolderOpen className="w-3 h-3 shrink-0" />
@@ -896,13 +918,13 @@ export function CandidateListColumn({
               </button>
 
               {showAutoSaveMenu && (
-                <div className="absolute right-0 bottom-7 w-52 bg-white rounded-xl shadow-lg border border-gray-200 p-2 z-40">
-                  <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
+                <div className="absolute right-0 bottom-8 w-56 bg-[#EEE4D1] rounded-[6px] shadow-[5px_5px_0_#141413] border-2 border-[#141413] p-2 z-40">
+                  <div className="text-[10px] font-extrabold text-[#4A443A] uppercase tracking-wider px-2 py-1">
                     Save Selected To Collection
                   </div>
                   <div className="max-h-32 overflow-y-auto flex flex-col gap-0.5">
                     {collections.length === 0 ? (
-                      <div className="px-2 py-1.5 text-[11px] text-gray-400">
+                      <div className="px-2 py-1.5 text-[11px] font-semibold text-[#4A443A]">
                         No collections yet. Create one below.
                       </div>
                     ) : (
@@ -926,10 +948,10 @@ export function CandidateListColumn({
                             }
                             setShowAutoSaveMenu(false);
                           }}
-                          className="w-full flex items-center justify-between px-2 py-1 rounded-lg text-xs hover:bg-gray-100 text-left"
+                          className="w-full flex items-center justify-between px-2 py-1 rounded-[4px] text-xs font-bold text-[#141413] hover:bg-[#FFFFFF] text-left"
                         >
-                          <span className="truncate text-gray-800 font-medium">{col.name}</span>
-                          {activeCollectionId === col.id && <Check className="w-3 h-3 text-teal-600 shrink-0" />}
+                          <span className="truncate">{col.name}</span>
+                          {activeCollectionId === col.id && <Check className="w-3 h-3 text-[#C4452D] shrink-0" />}
                         </button>
                       ))
                     )}
@@ -956,18 +978,18 @@ export function CandidateListColumn({
                       setNewCollectionName("");
                       setShowAutoSaveMenu(false);
                     }}
-                    className="mt-1.5 pt-1.5 border-t border-gray-100 flex items-center gap-1"
+                    className="mt-1.5 pt-1.5 border-t-2 border-[#141413]/20 flex items-center gap-1"
                   >
                     <input
                       type="text"
                       value={newCollectionName}
                       onChange={(e) => setNewCollectionName(e.target.value)}
                       placeholder="New collection..."
-                      className="flex-1 min-w-0 px-2 py-1 rounded-md border border-gray-200 text-[11px] outline-none focus:border-teal-500"
+                      className="nb-input flex-1 min-w-0 px-2 py-1 text-[11px]"
                     />
                     <button
                       type="submit"
-                      className="px-2 py-1 rounded-md bg-teal-600 text-white text-[10px] font-bold hover:bg-teal-700"
+                      className="nb-btn nb-btn-primary px-2 py-1 text-[10px]"
                     >
                       Add
                     </button>
@@ -978,7 +1000,7 @@ export function CandidateListColumn({
           </div>
 
           {actionNotice && (
-            <div className="px-2.5 py-1.5 rounded-lg bg-emerald-50 border border-emerald-200 text-emerald-900 text-[11px] font-medium flex items-center justify-between gap-2">
+            <div className="px-2.5 py-1.5 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] text-[#141413] text-[11px] font-bold flex items-center justify-between gap-2">
               <span className="truncate">{actionNotice.text}</span>
               <div className="flex items-center gap-1.5 shrink-0">
                 {actionNotice.collectionId && (
@@ -989,7 +1011,7 @@ export function CandidateListColumn({
                       setActionNotice(null);
                       openCollectionsView(cid);
                     }}
-                    className="font-bold text-teal-800 hover:underline"
+                    className="font-extrabold text-[#C4452D] hover:underline"
                   >
                     Open
                   </button>
@@ -997,7 +1019,7 @@ export function CandidateListColumn({
                 <button
                   type="button"
                   onClick={() => setActionNotice(null)}
-                  className="text-emerald-700 hover:text-emerald-950"
+                  className="text-[#141413] hover:text-[#C4452D]"
                   aria-label="Dismiss notification"
                 >
                   <X className="w-3 h-3" />
@@ -1013,7 +1035,7 @@ export function CandidateListColumn({
                 return (
                   <span
                     key={p.id}
-                    className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-full bg-teal-50 border border-teal-200 text-[10.5px] font-medium text-teal-900"
+                    className="inline-flex items-center gap-1 pl-2 pr-1 py-0.5 rounded-[4px] bg-[#FFFFFF] border-2 border-[#141413] text-[10.5px] font-extrabold text-[#141413]"
                     title={p.title}
                   >
                     <span className="truncate max-w-[110px]">
@@ -1022,7 +1044,7 @@ export function CandidateListColumn({
                     <button
                       type="button"
                       onClick={() => toggleSeedSelection(p.id)}
-                      className="text-teal-700 hover:text-black rounded-full p-0.5"
+                      className="text-[#141413] hover:text-[#C4452D] p-0.5"
                       aria-label={`Remove seed ${p.title}`}
                     >
                       <X className="w-2.5 h-2.5" />
@@ -1037,7 +1059,7 @@ export function CandidateListColumn({
             type="button"
             disabled={selectedSeedIds.length === 0 || isSearching}
             onClick={handleSeedGraphAction}
-            className="w-full py-2 px-3 rounded-full bg-teal-600 hover:bg-teal-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5 disabled:opacity-40"
+            className="nb-btn nb-btn-primary w-full py-2 px-3 text-xs"
           >
             {isSearching ? (
               <>

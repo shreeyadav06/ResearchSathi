@@ -3,120 +3,31 @@
    Pure CSS without Tailwind dependencies. Matches ResearchSathi academic theme.
    ========================================================================== */
 
-/* --- Overleaf IDE Theme Tokens (Academic Light Default) --- */
-:root {
-  --ol-bg-topbar: #fafaf9;
-  --ol-bg-header: #fafaf9;
-  --ol-bg-filetree: #f5f5f4;
-  --ol-bg-editor: #ffffff;
-  --ol-bg-preview: #ebe7e0;
-  --ol-bg-copilot: #fafaf9;
-  --ol-border: #e7e5e4;
-  --ol-border-subtle: rgba(0, 0, 0, 0.07);
-  --ol-text-primary: #1c1917;
-  --ol-text-main: #1c1917;
-  --ol-text-secondary: #57534e;
-  --ol-text-muted: #78716c;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #0284c7;
-  --ol-accent-primary: #0284c7;
-  --ol-accent-purple: #7c3aed;
-  --ol-accent-amber: #d97706;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(0, 0, 0, 0.04);
-  --ol-active-bg: rgba(0, 0, 0, 0.08);
-  --ol-gutter-bg: #f5f5f4;
-  --ol-gutter-hover: #0284c7;
-}
-
-[data-theme="dark"], body.dark, .dark {
-  --ol-bg-topbar: #18181b;
-  --ol-bg-filetree: #202024;
-  --ol-bg-editor: #1c1c1f;
-  --ol-bg-preview: #141416;
-  --ol-bg-copilot: #202024;
-  --ol-border: #2e2e33;
-  --ol-border-subtle: rgba(255, 255, 255, 0.08);
-  --ol-text-primary: #f4f4f5;
-  --ol-text-secondary: #a1a1aa;
-  --ol-text-muted: #71717a;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #38bdf8;
-  --ol-accent-purple: #a78bfa;
-  --ol-accent-amber: #f59e0b;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(255, 255, 255, 0.06);
-  --ol-active-bg: rgba(255, 255, 255, 0.12);
-  --ol-gutter-bg: #1c1c1f;
-  --ol-gutter-hover: #38bdf8;
-}
-
+/* --- Overleaf IDE Theme Tokens (Strict Neo-Brutalism) --- */
+:root,
 html[data-theme="neo-brutalism"] {
-  --ol-bg-topbar: #EFE5D1;
-  --ol-bg-header: #EFE5D1;
-  --ol-bg-filetree: #E5D6BC;
-  --ol-bg-editor: #FAF6EE;
-  --ol-bg-preview: #DCC9A9;
-  --ol-bg-copilot: #EFE5D1;
+  --ol-bg-topbar: #EEE4D1;
+  --ol-bg-header: #EEE4D1;
+  --ol-bg-filetree: #EEE4D1;
+  --ol-bg-editor: #FFFFFF;
+  --ol-bg-preview: transparent;
+  --ol-bg-copilot: #EEE4D1;
   --ol-border: #141413;
   --ol-border-subtle: rgba(20, 20, 19, 0.25);
   --ol-text-primary: #141413;
   --ol-text-main: #141413;
   --ol-text-secondary: #3C372E;
   --ol-text-muted: #5A5347;
-  --ol-accent-green: #4E6851;
-  --ol-accent-blue: #4E6851;
-  --ol-accent-primary: #4E6851;
+  --ol-accent-green: #15803D;
+  --ol-accent-blue: #C4452D;
+  --ol-accent-primary: #C4452D;
+  --ol-accent-purple: #141413;
+  --ol-accent-amber: #B45309;
   --ol-accent-red: #B83A2D;
-  --ol-hover-bg: rgba(78, 104, 81, 0.12);
-  --ol-active-bg: rgba(78, 104, 81, 0.22);
+  --ol-hover-bg: rgba(20, 20, 19, 0.08);
+  --ol-active-bg: rgba(196, 69, 45, 0.14);
   --ol-gutter-bg: #E5D6BC;
-  --ol-gutter-hover: #4E6851;
-}
-
-html[data-theme="dark-glass"] {
-  --ol-bg-topbar: #0f172a;
-  --ol-bg-header: #0f172a;
-  --ol-bg-filetree: #131c31;
-  --ol-bg-editor: #0b1120;
-  --ol-bg-preview: #090d16;
-  --ol-bg-copilot: #131c31;
-  --ol-border: rgba(148, 163, 184, 0.25);
-  --ol-border-subtle: rgba(148, 163, 184, 0.15);
-  --ol-text-primary: #f8fafc;
-  --ol-text-main: #f8fafc;
-  --ol-text-secondary: #cbd5e1;
-  --ol-text-muted: #94a3b8;
-  --ol-accent-green: #34d399;
-  --ol-accent-blue: #38bdf8;
-  --ol-accent-primary: #38bdf8;
-  --ol-accent-red: #f97316;
-  --ol-hover-bg: rgba(56, 189, 248, 0.12);
-  --ol-active-bg: rgba(56, 189, 248, 0.2);
-  --ol-gutter-bg: #111827;
-  --ol-gutter-hover: #38bdf8;
-}
-
-[data-theme="dark"], body.dark {
-  --ol-bg-topbar: #141416;
-  --ol-bg-filetree: #1c1c1f;
-  --ol-bg-editor: #18181b;
-  --ol-bg-preview: #202024;
-  --ol-bg-copilot: #1c1c1f;
-  --ol-border: #2e2e33;
-  --ol-border-subtle: rgba(255, 255, 255, 0.08);
-  --ol-text-primary: #f4f4f5;
-  --ol-text-secondary: #a1a1aa;
-  --ol-text-muted: #71717a;
-  --ol-accent-green: #10b981;
-  --ol-accent-blue: #e04f33;
-  --ol-accent-purple: #a78bfa;
-  --ol-accent-amber: #f59e0b;
-  --ol-accent-red: #ef4444;
-  --ol-hover-bg: rgba(255, 255, 255, 0.06);
-  --ol-active-bg: rgba(224, 79, 51, 0.20);
-  --ol-gutter-bg: #1c1c1f;
-  --ol-gutter-hover: #e04f33;
+  --ol-gutter-hover: #C4452D;
 }
 
 /* --- Master Overleaf IDE Container --- */
@@ -134,9 +45,9 @@ html[data-theme="dark-glass"] {
 
 /* --- Overleaf Top IDE Toolbar --- */
 .ol-toolbar {
-  height: 48px;
+  height: 52px;
   background-color: var(--ol-bg-topbar);
-  border-bottom: 1px solid var(--ol-border);
+  border-bottom: 3px solid var(--ol-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -159,21 +70,28 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 12px;
-  border-radius: 6px;
-  background: var(--ol-hover-bg);
+  border-radius: 0;
+  background: #FFFFFF;
   color: var(--ol-text-primary) !important;
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 700;
   text-decoration: none;
-  border: 1px solid var(--ol-border);
+  border: 2px solid var(--ol-border);
+  box-shadow: 2px 2px 0 #141413;
   cursor: pointer;
-  transition: all 0.15s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-back-btn:hover {
-  background: var(--ol-active-bg);
+  background: #EEE4D1;
   color: var(--ol-text-primary) !important;
-  border-color: var(--ol-border);
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
+}
+
+.ol-back-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 .ol-project-title-wrapper {
@@ -184,7 +102,7 @@ html[data-theme="dark-glass"] {
 
 .ol-project-title {
   font-size: 13.5px;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--ol-text-primary) !important;
   letter-spacing: -0.2px;
 }
@@ -194,45 +112,30 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 4px;
   padding: 2px 8px;
-  border-radius: 12px;
+  border-radius: 0;
+  border: 1.5px solid #141413;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
 }
 
 .ol-save-badge.saved {
-  background: rgba(16, 185, 129, 0.15);
-  color: #047857;
-}
-
-[data-theme="dark"] .ol-save-badge.saved {
-  color: #34d399;
+  background: #FFFFFF;
+  color: #141413;
 }
 
 .ol-save-badge.saving {
-  background: rgba(59, 130, 246, 0.15);
-  color: #1d4ed8;
-}
-
-[data-theme="dark"] .ol-save-badge.saving {
-  color: #60a5fa;
+  background: #EEE4D1;
+  color: #141413;
 }
 
 .ol-save-badge.unsaved {
-  background: rgba(245, 158, 11, 0.15);
-  color: #b45309;
-}
-
-[data-theme="dark"] .ol-save-badge.unsaved {
-  color: #fbbf24;
+  background: #FEF3C7;
+  color: #92400E;
 }
 
 .ol-save-badge.conflict {
-  background: rgba(239, 68, 68, 0.15);
-  color: #b91c1c;
-}
-
-[data-theme="dark"] .ol-save-badge.conflict {
-  color: #f87171;
+  background: #FEE2E2;
+  color: #991B1B;
 }
 
 /* Primary Action Buttons */
@@ -241,20 +144,26 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 14px;
-  border-radius: 6px;
-  background: #10b981;
-  color: #ffffff;
+  border-radius: 0;
+  background: #C4452D;
+  color: #FFFFFF;
   font-size: 12.5px;
-  font-weight: 600;
-  border: none;
+  font-weight: 800;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.2);
-  transition: all 0.15s ease;
+  box-shadow: 3px 3px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-recompile-btn:hover:not(:disabled) {
-  background: #059669;
-  transform: translateY(-0.5px);
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #141413;
+}
+
+.ol-recompile-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 1px 1px 0 #141413;
 }
 
 .ol-recompile-btn:disabled {
@@ -267,37 +176,26 @@ html[data-theme="dark-glass"] {
   align-items: center;
   gap: 6px;
   padding: 6px 13px;
-  border-radius: 6px;
-  background: #1e293b;
-  color: #f8fafc;
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 12px;
-  font-weight: 500;
-  border: 1px solid rgba(255, 255, 255, 0.12);
+  font-weight: 700;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-  transition: all 0.15s cubic-bezier(0.16, 1, 0.3, 1);
+  box-shadow: 2px 2px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-report-btn:hover:not(:disabled) {
-  background: #0f172a;
-  border-color: rgba(255, 255, 255, 0.22);
-  transform: translateY(-0.5px);
+  background: #EEE4D1;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
 }
 
 .ol-report-btn:active:not(:disabled) {
-  transform: translateY(0) scale(0.99);
-}
-
-[data-theme="light"] .ol-report-btn {
-  background: #ffffff;
-  color: #0f172a;
-  border: 1px solid #cbd5e1;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.05);
-}
-
-[data-theme="light"] .ol-report-btn:hover:not(:disabled) {
-  background: #f8fafc;
-  border-color: #94a3b8;
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 .ol-report-btn:disabled {
@@ -311,38 +209,26 @@ html[data-theme="dark-glass"] {
   justify-content: center;
   width: 32px;
   height: 32px;
-  border-radius: 6px;
-  background: transparent;
-  color: #111827;
-  border: 1px solid transparent;
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
+  border: 2px solid #141413;
   cursor: pointer;
-  transition: all 0.15s ease;
-}
-
-[data-theme="dark"] .ol-icon-btn {
-  color: #e5e7eb;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-icon-btn:hover {
-  background: var(--ol-hover-bg);
-  color: #000000;
-}
-
-[data-theme="dark"] .ol-icon-btn:hover {
-  background: rgba(255, 255, 255, 0.1);
-  color: #ffffff;
+  background: #EEE4D1;
+  color: #141413;
+  transform: translate(-1px, -1px);
+  box-shadow: 2px 2px 0 #141413;
 }
 
 .ol-icon-btn.active {
-  background: rgba(13, 148, 136, 0.14);
-  color: #0f766e !important;
-  border-color: rgba(13, 148, 136, 0.34);
-}
-
-[data-theme="dark"] .ol-icon-btn.active {
-  background: rgba(45, 212, 191, 0.18);
-  color: #2dd4bf !important;
-  border-color: rgba(45, 212, 191, 0.38);
+  background: #C4452D;
+  color: #FFFFFF !important;
+  border-color: #141413;
+  box-shadow: 2px 2px 0 #141413;
 }
 
 /* --- Main IDE Body --- */
@@ -751,7 +637,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   box-sizing: border-box;
   background-color: var(--ol-bg-topbar);
   color: var(--ol-text-primary);
-  border-bottom: 1px solid var(--ol-border);
+  border-bottom: 1.5px solid var(--ol-border);
   display: flex;
   align-items: center;
   justify-content: space-between;
@@ -772,31 +658,37 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: inline-flex;
   align-items: center;
   gap: 5px;
-  padding: 3px 8px;
-  border-radius: 12px;
-  font-size: 11px;
-  font-weight: 600;
+  padding: 2px 7px;
+  border-radius: 0;
+  border: 1.5px solid #141413;
+  font-size: 10.5px;
+  font-weight: 700;
+  min-width: 0;
+  max-width: 100%;
+  overflow: hidden;
+  white-space: nowrap;
+  flex-shrink: 1;
 }
 
 .ol-status-tag.ready {
-  background: rgba(16, 185, 129, 0.15);
-  color: #34d399;
+  background: #DCFCE7;
+  color: #14532D;
 }
 
 .ol-status-tag.compiling {
-  background: rgba(59, 130, 246, 0.15);
-  color: #60a5fa;
+  background: #DBEAFE;
+  color: #1E3A8A;
 }
 
 .ol-status-tag.stale {
-  background: rgba(245, 158, 11, 0.15);
-  color: #fbbf24;
+  background: #FEF3C7;
+  color: #92400E;
   cursor: pointer;
 }
 
 .ol-status-tag.error {
-  background: rgba(239, 68, 68, 0.15);
-  color: #f87171;
+  background: #FEE2E2;
+  color: #991B1B;
   cursor: pointer;
 }
 
@@ -820,16 +712,12 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 }
 
 .ol-pdf-scrollport::-webkit-scrollbar-thumb {
-  background: rgba(156, 163, 175, 0.5);
-  border-radius: 5px;
+  background: rgba(238, 228, 209, 0.45);
+  border-radius: 0;
 }
 
 .ol-pdf-scrollport::-webkit-scrollbar-thumb:hover {
-  background: rgba(156, 163, 175, 0.8);
-}
-
-[data-theme="light"] .ol-pdf-scrollport {
-  background-color: #e2e8f0;
+  background: rgba(238, 228, 209, 0.72);
 }
 
 .ol-pdf-pages-wrapper {
@@ -846,8 +734,9 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 
 .ol-pdf-page-card {
   background: #ffffff;
-  border-radius: 4px;
-  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+  border-radius: 0;
+  border: 2px solid #141413;
+  box-shadow: 4px 4px 0 rgba(20, 20, 19, 0.55);
   overflow: hidden;
   transition: transform 0.1s ease;
 }
@@ -856,48 +745,91 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: block;
 }
 
-/* Reference mode banner */
+/* Reference mode banner (Strict Neo-Brutalism) */
 .ol-reference-banner,
 .ol-ref-view-banner {
-  height: 36px;
-  background: #0f172a;
-  border-bottom: 1px solid rgba(255, 255, 255, 0.1);
-  padding: 0 12px;
+  min-height: 40px;
+  background: var(--ol-bg-filetree);
+  border-bottom: 2px solid var(--ol-border);
+  padding: 6px 10px;
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
+  flex-wrap: wrap;
   font-size: 11.5px;
-  color: #e2e8f0;
+  color: var(--ol-text-primary);
   flex-shrink: 0;
 }
 
-[data-theme="light"] .ol-reference-banner,
-[data-theme="light"] .ol-ref-view-banner {
-  background: #f1f5f9;
-  border-bottom: 1px solid #cbd5e1;
-  color: #1e293b;
+.ol-ref-view-title-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  flex: 1 1 140px;
+}
+
+.ol-ref-view-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 1px 5px;
+  background: #FFFFFF;
+  color: #141413;
+  border: 1.5px solid #141413;
+  font-family: 'JetBrains Mono', monospace;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.4px;
+  flex-shrink: 0;
+}
+
+.ol-ref-view-title {
+  font-size: 11.5px;
+  font-weight: 800;
+  color: var(--ol-text-primary);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ol-ref-view-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-shrink: 0;
 }
 
 .ol-reference-banner button,
 .ol-ref-back-btn {
-  background: rgba(255, 255, 255, 0.12);
-  border: 1px solid rgba(255, 255, 255, 0.15);
-  color: #ffffff;
-  border-radius: 4px;
-  padding: 3px 8px;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  background: #FFFFFF;
+  border: 1.5px solid #141413;
+  color: #141413;
+  border-radius: 0;
+  padding: 4px 9px;
   font-size: 11px;
+  font-weight: 700;
+  box-shadow: 2px 2px 0 #141413;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 0.12s ease;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
-[data-theme="light"] .ol-reference-banner button,
-[data-theme="light"] .ol-ref-back-btn {
-  background: #ffffff;
-  border: 1px solid #cbd5e1;
-  color: #0f172a;
+.ol-reference-banner button:hover,
+.ol-ref-back-btn:hover {
+  background: #EEE4D1;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
+}
+
+.ol-reference-banner button:active,
+.ol-ref-back-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 /* Compile Log Drawer */
@@ -942,7 +874,7 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   max-width: 640px;
   height: 100%;
   background-color: var(--ol-bg-copilot);
-  border-left: 1px solid var(--ol-border);
+  border-left: 2px solid var(--ol-border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -965,9 +897,9 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  border-bottom: 1px solid var(--ol-border-subtle);
+  border-bottom: 1.5px solid var(--ol-border);
   font-size: 12px;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--ol-text-primary);
 }
 
@@ -982,29 +914,26 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 
 .ol-chat-bubble {
   padding: 10px 13px;
-  border-radius: 12px;
+  border-radius: 0;
+  border: 2px solid #141413;
+  box-shadow: 3px 3px 0 #141413;
   font-size: 12.25px;
   line-height: 1.58;
-  max-width: 92%;
+  max-width: 90%;
   word-break: break-word;
   user-select: text;
 }
 
 .ol-chat-bubble.user {
   align-self: flex-end;
-  background-color: #0f766e;
-  color: #ffffff;
-  border-bottom-right-radius: 3px;
-  box-shadow: 0 1px 2px rgba(15, 118, 110, 0.18);
+  background-color: #C4452D;
+  color: #FFFFFF;
 }
 
 .ol-chat-bubble.ai {
   align-self: flex-start;
-  background-color: var(--ol-bg-editor);
-  border: 1px solid var(--ol-border);
-  color: var(--ol-text-primary);
-  border-bottom-left-radius: 3px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.03);
+  background-color: #FFFFFF;
+  color: #141413;
 }
 
 .ol-citation-pill {
@@ -1012,55 +941,58 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   align-items: center;
   gap: 4px;
   padding: 2px 7px;
-  border-radius: 5px;
-  background: rgba(13, 148, 136, 0.09);
-  color: #0f766e;
-  font-family: monospace;
+  border-radius: 0;
+  background: #EEE4D1;
+  color: #141413;
+  font-family: 'JetBrains Mono', monospace;
   font-size: 10px;
-  border: 1px solid rgba(13, 148, 136, 0.25);
+  font-weight: 700;
+  border: 1.5px solid #141413;
   cursor: pointer;
   margin: 2px;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  transition: transform 0.12s ease, background-color 0.12s ease;
 }
 
 .ol-citation-pill:hover {
-  background: rgba(13, 148, 136, 0.16);
-  border-color: rgba(13, 148, 136, 0.4);
+  background: #EEE4D1;
+  transform: translate(-1px, -1px);
 }
 
 .ol-apply-edit-btn {
   margin-top: 8px;
   width: 100%;
   padding: 7px 10px;
-  border-radius: 7px;
-  background: rgba(13, 148, 136, 0.1);
-  border: 1px solid rgba(13, 148, 136, 0.34);
-  color: #0f766e;
+  border-radius: 0;
+  background: #C4452D;
+  border: 2px solid #141413;
+  box-shadow: 2px 2px 0 #141413;
+  color: #FFFFFF;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 800;
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 6px;
   cursor: pointer;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-apply-edit-btn:hover:not(:disabled) {
-  background: rgba(13, 148, 136, 0.18);
-  border-color: #0d9488;
-  color: #115e59;
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
 }
 
 .ol-apply-edit-btn:disabled {
-  opacity: 0.68;
+  opacity: 0.72;
   cursor: not-allowed;
 }
 
 .ol-apply-edit-btn.applied {
-  background: rgba(16, 185, 129, 0.12);
-  border-color: rgba(16, 185, 129, 0.35);
-  color: #047857;
+  background: #DCFCE7;
+  border-color: #141413;
+  color: #14532D;
+  box-shadow: none;
 }
 
 .ol-apply-edit-btn:focus-visible,
@@ -1068,14 +1000,14 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 .ol-quick-chip:focus-visible,
 .ol-copilot-tool-btn:focus-visible,
 .ol-copilot-send:focus-visible {
-  outline: 2px solid #0d9488;
+  outline: 2px solid #141413;
   outline-offset: 1px;
 }
 
 .ol-copilot-dock {
   position: relative;
   background: var(--ol-bg-filetree);
-  border-top: 1px solid var(--ol-border);
+  border-top: 2px solid var(--ol-border);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -1097,22 +1029,23 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 
 .ol-cmd-chip {
   padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--ol-bg-editor);
-  color: var(--ol-text-secondary);
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 10.5px;
+  font-weight: 700;
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
-  border: 1px solid var(--ol-border);
+  border: 1.5px solid #141413;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: background-color 140ms ease-out, border-color 140ms ease-out, color 140ms ease-out;
+  transition: transform 0.12s ease, background-color 0.12s ease, color 0.12s ease;
 }
 
 .ol-cmd-chip:hover {
-  background: rgba(13, 148, 136, 0.08);
-  border-color: #0d9488;
-  color: #0f766e;
+  background: #C4452D;
+  border-color: #141413;
+  color: #FFFFFF;
 }
 
 .ol-copilot-input-area {
@@ -1126,11 +1059,12 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   gap: 8px;
   margin-bottom: 5px;
   padding: 3px 8px;
-  border-radius: 6px;
-  background: rgba(13, 148, 136, 0.09);
-  border: 1px solid rgba(13, 148, 136, 0.24);
+  border-radius: 0;
+  background: #FFFFFF;
+  border: 1.5px solid #141413;
   font-size: 10.5px;
-  color: #0f766e;
+  font-weight: 700;
+  color: #C4452D;
 }
 
 .ol-copilot-active-cmd button {
@@ -1151,17 +1085,16 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   display: flex;
   align-items: center;
   gap: 6px;
-  background: var(--ol-bg-editor);
-  border: 1px solid var(--ol-border);
-  border-radius: 10px;
-  padding: 6px 8px 6px 11px;
-  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.04);
-  transition: border-color 150ms ease-out, box-shadow 150ms ease-out;
+  background: #FFFFFF;
+  border: 2px solid #141413;
+  border-radius: 0;
+  padding: 5px 7px 5px 10px;
+  box-shadow: 2px 2px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease;
 }
 
 .ol-copilot-form:focus-within {
-  border-color: #0d9488;
-  box-shadow: 0 0 0 2px rgba(13, 148, 136, 0.14);
+  box-shadow: 3px 3px 0 #141413;
 }
 
 .ol-copilot-input {
@@ -1178,25 +1111,29 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 .ol-copilot-send {
   width: 28px;
   height: 28px;
-  border-radius: 7px;
-  background: #0f766e;
-  border: none;
+  border-radius: 0;
+  background: #C4452D;
+  border: 1.5px solid #141413;
+  box-shadow: 1.5px 1.5px 0 #141413;
   color: #ffffff;
   cursor: pointer;
   display: inline-flex;
   align-items: center;
   justify-content: center;
   flex-shrink: 0;
-  transition: background-color 140ms ease-out, opacity 140ms ease-out;
+  transition: transform 0.12s ease, background-color 0.12s ease, opacity 0.12s ease;
 }
 
 .ol-copilot-send:hover:not(:disabled) {
-  background: #115e59;
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 2.5px 2.5px 0 #141413;
 }
 
 .ol-copilot-send:disabled {
-  opacity: 0.35;
+  opacity: 0.45;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 /* --- Slash Command Palette Popover --- */
@@ -1206,10 +1143,10 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
   left: 10px;
   right: 10px;
   z-index: 45;
-  border-radius: 10px;
-  background: var(--ol-bg-editor);
-  border: 1px solid var(--ol-border);
-  box-shadow: 0 12px 28px -6px rgba(0, 0, 0, 0.16), 0 4px 10px -4px rgba(0, 0, 0, 0.08);
+  border-radius: 0;
+  background: #FFFFFF;
+  border: 2px solid #141413;
+  box-shadow: 4px 4px 0 #141413;
   overflow: hidden;
 }
 
@@ -1287,32 +1224,8 @@ body.dark .ol-codemirror-wrapper .cm-selectionLayer .cm-selectionBackground {
 .ol-slash-cmd {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
   font-size: 11px;
-  font-weight: 600;
-  color: #0f766e;
-}
-
-[data-theme="dark"] .ol-slash-cmd,
-body.dark .ol-slash-cmd,
-.dark .ol-slash-cmd,
-[data-theme="dark"] .ol-citation-pill,
-body.dark .ol-citation-pill,
-.dark .ol-citation-pill,
-[data-theme="dark"] .ol-apply-edit-btn,
-body.dark .ol-apply-edit-btn,
-.dark .ol-apply-edit-btn,
-[data-theme="dark"] .ol-copilot-active-cmd,
-body.dark .ol-copilot-active-cmd,
-.dark .ol-copilot-active-cmd {
-  color: #2dd4bf;
-}
-
-[data-theme="dark"] .ol-quick-chip:hover,
-[data-theme="dark"] .ol-quick-chip.active,
-[data-theme="dark"] .ol-cmd-chip:hover,
-[data-theme="dark"] .ol-copilot-tool-btn:hover,
-[data-theme="dark"] .ol-copilot-tool-btn.active {
-  color: #2dd4bf;
-  border-color: #14b8a6;
+  font-weight: 700;
+  color: #C4452D;
 }
 
 .ol-slash-arg {
@@ -1342,23 +1255,23 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 5px;
   padding: 4px 10px;
-  border-radius: 9999px;
-  background: var(--ol-bg-editor);
-  color: var(--ol-text-primary);
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 11px;
-  font-weight: 500;
-  border: 1px solid var(--ol-border);
+  font-weight: 700;
+  border: 1.5px solid #141413;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease, color 0.14s ease;
 }
 
 .ol-quick-chip:hover,
 .ol-quick-chip.active {
-  border-color: #0d9488;
-  color: #0f766e;
-  background: rgba(13, 148, 136, 0.08);
+  background: #C4452D;
+  border-color: #141413;
+  color: #FFFFFF;
 }
 
 .ol-copilot-tool-strip {
@@ -1374,23 +1287,23 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 4px;
   padding: 4px 8px;
-  border-radius: 6px;
-  background: var(--ol-bg-editor);
-  color: var(--ol-text-secondary);
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
   font-size: 10.5px;
-  font-weight: 500;
-  border: 1px solid var(--ol-border);
+  font-weight: 700;
+  border: 1.5px solid #141413;
   cursor: pointer;
   white-space: nowrap;
   flex-shrink: 0;
-  transition: border-color 140ms ease-out, color 140ms ease-out, background-color 140ms ease-out;
+  transition: background-color 0.12s ease, color 0.12s ease;
 }
 
 .ol-copilot-tool-btn:hover,
 .ol-copilot-tool-btn.active {
-  border-color: #0d9488;
-  color: #0f766e;
-  background: rgba(13, 148, 136, 0.07);
+  border-color: #141413;
+  color: #FFFFFF;
+  background: #C4452D;
 }
 
 .ol-copilot-scrape-panel,
@@ -1464,8 +1377,8 @@ body.dark .ol-copilot-active-cmd,
 .ol-copilot-mini-select {
   background: var(--ol-bg-editor);
   color: var(--ol-text-primary);
-  border: 1px solid var(--ol-border);
-  border-radius: 6px;
+  border: 1.5px solid #141413;
+  border-radius: 0;
   padding: 4px 8px;
   font-size: 11px;
   outline: none;
@@ -1478,12 +1391,13 @@ body.dark .ol-copilot-active-cmd,
 
 .ol-copilot-mini-btn {
   padding: 4px 10px;
-  border-radius: 6px;
-  background: #0f766e;
+  border-radius: 0;
+  background: #C4452D;
   color: #ffffff;
-  border: none;
+  border: 1.5px solid #141413;
+  box-shadow: 2px 2px 0 #141413;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
 }
@@ -1501,15 +1415,15 @@ body.dark .ol-copilot-active-cmd,
 }
 
 .ol-scrape-card {
-  padding: 7px 8px;
-  border-radius: 6px;
+  padding: 8px 9px;
+  border-radius: 0;
   background: var(--ol-bg-filetree);
-  border: 1px solid var(--ol-border);
+  border: 1.5px solid #141413;
   font-size: 11px;
 }
 
 .ol-scrape-card-title {
-  font-weight: 600;
+  font-weight: 700;
   color: var(--ol-text-primary);
   line-height: 1.3;
   margin-bottom: 3px;
@@ -1518,7 +1432,7 @@ body.dark .ol-copilot-active-cmd,
 .ol-scrape-card-meta {
   font-size: 10px;
   color: var(--ol-text-muted);
-  margin-bottom: 5px;
+  margin-bottom: 6px;
 }
 
 .ol-scrape-save-btn {
@@ -1526,24 +1440,24 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 4px;
   padding: 3px 8px;
-  border-radius: 5px;
-  background: var(--ol-bg-editor);
-  color: var(--ol-text-primary);
-  border: 1px solid var(--ol-border);
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
+  border: 1.5px solid #141413;
   font-size: 10px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
 }
 
 .ol-scrape-save-btn:hover {
-  border-color: #0d9488;
-  color: #0f766e;
+  background: #EEE4D1;
+  color: #141413;
 }
 
 .ol-scrape-save-btn.saved {
-  background: rgba(13, 148, 136, 0.12);
-  border-color: #0d9488;
-  color: #0f766e;
+  background: #DCFCE7;
+  border-color: #141413;
+  color: #14532D;
 }
 
 
@@ -1557,11 +1471,11 @@ body.dark .ol-copilot-active-cmd,
   margin: auto;
   max-width: 380px;
   padding: 32px 24px;
-  background: var(--ol-bg-topbar, #1e1e1e);
-  border: 1px solid var(--ol-border);
-  border-radius: 12px;
+  background: var(--ol-bg-topbar);
+  border: 2px solid #141413;
+  border-radius: 0;
   text-align: center;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.25);
+  box-shadow: 4px 4px 0 #141413;
   animation: fadeIn 0.2s ease-out;
 }
 
@@ -1573,8 +1487,9 @@ body.dark .ol-copilot-active-cmd,
 .ol-empty-pdf-icon {
   width: 56px;
   height: 56px;
-  border-radius: 14px;
-  background: rgba(59, 130, 246, 0.12);
+  border-radius: 0;
+  border: 2px solid #141413;
+  background: #FFFFFF;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -1583,7 +1498,7 @@ body.dark .ol-copilot-active-cmd,
 
 .ol-empty-pdf-title {
   font-size: 15px;
-  font-weight: 600;
+  font-weight: 800;
   color: var(--ol-text-primary);
   margin: 0 0 6px 0;
 }
@@ -1600,20 +1515,21 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 8px;
   padding: 8px 18px;
-  border-radius: 7px;
-  background: #10b981;
-  color: #ffffff;
+  border-radius: 0;
+  background: #C4452D;
+  color: #FFFFFF;
   font-size: 13px;
-  font-weight: 600;
-  border: none;
+  font-weight: 800;
+  border: 2px solid #141413;
   cursor: pointer;
-  box-shadow: 0 2px 6px rgba(16, 185, 129, 0.35);
-  transition: all 0.15s ease;
+  box-shadow: 3px 3px 0 #141413;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
 }
 
 .ol-empty-recompile-btn:hover:not(:disabled) {
-  background: #059669;
-  transform: translateY(-1px);
+  background: #A93822;
+  transform: translate(-1px, -1px);
+  box-shadow: 4px 4px 0 #141413;
 }
 
 .ol-empty-recompile-btn:disabled {
@@ -1632,11 +1548,12 @@ body.dark .ol-copilot-active-cmd,
 .ol-kbd-badge {
   display: inline-block;
   padding: 2px 6px;
-  border-radius: 4px;
-  background: rgba(255, 255, 255, 0.08);
-  border: 1px solid rgba(255, 255, 255, 0.15);
+  border-radius: 0;
+  background: #FFFFFF;
+  border: 1.5px solid #141413;
   font-family: 'JetBrains Mono', monospace;
   font-size: 10.5px;
+  font-weight: 700;
   color: var(--ol-text-primary);
 }
 
@@ -1688,8 +1605,8 @@ body.dark .ol-copilot-active-cmd,
 /* --- Floating Status Toast Notifications --- */
 .ol-toast-container {
   position: fixed;
-  bottom: 20px;
-  right: 20px;
+  bottom: 24px;
+  right: 148px;
   display: flex;
   flex-direction: column;
   gap: 8px;
@@ -1703,13 +1620,13 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 8px;
   padding: 9px 14px;
-  border-radius: 8px;
-  background: #1e1e24;
-  border: 1px solid rgba(255, 255, 255, 0.12);
-  color: #ffffff;
+  border-radius: 0;
+  background: #EEE4D1;
+  border: 2px solid #141413;
+  color: #141413;
   font-size: 12px;
-  font-weight: 500;
-  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.45);
+  font-weight: 700;
+  box-shadow: 4px 4px 0 #141413;
   animation: slideInUp 0.18s ease-out;
 }
 
@@ -1719,29 +1636,46 @@ body.dark .ol-copilot-active-cmd,
 }
 
 .ol-toast.success {
-  border-left: 3px solid #10b981;
+  border-left: 6px solid #15803D;
 }
 
 .ol-toast.error {
-  border-left: 3px solid #ef4444;
+  border-left: 6px solid #C4452D;
 }
 
 .ol-toast.info {
-  border-left: 3px solid #3b82f6;
+  border-left: 6px solid #141413;
 }
 
 .ol-toast.warning {
-  border-left: 3px solid #f59e0b;
+  border-left: 6px solid #B45309;
 }
 
-/* Inline Code in Copilot */
+/* Inline Code & Links in Copilot */
 .ol-inline-code {
   font-family: 'JetBrains Mono', monospace;
   font-size: 11px;
-  background: rgba(255, 255, 255, 0.1);
-  padding: 1px 4px;
-  border-radius: 3px;
-  color: #38bdf8;
+  font-weight: 700;
+  background: #EEE4D1;
+  padding: 1px 5px;
+  border-radius: 0;
+  border: 1px solid rgba(20, 20, 19, 0.28);
+  color: #C4452D;
+}
+
+.ol-md-link {
+  color: #C4452D;
+  font-weight: 600;
+}
+
+.ol-chat-bubble.user .ol-inline-code {
+  background: rgba(255, 255, 255, 0.2);
+  border-color: rgba(255, 255, 255, 0.45);
+  color: #FFFFFF;
+}
+
+.ol-chat-bubble.user .ol-md-link {
+  color: #FFFFFF;
 }
 
 .ol-chat-text {
@@ -1825,12 +1759,12 @@ body.dark .ol-copilot-active-cmd,
 }
 
 .ol-pdf-page-card .textLayer ::selection {
-  background: rgba(13, 148, 136, 0.28);
+  background: rgba(196, 69, 45, 0.28);
   color: transparent;
 }
 
 .ol-pdf-page-card .textLayer ::-moz-selection {
-  background: rgba(13, 148, 136, 0.28);
+  background: rgba(196, 69, 45, 0.28);
   color: transparent;
 }
 
@@ -1843,12 +1777,12 @@ body.dark .ol-copilot-active-cmd,
 .ol-pdf-selection-popover {
   position: absolute;
   transform: translateX(-50%);
-  background: #09090b;
-  color: #ffffff;
+  background: #EEE4D1;
+  color: #141413;
   padding: 5px;
-  border-radius: 9px;
-  border: 1px solid rgba(255, 255, 255, 0.14);
-  box-shadow: 0 6px 18px rgba(0, 0, 0, 0.28);
+  border-radius: 0;
+  border: 2px solid #141413;
+  box-shadow: 4px 4px 0 #141413;
   display: flex;
   align-items: center;
   gap: 4px;
@@ -1861,49 +1795,64 @@ body.dark .ol-copilot-active-cmd,
   align-items: center;
   gap: 5px;
   padding: 5px 8px;
-  border-radius: 6px;
-  background: rgba(255, 255, 255, 0.08);
-  color: #f8fafc;
-  border: none;
+  border-radius: 0;
+  background: #FFFFFF;
+  color: #141413;
+  border: 1.5px solid #141413;
   font-size: 11px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
-  transition: background-color 0.12s ease;
+  transition: transform 0.12s ease, background-color 0.12s ease;
 }
 
 .ol-sel-pop-btn:hover {
-  background: rgba(255, 255, 255, 0.18);
+  background: #EEE4D1;
 }
 
 .ol-sel-pop-btn.primary {
-  background: #0d9488;
+  background: #0f766e;
   color: #ffffff;
 }
 
 .ol-sel-pop-btn.primary:hover {
-  background: #0f766e;
+  background: #115e59;
 }
 
-/* --- Reference Banner Cite Button --- */
+/* --- Reference Banner Cite Button (Strict Neo-Brutalism) --- */
 .ol-ref-cite-banner-btn {
   display: inline-flex;
   align-items: center;
-  gap: 4px;
-  padding: 3px 8px;
-  border-radius: 4px;
-  background: #0d9488;
+  gap: 5px;
+  padding: 4px 9px;
+  border-radius: 0;
+  background: #0f766e;
   color: #ffffff;
-  border: none;
+  border: 1.5px solid #141413;
+  box-shadow: 2px 2px 0 #141413;
   font-family: 'JetBrains Mono', monospace;
   font-size: 10.5px;
-  font-weight: 600;
+  font-weight: 700;
   cursor: pointer;
   white-space: nowrap;
-  transition: background-color 0.12s ease;
+  max-width: 215px;
+  transition: transform 0.14s ease, box-shadow 0.14s ease, background-color 0.14s ease;
+}
+
+.ol-ref-cite-banner-label {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .ol-ref-cite-banner-btn:hover {
-  background: #0f766e;
+  background: #115e59;
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0 #141413;
+}
+
+.ol-ref-cite-banner-btn:active {
+  transform: translate(1px, 1px);
+  box-shadow: 0 0 0 #141413;
 }
 
 /* --- Reference Language Sort & Filter --- */

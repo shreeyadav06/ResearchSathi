@@ -175,15 +175,26 @@ export async function POST(
     const pdfPath = path.join(projectBuildDir, "output.pdf");
 
     const hasBibCmd = /\\bibliography\{[^}]+\}/.test(source);
+    const hasBibEnv = /\\begin\{thebibliography\}/.test(source);
     const hasCite = /\\cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]+\}/.test(source);
     const hasBibEntry = /^@\w+\s*\{/m.test(combinedBib);
-    const compileSource =
-      hasBibCmd && (!hasCite || !hasBibEntry)
-        ? source.replace(
-            /^([ \t]*)(\\bibliography\{[^}]+\})/gm,
-            "$1% $2 (deferred until at least one \\cite{key} is added)"
-          )
-        : source;
+    let compileSource = source;
+    if (!hasBibCmd) {
+      if (hasCite && hasBibEntry && !hasBibEnv) {
+        const isIeee = /\\documentclass(?:\[[^\]]*\])?\{IEEEtran\}/.test(source);
+        const hasStyle = /\\bibliographystyle\{[^}]+\}/.test(source);
+        const styleLine = hasStyle ? "" : `\\bibliographystyle{${isIeee ? "IEEEtran" : "unsrt"}}\n`;
+        const bibInsert = `${styleLine}\\bibliography{refs}\n`;
+        compileSource = /\\end\{document\}/.test(source)
+          ? source.replace(/(\\end\{document\})/, `\n${bibInsert}\n$1`)
+          : `${source}\n${bibInsert}`;
+      }
+    } else if (!hasCite || !hasBibEntry) {
+      compileSource = source.replace(
+        /^([ \t]*)(\\bibliography\{[^}]+\})/gm,
+        "$1% $2 (deferred until at least one \\cite{key} is added)"
+      );
+    }
 
     await fs.promises.writeFile(texPath, compileSource, "utf-8");
 

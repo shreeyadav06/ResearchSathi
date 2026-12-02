@@ -28,6 +28,7 @@ import {
 import { sectionsToLatex } from "@/utils/latexSync";
 import { reorderItems } from "@/utils/referenceOrder";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
 import { DRAWER_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
@@ -419,6 +420,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     setMessages((prev) => [...prev, userMsg]);
     if (!textToSend) handleInputChange("");
     setIsLoading(true);
+    dispatchMascotState("thinking", "Formulating your scholarly answer...", 10000);
 
     try {
       // Attempt backend call to FastAPI /api/chat/query
@@ -442,11 +444,8 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         pdfUrl: p.pdfUrl,
         paperUrl: p.paperUrl,
       }));
-      const res = await fetch("/api/chat/query", {
-        method: "POST",
-        headers: { "Content-Type": "application/json", ...authHeaders },
-        credentials: "include",
-        body: JSON.stringify({
+      const buildChatPayload = () =>
+        JSON.stringify({
           query: q,
           documentId: activePaper?.id || "all",
           sessionId: effectiveSessionId,
@@ -470,8 +469,27 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 sections: activePaper.sections || undefined,
               }
             : undefined,
-        }),
+        });
+
+      const chatBody = buildChatPayload();
+      let res = await fetch("/api/chat/query", {
+        method: "POST",
+        headers: { "Content-Type": "application/json", ...authHeaders },
+        credentials: "include",
+        body: chatBody,
       });
+
+      if (res.status === 401) {
+        const refreshedHeaders = await syncAuthHeadersAsync(true);
+        if (Object.keys(refreshedHeaders).length > 0) {
+          res = await fetch("/api/chat/query", {
+            method: "POST",
+            headers: { "Content-Type": "application/json", ...refreshedHeaders },
+            credentials: "include",
+            body: chatBody,
+          });
+        }
+      }
 
       if (res.status === 401 || res.status === 403) {
         const errPayload = await res.json().catch(() => ({} as Record<string, any>));
@@ -576,14 +594,34 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               : undefined,
         };
         setMessages((prev) => [...prev, aiMsg]);
+        if (data.draftManuscript || data.action === "add_to_reading_list_batch" || data.action === "add_to_reading_list") {
+          dispatchMascotState("celebrating", "Ready to inspect!", 3200);
+        } else {
+          dispatchMascotState("idle");
+        }
       } else {
-        throw new Error("Local fallback synthesis");
+        const errPayload = await res.json().catch(() => ({} as Record<string, any>));
+        const errDetail = String(errPayload?.detail || errPayload?.error || "").trim();
+        if (res.status === 503 || !errDetail) {
+          throw new Error(errDetail || "FastAPI backend offline");
+        }
+        dispatchMascotState("error", "AI request returned an error.", 4500);
+        setMessages((prev) => [
+          ...prev,
+          {
+            id: `ai-err-${Date.now()}`,
+            sender: "ai",
+            text: `AI Assistant error (${res.status}): ${errDetail}`,
+            timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
+          },
+        ]);
       }
     } catch {
+      dispatchMascotState("error", "AI backend offline or key unavailable.", 4500);
       const aiMsg: ChatMessage = {
         id: `ai-${Date.now()}`,
         sender: "ai",
-        text: "No Gemini API key detected or the AI backend is offline. Set `GEMINI_API_KEY` in `.env` (or `backend/.env`) and ensure the backend server is running to activate the Gemini AI Assistant.",
+        text: "Cannot reach the AI backend on port 8000 (or `GEMINI_API_KEY` is missing). Run `npm run dev` to launch both frontend and FastAPI backend together.",
         timestamp: new Date().toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" }),
       };
       setMessages((prev) => [...prev, aiMsg]);
@@ -599,18 +637,18 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       style={widthPx ? { width: `${widthPx}px` } : undefined}
       className={`${
         widthPx ? "shrink-0" : "w-[310px] 2xl:w-[365px] min-w-[290px] max-w-[384px] shrink-0"
-      } h-full bg-white border-l border-gray-200 flex flex-col z-30 shadow-2xl`}
+      } h-full bg-[#EEE4D1] border-l-[3px] border-[#141413] flex flex-col z-30 shadow-[-4px_0_0_#141413]`}
       aria-label="ResearchSathi Chatbot Drawer"
     >
       {/* 1. Drawer Header */}
-      <div className="h-14 px-4 border-b border-gray-200/80 flex items-center justify-between bg-stone-50/80 shrink-0">
+      <div className="h-14 px-4 border-b-[3px] border-[#141413] flex items-center justify-between bg-[#EEE4D1] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
-          <PandaMascot size={30} withHole={false} interactive={true} />
+          <PandaMascot size={30} withHole={false} interactive={true} state={isLoading ? "thinking" : "idle"} />
           <div className="min-w-0">
-            <h3 className="text-xs font-semibold text-gray-900 leading-tight truncate">
+            <h3 className="text-xs font-bold text-[#141413] leading-tight truncate uppercase tracking-wide">
               ResearchSathi Copilot
             </h3>
-            <p className="text-[10.5px] text-gray-500 truncate">
+            <p className="text-[10.5px] font-medium text-[#47453F] truncate">
               Scholar Assistant · Type / for commands
             </p>
           </div>
@@ -619,7 +657,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         <button
           type="button"
           onClick={onClose}
-          className="w-7 h-7 rounded-lg hover:bg-gray-200/80 text-gray-500 hover:text-gray-800 flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
+          className="nb-icon-btn w-7 h-7"
           title="Close Copilot"
           aria-label="Close Copilot"
         >
@@ -629,14 +667,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 
       {/* 2. Active Paper Context Pill */}
       {activePaper && (
-        <div className="px-3 py-2 bg-teal-50/60 border-b border-teal-100/80 flex items-center gap-2 text-[11px] text-teal-900 shrink-0">
-          <FileText size={13} className="text-teal-600 shrink-0" />
-          <span className="truncate font-medium">Focus: {activePaper.title}</span>
+        <div className="px-3 py-2 bg-[#FFFFFF] border-b-2 border-[#141413] flex items-center gap-2 text-[11px] text-[#141413] shrink-0">
+          <FileText size={13} className="text-[#C4452D] shrink-0" />
+          <span className="truncate font-bold">Focus: {activePaper.title}</span>
         </div>
       )}
 
       {/* 3. Messages Stream */}
-      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs">
+      <div className="flex-1 overflow-y-auto p-4 space-y-3.5 text-xs bg-[#FFFFFF]">
         {messages.map((m) => (
           <div
             key={m.id}
@@ -647,10 +685,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             )}
             <div className={`flex flex-col ${m.sender === "user" ? "items-end" : "items-start"}`}>
             <div
-              className={`max-w-[88%] rounded-2xl px-3.5 py-2.5 text-xs leading-relaxed shadow-sm ${
+              className={`max-w-[88%] px-3.5 py-2.5 text-xs leading-relaxed border-2 border-[#141413] ${
                 m.sender === "user"
-                  ? "bg-teal-600 text-white rounded-tr-none"
-                  : "bg-gray-50 border border-gray-200 text-gray-800 rounded-tl-none"
+                  ? "bg-[#C4452D] text-[#FFFFFF] shadow-[3px_3px_0_#141413]"
+                  : "bg-[#FFFFFF] text-[#141413] shadow-[3px_3px_0_#141413]"
               }`}
             >
               <FormattedMarkdown text={m.text} />
@@ -785,7 +823,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                     } catch {}
                     router.push("/split-academic-workspace");
                   }}
-                  className="mt-2.5 inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg bg-teal-700 hover:bg-teal-800 text-white text-[11px] font-semibold transition-colors"
+                  className="nb-btn nb-btn-primary mt-2.5 px-2.5 py-1.5 text-[11px]"
                 >
                   <FileCode2 size={12} />
                   <span>Load Paper in Overleaf IDE</span>
@@ -975,7 +1013,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       )}
 
       {/* 4. Unified Composer Dock + Slash Popover */}
-      <div className="relative border-t border-gray-200/80 bg-stone-50/60 shrink-0">
+      <div className="relative border-t-[2.5px] border-[#141413] bg-[#EEE4D1] shrink-0">
         {isSlashMenuOpen && (
           <SlashCommandMenu
             commands={slashMatches}
@@ -991,7 +1029,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={() => handleSendMessage("/Summarize")}
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0"
           >
             <FileText size={11} />
             <span>Summarize</span>
@@ -1002,10 +1040,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               if (!scrapeQuery && activePaper?.title) setScrapeQuery(activePaper.title.slice(0, 60));
               setShowScrapePanel((prev) => !prev);
             }}
-            className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-full border text-[11px] font-medium whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40 ${
+            className={`nb-btn px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0 ${
               showScrapePanel
-                ? "bg-teal-50 border-teal-500 text-teal-800"
-                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
           >
             <Search size={11} />
@@ -1018,7 +1056,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                 activePaper?.title ? `/Write Paper ${activePaper.title.slice(0, 60)}` : "/Write Paper"
               )
             }
-            className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white border border-gray-200 text-[11px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 hover:bg-teal-50/50 whitespace-nowrap shadow-2xs transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/40"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px] font-bold whitespace-nowrap shrink-0"
           >
             <FileCode2 size={11} />
             <span>Write Paper</span>
@@ -1026,7 +1064,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         </div>
 
         {/* Reference Upload, Picker & Commands Trigger */}
-        <div className="px-3 py-1 flex items-center gap-1.5 flex-wrap">
+        <div className="px-3 py-1.5 flex items-center gap-1.5 flex-wrap">
           <input
             ref={pdfUploadInputRef}
             type="file"
@@ -1039,7 +1077,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
             type="button"
             onClick={() => pdfUploadInputRef.current?.click()}
             disabled={isUploadingPdf}
-            className="inline-flex items-center gap-1 px-2 py-1 rounded-md bg-white border border-gray-200 text-[10.5px] font-medium text-gray-700 hover:border-teal-500 hover:text-teal-700 transition-colors whitespace-nowrap shrink-0"
+            className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0"
             title="Upload Reference PDF"
             aria-label="Upload Reference PDF"
           >
@@ -1049,10 +1087,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={() => setShowRefPicker((prev) => !prev)}
-            className={`inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`nb-btn px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
               showRefPicker
-                ? "bg-teal-50 border-teal-400 text-teal-800"
-                : "bg-white border-gray-200 text-gray-700 hover:border-teal-500 hover:text-teal-700"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
           >
             <BookOpen size={11} />
@@ -1062,10 +1100,10 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
           <button
             type="button"
             onClick={handleToggleSlashTrigger}
-            className={`ml-auto inline-flex items-center gap-1 px-2 py-1 rounded-md border text-[10.5px] font-medium transition-colors whitespace-nowrap shrink-0 ${
+            className={`nb-btn ml-auto px-2 py-1 text-[10.5px] font-bold whitespace-nowrap shrink-0 ${
               isSlashMenuOpen
-                ? "bg-teal-50 border-teal-400 text-teal-800"
-                : "bg-white border-gray-200 text-gray-600 hover:border-teal-500 hover:text-teal-700"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
             aria-label="Toggle slash commands"
             title="Type / for commands"
@@ -1078,14 +1116,14 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
         {/* 5. Input Dock */}
         <div className="px-3 pb-3 pt-1">
           {activeCommand && (
-            <div className="mb-1.5 px-2.5 py-1 rounded-lg bg-teal-50/90 border border-teal-200/80 flex items-center justify-between gap-2 text-[10.5px] text-teal-900">
+            <div className="mb-1.5 px-2.5 py-1 rounded-[5px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] flex items-center justify-between gap-2 text-[10.5px] font-bold text-[#141413]">
               <span className="truncate">
-                <span className="font-mono font-semibold">{activeCommand.command}</span> · {activeCommand.argHint}
+                <span className="font-mono font-bold text-[#C4452D]">{activeCommand.command}</span> · {activeCommand.argHint}
               </span>
               <button
                 type="button"
                 onClick={() => handleInputChange("")}
-                className="text-teal-700 hover:text-teal-950 p-0.5 rounded"
+                className="text-[#141413] hover:text-[#C4452D] p-0.5"
                 aria-label="Clear active command"
                 title="Clear command"
               >
@@ -1098,7 +1136,7 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
               e.preventDefault();
               handleSendMessage();
             }}
-            className="flex items-center gap-1.5 bg-white border border-gray-200 rounded-xl px-2.5 py-1.5 shadow-2xs focus-within:border-teal-600 focus-within:ring-2 focus-within:ring-teal-500/15 transition-colors"
+            className="nb-input flex items-center gap-1.5 px-2.5 py-1.5 shadow-[3px_3px_0_#141413] focus-within:outline focus-within:outline-2 focus-within:outline-[#C4452D]"
           >
             <input
               ref={inputRef}
@@ -1112,12 +1150,12 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
                   ? `Ask about "${activePaper.title.slice(0, 20)}..." or type /`
                   : "Ask Copilot or type / for commands..."
               }
-              className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs text-gray-800 placeholder-gray-500 py-0.5"
+              className="flex-1 min-w-0 bg-transparent border-none outline-none text-xs font-semibold text-[#141413] placeholder:text-[#4A443A] py-0.5"
             />
             <button
               type="submit"
               disabled={!input.trim() || isLoading}
-              className="w-7 h-7 rounded-lg bg-teal-700 hover:bg-teal-800 disabled:opacity-40 disabled:cursor-not-allowed text-white flex items-center justify-center transition-colors shrink-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-teal-500/50"
+              className="nb-btn nb-btn-primary w-8 h-8 p-0 shrink-0"
               title="Send query"
               aria-label="Send query"
             >

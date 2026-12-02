@@ -124,17 +124,17 @@ export function PaperDetailPanel({
   };
 
   return (
-    <div className="w-full h-full bg-white flex flex-col z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
+    <div className="w-full h-full bg-[#EEE4D1] border-l-[2.5px] border-[#141413] flex flex-col z-20 overflow-hidden select-text animate-in slide-in-from-right-4 duration-200">
       {/* Top Header with Tabs & Close */}
-      <div className="h-12 border-b border-gray-200 px-3 flex items-center justify-between gap-1.5 shrink-0 bg-gray-50/50">
+      <div className="h-12 border-b-[2.5px] border-[#141413] px-3 flex items-center justify-between gap-1.5 shrink-0 bg-[#EEE4D1]">
         <div className="flex items-center gap-1 shrink-0">
           <button
             type="button"
             onClick={() => setActiveTab("article")}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-2.5 py-1.5 rounded-[5px] text-xs font-extrabold transition-colors ${
               activeTab === "article"
-                ? "bg-white text-black shadow-sm"
-                : "text-gray-500 hover:text-black"
+                ? "bg-white text-black shadow-sm border-2 border-[#141413]"
+                : "text-gray-500 hover:text-black border-2 border-transparent"
             }`}
           >
             Article
@@ -142,10 +142,10 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => setActiveTab("notes")}
-            className={`px-2.5 py-1.5 rounded-lg text-xs font-bold transition-all ${
+            className={`px-2.5 py-1.5 rounded-[5px] text-xs font-extrabold transition-colors ${
               activeTab === "notes"
-                ? "bg-white text-black shadow-sm"
-                : "text-gray-500 hover:text-black"
+                ? "bg-white text-black shadow-sm border-2 border-[#141413]"
+                : "text-gray-500 hover:text-black border-2 border-transparent"
             }`}
           >
             Notes
@@ -157,13 +157,13 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => onToggleReadingList(paper.id)}
-            className={`flex items-center gap-1 px-2 py-1 rounded-full text-[11px] font-semibold border transition-all whitespace-nowrap ${
+            className={`nb-btn px-2.5 py-1 text-[11px] whitespace-nowrap ${
               isInReadingList
-                ? "bg-teal-50 border-teal-200 text-teal-800"
-                : "bg-white border-gray-300 text-gray-700 hover:border-black"
+                ? "nb-btn-primary"
+                : "bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413]"
             }`}
           >
-            <Bookmark className={`w-3 h-3 shrink-0 ${isInReadingList ? "fill-teal-600 text-teal-600" : ""}`} />
+            <Bookmark className={`w-3 h-3 shrink-0 ${isInReadingList ? "fill-current" : ""}`} />
             {isInReadingList ? "Saved" : "Save"}
           </button>
 
@@ -173,19 +173,19 @@ export function PaperDetailPanel({
               type="button"
               onClick={() => setShowCollectionMenu(!showCollectionMenu)}
               title="Add paper to a collection"
-              className="flex items-center gap-1 px-2.5 py-1 rounded-full text-[11px] font-semibold bg-white border border-gray-300 hover:border-black text-gray-800 transition-all whitespace-nowrap"
+              className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] px-2.5 py-1 text-[11px] whitespace-nowrap"
             >
               <Plus className="w-3 h-3 shrink-0" />
               Collection
             </button>
 
             {showCollectionMenu && (
-              <div className="absolute right-0 top-8 w-52 bg-white rounded-xl shadow-rr-m border border-gray-200 p-2 z-30 animate-in fade-in zoom-in-95 duration-100">
-                <div className="text-[10px] font-bold text-gray-400 uppercase tracking-wider px-2 py-1">
+              <div className="absolute right-0 top-9 w-56 bg-[#EEE4D1] rounded-[6px] shadow-[5px_5px_0_#141413] border-2 border-[#141413] p-2 z-30 animate-in fade-in zoom-in-95 duration-100">
+                <div className="text-[10px] font-extrabold text-[#4A443A] uppercase tracking-wider px-2 py-1">
                   Save to Collection
                 </div>
                 {collections.length === 0 ? (
-                  <div className="text-xs text-gray-500 px-2 py-2">No collections created yet.</div>
+                  <div className="text-xs font-semibold text-[#4A443A] px-2 py-2">No collections created yet.</div>
                 ) : (
                   collections.map((col) => {
                     const isSaved = savedCollectionIds.includes(col.id);
@@ -194,10 +194,10 @@ export function PaperDetailPanel({
                         <button
                           type="button"
                           onClick={() => onToggleCollection(paper.id, col.id)}
-                          className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 rounded-lg text-xs hover:bg-gray-100 text-left transition-colors"
+                          className="flex-1 min-w-0 flex items-center justify-between px-2.5 py-1.5 rounded-[4px] text-xs font-bold text-[#141413] hover:bg-[#FFFFFF] text-left transition-colors"
                         >
-                          <span className="font-medium text-gray-800 truncate">{col.name}</span>
-                          {isSaved && <Check className="w-3.5 h-3.5 text-teal-600 shrink-0" />}
+                          <span className="truncate">{col.name}</span>
+                          {isSaved && <Check className="w-3.5 h-3.5 text-[#C4452D] shrink-0" />}
                         </button>
                         {onOpenCollection && (
                           <button
@@ -206,7 +206,7 @@ export function PaperDetailPanel({
                               setShowCollectionMenu(false);
                               onOpenCollection(col.id);
                             }}
-                            className="p-1.5 rounded-lg text-gray-400 hover:text-teal-700 hover:bg-teal-50 transition-colors shrink-0"
+                            className="nb-icon-btn p-1.5 shrink-0"
                             title={`Open ${col.name}`}
                             aria-label={`Open collection ${col.name}`}
                           >
@@ -224,7 +224,7 @@ export function PaperDetailPanel({
                       setShowCollectionMenu(false);
                       onOpenCollection(collections[0].id);
                     }}
-                    className="w-full mt-1 pt-1.5 border-t border-gray-100 px-2 py-1 text-[11px] font-semibold text-teal-700 hover:text-teal-900 text-left flex items-center justify-between"
+                    className="w-full mt-1 pt-1.5 border-t-2 border-[#141413]/20 px-2 py-1 text-[11px] font-extrabold text-[#C4452D] hover:underline text-left flex items-center justify-between"
                   >
                     <span>Browse Collections</span>
                     <ArrowRight className="w-3 h-3" />
@@ -238,7 +238,7 @@ export function PaperDetailPanel({
             <button
               type="button"
               onClick={onClose}
-              className="p-1 rounded-lg text-gray-400 hover:text-black hover:bg-gray-200 transition-colors shrink-0"
+              className="nb-icon-btn p-1 shrink-0"
               title="Close paper details"
               aria-label="Close paper details"
             >
@@ -254,21 +254,21 @@ export function PaperDetailPanel({
           <div className="flex flex-col gap-4">
             {/* Year & Venue Badges */}
             <div className="flex flex-wrap items-center gap-2">
-              <span className="px-2 py-0.5 rounded-md bg-gray-100 text-gray-800 text-xs font-bold">
+              <span className="px-2 py-0.5 rounded-[4px] bg-[#FFFFFF] border-2 border-[#141413] text-[#141413] text-xs font-extrabold">
                 {paper.year}
               </span>
-              <span className="text-xs text-gray-500 font-medium truncate max-w-[260px]">
+              <span className="text-xs text-[#4A443A] font-bold truncate max-w-[260px]">
                 {paper.venue || "Academic Article"}
               </span>
               {paper.isOpenAccess && (
-                <span className="px-2 py-0.5 rounded-full bg-emerald-50 text-emerald-800 border border-emerald-200 text-[10px] font-bold">
+                <span className="px-2 py-0.5 rounded-[4px] bg-[#C4452D] text-[#FFFFFF] border border-[#141413] text-[10px] font-extrabold">
                   Open Access
                 </span>
               )}
             </div>
 
             {/* Paper Title */}
-            <h2 className="text-lg font-bold text-gray-950 leading-snug">{paper.title}</h2>
+            <h2 className="text-lg font-extrabold text-[#141413] leading-snug">{paper.title}</h2>
 
             {/* Authors List */}
             <div className="flex flex-wrap items-center gap-1.5 text-xs">
@@ -277,24 +277,24 @@ export function PaperDetailPanel({
                   key={idx}
                   type="button"
                   onClick={() => onAuthorClick && onAuthorClick(author.name)}
-                  className="text-gray-700 hover:text-black hover:underline font-medium inline-flex items-center gap-1"
+                  className="text-[#141413] hover:text-[#C4452D] hover:underline font-bold inline-flex items-center gap-1"
                 >
                   {author.name}
-                  {idx < paper.authors.length - 1 && <span className="text-gray-400">,</span>}
+                  {idx < paper.authors.length - 1 && <span className="text-[#4A443A]">,</span>}
                 </button>
               ))}
             </div>
 
             {/* DOI Link & Stats Strip */}
-            <div className="flex flex-wrap items-center justify-between gap-2 py-2 border-y border-gray-100 text-xs text-gray-500">
+            <div className="flex flex-wrap items-center justify-between gap-2 py-2.5 border-y-2 border-[#141413]/20 text-xs text-[#4A443A]">
               <div className="flex items-center gap-2.5 flex-wrap">
-                <span className="flex items-center gap-1 font-semibold text-gray-800">
-                  <Quote className="w-3.5 h-3.5 text-gray-400" />
+                <span className="flex items-center gap-1 font-extrabold text-[#141413]">
+                  <Quote className="w-3.5 h-3.5 text-[#C4452D]" />
                   {paper.citationCount.toLocaleString()} Citations
                 </span>
-                <span className="text-gray-300">•</span>
-                <span className="flex items-center gap-1">
-                  <BookOpen className="w-3.5 h-3.5 text-gray-400" />
+                <span className="text-[#4A443A]">•</span>
+                <span className="flex items-center gap-1 font-bold text-[#141413]">
+                  <BookOpen className="w-3.5 h-3.5 text-[#4A443A]" />
                   {paper.referenceCount} References
                 </span>
               </div>
@@ -311,7 +311,7 @@ export function PaperDetailPanel({
                         void openPaperPdf(paper.pdfUrl);
                       }
                     }}
-                    className="flex items-center gap-1 px-2 py-0.5 rounded text-[11px] font-bold bg-emerald-50 text-emerald-800 border border-emerald-300 hover:bg-emerald-100 transition-colors shadow-2xs"
+                    className="nb-btn bg-[#FFFFFF] hover:bg-[#C4452D] hover:text-[#FFFFFF] text-[#141413] px-2.5 py-0.5 text-[11px]"
                     title="Open full-text PDF"
                   >
                     View PDF <ExternalLink className="w-3 h-3" />
@@ -322,7 +322,7 @@ export function PaperDetailPanel({
                     href={`https://doi.org/${paper.doi}`}
                     target="_blank"
                     rel="noopener noreferrer"
-                    className="flex items-center gap-1 text-teal-700 hover:text-teal-900 font-semibold text-[11px]"
+                    className="flex items-center gap-1 text-[#C4452D] hover:underline font-extrabold text-[11px]"
                   >
                     DOI <ExternalLink className="w-3 h-3" />
                   </a>
@@ -331,15 +331,15 @@ export function PaperDetailPanel({
             </div>
 
             {/* Abstract Section */}
-            <div>
+            <div className="p-3.5 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413]">
               <div className="flex items-center justify-between mb-1.5">
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#4A443A]">
                   Abstract
                 </h3>
                 <button
                   type="button"
                   onClick={() => setAbstractExpanded(!abstractExpanded)}
-                  className="text-xs text-teal-700 hover:underline flex items-center gap-0.5 font-semibold"
+                  className="text-xs text-[#C4452D] hover:underline flex items-center gap-0.5 font-extrabold"
                 >
                   {abstractExpanded ? "Collapse" : "Expand"}
                   {abstractExpanded ? (
@@ -351,7 +351,7 @@ export function PaperDetailPanel({
               </div>
 
               <p
-                className={`text-xs text-gray-700 leading-relaxed ${
+                className={`text-xs font-medium text-[#141413] leading-relaxed ${
                   abstractExpanded ? "" : "line-clamp-5"
                 }`}
               >
@@ -362,14 +362,14 @@ export function PaperDetailPanel({
             {/* Keywords Pills */}
             {paper.keywords && paper.keywords.length > 0 && (
               <div>
-                <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-2">
+                <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#4A443A] mb-2">
                   Keywords
                 </h3>
                 <div className="flex flex-wrap gap-1.5">
                   {paper.keywords.map((kw, i) => (
                     <span
                       key={i}
-                      className="px-2.5 py-1 rounded-lg bg-gray-100 text-gray-700 text-[11px] font-medium"
+                      className="px-2.5 py-1 rounded-[4px] bg-[#FFFFFF] border-2 border-[#141413] text-[#141413] text-[11px] font-bold"
                     >
                       {kw}
                     </span>
@@ -382,10 +382,10 @@ export function PaperDetailPanel({
           /* Notes Tab */
           <div className="flex flex-col gap-4">
             <div>
-              <h3 className="text-xs font-bold uppercase tracking-wider text-gray-500 mb-1">
+              <h3 className="text-xs font-extrabold uppercase tracking-wider text-[#141413] mb-1">
                 Paper Notes
               </h3>
-              <p className="text-xs text-gray-500">
+              <p className="text-xs font-semibold text-[#4A443A]">
                 Capture your thoughts, annotations, and research connections for this paper.
               </p>
             </div>
@@ -395,33 +395,33 @@ export function PaperDetailPanel({
               value={noteContent}
               onChange={(e) => setNoteContent(e.target.value)}
               placeholder="Write your personal notes or synthesis here..."
-              className="w-full p-3 rounded-xl border border-gray-300 focus:border-black focus:ring-1 focus:ring-black outline-none text-xs text-gray-900 leading-relaxed transition-all resize-none"
+              className="nb-input w-full p-3 text-xs leading-relaxed resize-none"
             />
 
             <button
               type="button"
               onClick={handleSaveNote}
               disabled={!noteContent.trim()}
-              className="py-2 px-4 rounded-xl bg-black hover:bg-gray-800 disabled:opacity-40 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center gap-1.5"
+              className="nb-btn nb-btn-primary py-2 px-4 text-xs"
             >
               <FileText className="w-3.5 h-3.5" />
               Save Note
             </button>
 
             {noteSaved && (
-              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-800 border border-emerald-200 text-xs font-semibold flex items-center gap-1.5">
-                <Check className="w-4 h-4 text-emerald-600" /> Note saved!
+              <div className="p-2.5 rounded-[5px] bg-[#FFFFFF] text-[#141413] border-2 border-[#141413] shadow-[2px_2px_0_#15803D] text-xs font-extrabold flex items-center gap-1.5">
+                <Check className="w-4 h-4 text-[#15803D]" /> Note saved!
               </div>
             )}
 
-            <div className="pt-2 border-t border-gray-100 space-y-2.5">
+            <div className="pt-2 border-t-2 border-[#141413]/20 space-y-2.5">
               <div className="flex items-center justify-between">
-                <span className="text-[11px] font-bold uppercase tracking-wider text-gray-500">
+                <span className="text-[11px] font-extrabold uppercase tracking-wider text-[#4A443A]">
                   Saved Notes ({savedNotesList.length})
                 </span>
               </div>
               {savedNotesList.length === 0 ? (
-                <p className="text-xs text-gray-400 italic py-2">
+                <p className="text-xs text-[#4A443A] font-semibold italic py-2">
                   No saved notes for this paper yet.
                 </p>
               ) : (
@@ -429,21 +429,21 @@ export function PaperDetailPanel({
                   {savedNotesList.map((note) => (
                     <div
                       key={note.id}
-                      className="p-3 rounded-xl bg-gray-50 border border-gray-200/80 text-xs text-gray-800 space-y-1.5"
+                      className="p-3 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[2px_2px_0_#141413] text-xs text-[#141413] space-y-1.5"
                     >
-                      <div className="flex items-center justify-between gap-2 text-[10px] text-gray-500">
+                      <div className="flex items-center justify-between gap-2 text-[10px] font-bold text-[#4A443A]">
                         <span>{new Date(note.createdAt).toLocaleString()}</span>
                         <button
                           type="button"
                           onClick={() => handleDeleteSavedNote(note.id)}
-                          className="p-1 rounded text-gray-400 hover:text-red-600 hover:bg-red-50 transition-colors"
+                          className="nb-icon-btn p-1 hover:!bg-[#C4452D] hover:!text-[#FFFFFF]"
                           title="Delete note"
                           aria-label="Delete note"
                         >
                           <Trash2 className="w-3 h-3" />
                         </button>
                       </div>
-                      <p className="whitespace-pre-wrap leading-relaxed">{note.content}</p>
+                      <p className="whitespace-pre-wrap font-medium leading-relaxed">{note.content}</p>
                     </div>
                   ))}
                 </div>
@@ -454,8 +454,8 @@ export function PaperDetailPanel({
       </div>
 
       {/* Sticky Bottom Discovery Tray: "Dive deeper on this article" */}
-      <div className="p-4 border-t border-gray-200 bg-gray-50/80 shrink-0 flex flex-col gap-2">
-        <div className="text-[11px] font-bold uppercase tracking-wider text-gray-500 flex items-center gap-1.5">
+      <div className="p-4 border-t-[2.5px] border-[#141413] bg-[#EEE4D1] shrink-0 flex flex-col gap-2">
+        <div className="text-[11px] font-extrabold uppercase tracking-wider text-[#141413] flex items-center gap-1.5">
           Dive deeper on this article
         </div>
 
@@ -464,10 +464,10 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => onOpenDeeps(paper.id, "similar")}
-            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+            className="flex flex-col items-center justify-center p-2.5 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#141413] text-center transition-transform group"
           >
-            <span className="text-[10px] text-gray-500 font-medium">Similar</span>
-            <span className="text-sm font-extrabold text-teal-700 group-hover:scale-105 transition-transform">
+            <span className="text-[10px] text-[#4A443A] font-bold">Similar</span>
+            <span className="text-sm font-extrabold text-[#C4452D] group-hover:scale-105 transition-transform tabular-nums">
               {paper.similarCount || 12}
             </span>
           </button>
@@ -476,10 +476,10 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => onOpenDeeps(paper.id, "references")}
-            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+            className="flex flex-col items-center justify-center p-2.5 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#141413] text-center transition-transform group"
           >
-            <span className="text-[10px] text-gray-500 font-medium">References</span>
-            <span className="text-sm font-extrabold text-gray-900 group-hover:scale-105 transition-transform">
+            <span className="text-[10px] text-[#4A443A] font-bold">References</span>
+            <span className="text-sm font-extrabold text-[#141413] group-hover:scale-105 transition-transform tabular-nums">
               {paper.referenceCount}
             </span>
           </button>
@@ -488,10 +488,10 @@ export function PaperDetailPanel({
           <button
             type="button"
             onClick={() => onOpenDeeps(paper.id, "citations")}
-            className="flex flex-col items-center justify-center p-2.5 rounded-xl bg-white border border-gray-200 hover:border-black hover:shadow-sm text-center transition-all group"
+            className="flex flex-col items-center justify-center p-2.5 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] hover:-translate-x-0.5 hover:-translate-y-0.5 hover:shadow-[4px_4px_0_#141413] text-center transition-transform group"
           >
-            <span className="text-[10px] text-gray-500 font-medium">Cited By</span>
-            <span className="text-sm font-extrabold text-gray-900 group-hover:scale-105 transition-transform">
+            <span className="text-[10px] text-[#4A443A] font-bold">Cited By</span>
+            <span className="text-sm font-extrabold text-[#141413] group-hover:scale-105 transition-transform tabular-nums">
               {paper.citationCount > 1000
                 ? `${(paper.citationCount / 1000).toFixed(1)}k`
                 : paper.citationCount}

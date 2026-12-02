@@ -4,7 +4,7 @@ export async function GET() {
   const backendUrl = process.env.BACKEND_API_URL || "http://127.0.0.1:8000";
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 1500);
+    const timeout = setTimeout(() => controller.abort(), 4000);
     const backendRes = await fetch(`${backendUrl}/api/health/parsers`, {
       signal: controller.signal,
       cache: "no-store",

@@ -76,7 +76,7 @@ export default function SessionHistoryPage() {
   );
 
   return (
-    <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col text-[#141413] overflow-hidden font-sans">
       {/* 1. Global Navigation */}
       <Navbar
         user={user}

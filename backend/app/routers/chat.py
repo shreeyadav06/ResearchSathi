@@ -140,8 +140,8 @@ def _gather_unified_references(
     # 1. Project references on disk (uploaded PDFs & saved scraped references)
     if project_id:
         clean_pid = sanitize_identifier(project_id)
-        if clean_pid == "default" and user_uid:
-            clean_pid = sanitize_identifier(f"ws_{user_uid}_default")
+        if clean_pid in ("default", "manuscript") and user_uid:
+            clean_pid = sanitize_identifier(f"ws_{user_uid}_{clean_pid}")
         owner_file = os.path.join(get_project_dir(clean_pid), "owner.json")
         if os.path.exists(owner_file):
             try:

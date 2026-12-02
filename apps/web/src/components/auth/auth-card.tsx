@@ -3,7 +3,8 @@
 import { useState, useEffect } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { RabbitLogoGlyph } from "@/components/landing/sticky-header";
+import { Mascot } from "@/components/mascot/Mascot";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { CheckCircle2, ArrowLeft, Loader2, UserCheck } from "lucide-react";
 import { APP_CONFIG } from "@/lib/config";
 import {
@@ -156,30 +157,35 @@ export function AuthCard({ mode }: AuthCardProps) {
   };
 
   return (
-    <div className="w-full max-w-md bg-white rounded-3xl shadow-rr-m border border-gray-100 p-8 flex flex-col relative animate-in fade-in zoom-in-95 duration-150">
+    <div className="w-full max-w-md nb-card bg-[#EEE4D1] p-8 flex flex-col relative animate-in fade-in zoom-in-95 duration-150">
       {/* Back to Home Link */}
       <Link
         href="/"
-        className="absolute top-6 left-6 text-xs text-gray-500 hover:text-black flex items-center gap-1 transition-colors font-medium"
+        className="nb-btn px-2.5 py-1 text-xs absolute top-5 left-5"
       >
         <ArrowLeft className="w-3.5 h-3.5" /> Back
       </Link>
 
-      {/* Rabbit Avatar Well */}
-      <div className="w-14 h-14 rounded-2xl bg-[#e2f3ea] flex items-center justify-center mb-4 mx-auto mt-2">
-        <RabbitLogoGlyph className="w-8 h-8 text-black" />
+      {/* Companion Panda Avatar Well */}
+      <div className="w-16 h-16 border-2 border-[#141413] bg-[#FFFFFF] shadow-[3px_3px_0_#141413] flex items-center justify-center mb-4 mx-auto mt-3">
+        <Mascot
+          variant="logo"
+          size={52}
+          state={errorMsg ? "error" : successMsg ? "celebrating" : loading ? "loading" : "idle"}
+          alt="ResearchSathi Companion Panda"
+        />
       </div>
 
       {/* Header Titles */}
       <div className="text-center mb-6">
-        <h1 className="text-2xl font-extrabold text-gray-950">
+        <h1 className="text-2xl font-extrabold text-[#141413] tracking-tight">
           {isForgot
             ? "Reset Your Password"
             : isSignup
             ? "Start Your Research Journey"
             : "Welcome to ResearchSathi"}
         </h1>
-        <p className="mt-1 text-xs text-gray-500">
+        <p className="mt-1 text-xs font-medium text-[#47453F]">
           {isForgot
             ? "Enter your email to receive recovery instructions"
             : isSignup
@@ -188,7 +194,7 @@ export function AuthCard({ mode }: AuthCardProps) {
         </p>
 
         {initialQuery && (
-          <div className="mt-2 text-[11px] bg-turq-50 text-teal-950 px-2.5 py-1 rounded-full font-medium inline-block">
+          <div className="mt-2.5 text-[11px] bg-[#FFFFFF] border-2 border-[#141413] text-[#141413] px-2.5 py-1 font-bold inline-block shadow-[2px_2px_0_#141413]">
             Exploring: &ldquo;{initialQuery}&rdquo;
           </div>
         )}
@@ -196,23 +202,23 @@ export function AuthCard({ mode }: AuthCardProps) {
 
       {/* Mode Switcher Tabs */}
       {!isForgot && (
-        <div className="grid grid-cols-2 p-1 bg-ui-bg rounded-xl mb-6 text-xs font-semibold">
+        <div className="grid grid-cols-2 gap-1.5 p-1.5 bg-[#FFFFFF] border-2 border-[#141413] mb-6 text-xs font-bold">
           <Link
             href={`/login${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ""}`}
-            className={`py-2 text-center rounded-lg transition-all ${
+            className={`py-2 text-center transition-all border-2 ${
               !isSignup
-                ? "bg-white text-black shadow-sm font-bold"
-                : "text-gray-500 hover:text-black"
+                ? "bg-[#C4452D] text-[#FFFFFF] border-[#141413] shadow-[2px_2px_0_#141413]"
+                : "bg-transparent border-transparent text-[#141413] hover:bg-[#EEE4D1]"
             }`}
           >
             Log In
           </Link>
           <Link
             href={`/signup${safeRedirect ? `?redirect=${encodeURIComponent(safeRedirect)}` : ""}`}
-            className={`py-2 text-center rounded-lg transition-all ${
+            className={`py-2 text-center transition-all border-2 ${
               isSignup
-                ? "bg-white text-black shadow-sm font-bold"
-                : "text-gray-500 hover:text-black"
+                ? "bg-[#C4452D] text-[#FFFFFF] border-[#141413] shadow-[2px_2px_0_#141413]"
+                : "bg-transparent border-transparent text-[#141413] hover:bg-[#EEE4D1]"
             }`}
           >
             Sign Up Free
@@ -222,14 +228,14 @@ export function AuthCard({ mode }: AuthCardProps) {
 
       {/* Success Notification */}
       {successMsg && (
-        <div className="mb-4 p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-900 text-xs font-semibold flex items-center gap-2">
-          <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
+        <div className="mb-4 p-3 border-2 border-[#141413] bg-[#FFFFFF] text-[#141413] text-xs font-bold flex items-center gap-2 shadow-[2px_2px_0_#15803D]">
+          <CheckCircle2 className="w-4 h-4 text-[#15803D] shrink-0" />
           {successMsg}
         </div>
       )}
 
       {errorMsg && (
-        <div className="mb-4 p-3 rounded-xl bg-red-50 border border-red-200 text-red-900 text-xs font-semibold">
+        <div className="mb-4 p-3 border-2 border-[#141413] bg-[#FEE2E2] text-[#991B1B] text-xs font-bold shadow-[2px_2px_0_#141413]">
           {errorMsg}
         </div>
       )}
@@ -269,7 +275,7 @@ export function AuthCard({ mode }: AuthCardProps) {
                 setLoading(false);
               }
             }}
-            className="w-full py-2.5 px-4 border border-gray-300 hover:border-black rounded-full text-xs font-semibold text-gray-800 hover:bg-gray-50 transition-all flex items-center justify-center gap-2 shadow-sm disabled:opacity-50 cursor-pointer"
+            className="nb-btn w-full py-2.5 px-4 text-xs disabled:opacity-50"
           >
             <svg className="w-4 h-4" viewBox="0 0 24 24">
               <path
@@ -301,23 +307,25 @@ export function AuthCard({ mode }: AuthCardProps) {
               setErrorMsg("");
               try {
                 await loginAsGuest();
+                dispatchMascotState("celebrating", "Guest session active! Let's discover papers.", 3500);
                 setSuccessMsg("Welcome, Guest Researcher! Opening dashboard...");
                 setTimeout(() => {
                   router.push(getDestination());
                 }, 600);
               } catch (err: any) {
+                dispatchMascotState("error", "Guest access unavailable right now.", 4000);
                 setErrorMsg(err.message || "Guest login failed");
                 setLoading(false);
                 setGuestStatus(getGuestUsageStatus());
               }
             }}
-            className={`w-full mt-2.5 py-2.5 px-4 border rounded-full text-xs font-semibold transition-all flex items-center justify-center gap-2 shadow-sm ${
+            className={`nb-btn w-full mt-2.5 py-2.5 px-4 text-xs ${
               guestStatus.allowed
-                ? "bg-teal-50/80 hover:bg-teal-100/80 border-teal-300/80 text-teal-950 cursor-pointer"
-                : "bg-gray-100 border-gray-200 text-gray-400 cursor-not-allowed"
+                ? "bg-[#FFFFFF] text-[#141413] cursor-pointer"
+                : "bg-[#EEE4D1] text-[#6E6A60] cursor-not-allowed opacity-60"
             }`}
           >
-            <UserCheck className={`w-4 h-4 ${guestStatus.allowed ? "text-teal-700" : "text-gray-400"}`} />
+            <UserCheck className={`w-4 h-4 ${guestStatus.allowed ? "text-[#C4452D]" : "text-[#6E6A60]"}`} />
             <span>
               {guestStatus.allowed
                 ? `Continue as Guest (${guestStatus.remainingMinutes}m left today)`
@@ -327,10 +335,10 @@ export function AuthCard({ mode }: AuthCardProps) {
 
           <div className="relative my-5">
             <div className="absolute inset-0 flex items-center">
-              <div className="w-full border-t border-gray-200" />
+              <div className="w-full border-t-2 border-[#141413]/20" />
             </div>
             <div className="relative flex justify-center text-[11px] uppercase">
-              <span className="bg-white px-3 text-gray-400 font-semibold tracking-wider">
+              <span className="bg-[#EEE4D1] px-3 text-[#47453F] font-bold tracking-wider">
                 or with email
               </span>
             </div>
@@ -439,7 +447,7 @@ export function AuthCard({ mode }: AuthCardProps) {
         <button
           type="submit"
           disabled={loading}
-          className="mt-2 w-full py-3 px-6 rounded-full bg-black hover:bg-gray-800 text-white font-bold text-xs sm:text-sm text-center shadow-rr-s hover:shadow-rr-m transition-all flex items-center justify-center gap-2 disabled:opacity-50"
+          className="nb-btn nb-btn-primary mt-2 w-full py-3 px-6 text-xs sm:text-sm disabled:opacity-50"
         >
           {loading && <Loader2 className="w-4 h-4 animate-spin" />}
           {isForgot

@@ -1,4 +1,4 @@
-"""
+r"""
 ResearchSathi - Red-Team Security Test Suite.
 
 Audits OWASP Top 10 (2025/2026) and GenAI Top 10 vectors:

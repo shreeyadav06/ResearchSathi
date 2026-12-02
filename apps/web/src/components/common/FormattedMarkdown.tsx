@@ -35,8 +35,7 @@ function renderInline(line: string, keyPrefix: string, variant: "default" | "ove
             href={mLink[2].trim()}
             target="_blank"
             rel="noopener noreferrer"
-            className="underline break-all hover:opacity-80"
-            style={{ color: variant === "overleaf" ? "#38bdf8" : "inherit" }}
+            className={`underline break-all hover:opacity-80 ${variant === "overleaf" ? "ol-md-link" : ""}`.trim()}
             onClick={(e) => e.stopPropagation()}
           >
             {mLink[1]}
@@ -50,24 +49,37 @@ function renderInline(line: string, keyPrefix: string, variant: "default" | "ove
         <strong
           key={`b-${keyBase}`}
           className="font-semibold text-current"
-          style={variant === "overleaf" ? { color: "var(--ol-text-primary)" } : undefined}
+          style={variant === "overleaf" ? { color: "inherit" } : undefined}
         >
           {token.slice(2, -2)}
         </strong>
       );
     } else if (token.startsWith("`") && token.endsWith("`") && token.length > 2) {
-      parts.push(
-        <code
-          key={`c-${keyBase}`}
-          className={
-            variant === "overleaf"
-              ? "ol-inline-code"
-              : "px-1 py-0.5 rounded bg-black/10 font-mono text-[0.9em]"
-          }
-        >
-          {token.slice(1, -1)}
-        </code>
-      );
+      const inner = token.slice(1, -1);
+      if (/^\/(?:[A-Za-z][A-Za-z0-9\- ]*)?$/.test(inner)) {
+        parts.push(
+          <span
+            key={`cmd-${keyBase}`}
+            className="font-mono font-semibold"
+            style={{ color: "#ea580c" }}
+          >
+            {inner}
+          </span>
+        );
+      } else {
+        parts.push(
+          <code
+            key={`c-${keyBase}`}
+            className={
+              variant === "overleaf"
+                ? "ol-inline-code"
+                : "px-1 py-0.5 rounded bg-black/10 font-mono text-[0.9em]"
+            }
+          >
+            {inner}
+          </code>
+        );
+      }
     } else if (token.startsWith("*") && token.endsWith("*") && token.length > 2) {
       parts.push(
         <em key={`i-${keyBase}`} className="italic opacity-90">
@@ -97,7 +109,7 @@ function renderTextChunk(chunk: string, chunkKey: string, variant: "default" | "
         <div
           key={`h3-${rowKey}`}
           className="font-semibold mt-1.5 mb-1 text-current"
-          style={variant === "overleaf" ? { fontSize: "12px", color: "var(--ol-text-primary)" } : undefined}
+          style={variant === "overleaf" ? { fontSize: "12px", color: "inherit" } : undefined}
         >
           {renderInline(trimmed.slice(4), rowKey, variant)}
         </div>
@@ -108,7 +120,7 @@ function renderTextChunk(chunk: string, chunkKey: string, variant: "default" | "
         <div
           key={`h2-${rowKey}`}
           className="font-bold mt-2 mb-1 text-current"
-          style={variant === "overleaf" ? { fontSize: "13px", color: "var(--ol-text-primary)" } : undefined}
+          style={variant === "overleaf" ? { fontSize: "13px", color: "inherit" } : undefined}
         >
           {renderInline(trimmed.slice(3), rowKey, variant)}
         </div>

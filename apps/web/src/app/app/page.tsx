@@ -4,7 +4,7 @@ import { useState, useEffect, useMemo, useRef, Suspense } from "react";
 
 import { useSearchParams, useRouter } from "next/navigation";
 
-import { Check, SlidersHorizontal } from "lucide-react";
+import { Check, SlidersHorizontal, Maximize2, GitGraph } from "lucide-react";
 
 import dynamic from "next/dynamic";
 
@@ -67,6 +67,7 @@ import {
 } from "@/lib/mock-data";
 
 import { getStoredUser, logoutUser, getGuestUsageStatus, subscribeToAuth, User } from "@/lib/auth";
+import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 
 /*
 
@@ -183,6 +184,7 @@ function DashboardContent() {
   const [customWidths, setCustomWidths] = useState<{ candidates: number; detail: number; chat: number } | null>(null);
 
   const [viewportWidth, setViewportWidth] = useState(1280);
+  const [isGraphCollapsed, setIsGraphCollapsed] = useState(false);
 
   useEffect(() => {
 
@@ -469,6 +471,14 @@ function DashboardContent() {
 
   }, [searchResults.length, columns.candidateListOpen, activeView]);
 
+  useEffect(() => {
+    if (isSearching) {
+      dispatchMascotState("loading", "Searching scholarly databases...", 10000);
+    } else if (columns.candidateListOpen && searchResults.length === 0 && activeView === "search") {
+      dispatchMascotState("error", "No matching papers found. Try broader keywords.", 4000);
+    }
+  }, [isSearching, columns.candidateListOpen, searchResults.length, activeView]);
+
   const showOnboarding =
     activeView !== "reading-list" &&
     !isSearching &&
@@ -617,7 +627,18 @@ function DashboardContent() {
 
     }
 
-    if (graphData.nodes.length > 0) return graphData;
+    if (graphData.nodes.length > 0) {
+      if (searchResults.length > 0) {
+        const allowedIds = new Set(searchResults.map((p) => p.id));
+        const filteredNodes = graphData.nodes.filter((n) => allowedIds.has(n.id));
+        const keptIds = new Set(filteredNodes.map((n) => n.id));
+        return {
+          nodes: filteredNodes,
+          edges: graphData.edges.filter((e) => keptIds.has(e.source) && keptIds.has(e.target)),
+        };
+      }
+      return graphData;
+    }
 
     if (searchResults.length === 0) return { nodes: [], edges: [] };
 
@@ -705,7 +726,7 @@ function DashboardContent() {
 
   return (
 
-    <div className="w-screen h-screen flex flex-col bg-[#f8fafc] text-gray-900 overflow-hidden font-sans">
+    <div className="w-screen h-screen flex flex-col bg-transparent text-[#141413] overflow-hidden font-sans">
 
       {/* 1. Header (Fixed 46px ResearchRabbit Navbar) */}
 
@@ -774,14 +795,14 @@ function DashboardContent() {
             <div className="flex-1 h-full overflow-y-auto" data-lenis-prevent>
               {workspacesLoaded && workspaces.length === 0 && (
                 <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 pt-4">
-                  <div className="rounded-xl bg-teal-50 border border-teal-200 px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-teal-950">
+                  <div className="border-2 border-[#141413] bg-[#EEE4D1] shadow-[3px_3px_0_#141413] px-4 py-2.5 flex flex-wrap items-center justify-between gap-2 text-xs text-[#141413]">
                     <span>
                       <strong>No active workspace yet.</strong> Create a workspace to save collections and manuscripts across sessions.
                     </span>
                     <button
                       type="button"
                       onClick={() => setShowWorkspaceModal(true)}
-                      className="px-3 py-1 rounded-lg bg-black hover:bg-gray-800 text-white font-semibold"
+                      className="nb-btn nb-btn-primary px-3 py-1 text-xs"
                     >
                       Create Workspace
                     </button>
@@ -833,63 +854,78 @@ function DashboardContent() {
 
               <CandidateListColumn
 
-                className="shrink-0"
+                className={isGraphCollapsed ? "flex-1 min-w-0" : "shrink-0"}
 
-                style={{ width: `${effectiveCandW}px` }}
+                style={isGraphCollapsed ? undefined : { width: `${effectiveCandW}px` }}
 
                 onOpenSettings={() => setShowSettingsModal(true)}
 
-                onFindRelated={handleGenerateGraph}
+                isGraphCollapsed={isGraphCollapsed}
+
+                onToggleGraph={() => setIsGraphCollapsed((prev) => !prev)}
+
+                onFindRelated={async () => {
+                  setIsGraphCollapsed(false);
+                  await handleGenerateGraph();
+                }}
 
               />
 
-              <ResizeHandle
+              {!isGraphCollapsed && (
+                <ResizeHandle
 
-                handleId="candidates"
+                  handleId="candidates"
 
-                label="Resize search results and graph"
+                  label="Resize search results and graph"
 
-                onResize={handleResizeCandidates}
+                  onResize={handleResizeCandidates}
 
-                onReset={resetPanelWidths}
-
-              />
-
-              {/* Column 2 of 3: Cytoscape Graph Canvas (Flexible Center) */}
-
-              <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
-
-                <CytoscapeGraph
-
-                  data={effectiveGraphData}
-
-                  selectedPaperId={activePaper?.id}
-
-                  isLayoutResized={isResized}
-
-                  onResetLayout={resetPanelWidths}
-
-                  onSelectPaper={(paperId) => {
-                    const pool = activeView === "reading-list"
-                      ? [...activeCollectionPapers, ...readingListPapers, ...searchResults]
-                      : searchResults;
-
-                    const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
-
-                    if (p) {
-                      if (!columns.candidateListOpen) {
-                        setCandidateListOpen(true);
-                      }
-                      openPaperDetail(p as any);
-                      if (typeof window !== "undefined") {
-                        window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
-                      }
-                    }
-                  }}
+                  onReset={resetPanelWidths}
 
                 />
+              )}
 
-              </div>
+              {/* Column 2 of 3: Cytoscape Graph Canvas (Collapsible Flexible Center) */}
+
+              {!isGraphCollapsed && (
+                <div className="flex-1 min-w-[200px] h-full relative overflow-hidden">
+
+                  <CytoscapeGraph
+
+                    data={effectiveGraphData}
+
+                    selectedPaperId={activePaper?.id}
+
+                    isLayoutResized={isResized}
+
+                    onResetLayout={resetPanelWidths}
+
+                    onMinimize={() => setIsGraphCollapsed(true)}
+
+                    onSelectPaper={(paperId) => {
+                      const pool = [
+                        ...searchResults,
+                        ...activeCollectionPapers,
+                        ...readingListPapers,
+                      ];
+
+                      const p = pool.find((i) => i.id === paperId) || getPaperById(paperId);
+
+                      if (p) {
+                        if (!columns.candidateListOpen) {
+                          setCandidateListOpen(true);
+                        }
+                        openPaperDetail(p as any);
+                        if (typeof window !== "undefined") {
+                          window.dispatchEvent(new CustomEvent("rr:locate-paper", { detail: paperId }));
+                        }
+                      }
+                    }}
+
+                  />
+
+                </div>
+              )}
 
               {/* Column 3 of 3: Context Panel (Paper Detail OR Cascade List, strictly 1 panel max) */}
 
@@ -897,23 +933,29 @@ function DashboardContent() {
 
                 <>
 
-                  <ResizeHandle
+                  {!isGraphCollapsed && (
+                    <ResizeHandle
 
-                    handleId="detail"
+                      handleId="detail"
 
-                    label="Resize graph and deep dive panel"
+                      label="Resize graph and deep dive panel"
 
-                    onResize={handleResizeDetail}
+                      onResize={handleResizeDetail}
 
-                    onReset={resetPanelWidths}
+                      onReset={resetPanelWidths}
 
-                  />
+                    />
+                  )}
 
                   <div
 
-                    style={{ width: `${effectiveDetailW}px` }}
+                    style={isGraphCollapsed ? undefined : { width: `${effectiveDetailW}px` }}
 
-                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+                    className={
+                      isGraphCollapsed
+                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-0 z-30 shadow-xl"
+                        : "h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-30 shadow-xl"
+                    }
 
                   >
 
@@ -943,23 +985,29 @@ function DashboardContent() {
 
                 <>
 
-                  <ResizeHandle
+                  {!isGraphCollapsed && (
+                    <ResizeHandle
 
-                    handleId="detail"
+                      handleId="detail"
 
-                    label="Resize graph and paper detail panel"
+                      label="Resize graph and paper detail panel"
 
-                    onResize={handleResizeDetail}
+                      onResize={handleResizeDetail}
 
-                    onReset={resetPanelWidths}
+                      onReset={resetPanelWidths}
 
-                  />
+                    />
+                  )}
 
                   <div
 
-                    style={{ width: `${effectiveDetailW}px` }}
+                    style={isGraphCollapsed ? undefined : { width: `${effectiveDetailW}px` }}
 
-                    className="h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+                    className={
+                      isGraphCollapsed
+                        ? "h-full border-l border-gray-200 bg-white flex flex-col flex-1 min-w-0 z-20 shadow-lg"
+                        : "h-full border-l border-gray-200 bg-white flex flex-col shrink-0 z-20 shadow-lg"
+                    }
 
                   >
 

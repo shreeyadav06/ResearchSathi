@@ -58,6 +58,7 @@ const nextConfig = {
   outputFileTracingRoot: __dirname,
   experimental: {
     optimizePackageImports: ["lucide-react", "firebase", "cytoscape"],
+    proxyTimeout: 120_000,
   },
   reactStrictMode: true,
   compress: true,

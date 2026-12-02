@@ -1,7 +1,7 @@
 import { test, expect } from '@playwright/test';
 
 test.describe('Landing Page and Public Navigation', () => {
-  test('should render clean landing page without fake metrics and switch themes live', async ({ page }) => {
+  test('should render clean Neo-Brutalist landing page with Companion Panda mascot widget', async ({ page }) => {
     await page.goto('/');
 
     // Check title or main heading
@@ -14,22 +14,31 @@ test.describe('Landing Page and Public Navigation', () => {
     expect(bodyText).not.toContain('Dr. Elena Rostova');
     expect(bodyText).not.toContain('Marcus Chen');
 
-    // Mascot SVG renders cleanly
-    await expect(page.locator('[data-testid="panda-mascot"]').first()).toBeVisible();
-
-    // Default theme is neo-brutalism and theme switcher updates data-theme without reload
+    // Unified Neo-Brutalist theme is locked and legacy theme switcher is gone
     await expect(page.locator('html')).toHaveAttribute('data-theme', 'neo-brutalism');
-    const switcher = page.locator('[data-testid="theme-switcher"]').first();
-    await expect(switcher).toBeVisible();
+    await expect(page.locator('[data-testid="theme-switcher"]')).toHaveCount(0);
 
-    await switcher.locator('[data-theme-option="minimalist"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'minimalist');
+    // Companion Panda header/hero SVG renders cleanly
+    await expect(page.locator('[data-testid="mascot-logo"]').first()).toBeVisible();
 
-    await switcher.locator('[data-theme-option="dark-glass"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'dark-glass');
+    // Floating Mascot Widget: opens helper drawer on click, minimizes with persistence across reload, restores cleanly
+    const widget = page.locator('[data-testid="floating-mascot-widget"]');
+    await expect(widget).toBeVisible();
+    const trigger = page.locator('[data-testid="floating-mascot-trigger"]');
+    await expect(trigger).toBeVisible();
 
-    await switcher.locator('[data-theme-option="neo-brutalism"]').click();
-    await expect(page.locator('html')).toHaveAttribute('data-theme', 'neo-brutalism');
+    await trigger.click();
+    await expect(page.locator('[data-testid="mascot-helper-panel"]')).toBeVisible();
+
+    await page.locator('[data-testid="mascot-minimize-btn"]').click();
+    const restoreBtn = page.locator('[data-testid="mascot-restore-btn"]');
+    await expect(restoreBtn).toBeVisible();
+
+    await page.reload();
+    await expect(page.locator('[data-testid="mascot-restore-btn"]')).toBeVisible();
+
+    await page.locator('[data-testid="mascot-restore-btn"]').click();
+    await expect(page.locator('[data-testid="floating-mascot-trigger"]')).toBeVisible();
 
     // Verify main navigation links and CTA buttons exist
     const navLinks = page.locator('nav a, header a');

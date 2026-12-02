@@ -13,7 +13,7 @@ export const metadata = {
 
 export default function PricingPage() {
   return (
-    <div className="min-h-screen bg-[#fafaf9] text-primary flex flex-col font-sans">
+    <div className="min-h-screen text-[#141413] flex flex-col font-sans">
       {/* Sticky Header */}
       <StickyHeader />
 

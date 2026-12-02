@@ -6,12 +6,12 @@
   /* Physical dimensions */
   --h-header: 46px;
 
-  /* Primary Monochrome Palette */
-  --primary: #000000;
-  --secondary: #333333;
-  --tertiary: #777777;
+  /* Core Monochrome Palette */
+  --primary: #141413;
+  --secondary: #2c2822;
+  --tertiary: #4a443a;
 
-  /* Discovery Accents */
+  /* Compatibility accents tuned for high-contrast Neo-Brutalism */
   --turq: #61dce2;
   --turq-50: #b0edf0;
   --turq-25: #d7f6f8;
@@ -28,119 +28,52 @@
   --peach-50: #fffbeb;
   --peach-25: #ffffff;
 
-  /* Surface & UI background tokens */
-  --grey-bg1: #f9fafa;
-  --grey-bg0: #ffffff;
-  --grey-primary: #201d1d;
-  --grey-secondary: #686d79;
-  --grey-tertiary: #8a92a1;
-  --ui-bg: #f2f2f2;
-  --ui-hover: #e8e8e8;
-  --ui-nested: #e6e6e6;
-  --border-subtle: #e5e5e5;
+  /* Surfaces */
+  --grey-bg1: #EEE4D1;
+  --grey-bg0: #FFFFFF;
+  --grey-primary: #141413;
+  --grey-secondary: #3f3a32;
+  --grey-tertiary: #5c5549;
+  --ui-bg: #EEE4D1;
+  --ui-hover: #EEE4D1;
+  --ui-nested: #EEE4D1;
+  --border-subtle: #141413;
 
-  /* Elevation Shadows */
-  --shadow-s: 0px 2px 3px rgba(169, 179, 198, 0.3), 0px 1px 3px rgba(169, 179, 198, 0.5);
-  --shadow-m: 0px 1px 6px rgba(169, 179, 198, 0.3), 0px 6px 10px rgba(169, 179, 198, 0.5);
-  --shadow-l: 0px 3px 12px rgba(169, 179, 198, 0.3), 0px 12px 18px rgba(169, 179, 198, 0.5);
+  /* Neo-Brutalist Elevation Shadows */
+  --shadow-s: 2px 2px 0px #141413;
+  --shadow-m: 4px 4px 0px #141413;
+  --shadow-l: 6px 6px 0px #141413;
 
   /* Animation Easing Tokens */
   --ease-out-quart: cubic-bezier(0.25, 1, 0.5, 1);
   --ease-out-quint: cubic-bezier(0.22, 1, 0.36, 1);
   --ease-out-expo: cubic-bezier(0.16, 1, 0.3, 1);
 
-  /* Default Theme 1: Neo-Brutalism (Earthy #DCC9A9 / #4E6851 / #B83A2D) */
-  --rs-bg: #DCC9A9;
-  --rs-surface: #EFE5D1;
-  --rs-surface-alt: #E5D6BC;
+  /* Unified Neo-Brutalist Tokens (#FFFFFF dotted canvas, #EEE4D1 header/cards, #C4452D sole accent) */
+  --rs-bg: #FFFFFF;
+  --rs-header: #EEE4D1;
+  --rs-surface: #EEE4D1;
+  --rs-surface-alt: #FFFFFF;
   --rs-ink: #141413;
   --rs-muted: #4A443A;
-  --rs-accent: #4E6851;
-  --rs-accent-contrast: #FAF6EE;
-  --rs-highlight: #B83A2D;
-  --rs-highlight-contrast: #FAF6EE;
+  --rs-accent: #C4452D;
+  --rs-accent-contrast: #FFFFFF;
+  --rs-highlight: #C4452D;
+  --rs-highlight-contrast: #FFFFFF;
   --rs-border: #141413;
   --rs-border-width: 2.5px;
   --rs-shadow: 4px 4px 0px #141413;
   --rs-shadow-hover: 6px 6px 0px #141413;
-  --rs-radius: 4px;
-  --rs-radius-pill: 4px;
-  --rs-backdrop: none;
-  --rs-card-dark-bg: #4E6851;
-  --rs-card-dark-ink: #FAF6EE;
-  --rs-banner-bg: #B83A2D;
-  --rs-banner-ink: #FAF6EE;
-}
+  --rs-radius: 6px;
+  --rs-radius-pill: 6px;
+  --rs-card-dark-bg: #141413;
+  --rs-card-dark-ink: #EEE4D1;
 
-html[data-theme="neo-brutalism"] {
-  --rs-bg: #DCC9A9;
-  --rs-surface: #EFE5D1;
-  --rs-surface-alt: #E5D6BC;
-  --rs-ink: #141413;
-  --rs-muted: #4A443A;
-  --rs-accent: #4E6851;
-  --rs-accent-contrast: #FAF6EE;
-  --rs-highlight: #B83A2D;
-  --rs-highlight-contrast: #FAF6EE;
-  --rs-border: #141413;
-  --rs-border-width: 2.5px;
-  --rs-shadow: 4px 4px 0px #141413;
-  --rs-shadow-hover: 6px 6px 0px #141413;
-  --rs-radius: 4px;
-  --rs-radius-pill: 4px;
-  --rs-backdrop: none;
-  --rs-card-dark-bg: #4E6851;
-  --rs-card-dark-ink: #FAF6EE;
-  --rs-banner-bg: #B83A2D;
-  --rs-banner-ink: #FAF6EE;
-}
-
-/* Theme 2: Sleek Minimalist */
-html[data-theme="minimalist"] {
-  --rs-bg: #ffffff;
-  --rs-surface: #f8fafc;
-  --rs-surface-alt: #f1f5f9;
-  --rs-ink: #09090b;
-  --rs-muted: #475569;
-  --rs-accent: #0f766e;
-  --rs-accent-contrast: #ffffff;
-  --rs-highlight: #0f766e;
-  --rs-highlight-contrast: #ffffff;
-  --rs-border: #e2e8f0;
-  --rs-border-width: 1px;
-  --rs-shadow: 0 8px 24px rgba(15, 23, 42, 0.06);
-  --rs-shadow-hover: 0 14px 32px rgba(15, 23, 42, 0.1);
-  --rs-radius: 16px;
-  --rs-radius-pill: 9999px;
-  --rs-backdrop: none;
-  --rs-card-dark-bg: #0f172a;
-  --rs-card-dark-ink: #f8fafc;
-  --rs-banner-bg: #f1f5f9;
-  --rs-banner-ink: #09090b;
-}
-
-/* Theme 3: High-Contrast Dark Glassmorphism */
-html[data-theme="dark-glass"] {
-  --rs-bg: #090d16;
-  --rs-surface: rgba(20, 29, 47, 0.72);
-  --rs-surface-alt: rgba(30, 41, 59, 0.65);
-  --rs-ink: #f8fafc;
-  --rs-muted: #cbd5e1;
-  --rs-accent: #38bdf8;
-  --rs-accent-contrast: #090d16;
-  --rs-highlight: #f97316;
-  --rs-highlight-contrast: #090d16;
-  --rs-border: rgba(148, 163, 184, 0.28);
-  --rs-border-width: 1px;
-  --rs-shadow: 0 12px 32px rgba(2, 6, 23, 0.55);
-  --rs-shadow-hover: 0 16px 40px rgba(56, 189, 248, 0.18);
-  --rs-radius: 18px;
-  --rs-radius-pill: 9999px;
-  --rs-backdrop: blur(14px);
-  --rs-card-dark-bg: rgba(15, 23, 42, 0.85);
-  --rs-card-dark-ink: #f8fafc;
-  --rs-banner-bg: rgba(56, 189, 248, 0.14);
-  --rs-banner-ink: #f8fafc;
+  /* Single-Source Mascot Palette CSS Variables */
+  --mascot-ink: #141413;
+  --mascot-fur: #FFFFFF;
+  --mascot-accent: #C4452D;
+  --mascot-surface: #EEE4D1;
 }
 
 * {
@@ -157,7 +90,6 @@ body {
   font-feature-settings: "cv02", "cv03", "cv04", "cv11";
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
-  transition: background-color 0.2s ease, color 0.2s ease;
 }
 
 .tabular-nums {
@@ -171,270 +103,258 @@ body {
 }
 
 ::-webkit-scrollbar-track {
-  background: transparent;
+  background: #EEE4D1;
 }
 
 ::-webkit-scrollbar-thumb {
-  background: #a1a1aa;
-  border-radius: 9999px;
+  background: #141413;
+  border-radius: 3px;
 }
 
 ::-webkit-scrollbar-thumb:hover {
-  background: #71717a;
+  background: #C4452D;
 }
 
-/* --- Theme Switcher Pill Control --- */
-.rs-theme-switcher {
+/* --- Unified Neo-Brutalist Interactive Primitives --- */
+.nb-btn {
   display: inline-flex;
   align-items: center;
-  gap: 2px;
-  padding: 3px;
-  background: var(--rs-surface);
-  border: var(--rs-border-width) solid var(--rs-border);
-  border-radius: var(--rs-radius-pill);
-  box-shadow: var(--rs-shadow);
-  backdrop-filter: var(--rs-backdrop);
-}
-
-.rs-theme-switcher.is-compact {
-  padding: 2px;
-  box-shadow: none;
-}
-
-.rs-theme-option {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 4px 9px;
-  border: none;
-  border-radius: var(--rs-radius-pill);
-  background: transparent;
-  color: var(--rs-muted);
-  font-size: 11px;
-  font-weight: 700;
-  line-height: 1;
+  justify-content: center;
+  gap: 6px;
+  border: 2.5px solid #141413;
+  border-radius: 5px;
+  box-shadow: 3px 3px 0px #141413;
+  font-weight: 800;
   cursor: pointer;
-  white-space: nowrap;
-  transition: background-color 0.15s ease, color 0.15s ease, transform 0.12s ease;
+  text-decoration: none;
+  user-select: none;
+  transition: transform 0.14s var(--ease-out-expo), box-shadow 0.14s var(--ease-out-expo), background-color 0.14s ease, color 0.14s ease;
 }
 
-.rs-theme-switcher.is-compact .rs-theme-option {
-  padding: 3px 7px;
-  font-size: 10.5px;
+.nb-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 5px 5px 0px #141413;
+  background-color: #141413 !important;
+  color: #FFFFFF !important;
 }
 
-.rs-theme-option:hover {
-  color: var(--rs-ink);
+.nb-btn:hover:not(:disabled) svg {
+  color: #FFFFFF !important;
 }
 
-.rs-theme-option.is-active {
-  background: var(--rs-accent);
-  color: var(--rs-accent-contrast);
+.nb-btn:active:not(:disabled) {
+  transform: translate(2px, 2px);
+  box-shadow: 1px 1px 0px #141413;
 }
 
-.rs-theme-swatches {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+.nb-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
 }
 
-.rs-theme-dot {
-  width: 7px;
-  height: 7px;
-  border-radius: 9999px;
-  border: 1px solid rgba(0, 0, 0, 0.35);
+.nb-btn:focus-visible,
+.nb-icon-btn:focus-visible,
+.nb-input:focus-visible {
+  outline: 2.5px solid #C4452D;
+  outline-offset: 2px;
 }
 
-/* --- Theme-Specific PandaMascot CSS/SVG Animations --- */
-.rs-panda-mascot {
+.nb-btn-primary {
+  background-color: #C4452D;
+  color: #FFFFFF;
+}
+
+.nb-btn-primary:hover:not(:disabled) {
+  background-color: #141413;
+  color: #FFFFFF;
+}
+
+.nb-btn-surface {
+  background-color: #EEE4D1;
+  color: #141413;
+}
+
+.nb-btn-surface:hover:not(:disabled) {
+  background-color: #141413;
+  color: #FFFFFF;
+}
+
+.nb-btn-dark {
+  background-color: #141413;
+  color: #EEE4D1;
+}
+
+.nb-btn-dark:hover:not(:disabled) {
+  background-color: #141413;
+  color: #FFFFFF;
+}
+
+.nb-icon-btn {
+  border: 2px solid #141413;
+  border-radius: 5px;
+  background-color: #FFFFFF;
+  color: #141413;
+  box-shadow: 2px 2px 0px #141413;
+  cursor: pointer;
+  transition: transform 0.12s var(--ease-out-expo), box-shadow 0.12s var(--ease-out-expo), background-color 0.12s ease, color 0.12s ease;
+}
+
+.nb-icon-btn:hover:not(:disabled) {
+  transform: translate(-1px, -1px);
+  box-shadow: 3px 3px 0px #141413;
+  background-color: #141413 !important;
+  color: #FFFFFF !important;
+}
+
+.nb-icon-btn:hover:not(:disabled) svg {
+  color: #FFFFFF !important;
+}
+
+.nb-icon-btn:active:not(:disabled) {
+  transform: translate(1px, 1px);
+  box-shadow: 0px 0px 0px #141413;
+}
+
+.nb-card {
+  background-color: #EEE4D1;
+  color: #141413;
+  border: 2.5px solid #141413;
+  border-radius: 6px;
+  box-shadow: 4px 4px 0px #141413;
+}
+
+.nb-input {
+  border: 2.5px solid #141413;
+  border-radius: 5px;
+  background-color: #FFFFFF;
+  color: #141413;
+  font-weight: 600;
+}
+
+/* --- Reusable Concept B Mascot CSS Animations --- */
+.rs-mascot {
   position: relative;
   display: inline-flex;
   align-items: center;
   justify-content: center;
+  flex-shrink: 0;
   user-select: none;
+  max-width: 100%;
+  max-height: 100%;
 }
 
-.rs-panda-svg {
+.rs-mascot-svg {
   width: 100%;
   height: 100%;
+  display: block;
   overflow: visible;
 }
 
-.rs-panda-dark {
-  fill: #18181b;
-}
-
-.rs-panda-light {
-  fill: #ffffff;
-}
-
-.rs-panda-outline {
-  stroke: #18181b;
-  stroke-width: 2.5;
-}
-
-.rs-panda-eye-white {
-  fill: #ffffff;
-}
-
-.rs-panda-pupil {
-  fill: #111827;
-}
-
-.rs-panda-smile {
-  fill: none;
-  stroke: #18181b;
-}
-
-.rs-panda-accent-fill {
-  fill: var(--rs-accent);
-}
-
-.rs-panda-highlight-fill {
-  fill: var(--rs-highlight);
-}
-
-.rs-panda-aura {
-  fill: transparent;
-  stroke: transparent;
-  transition: fill 0.2s ease, stroke 0.2s ease;
-}
-
-.rs-panda-paw {
-  transform-box: fill-box;
-  transform-origin: 50% 85%;
-}
-
-.rs-panda-ears {
-  transform-box: fill-box;
-  transform-origin: center;
-}
-
-.rs-panda-body {
+.rs-m-body {
   transform-box: fill-box;
   transform-origin: center bottom;
+  animation: rs-m-idle-bob 3.4s ease-in-out infinite;
 }
 
-/* Theme 1: Neo-Brutalism -> Rigid stepped mechanical paw wave & crisp snap */
-html[data-theme="neo-brutalism"] .rs-panda-svg {
-  filter: drop-shadow(3px 3px 0px #141413);
+.rs-m-eyes {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rs-m-blink 5.2s steps(2, end) infinite;
 }
 
-html[data-theme="neo-brutalism"] .rs-panda-aura {
-  fill: #EFE5D1;
-  stroke: #141413;
-  stroke-width: 2.5;
+.rs-m-wave-arm {
+  transform-box: fill-box;
+  transform-origin: 20% 85%;
+  animation: rs-m-wave 1.15s steps(4, end) infinite;
 }
 
-html[data-theme="neo-brutalism"] .rs-panda-paw {
-  animation: rs-brutalist-wave 1.3s steps(4, end) infinite;
+.rs-m-glass {
+  transform-box: fill-box;
+  transform-origin: 10% 80%;
+  animation: rs-m-scan 1.8s ease-in-out infinite;
 }
 
-html[data-theme="neo-brutalism"] .rs-panda-ears {
-  animation: rs-brutalist-ear-snap 2.6s steps(2, end) infinite;
+.rs-m-celebrate-arms {
+  transform-box: fill-box;
+  transform-origin: center bottom;
+  animation: rs-m-cheer 0.9s steps(3, end) infinite;
 }
 
-html[data-theme="neo-brutalism"] .rs-panda-mascot.is-interactive.is-hovered .rs-panda-body {
-  transform: translate(-2px, -2px);
+.rs-m-confetti {
+  transform-box: fill-box;
+  transform-origin: center;
+  animation: rs-m-confetti-pop 1.6s ease-in-out infinite;
 }
 
-/* Theme 2: Minimalist -> Smooth fade-in + subtle breathing float */
-html[data-theme="minimalist"] .rs-panda-mascot {
-  animation: rs-minimal-fade-in 0.45s var(--ease-out-quint) both;
+.rs-m-pulse-dot {
+  animation: rs-m-dot 1s ease-in-out infinite;
 }
 
-html[data-theme="minimalist"] .rs-panda-body {
-  animation: rs-minimal-float 3.6s ease-in-out infinite;
+.rs-m-pulse-dot-2 {
+  animation: rs-m-dot 1s ease-in-out 0.35s infinite;
 }
 
-html[data-theme="minimalist"] .rs-panda-paw {
-  transition: transform 0.25s var(--ease-out-quart);
+.rs-mascot.is-interactive:hover .rs-m-body {
+  transform: translateY(-2px);
 }
 
-html[data-theme="minimalist"] .rs-panda-mascot.is-interactive.is-hovered .rs-panda-paw {
-  transform: rotate(12deg) translateY(-2px);
-}
-
-/* Theme 3: Dark Glass -> Luminous pulse aura + fluid wave */
-html[data-theme="dark-glass"] .rs-panda-aura {
-  fill: rgba(56, 189, 248, 0.14);
-  stroke: rgba(56, 189, 248, 0.55);
-  stroke-width: 1.5;
-  animation: rs-glass-aura-pulse 2.4s ease-in-out infinite;
-}
-
-html[data-theme="dark-glass"] .rs-panda-svg {
-  filter: drop-shadow(0 0 12px rgba(56, 189, 248, 0.35));
-}
-
-html[data-theme="dark-glass"] .rs-panda-paw {
-  animation: rs-glass-wave 2s ease-in-out infinite;
-}
-
-@keyframes rs-brutalist-wave {
-  0%, 100% { transform: rotate(0deg); }
-  25% { transform: rotate(-18deg); }
-  50% { transform: rotate(8deg); }
-  75% { transform: rotate(-16deg); }
-}
-
-@keyframes rs-brutalist-ear-snap {
-  0%, 82%, 100% { transform: translateY(0); }
-  90% { transform: translateY(-2px); }
-}
-
-@keyframes rs-minimal-fade-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px) scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: translateY(0) scale(1);
-  }
-}
-
-@keyframes rs-minimal-float {
+@keyframes rs-m-idle-bob {
   0%, 100% { transform: translateY(0px); }
-  50% { transform: translateY(-3px); }
+  50% { transform: translateY(-2.5px); }
 }
 
-@keyframes rs-glass-aura-pulse {
-  0%, 100% {
-    transform: scale(0.96);
-    opacity: 0.72;
-  }
-  50% {
-    transform: scale(1.04);
-    opacity: 1;
-  }
+@keyframes rs-m-blink {
+  0%, 92%, 100% { transform: scaleY(1); }
+  95% { transform: scaleY(0.12); }
 }
 
-@keyframes rs-glass-wave {
-  0%, 100% { transform: rotate(-4deg); }
-  50% { transform: rotate(16deg) translateY(-2px); }
+@keyframes rs-m-wave {
+  0%, 100% { transform: rotate(0deg); }
+  25% { transform: rotate(-14deg); }
+  50% { transform: rotate(7deg); }
+  75% { transform: rotate(-12deg); }
+}
+
+@keyframes rs-m-scan {
+  0%, 100% { transform: rotate(0deg) translate(0, 0); }
+  50% { transform: rotate(-6deg) translate(-3px, -2px); }
+}
+
+@keyframes rs-m-cheer {
+  0%, 100% { transform: translateY(0px); }
+  50% { transform: translateY(-4px); }
+}
+
+@keyframes rs-m-confetti-pop {
+  0%, 100% { transform: scale(0.95); opacity: 0.85; }
+  50% { transform: scale(1.06); opacity: 1; }
+}
+
+@keyframes rs-m-dot {
+  0%, 100% { opacity: 0.35; }
+  50% { opacity: 1; }
 }
 
 /* Micro-interaction helper utilities */
 .motion-card {
-  transition: transform 0.18s var(--ease-out-quart), box-shadow 0.18s var(--ease-out-quart), border-color 0.18s var(--ease-out-quart);
+  transition: transform 0.16s var(--ease-out-expo), box-shadow 0.16s var(--ease-out-expo), border-color 0.16s var(--ease-out-expo);
 }
 
 .motion-card:hover {
-  transform: translateY(-2px);
-  box-shadow: var(--rs-shadow-hover);
+  transform: translate(-1px, -1px);
+  box-shadow: 6px 6px 0px #141413;
 }
 
 .motion-btn {
-  transition: transform 0.15s var(--ease-out-expo), box-shadow 0.15s var(--ease-out-expo), background-color 0.15s ease;
+  transition: transform 0.14s var(--ease-out-expo), box-shadow 0.14s var(--ease-out-expo), background-color 0.14s ease;
 }
 
 .motion-btn:hover {
-  transform: translateY(-1px);
+  transform: translate(-1px, -1px);
 }
 
 .motion-btn:active {
-  transform: scale(0.98);
+  transform: translate(2px, 2px);
 }
 
 /* Accessibility: Reduced Motion Override */

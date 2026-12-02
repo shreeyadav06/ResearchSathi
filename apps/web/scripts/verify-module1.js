@@ -49,12 +49,12 @@ for (const v of requiredVars) {
   assert(globalsCss.includes(v), `CSS variable '${v}' defined`);
 }
 assert(
-  globalsCss.includes("#DCC9A9") && globalsCss.includes("#4E6851") && globalsCss.includes("#B83A2D"),
-  "Default Neo-Brutalist palette (#DCC9A9, #4E6851, #B83A2D) defined in globals.css"
+  globalsCss.includes("#D9C9A5") && globalsCss.includes("#EEE4D1") && globalsCss.includes("#C4452D") && globalsCss.includes("#141413"),
+  "Unified Neo-Brutalist palette (#D9C9A5, #EEE4D1, #C4452D, #141413) defined in globals.css"
 );
 assert(
-  globalsCss.includes('data-theme="minimalist"') && globalsCss.includes('data-theme="dark-glass"'),
-  "Minimalist and Dark Glass themes defined in globals.css"
+  !globalsCss.includes('data-theme="minimalist"') && !globalsCss.includes('data-theme="dark-glass"'),
+  "Non-Neo-Brutalist minimalist and dark-glass themes removed from globals.css"
 );
 
 // 2. Verify Tailwind Configuration
@@ -71,8 +71,8 @@ assert(
   "Tailwind config defines Plus Jakarta Sans"
 );
 
-// 3. Verify Root Layout Typography, ThemeProvider, and Mascot
-console.log("\n[3/5] Checking Root Layout, ThemeProvider & PandaMascot...");
+// 3. Verify Root Layout Typography, Companion Panda Mascot & Assets
+console.log("\n[3/5] Checking Root Layout, Mascot Component & SVG/PNG Assets...");
 const layoutPath = path.join(WEB_ROOT, "src", "app", "layout.tsx");
 assert(fs.existsSync(layoutPath), "layout.tsx exists");
 const layoutContent = fs.readFileSync(layoutPath, "utf-8");
@@ -81,20 +81,41 @@ assert(
   "Plus Jakarta Sans font loaded via next/font/google"
 );
 assert(layoutContent.includes("globals.css"), "globals.css imported in RootLayout");
-assert(layoutContent.includes("ThemeProvider"), "RootLayout wraps app in ThemeProvider");
+assert(layoutContent.includes('data-theme="neo-brutalism"'), 'RootLayout locks data-theme="neo-brutalism"');
+assert(layoutContent.includes("FloatingMascotWidget"), "RootLayout mounts FloatingMascotWidget");
 assert(
-  fs.existsSync(path.join(WEB_ROOT, "src", "components", "theme", "ThemeSwitcher.tsx")),
-  "ThemeSwitcher component exists"
+  fs.existsSync(path.join(WEB_ROOT, "src", "components", "mascot", "Mascot.tsx")) &&
+  fs.existsSync(path.join(WEB_ROOT, "src", "components", "mascot", "FloatingMascotWidget.tsx")),
+  "Mascot and FloatingMascotWidget components exist"
 );
-const mascotSrc = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "common", "PandaMascot.tsx"), "utf-8");
+const requiredSvgs = [
+  "panda-logo.svg",
+  "panda-full.svg",
+  "panda-waving.svg",
+  "panda-thinking.svg",
+  "panda-reading.svg",
+  "panda-celebrating.svg",
+  "panda-loading.svg",
+  "panda-error.svg",
+];
+for (const svgFile of requiredSvgs) {
+  const p = path.join(WEB_ROOT, "public", "assets", "mascot", svgFile);
+  assert(fs.existsSync(p) && fs.statSync(p).size < 8192, `SVG asset ${svgFile} exists and is < 8 KB`);
+}
+for (const pngFile of ["favicon-32.png", "apple-touch-icon-180.png", "icon-512.png"]) {
+  const p = path.join(WEB_ROOT, "public", "icons", pngFile);
+  assert(fs.existsSync(p) && fs.statSync(p).size > 0, `PNG icon ${pngFile} exists`);
+}
+const mascotSrc = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "mascot", "Mascot.tsx"), "utf-8");
 assert(
-  mascotSrc.includes("<svg") && mascotSrc.includes("rs-panda-paw"),
-  "PandaMascot renders theme-animated inline SVG layers"
+  mascotSrc.includes("<svg") && mascotSrc.includes("rs-m-wave-arm"),
+  "Mascot renders single-source-of-truth Concept B inline SVG with CSS state animation layers"
 );
 
 // 4. Verify Route Generation & Unslopified Landing Content
 console.log("\n[4/5] Checking Compiled Routes & Landing Page Integrity...");
-const serverAppPath = path.join(WEB_ROOT, ".next", "server", "app");
+const distDir = process.env.NEXT_DIST_DIR || ".next";
+const serverAppPath = path.join(WEB_ROOT, distDir, "server", "app");
 const routesToCheck = [
   { file: "page.js", route: "/" },
   { file: path.join("pricing", "page.js"), route: "/pricing" },
@@ -112,7 +133,7 @@ for (const { file, route } of routesToCheck) {
 
 const homePageSrc = fs.readFileSync(path.join(WEB_ROOT, "src", "app", "page.tsx"), "utf-8");
 assert(homePageSrc.includes("ResearchSathi"), "Landing page renders ResearchSathi title");
-assert(homePageSrc.includes("ThemeSwitcher"), "Landing page mounts ThemeSwitcher");
+assert(homePageSrc.includes("Mascot") || homePageSrc.includes("PandaMascot"), "Landing page renders Companion Panda mascot");
 assert(!homePageSrc.includes("500,000+ researchers"), "Landing page strips fake 500,000+ researchers claim");
 assert(!homePageSrc.includes("320 million academic papers"), "Landing page strips fake 320M papers claim");
 assert(!homePageSrc.includes("Dr. Elena Rostova") && !homePageSrc.includes("Marcus Chen"), "Landing page strips dummy testimonials");
