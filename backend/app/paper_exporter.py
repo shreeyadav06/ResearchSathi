@@ -114,11 +114,10 @@ class AcademicPaperExporter:
 
     def _is_safe_remote_url(self, url: str) -> bool:
         """Validates that a URL is http/https and does not resolve to private, loopback, or cloud metadata IPs."""
+        import urllib.parse
+        import socket
+        import ipaddress
         try:
-            import urllib.parse
-            import socket
-            import ipaddress
-
             parsed = urllib.parse.urlparse(url)
             if parsed.scheme not in ("http", "https"):
                 return False

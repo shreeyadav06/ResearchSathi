@@ -78,12 +78,8 @@ def parse_with_mineru(
     # Check if mineru executable or module exists
     mineru_bin = shutil.which("mineru")
     if not mineru_bin:
-        # Check python -m mineru
-        try:
-            import mineru  # noqa: F401
-            has_mineru = True
-        except ImportError:
-            has_mineru = False
+        import importlib.util
+        has_mineru = importlib.util.find_spec("mineru") is not None
 
         if not has_mineru:
             return None

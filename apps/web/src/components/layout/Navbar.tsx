@@ -13,6 +13,7 @@ import {
   BotMessageSquare,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { useWorkspace } from "@/context/WorkspaceContext";
 import { User as UserType } from "@/lib/auth";
 
@@ -250,8 +251,9 @@ export function Navbar({
         </div>
       )}
 
-      {/* RIGHT SECTION: LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
+      {/* RIGHT SECTION: Theme Switcher + LaTeX Suite + Chatbot Drawer + Actions + Settings + User */}
       <div className="flex items-center gap-2">
+        <ThemeSwitcher compact className="hidden lg:inline-flex" />
         {!hideWorkspaceTools && (
           <>
             {/* Overleaf LaTeX Suite Trigger */}

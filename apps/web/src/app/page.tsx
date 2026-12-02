@@ -5,22 +5,19 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import {
   BookOpen,
-  ShieldCheck,
   FileText,
   Layers,
-  Globe,
-  Languages,
-  Play,
   Compass,
   FileCode2,
   LogOut,
-  ExternalLink,
-  ChevronRight,
   Menu,
   X,
   ArrowRight,
+  GitBranch,
+  Terminal,
 } from "lucide-react";
 import { PandaMascot } from "@/components/common/PandaMascot";
+import { ThemeSwitcher } from "@/components/theme/ThemeSwitcher";
 import { getStoredUser, logoutUser, loginAsGuest, User } from "@/lib/auth";
 import "@/components/landing/LandingPage.css";
 
@@ -63,26 +60,19 @@ export default function HomePage() {
 
   const appAuthDestination = currentUser ? "/projects" : "/signup?redirect=/projects";
 
-
   return (
     <div className="rr-landing">
-      {/* =================================================================== */}
-      {/* 1. Flat White Navbar (Exact ResearchRabbit Header)                  */}
-      {/* =================================================================== */}
+      {/* Header */}
       <header className="rr-nav">
         <div className="rr-container rr-nav-inner">
-          {/* Brand Logo: Panda Mascot + ResearchSathi™ */}
           <Link href="/" className="rr-logo group" title="ResearchSathi Home">
             <PandaMascot size={32} interactive={true} />
-            <span className="rr-logo-text">
-              ResearchSathi<sup className="text-[10px] font-bold ml-0.5">™</sup>
-            </span>
+            <span className="rr-logo-text">ResearchSathi</span>
           </Link>
 
-
-
-          {/* Right Action Buttons */}
           <nav className="rr-nav-actions" aria-label="Primary navigation">
+            <ThemeSwitcher compact className="hidden sm:inline-flex" />
+
             {currentUser ? (
               <>
                 <Link href="/projects" className="rr-btn-black">
@@ -90,7 +80,6 @@ export default function HomePage() {
                   <ArrowRight size={14} className="ml-1.5" />
                 </Link>
 
-                {/* Profile Avatar Popover Trigger */}
                 <div className="rr-profile-wrapper" ref={dropdownRef}>
                   <button
                     type="button"
@@ -98,7 +87,7 @@ export default function HomePage() {
                     className="rr-profile-btn"
                     aria-expanded={profileDropdownOpen}
                     aria-haspopup="true"
-                    title="Scholar Workspaces & Settings"
+                    title="Scholar Workspaces and Settings"
                   >
                     {currentUser.fullName
                       ? currentUser.fullName
@@ -110,54 +99,53 @@ export default function HomePage() {
                       : "RS"}
                   </button>
 
-                  {/* Profile Dropdown Menu */}
                   {profileDropdownOpen && (
                     <div className="rr-profile-dropdown" role="menu">
-                      <div className="p-3 bg-gray-50 rounded-xl mb-2">
-                        <div className="text-xs font-bold text-black">
+                      <div className="p-2.5 rounded mb-1.5 border border-[var(--rs-border)] bg-[var(--rs-surface-alt)]">
+                        <div className="text-xs font-bold text-[var(--rs-ink)]">
                           {currentUser.fullName || "Scholar Researcher"}
                         </div>
-                        <div className="text-[11px] text-gray-500 truncate mt-0.5">
+                        <div className="text-[11px] text-[var(--rs-muted)] truncate mt-0.5">
                           {currentUser.email || "scholar@researchsathi.org"}
                         </div>
                       </div>
 
-                      <div className="text-[10px] font-extrabold uppercase tracking-wider text-gray-400 px-2 py-1">
-                        Switch Workspace
-                      </div>
-
                       <Link
                         href="/app"
-                        className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
+                        className="flex items-center gap-2.5 p-2 rounded text-xs font-semibold text-[var(--rs-ink)] hover:bg-[var(--rs-surface-alt)] transition-colors"
                         onClick={() => setProfileDropdownOpen(false)}
                         role="menuitem"
                       >
-                        <Compass size={16} className="text-black shrink-0" />
+                        <Compass size={16} className="shrink-0" />
                         <div>
                           <div>Discovery Canvas</div>
-                          <div className="text-[10px] font-normal text-gray-500">Citation graph &amp; literature matrix</div>
+                          <div className="text-[10px] font-normal text-[var(--rs-muted)]">
+                            Citation graph &amp; literature collection
+                          </div>
                         </div>
                       </Link>
 
                       <Link
                         href="/split-academic-workspace"
-                        className="flex items-center gap-2.5 p-2 rounded-lg text-xs font-semibold text-gray-800 hover:bg-gray-100 transition-colors"
+                        className="flex items-center gap-2.5 p-2 rounded text-xs font-semibold text-[var(--rs-ink)] hover:bg-[var(--rs-surface-alt)] transition-colors"
                         onClick={() => setProfileDropdownOpen(false)}
                         role="menuitem"
                       >
-                        <FileCode2 size={16} className="text-black shrink-0" />
+                        <FileCode2 size={16} className="shrink-0" />
                         <div>
-                          <div>Overleaf TeX IDE</div>
-                          <div className="text-[10px] font-normal text-gray-500">Split manuscript &amp; Tectonic engine</div>
+                          <div>IEEEtran TeX IDE</div>
+                          <div className="text-[10px] font-normal text-[var(--rs-muted)]">
+                            Split manuscript &amp; Tectonic compiler
+                          </div>
                         </div>
                       </Link>
 
-                      <div className="h-px bg-gray-100 my-1.5" />
+                      <div className="h-px bg-[var(--rs-border)] my-1.5 opacity-30" />
 
                       <button
                         type="button"
                         onClick={handleLogout}
-                        className="flex items-center gap-2 w-full p-2 rounded-lg text-xs font-semibold text-red-600 hover:bg-red-50 transition-colors text-left cursor-pointer"
+                        className="flex items-center gap-2 w-full p-2 rounded text-xs font-semibold text-[var(--rs-highlight)] hover:bg-[var(--rs-surface-alt)] transition-colors text-left cursor-pointer"
                         role="menuitem"
                       >
                         <LogOut size={14} />
@@ -180,15 +168,12 @@ export default function HomePage() {
                       router.push("/login?reason=guest_expired");
                     }
                   }}
-                  className="text-xs font-semibold px-3 py-1.5 rounded-full border border-gray-300 hover:border-black text-gray-700 hover:text-black transition-colors cursor-pointer bg-white"
-                  title="Explore instantly without creating an account"
+                  className="rr-btn-outline text-xs py-1.5 px-3"
+                  title="Explore using a 1-hour daily guest session"
                 >
                   Guest Access
                 </button>
-                <Link
-                  href="/login"
-                  className="text-xs font-semibold px-3 py-1.5 text-gray-700 hover:text-black transition-colors"
-                >
+                <Link href="/login" className="rr-btn-outline text-xs py-1.5 px-3">
                   Log In
                 </Link>
                 <Link href="/signup?redirect=/projects" className="rr-btn-black text-xs py-1.5 px-3.5">
@@ -197,9 +182,9 @@ export default function HomePage() {
               </div>
             )}
 
-            {/* Mobile Menu Button */}
             <button
-              className="md:hidden p-1.5 rounded-lg border border-gray-200"
+              type="button"
+              className="md:hidden p-1.5 rounded border border-[var(--rs-border)] text-[var(--rs-ink)]"
               onClick={() => setMobileMenuOpen(!mobileMenuOpen)}
               aria-label="Toggle Navigation Menu"
             >
@@ -208,13 +193,20 @@ export default function HomePage() {
           </nav>
         </div>
 
-        {/* Mobile Nav Drawer */}
         {mobileMenuOpen && (
-          <div className="md:hidden bg-white border-b border-gray-200 p-4 space-y-3">
-            <a href="#about" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>About</a>
-            <a href="#features" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>Features</a>
-            <a href="#workflow" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>Help</a>
-            <a href="#uses" className="block text-sm font-semibold text-gray-800" onClick={() => setMobileMenuOpen(false)}>Uses</a>
+          <div className="md:hidden border-t border-[var(--rs-border)] bg-[var(--rs-surface)] p-4 space-y-3">
+            <div className="pb-2">
+              <ThemeSwitcher />
+            </div>
+            <a href="#workspace-modules" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+              Modules
+            </a>
+            <a href="#workflow" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+              Architecture
+            </a>
+            <Link href="/pricing" className="block text-sm font-semibold text-[var(--rs-ink)]" onClick={() => setMobileMenuOpen(false)}>
+              Plans
+            </Link>
             <div className="pt-2 flex flex-col gap-2">
               {currentUser ? (
                 <>
@@ -227,7 +219,7 @@ export default function HomePage() {
                       handleLogout();
                       setMobileMenuOpen(false);
                     }}
-                    className="w-full text-center py-2 text-xs font-semibold text-red-600 bg-red-50 rounded-lg cursor-pointer"
+                    className="rr-btn-outline w-full text-center"
                   >
                     Log Out
                   </button>
@@ -246,22 +238,14 @@ export default function HomePage() {
                         router.push("/login?reason=guest_expired");
                       }
                     }}
-                    className="w-full text-center py-2 text-xs font-semibold text-teal-800 bg-teal-50 rounded-lg border border-teal-200 cursor-pointer"
+                    className="rr-btn-outline w-full text-center"
                   >
                     Continue as Guest
                   </button>
-                  <Link
-                    href="/login"
-                    className="w-full text-center py-2 text-xs font-semibold text-gray-800 border border-gray-200 rounded-lg"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
+                  <Link href="/login" className="rr-btn-outline w-full text-center" onClick={() => setMobileMenuOpen(false)}>
                     Log In
                   </Link>
-                  <Link
-                    href="/signup"
-                    className="rr-btn-black w-full text-center"
-                    onClick={() => setMobileMenuOpen(false)}
-                  >
+                  <Link href="/signup" className="rr-btn-black w-full text-center" onClick={() => setMobileMenuOpen(false)}>
                     Sign Up Free
                   </Link>
                 </>
@@ -271,450 +255,242 @@ export default function HomePage() {
         )}
       </header>
 
-      {/* =================================================================== */}
-      {/* 2. Hero Section (Centered Layout with Panda Above Text)              */}
-      {/* =================================================================== */}
       <main>
-      <section className="rs-hero">
-        <div className="rr-container">
-          {/* Living Panda Mascot Centered Above Headline */}
-          <div className="rs-hero-mascot-wrapper">
-            <PandaMascot
-              size={96}
-              interactive={true}
-              priority={true}
-            />
-          </div>
+        {/* Hero */}
+        <section className="rs-hero">
+          <div className="rr-container">
+            <div className="rs-hero-mascot-wrapper">
+              <PandaMascot size={96} interactive={true} priority={true} />
+            </div>
 
-          {/* Centered Editorial Serif Headline matching user's image */}
-          <h1 className="rs-hero-title">
-            The Multilingual Academic<br />
-            <span className="rs-hero-title-highlight">Research Assistant &amp;</span><br />
-            <span className="rs-hero-title-black text-black">Synthesis Engine</span>
-          </h1>
+            <h1 className="rs-hero-title">
+              Grounded Literature Discovery &amp;{" "}
+              <span className="rs-hero-title-highlight">IEEEtran LaTeX Studio</span>
+            </h1>
 
-          {/* Centered Subtitle */}
-          <p className="rs-hero-subtitle">
-            Ingest scholarly literature from arXiv &amp; Semantic Scholar, synthesize comparative matrix analyses across 50+ languages, and draft NLI-verified publication-grade manuscripts with automatic LaTeX citations.
-          </p>
+            <p className="rs-hero-subtitle">
+              Query academic repositories, ingest reference PDFs into structured blocks, answer manuscript questions with validated BibTeX citations, and compile two-column IEEE conference drafts directly with Tectonic.
+            </p>
 
-          {/* Centered Action Buttons */}
-          <div className="rs-hero-cta-group">
-            <Link href={appAuthDestination} className="rs-btn-primary">
-              <span>Enter Your Workspace</span>
-              <ArrowRight size={18} />
-            </Link>
-            <a href="#features" className="rs-btn-white">
-              Explore Architecture
-            </a>
-          </div>
+            <div className="rs-hero-cta-group">
+              <Link href={appAuthDestination} className="rs-btn-primary">
+                <span>Enter Workspace</span>
+                <ArrowRight size={18} />
+              </Link>
+              <Link href="/split-academic-workspace" className="rs-btn-white">
+                Open LaTeX Studio
+              </Link>
+            </div>
 
-          {/* Floating Studio Visualizer Preview Card matching attached screenshot 1:1 */}
-          <div className="rs-mockup-wrapper motion-card">
-            <div className="rs-mockup-topbar">
-              <div className="flex items-center gap-2">
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ff5f56]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#ffbd2e]" />
-                <span className="w-2.5 h-2.5 rounded-full bg-[#27c93f]" />
+            {/* Live Pipeline Overview Card */}
+            <div className="rs-mockup-wrapper motion-card">
+              <div className="rs-mockup-topbar">
+                <span className="rs-mockup-title">
+                  ResearchSathi Studio &mdash; Reference Ingestion &amp; IEEEtran Authoring
+                </span>
+                <span className="rs-mockup-badge">Tectonic + BibTeX Ready</span>
               </div>
-              <span className="rs-mockup-title">
-                ResearchSathi Studio &mdash; Cross-Lingual Evidence Graph &amp; Split Manuscript
+
+              <div className="rs-mockup-grid">
+                <div className="rs-mockup-panel">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="rs-mockup-badge">
+                      <BookOpen size={12} /> PDF Layout &amp; Section Extraction
+                    </span>
+                    <span className="text-[11px] font-mono text-[var(--rs-muted)]">
+                      /api/projects/{"{pid}"}/references/query
+                    </span>
+                  </div>
+                  <h2 className="text-[15px] font-bold mb-2">
+                    Grounded Reference Q&amp;A
+                  </h2>
+                  <div className="rs-mockup-code">
+                    Extracted blocks: prose paragraphs, Markdown tables, figure captions, and equations.{"\n"}
+                    Inline claims bind strictly to indexed project keys in refs.bib.
+                  </div>
+                </div>
+
+                <div className="rs-mockup-panel">
+                  <div className="flex items-center justify-between mb-3">
+                    <span className="rs-mockup-badge">
+                      <FileText size={12} /> IEEEtran Conference Template
+                    </span>
+                    <span className="text-[11px] font-mono text-[var(--rs-muted)]">
+                      main.tex + refs.bib
+                    </span>
+                  </div>
+                  <h2 className="text-[15px] font-bold mb-2">
+                    Dynamic Header &amp; Citation Authoring
+                  </h2>
+                  <div className="rs-mockup-code">
+                    {`\\documentclass[conference]{IEEEtran}\n\\title{Untitled Research Paper}\n\\bibliographystyle{IEEEtran}\n\\bibliography{refs}`}
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        {/* Core Modules */}
+        <section className="rr-container" id="workspace-modules">
+          <div className="rr-capability-grid">
+            <article className="rr-capability-card motion-card">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-extrabold mb-2">
+                  <GitBranch size={16} />
+                  <span>Citation Graph Discovery</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                  Explore reference networks from seed queries across arXiv and Semantic Scholar with interactive graph clustering and workspace collections.
+                </p>
+              </div>
+              <Link href="/app" className="rr-btn-outline text-xs py-1.5 px-3 w-fit">
+                Open Canvas
+              </Link>
+            </article>
+
+            <article className="rr-capability-card motion-card">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-extrabold mb-2">
+                  <Layers size={16} />
+                  <span>Batched Literature Synthesis</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                  Synthesize comparative literature review sections across uploaded project PDFs with SHA-256 response caching and verified BibTeX keys.
+                </p>
+              </div>
+              <Link href="/split-academic-workspace" className="rr-btn-outline text-xs py-1.5 px-3 w-fit">
+                Synthesize Review
+              </Link>
+            </article>
+
+            <article className="rr-capability-card motion-card">
+              <div>
+                <div className="flex items-center gap-2 text-sm font-extrabold mb-2">
+                  <Terminal size={16} />
+                  <span>Copilot Header &amp; Section Edits</span>
+                </div>
+                <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                  Use /rewrite, /cite, and /generate-report to update document titles, author affiliations, abstracts, and IMRaD sections cleanly.
+                </p>
+              </div>
+              <Link href="/projects" className="rr-btn-outline text-xs py-1.5 px-3 w-fit">
+                Manage Projects
+              </Link>
+            </article>
+          </div>
+        </section>
+
+        {/* Workflow Details */}
+        <section className="rr-container" id="workflow">
+          <div className="rr-feature-row">
+            <div>
+              <h2 className="rr-feature-title">Connect your research</h2>
+              <p className="rr-feature-desc">
+                Upload PDFs directly into a workspace or save candidate papers from the citation graph. Parsed sections, tables, and BibTeX metadata stay synchronized across your draft.
+              </p>
+              <Link href={appAuthDestination} className="rr-btn-outline">
+                Start a project
+              </Link>
+            </div>
+            <div className="rr-feature-preview motion-card">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--rs-border)]">
+                <span className="font-extrabold text-sm">BibTeX &amp; Reference Sync</span>
+                <span className="rs-mockup-badge">Synced</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                Each uploaded PDF generates a canonical citation key in refs.bib and exposes structured excerpts to Copilot Q&amp;A without leaving the split editor.
+              </p>
+            </div>
+          </div>
+
+          <div className="rr-feature-row">
+            <div className="rr-feature-preview motion-card order-2 md:order-1">
+              <div className="flex items-center justify-between pb-3 mb-3 border-b border-[var(--rs-border)]">
+                <span className="font-extrabold text-sm">Tectonic Build Pipeline</span>
+                <span className="rs-mockup-badge">IEEEtran</span>
+              </div>
+              <p className="text-xs leading-relaxed text-[var(--rs-muted)]">
+                Sandboxed LaTeX compilation blocks unsafe TeX primitives and compiles multi-pass IEEEtran + BibTeX manuscripts directly to PDF preview.
+              </p>
+            </div>
+            <div className="order-1 md:order-2">
+              <h2 className="rr-feature-title">Reproducible LaTeX Compilation</h2>
+              <p className="rr-feature-desc">
+                Edit main.tex and refs.bib side by side with inline compiler diagnostics, diff-reviewed AI patches, and instant PDF rendering.
+              </p>
+              <Link href="/split-academic-workspace" className="rr-btn-outline">
+                Launch TeX IDE
+              </Link>
+            </div>
+          </div>
+        </section>
+
+        {/* Bottom CTA */}
+        <div className="rr-container">
+          <div className="rr-cta-banner motion-card">
+            <div className="flex items-center gap-4">
+              <PandaMascot size={48} interactive={true} />
+              <span className="rr-banner-text">
+                Open a workspace and compile your next IEEE manuscript.
               </span>
             </div>
-
-            <div className="rs-mockup-grid">
-              {/* Left Panel: arXiv Ingestion & Dense Retrieval */}
-              <div className="rs-mockup-panel">
-                <div className="flex items-center justify-between">
-                  <span className="rs-mockup-badge rs-badge-blue">
-                    <BookOpen size={12} className="mr-1 inline" /> arXiv:2403.11892 &middot; INGESTED
-                  </span>
-                  <span className="text-[11px] text-gray-500 font-mono">
-                    CPU Extracted &lt;128ms
-                  </span>
-                </div>
-                <h2 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
-                  Attention Across Orthographies: Multilingual Dense Retrieval Invariance
-                </h2>
-                <div className="rs-mockup-code">
-                  Section: Empirical Methodology (p. 4){"\n"}
-                  &ldquo;We evaluate bi-encoder cosine similarity under zero-shot transfer across Hindi, German, and English. Dense embeddings maintain an 89.2% alignment score.&rdquo;
-                </div>
-                <div className="mt-3 flex items-center justify-between">
-                  <span className="rs-mockup-badge rs-badge-green">
-                    <ShieldCheck size={12} className="mr-1 inline" /> DEBERTA NLI: ENTAILED (98.4%)
-                  </span>
-                  <span className="text-[11px] text-gray-500 font-medium">Crossref DOI Verified</span>
-                </div>
-              </div>
-
-              {/* Right Panel: LaTeX Manuscript & Inline Citations */}
-              <div className="rs-mockup-panel">
-                <div className="flex items-center justify-between">
-                  <span className="rs-mockup-badge rs-badge-green">
-                    <FileText size={12} className="mr-1 inline" /> MANUSCRIPT DRAFT (LATEX EXPORT)
-                  </span>
-                  <span className="text-[11px] text-gray-500 font-medium">IEEE Format</span>
-                </div>
-                <h2 className="text-[15px] font-bold text-gray-900 mt-2 mb-2.5">
-                  Automated Literature Synthesis &amp; Matrix
-                </h2>
-                <p className="text-[13px] text-gray-600 leading-relaxed mb-3">
-                  Recent advancements in cross-lingual representations have underscored the efficacy of bilingual dual encoders{" "}
-                  <span className="bg-teal-50 text-teal-800 border border-teal-200 px-1.5 py-0.5 rounded text-xs font-mono font-semibold">
-                    [@vaswani2024]
-                  </span>
-                  . By decoupling surface morphology from latent semantics via multilingual MiniLM, the retrieval pipeline achieves invariant recall.
-                </p>
-                <div className="flex items-center justify-between pt-2 border-t border-gray-100 text-[11px] text-gray-500">
-                  <code className="font-mono text-gray-700 bg-gray-50 px-2 py-1 rounded">
-                    Equation: $E_{"{"}norm{"}"} = \frac{"{"}v_1 \cdot v_2{"}"}{"{"}\|v_1\| \|v_2\|{"}"}$
-                  </code>
-                  <span className="text-teal-700 font-bold bg-teal-50 px-2 py-0.5 rounded border border-teal-200">
-                    KaTeX Rendered
-                  </span>
-                </div>
-              </div>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* 4. Solid Black Trust Card (No Gradients)                            */}
-      {/* =================================================================== */}
-      <div className="rr-container" id="about">
-        <div className="rr-dark-card">
-          <h2 className="rr-dark-title">
-            Trusted by researchers across the globe
-          </h2>
-          <div className="rr-trust-list">
-            <span>Oxford University</span>
-            <span>Cornell University</span>
-            <span>Harvard University</span>
-            <span>Stanford University</span>
-            <span>MIT</span>
-            <span>Georgetown University</span>
-            <span>Penn State</span>
-            <span>Cambridge</span>
-          </div>
-        </div>
-      </div>
-
-      {/* =================================================================== */}
-      {/* 5. Alternating Feature Rows with Oval Pill Buttons                  */}
-      {/* =================================================================== */}
-      <section className="rr-container" id="features">
-        {/* Row 1: Text Left, Graphic Right */}
-        <div className="rr-feature-row">
-          <div>
-            <h2 className="rr-feature-title">
-              Turn one paper into a map of ideas
-            </h2>
-            <p className="rr-feature-desc">
-              Start with one paper or seed articles. ResearchSathi generates an interactive citation graph connecting references, citations, and co-authorship across global repositories in seconds.
-            </p>
-            <Link href={appAuthDestination} className="rr-btn-outline">
-              Try a paper
-            </Link>
-          </div>
-          <div className="rr-feature-preview motion-card">
-            <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <div className="font-extrabold text-sm text-black">Seed Article Network</div>
-                <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full">Connected</span>
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                &ldquo;Attention Is All You Need&rdquo; (Vaswani et al., 2017) &rarr; Expanded to 42 high-impact citation pathways with zero hallucination.
-              </p>
-            </div>
-          </div>
-        </div>
-
-        {/* Row 2: Dark Workflow Video Showcase */}
-        <div className="rr-dark-card mb-24" id="workflow">
-          <h2 className="rr-dark-title">
-            How to start your literature review
-          </h2>
-          <div className="max-w-xl mx-auto bg-white rounded-2xl p-6 text-black flex items-center justify-between shadow-lg">
-            <div className="text-left">
-              <div className="text-sm font-extrabold text-black">Search workflow under two minutes</div>
-              <div className="text-xs text-gray-500 mt-1">Watch step-by-step interactive walkthrough</div>
-            </div>
-            <Link
-              href={appAuthDestination}
-              className="w-12 h-12 rounded-full bg-black text-white flex items-center justify-center shrink-0 hover:scale-105 transition-transform"
-              title="Launch Guided Walkthrough"
-              aria-label="Launch Guided Walkthrough"
-            >
-              <Play size={18} fill="currentColor" aria-hidden="true" />
+            <Link href={appAuthDestination} className="rr-btn-black py-3 px-7 text-sm">
+              Open Workspace
             </Link>
           </div>
         </div>
-
-        {/* Row 3: Graphic Left, Text Right */}
-        <div className="rr-feature-row">
-          <div className="rr-feature-preview motion-card order-2 md:order-1">
-            <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <div className="font-extrabold text-sm text-black">Zotero &amp; BibTeX Sync</div>
-                <span className="text-[11px] font-bold text-green-800 bg-green-50 px-2 py-0.5 rounded-full">Synced</span>
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                Seamlessly import your existing Zotero collections and sync BibTeX reference libraries directly into the Overleaf editor.
-              </p>
-            </div>
-          </div>
-          <div className="order-1 md:order-2">
-            <h2 className="rr-feature-title">
-              Connect your research
-            </h2>
-            <p className="rr-feature-desc">
-              Import existing collections from Zotero, Mendeley, and BibTeX. ResearchSathi continuously recommends relevant preprints based on what you already read.
-            </p>
-            <Link href={appAuthDestination} className="rr-btn-outline">
-              Explore pipeline
-            </Link>
-          </div>
-        </div>
-
-        {/* Row 4: Text Left, Graphic Right */}
-        <div className="rr-feature-row">
-          <div>
-            <h2 className="rr-feature-title">
-              Your literature recommendation engine
-            </h2>
-            <p className="rr-feature-desc">
-              Get personalized preprint suggestions and cross-lingual matrix comparisons in real-time. Draft defendable manuscripts with verified citations.
-            </p>
-            <Link href={appAuthDestination} className="rr-btn-outline">
-              Get recommendations
-            </Link>
-          </div>
-          <div className="rr-feature-preview motion-card">
-            <div className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-              <div className="flex items-center justify-between border-b border-gray-100 pb-3">
-                <div className="font-extrabold text-sm text-black">Live Synthesis Matrix</div>
-                <span className="text-[11px] font-bold text-teal-800 bg-teal-50 px-2 py-0.5 rounded-full">Verified</span>
-              </div>
-              <p className="text-xs text-gray-600 leading-relaxed">
-                5-dimensional comparative matrix tabulating methodologies, datasets, benchmarks, and mathematical theorems.
-              </p>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* 6. Why ResearchSathi Bento in Flat Solid Pastels (Zero Gradients)    */}
-      {/* =================================================================== */}
-      <section className="rr-container" id="uses">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-black tracking-tight">
-            Why ResearchSathi?
-          </h2>
-        </div>
-
-        <div className="rr-bento-grid">
-          {/* Card 1: Solid Warm Peach/Yellow (Globe & Community) */}
-          <div className="rr-bento-card pastel-yellow motion-card">
-            <div className="w-full h-32 flex items-center justify-center mb-4">
-              <svg className="w-28 h-28" viewBox="0 0 100 100" fill="none" stroke="#000000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                <circle cx="50" cy="50" r="36" fill="#fef9c3" stroke="#000000" strokeWidth="2.5" />
-                <path d="M50 14 C36 28 36 72 50 86" />
-                <path d="M50 14 C64 28 64 72 50 86" />
-                <line x1="16" y1="42" x2="84" y2="42" />
-                <line x1="16" y1="58" x2="84" y2="58" />
-                {/* Community Avatars */}
-                <circle cx="28" cy="28" r="6" fill="#000000" />
-                <circle cx="72" cy="28" r="6" fill="#000000" />
-                <circle cx="50" cy="74" r="6" fill="#000000" />
-              </svg>
-            </div>
-            <div className="rr-bento-stat">
-              Trusted by 500,000+ researchers worldwide
-            </div>
-          </div>
-
-          {/* Card 2: Solid Mint (320M+ Papers & Literature) */}
-          <div className="rr-bento-card pastel-mint motion-card">
-            <div className="w-full h-32 flex items-center justify-center mb-4">
-              <svg className="w-28 h-28" viewBox="0 0 100 100" fill="none" stroke="#000000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                {/* Stack of Manuscripts */}
-                <rect x="22" y="38" width="46" height="42" rx="4" fill="#ffffff" stroke="#000000" strokeWidth="2" />
-                <rect x="30" y="28" width="46" height="42" rx="4" fill="#a7f3d0" stroke="#000000" strokeWidth="2" />
-                <line x1="38" y1="38" x2="66" y2="38" strokeWidth="2.5" />
-                <line x1="38" y1="46" x2="62" y2="46" strokeWidth="2.5" />
-                <line x1="38" y1="54" x2="56" y2="54" strokeWidth="2.5" />
-                {/* Loupe / Magnifying Lens */}
-                <circle cx="68" cy="62" r="14" fill="#ffffff" stroke="#000000" strokeWidth="2.5" />
-                <line x1="78" y1="72" x2="88" y2="82" strokeWidth="3.5" />
-                <path d="M64 58 L68 64 L72 60" stroke="#059669" strokeWidth="2" />
-              </svg>
-            </div>
-            <div className="rr-bento-stat">
-              Access over 320 million academic papers
-            </div>
-          </div>
-
-          {/* Card 3: Solid Soft Lavender (University Columns & Time Saved) */}
-          <div className="rr-bento-card pastel-lavender motion-card">
-            <div className="w-full h-32 flex items-center justify-center mb-4">
-              <svg className="w-28 h-28" viewBox="0 0 100 100" fill="none" stroke="#000000" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                {/* Classical University Pediment */}
-                <polygon points="50,18 20,34 80,34" fill="#c4b5fd" stroke="#000000" strokeWidth="2.5" />
-                <line x1="16" y1="34" x2="84" y2="34" strokeWidth="3" />
-                {/* Columns */}
-                <rect x="25" y="36" width="8" height="38" fill="#ffffff" stroke="#000000" strokeWidth="2" />
-                <rect x="46" y="36" width="8" height="38" fill="#ffffff" stroke="#000000" strokeWidth="2" />
-                <rect x="67" y="36" width="8" height="38" fill="#ffffff" stroke="#000000" strokeWidth="2" />
-                {/* Base */}
-                <rect x="18" y="74" width="64" height="8" rx="2" fill="#ffffff" stroke="#000000" strokeWidth="2.5" />
-              </svg>
-            </div>
-            <div className="rr-bento-stat">
-              Save hundreds of hours in literature reviews
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* 7. What Our Users Say (Testimonials Grid)                           */}
-      {/* =================================================================== */}
-      <section className="rr-container mb-24">
-        <div className="text-center mb-12">
-          <h2 className="text-3xl sm:text-4xl font-extrabold text-black tracking-tight">
-            What our users say
-          </h2>
-        </div>
-
-        <div className="rr-test-grid">
-          {[
-            {
-              author: "Dr. Elena Rostova",
-              role: "Postdoc in NLP, Oxford",
-              text: "ResearchSathi completely transformed my literature reviews. The 3-column canvas and instant graph discovery saved me weeks of manual searching.",
-            },
-            {
-              author: "Marcus Chen",
-              role: "PhD Candidate, Stanford",
-              text: "The split Overleaf editor with live Tectonic compilation is magical. Writing LaTeX while synthesizing cross-lingual papers in the same screen is unbeatable.",
-            },
-            {
-              author: "Prof. Priya Nair",
-              role: "Associate Professor, IIT Delhi",
-              text: "Zero hallucination guarantee backed by NLI DeBERTa verification makes it a trustworthy tool for preparing peer-reviewed journal papers.",
-            },
-            {
-              author: "Liam O'Connor",
-              role: "Bioinformatics Researcher",
-              text: "The interactive panda copilot is genuinely delightful and smart. Having it track queries and summarize paper matrices keeps me focused.",
-            },
-            {
-              author: "Dr. Kenji Sato",
-              role: "Senior ML Engineer",
-              text: "Cross-lingual search across Japanese, German, and English papers with math-preserving translation is something no other tool can do.",
-            },
-            {
-              author: "Sarah Jenkins",
-              role: "Graduate Scholar, Cambridge",
-              text: "The graph layout feels just like ResearchRabbit, but the added ability to draft and recompile TeX manuscripts right inside is game-changing.",
-            },
-          ].map((item, idx) => (
-            <div key={idx} className="rr-test-card motion-card">
-              <p className="text-xs sm:text-sm text-gray-700 leading-relaxed mb-4">
-                &ldquo;{item.text}&rdquo;
-              </p>
-              <div>
-                <div className="text-xs font-extrabold text-black">{item.author}</div>
-                <div className="text-[11px] text-gray-500">{item.role}</div>
-              </div>
-            </div>
-          ))}
-        </div>
-      </section>
-
-      {/* =================================================================== */}
-      {/* 8. Bottom Solid Flat Lavender Banner (Panda + CTA)                 */}
-      {/* =================================================================== */}
-      <div className="rr-container">
-        <div className="rr-lavender-banner motion-card">
-          <div className="flex items-center gap-4">
-            <PandaMascot size={48} withHole={false} interactive={true} />
-            <span className="rr-banner-text">
-              Ready to jump into your literature review?
-            </span>
-          </div>
-          <Link href={appAuthDestination} className="rr-btn-black py-3 px-8 text-sm">
-            Sign up
-          </Link>
-        </div>
-      </div>
       </main>
 
-      {/* =================================================================== */}
-      {/* 9. Minimalist Black Footer (Solid Black, Clean Typography)          */}
-      {/* =================================================================== */}
+      {/* Footer */}
       <footer className="rr-footer">
         <div className="rr-container">
           <div className="rr-footer-grid">
             <div>
               <div className="flex items-center gap-2 mb-3">
-                <PandaMascot size={28} withHole={false} interactive={false} />
-                <span className="font-extrabold text-white text-lg tracking-tight">
-                  ResearchSathi<sup className="text-xs">™</sup>
+                <PandaMascot size={28} interactive={false} />
+                <span className="font-extrabold text-[var(--rs-ink)] text-lg tracking-tight">
+                  ResearchSathi
                 </span>
               </div>
-              <p className="text-xs text-gray-300 max-w-xs leading-relaxed">
-                Follow your curiosity. Jump from what you know to what you need to know.
+              <p className="text-xs text-[var(--rs-muted)] max-w-xs leading-relaxed">
+                Scholarly discovery, reference ingestion, and IEEEtran LaTeX authoring workspace.
               </p>
             </div>
 
             <div className="rr-footer-col">
-              <h2>Product</h2>
+              <h2>Workspace</h2>
               <ul>
+                <li><Link href="/projects">Projects Hub</Link></li>
                 <li><Link href="/app">Discovery Canvas</Link></li>
                 <li><Link href="/split-academic-workspace">Overleaf TeX IDE</Link></li>
-                <li><a href="#features">Citation Graph</a></li>
-                <li><a href="#workflow">Matrix Synthesis</a></li>
+                <li><Link href="/corpus-search">Corpus Search</Link></li>
               </ul>
             </div>
 
             <div className="rr-footer-col">
-              <h2>Solutions for</h2>
+              <h2>Account</h2>
               <ul>
-                <li><a href="#about">Universities</a></li>
-                <li><a href="#about">Institutions</a></li>
-                <li><a href="#about">PhD Scholars</a></li>
-                <li><a href="#about">Open Source</a></li>
+                <li><Link href="/login">Log In</Link></li>
+                <li><Link href="/signup">Sign Up</Link></li>
+                <li><Link href="/pricing">Plans</Link></li>
+                <li><Link href="/session-history">Session History</Link></li>
               </ul>
             </div>
 
             <div className="rr-footer-col">
-              <h2>Learn</h2>
+              <h2>Project</h2>
               <ul>
-                <li><a href="#workflow">2-Min Tutorial</a></li>
-                <li><a href="#workflow">Zotero Sync</a></li>
-                <li><a href="#workflow">DOI Grounding</a></li>
-                <li><a href="#workflow">NLI Auditing</a></li>
-              </ul>
-            </div>
-
-            <div className="rr-footer-col">
-              <h2>Help</h2>
-              <ul>
-                <li><a href="#about">Documentation</a></li>
-                <li><a href="#about">Privacy Policy</a></li>
-                <li><a href="#about">Terms of Service</a></li>
+                <li><a href="#workspace-modules">Capabilities</a></li>
+                <li><a href="#workflow">Tectonic Pipeline</a></li>
                 <li><a href="https://github.com/shreeyadav06/ResearchSathi" target="_blank" rel="noopener noreferrer">GitHub</a></li>
               </ul>
             </div>
           </div>
 
           <div className="rr-footer-bottom">
-            <span>&copy; {new Date().getFullYear()} ResearchSathi Inc. All rights reserved.</span>
-            <span>Crafted for scholars worldwide.</span>
+            <span>&copy; {new Date().getFullYear()} ResearchSathi.</span>
+            <span>IEEEtran &amp; Tectonic Scholarly Environment</span>
           </div>
         </div>
       </footer>

@@ -115,6 +115,9 @@ class GoogleScholarScraper:
                     logger.warning(f"Google Scholar returned status {resp.status_code}")
                     break
 
+                if BeautifulSoup is None:
+                    logger.warning("BeautifulSoup is unavailable; skipping Google Scholar HTML parsing.")
+                    break
                 soup = BeautifulSoup(resp.text, "html.parser")
                 items = soup.select(".gs_r.gs_or")
 
@@ -130,7 +133,8 @@ class GoogleScholarScraper:
                     title_elem = item.select_one(".gs_rt a")
                     if title_elem:
                         title = title_elem.text.strip()
-                        paper_url = title_elem.get("href", "")
+                        raw_paper_url = title_elem.get("href", "")
+                        paper_url = raw_paper_url if isinstance(raw_paper_url, str) else ""
                     else:
                         raw_title = item.select_one(".gs_rt")
                         title = raw_title.text.strip() if raw_title else "Untitled"
@@ -141,13 +145,15 @@ class GoogleScholarScraper:
                     pdf_url = ""
                     direct_pdf_elem = item.select_one(".gs_or_ggsm a")
                     if direct_pdf_elem and direct_pdf_elem.get("href"):
-                        href = direct_pdf_elem.get("href", "").strip()
-                        if not href.startswith("javascript:"):
+                        raw_href = direct_pdf_elem.get("href", "")
+                        href = raw_href.strip() if isinstance(raw_href, str) else ""
+                        if href and not href.startswith("javascript:"):
                             pdf_url = href
 
                     if not pdf_url:
                         for ggs_a in item.select(".gs_ggs a"):
-                            href = ggs_a.get("href", "").strip()
+                            raw_href = ggs_a.get("href", "")
+                            href = raw_href.strip() if isinstance(raw_href, str) else ""
                             if href and not href.startswith("javascript:"):
                                 pdf_url = href
                                 break

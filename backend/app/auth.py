@@ -241,29 +241,11 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
         except Exception as g_exc:
             logger.debug(f"Google public-cert Firebase token verification note: {g_exc}")
 
-    # Explicit dev+test bypass for synthetic unit-test JWTs (strictly disabled outside TESTING=1 + development)
-    if (
+    allow_dev_unverified = (
         os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"
         and os.getenv("TESTING") == "1"
         and os.getenv("ENVIRONMENT", "development").lower() == "development"
-    ):
-        try:
-            import jwt
-            decoded = jwt.decode(token, options={"verify_signature": False})
-            uid = decoded.get("user_id") or decoded.get("sub") or decoded.get("uid")
-            if uid:
-                email = decoded.get("email")
-                name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
-                return {
-                    "uid": uid,
-                    "email": email,
-                    "name": name,
-                    "picture": decoded.get("picture"),
-                    "is_guest": False,
-                    "claims": decoded,
-                }
-        except Exception:
-            pass
+    )
 
     # Cryptographic verification via Firebase Auth REST accounts:lookup when SDK/certs packages are absent
     if FIREBASE_API_KEY:
@@ -289,68 +271,74 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
         exp = float(unverified.get("exp") or 0)
         uid_claim = unverified.get("user_id") or unverified.get("sub") or unverified.get("uid")
         expected_iss = f"https://securetoken.google.com/{FIREBASE_PROJECT_ID}"
-        if not uid_claim or aud != FIREBASE_PROJECT_ID or iss != expected_iss or exp <= now:
+        has_firebase_claims = bool(uid_claim and aud == FIREBASE_PROJECT_ID and iss == expected_iss)
+
+        if has_firebase_claims:
+            if exp <= now:
+                raise HTTPException(
+                    status_code=status.HTTP_401_UNAUTHORIZED,
+                    detail="Invalid or expired Firebase ID token claims.",
+                )
+            try:
+                lookup_res = httpx.post(
+                    f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={FIREBASE_API_KEY}",
+                    json={"idToken": token},
+                    timeout=5.0,
+                )
+                if lookup_res.status_code == 200:
+                    users = lookup_res.json().get("users") or []
+                    matched = next((u for u in users if u.get("localId") == uid_claim), None)
+                    if matched and not matched.get("disabled"):
+                        email = matched.get("email") or unverified.get("email")
+                        name = (
+                            matched.get("displayName")
+                            or unverified.get("name")
+                            or (email.split("@")[0] if email else "Scholar")
+                        )
+                        verified_user = {
+                            "uid": uid_claim,
+                            "email": email,
+                            "name": name,
+                            "picture": matched.get("photoUrl") or unverified.get("picture"),
+                            "is_guest": False,
+                            "claims": unverified,
+                        }
+                        with _ID_TOKEN_CACHE_LOCK:
+                            _ID_TOKEN_CACHE[token_hash] = (min(exp, now + 300.0), verified_user)
+                        return verified_user
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid or expired Firebase ID token.",
+                    )
+                if lookup_res.status_code in (400, 401, 403):
+                    err_msg = ""
+                    try:
+                        err_msg = str(
+                            (lookup_res.json().get("error") or {}).get("message") or ""
+                        )
+                    except Exception:
+                        err_msg = ""
+                    if "API_KEY_INVALID" in err_msg:
+                        logger.error("Backend FIREBASE_API_KEY rejected by Identity Toolkit (%s).", err_msg)
+                        raise HTTPException(
+                            status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
+                            detail="Server Firebase API key configuration error (API_KEY_INVALID). Check FIREBASE_API_KEY in .env.",
+                        )
+                    raise HTTPException(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        detail="Invalid or expired Firebase ID token.",
+                    )
+            except HTTPException:
+                raise
+            except Exception as rest_exc:
+                logger.warning(f"Firebase Identity Toolkit verification failed: {rest_exc}")
+        elif not allow_dev_unverified:
             raise HTTPException(
                 status_code=status.HTTP_401_UNAUTHORIZED,
                 detail="Invalid or expired Firebase ID token claims.",
             )
 
-        try:
-            lookup_res = httpx.post(
-                f"https://identitytoolkit.googleapis.com/v1/accounts:lookup?key={FIREBASE_API_KEY}",
-                json={"idToken": token},
-                timeout=5.0,
-            )
-            if lookup_res.status_code == 200:
-                users = lookup_res.json().get("users") or []
-                matched = next((u for u in users if u.get("localId") == uid_claim), None)
-                if matched and not matched.get("disabled"):
-                    email = matched.get("email") or unverified.get("email")
-                    name = (
-                        matched.get("displayName")
-                        or unverified.get("name")
-                        or (email.split("@")[0] if email else "Scholar")
-                    )
-                    verified_user = {
-                        "uid": uid_claim,
-                        "email": email,
-                        "name": name,
-                        "picture": matched.get("photoUrl") or unverified.get("picture"),
-                        "is_guest": False,
-                        "claims": unverified,
-                    }
-                    with _ID_TOKEN_CACHE_LOCK:
-                        _ID_TOKEN_CACHE[token_hash] = (min(exp, now + 300.0), verified_user)
-                    return verified_user
-            elif lookup_res.status_code in (400, 401, 403):
-                err_msg = ""
-                try:
-                    err_msg = str(
-                        (lookup_res.json().get("error") or {}).get("message") or ""
-                    )
-                except Exception:
-                    err_msg = ""
-                if "API_KEY_INVALID" in err_msg:
-                    logger.error("Backend FIREBASE_API_KEY rejected by Identity Toolkit (%s).", err_msg)
-                    raise HTTPException(
-                        status_code=status.HTTP_503_SERVICE_UNAVAILABLE,
-                        detail="Server Firebase API key configuration error (API_KEY_INVALID). Check FIREBASE_API_KEY in .env.",
-                    )
-                raise HTTPException(
-                    status_code=status.HTTP_401_UNAUTHORIZED,
-                    detail="Invalid or expired Firebase ID token.",
-                )
-        except HTTPException:
-            raise
-        except Exception as rest_exc:
-            logger.warning(f"Firebase Identity Toolkit verification failed: {rest_exc}")
-
     # Cryptographic validation check: reject unverified JWTs unless explicit local dev+test flags set
-    allow_dev_unverified = (
-        os.getenv("DEV_ALLOW_UNVERIFIED_JWT") == "1"
-        and os.getenv("TESTING") == "1"
-        and os.getenv("ENVIRONMENT", "development").lower() == "development"
-    )
     if allow_dev_unverified:
         logger.warning("[SECURITY] DEV_ALLOW_UNVERIFIED_JWT enabled: decoding token without signature verification.")
         try:

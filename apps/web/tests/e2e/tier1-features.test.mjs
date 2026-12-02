@@ -1052,16 +1052,16 @@ export function buildTier1Suite() {
     t.assert(content.includes("rr-feature-title") && content.includes("Connect your research"), "Expected Landing feature sections");
   });
 
-  suite.test("F36.4 Visual Parity — Trust strip includes Harvard and Stanford", (t) => {
+  suite.test("F36.4 Visual Parity — Landing strips fake university trust-strip and metrics", (t) => {
     const srcPath = path.join(WEB_ROOT, "src", "app", "page.tsx");
     const content = fs.readFileSync(srcPath, "utf-8");
-    t.assert(content.includes("Harvard") && content.includes("Stanford"), "Expected Harvard & Stanford trust badges");
+    t.assert(!content.includes("500,000+ researchers") && !content.includes("Harvard University"), "Expected hallucinated trust-strip and metrics removed");
   });
 
-  suite.test("F36.5 Visual Parity — Verified researcher testimonials rendered", (t) => {
+  suite.test("F36.5 Visual Parity — Landing strips dummy testimonials and includes ThemeSwitcher", (t) => {
     const srcPath = path.join(WEB_ROOT, "src", "app", "page.tsx");
     const content = fs.readFileSync(srcPath, "utf-8");
-    t.assert(content.includes("Dr. Elena Rostova") && content.includes("Dr. Kenji Sato"), "Expected researcher testimonials");
+    t.assert(!content.includes("Dr. Elena Rostova") && !content.includes("Dr. Kenji Sato") && content.includes("ThemeSwitcher"), "Expected dummy testimonials removed and ThemeSwitcher present");
   });
 
   return suite;

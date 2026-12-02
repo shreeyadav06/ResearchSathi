@@ -437,7 +437,9 @@ def generate_chat(
 
     with torch.inference_mode():
         if device == "cuda":
-            with torch.amp.autocast(device_type="cuda", dtype=compute_dtype("cuda")):
+            from contextlib import AbstractContextManager
+            from typing import cast as _cast
+            with _cast(AbstractContextManager[Any], torch.amp.autocast(device_type="cuda", dtype=compute_dtype("cuda"))):
                 out = model.generate(**inputs, **gen_kwargs)
         else:
             out = model.generate(**inputs, **gen_kwargs)

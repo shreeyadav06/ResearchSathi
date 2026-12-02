@@ -31,10 +31,10 @@ def test_settings_cors_string_parsing():
 
 def test_settings_boundary_constraints():
     with pytest.raises(ValidationError):
-        Settings(PORT=-1)
+        Settings(**{"PORT": -1})
 
     with pytest.raises(ValidationError):
-        Settings(VRAM_BUDGET_MB=100)  # below gt=256
+        Settings(**{"VRAM_BUDGET_MB": 100})  # below gt=256
 
 
 def test_domain_exceptions_serialization():
