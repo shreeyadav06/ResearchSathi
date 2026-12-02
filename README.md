@@ -35,8 +35,9 @@ flowchart TD
         Copilot["OverleafCopilot<br/>(Gemini Grounded Copilot, EditOp Diffs)"]
     end
 
-    subgraph APIGateway ["2. Application Gateway (:8000)"]
+    subgraph APIGateway ["2. Application Gateway & Scraper (:8000)"]
         FastAPI["FastAPI Core Router<br/>(/api/projects/{pid}/*)"]
+        Scraper["Scholarly Scraper (httpx + bs4)<br/>(arXiv, Semantic Scholar, Google Scholar, OpenAlex)"]
         JobManager["Asynchronous Job Dispatcher<br/>(Background Workers & Polling)"]
     end
 
@@ -47,11 +48,12 @@ flowchart TD
         PyPDF["PyPDF Engine<br/>(Heuristic Fallback)"]
     end
 
-    subgraph SemanticMemory ["4. Semantic Retrieval, Classification & Verification"]
-        VectorDB[("SQLite 3 Binary Vector Store<br/>(FP16 Quantized Embeddings)")]
+    subgraph SemanticMemory ["4. 3-Model NLP, Retrieval & Verification"]
+        VectorDB[("SQLite 3 Binary Vector Store<br/>(FP16 / float32 Embeddings)")]
         BM25["BM25 Lexical Index"]
-        XLMClassifier["XLM-RoBERTa Section Classifier<br/>(6-Class IMRaD Taxonomies)"]
-        NLIVerifier["DeBERTa-v3 NLI Verifier<br/>(Entailment / Neutral / Contradiction)"]
+        XLMEncoder["XLM-RoBERTa (Encoder & Translator)<br/>(6-Class IMRaD + __MATH_ENTITY_N__)"]
+        QwenDecoder["Qwen2.5-1.5B (Local Decoder)<br/>(4-bit NF4 Synthesis & EditOps)"]
+        GeminiModel["Google Gemini (Cloud Decoder & Verifier)<br/>(gemini-flash-lite-latest Q&A & Claim Check)"]
     end
 
     subgraph SynthesisTypesetting ["5. Synthesis & Compilation Engines"]
@@ -65,6 +67,8 @@ flowchart TD
     Preview -->|Compile Trigger| FastAPI
     Copilot -->|Chat & Slash Commands| FastAPI
 
+    FastAPI --> Scraper
+    Scraper -->|SSRF-Safe PDF| Router
     FastAPI --> JobManager
     FastAPI --> ManuscriptMgr
     FastAPI --> TectonicEngine
@@ -74,15 +78,17 @@ flowchart TD
     Router --> MinerU
     Router --> PyPDF
 
-    ODL --> VectorDB
-    MinerU --> VectorDB
-    PyPDF --> VectorDB
+    ODL --> XLMEncoder
+    MinerU --> XLMEncoder
+    PyPDF --> XLMEncoder
+    XLMEncoder --> VectorDB
 
     Copilot --> ReportGen
     ReportGen --> VectorDB
     ReportGen --> BM25
-    ReportGen --> XLMClassifier
-    ReportGen --> NLIVerifier
+    ReportGen --> XLMEncoder
+    ReportGen --> QwenDecoder
+    ReportGen --> GeminiModel
     ReportGen --> ManuscriptMgr
 
     ManuscriptMgr --> TectonicEngine
@@ -93,18 +99,19 @@ flowchart TD
 
 ## 3. Core Capabilities
 
-### 3.1 Multilingual Cross-Lingual Retrieval
-- Normalizes multilingual academic literature across English, Hindi, Nepali, and regional dialects.
-- Utilizes multilingual sentence embeddings (`paraphrase-multilingual-MiniLM-L12-v2`) to perform semantic chunk matching and cross-lingual conceptual synthesis.
+### 3.1 Multilingual Cross-Lingual Encoding & Retrieval
+- Normalizes multilingual academic literature across English, Hindi, Nepali, Spanish, German, French, Chinese, and Japanese.
+- Uses **XLM-RoBERTa** (`xlm-roberta-base`) as the cross-lingual encoder, math-masked translator (`__MATH_ENTITY_N__`), and IMRaD classifier paired with BM25Okapi (`α = 0.65`).
 
-### 3.2 Dual-Engine Scholarly Ingestion
+### 3.2 Dual-Engine Scholarly Ingestion & Scraper
+- **Multi-Source Scraper (`httpx` + `BeautifulSoup`):** Discovers and fetches open-access papers from **arXiv** (Atom XML), **Semantic Scholar** (Graph API), **Google Scholar** (`bs4`), and **OpenAlex / Crossref** fallbacks behind `is_ssrf_safe_url` guards.
 - High-speed structural extraction via **OpenDataLoader-PDF** for dense academic prose, section outlines, and hierarchical metadata.
 - Vision-based formula and tabular extraction via **MinerU**, parsing inline and display equations (`$$...$$`), structured data grids, and high-resolution figures.
 - Automatic routing with heuristic fallback to PyPDF ensuring zero ingestion failures on non-standard PDFs.
 
-### 3.3 NLI-Grounded Citation Verification
-- Cross-encoder Natural Language Inference (`cross-encoder/nli-deberta-v3-base`) scores every literature assertion against parsed source sentences.
-- Claims must achieve entailment threshold before receiving verified BibTeX keys with page-level provenance (e.g., `\cite{vaswani2017} (p. 4)`).
+### 3.3 Grounded Citation Verification & Dual Decoders
+- **Google Gemini (`gemini-flash-lite-latest`)** and local **Qwen2.5-1.5B** (4-bit NF4 decoder) synthesize grounded responses and verify claims against retrieved source passages and Crossref DOI metadata.
+- Claims must bind to indexed BibTeX keys with page-level provenance (e.g., `\cite{vaswani2017} (p. 4)`).
 
 ### 3.4 Cross-Lingual IMRaD Section Classification (XLM-RoBERTa)
 - **6-Class Taxonomy Categorization:** Fine-tuned `xlm-roberta-base` classifies ingested reference segments and manuscript sections into canonical IMRaD categories (`Abstract`, `Introduction`, `Methodology`, `Results`, `Discussion`, `Conclusion`/`References`).
@@ -126,15 +133,14 @@ flowchart TD
 - **Context-Aware & Natural Edits:** Accepts natural-language instructions, prior summary/draft follow-ups, cursor selections, and slash commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`).
 - **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`, dynamic `header` rewrites) with an in-editor review banner and apply lock once merged into `.tex`.
 
-### 3.7 Resident Neural Pipeline & Hardware Matrix
+### 3.7 Resident 3-Model Pipeline & Hardware Matrix
 
 | Model Backbone | Subsystem Role | Precision / Mode | Memory Footprint | Latency / Speed | Task F1 / Accuracy |
 | :--- | :--- | :---: | :---: | :---: | :---: |
-| **`Qwen/Qwen2.5-1.5B-Instruct`** | Grounded Synthesis & AI Copilot | 4-bit NF4 + Double Quant | 1,070 MB VRAM | 68.5 tok/s (210ms TTFT) | 0.924 (Synthesis) |
-| **`cross-encoder/nli-deberta-v3-base`** | NLI Claim Verification Gate | FP16 (CUDA Optimized) | 352 MB VRAM | 84 ms | 0.921 F1 (92.4% Acc) |
-| **`paraphrase-multilingual-MiniLM-L12-v2`**| Hybrid Semantic Retriever | FP16 (CUDA Normalized) | 224 MB VRAM | 38 ms | 0.889 F1 (89.1% Acc) |
-| **`xlm-roberta-base`** | IMRaD Scholarly Section Classifier | FP16 (CUDA Optimized) | 530 MB VRAM | 62 ms | 0.940 F1 (94.1% Acc) |
-| **Total Resident Pipeline** | **Full Local Academic Stack** | **4-bit NF4 + FP16** | **2,176 MB VRAM** | **< 600 ms** | **Runs on 6 GB RTX 4050 (>3.9 GB Headroom)** |
+| **`xlm-roberta-base`** | Encoder, Translator & IMRaD Classifier | FP16 (CUDA Optimized) | 530 MB VRAM | 62 ms | 0.940 F1 (94.1% Acc) |
+| **`Qwen/Qwen2.5-1.5B-Instruct`** | Local Grounded Decoder & EditOps | 4-bit NF4 + Double Quant | 1,070 MB VRAM | 68.5 tok/s (210ms TTFT) | 0.924 (Synthesis) |
+| **`gemini-flash-lite-latest`** | Cloud Decoder, Q&A & Claim Verifier | Google Gemini REST | 0 MB Local VRAM | SHA-256 Cached | Zero-GPU Cloud Mode |
+| **Total Local Pipeline** | **XLM-R + Qwen2.5 + BM25 Stack** | **4-bit NF4 + FP16** | **1,600 MB VRAM** | **< 600 ms** | **Runs on 6 GB RTX 4050 (>4.5 GB Headroom)** |
 
 ### 3.8 Empirical Benchmark Performance & Visual Evaluation
 

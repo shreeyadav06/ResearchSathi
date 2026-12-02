@@ -104,4 +104,10 @@ ResearchSathi_Team10_Report.docx
 .vscode/
 *.zip
 
+# Generated Presentation & Diagram Artifacts
+presentation/
+ResearchSathi_ppt_v2.pptx
+ResearchSathi_Deck_v2.pdf
+
+
 

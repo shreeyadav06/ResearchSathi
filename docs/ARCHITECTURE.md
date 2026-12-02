@@ -20,18 +20,18 @@ flowchart TD
         ManuscriptStore["Zustand Manuscript Store<br/>(manuscriptStore.ts, ResizeHandle Split)"]
     end
 
-    subgraph GatewayTier ["2. API Gateway & PDF Ingestion (:8000)"]
+    subgraph GatewayTier ["2. API Gateway, Scraper & PDF Ingestion (:8000)"]
         FastAPIGateway["FastAPI Core REST Server<br/>(18 Validated Endpoints + OpenAPI Docs)"]
+        ScraperService["Scholarly Scraper (httpx + bs4)<br/>(arXiv, Semantic Scholar, Google Scholar, OpenAlex)"]
         PDFParser["CPU-Safe Layout PDF Parser<br/>(pypdf Layout Mode, Tables & Figures &lt;150ms)"]
         DraftSyncService["Draft Synchronizer<br/>(POST /api/draft/sync to doc-draft Corpus)"]
     end
 
-    subgraph NLPTier ["3. Applied NLP, Translation & Verification Pipeline"]
-        Translator["Math-Preserving Translator<br/>(Token Masking: __MATH_ENTITY_N__)"]
-        HybridRetriever["Hybrid Dense & BM25 Retriever<br/>(MiniLM-L12-v2 384-d + BM25Okapi, alpha=0.65)"]
-        NLIVerifier["DeBERTa-v3 NLI Claim Verifier<br/>(ENTAILED, CONTRADICTED, NEUTRAL)"]
-        XLMClassifier["XLM-RoBERTa Section Classifier<br/>(6-Class IMRaD Taxonomy, FP16)"]
-        IntentClassifier["SciCite Intent Classifier<br/>(Method, Background, Result Comparison)"]
+    subgraph NLPTier ["3. Applied NLP: 3-Model Encoder / Decoder Pipeline"]
+        XLMEncoder["XLM-RoBERTa (Encoder & Translator)<br/>(6-Class IMRaD + Math-Masked __MATH_ENTITY_N__)"]
+        HybridRetriever["Hybrid Dense & BM25 Retriever<br/>(XLM-R Embeddings + BM25Okapi, alpha=0.65)"]
+        QwenDecoder["Qwen2.5-1.5B (Local Decoder)<br/>(4-bit NF4 Grounded Synthesis & EditOps)"]
+        GeminiModel["Google Gemini (Cloud Decoder & Verifier)<br/>(gemini-flash-lite-latest Q&A, Synthesis & Claim Check)"]
     end
 
     subgraph PersistenceTier ["4. Memory, Export & Scholarly Registries"]
@@ -46,23 +46,24 @@ flowchart TD
 
     OverleafIDE -->|Sync Draft| DraftSyncService
     PDFViewer -->|Upload PDF| PDFParser
+    DiscoveryCanvas -->|Search / Ingest| ScraperService
     OverleafIDE -->|Query / Chat| FastAPIGateway
     DiscoveryCanvas -->|Query / Chat| FastAPIGateway
 
+    ScraperService -->|SSRF-Safe PDF| PDFParser
     DraftSyncService --> FastAPIGateway
     PDFParser --> FastAPIGateway
 
-    FastAPIGateway --> Translator
+    FastAPIGateway --> XLMEncoder
     FastAPIGateway --> HybridRetriever
-    FastAPIGateway --> NLIVerifier
-    FastAPIGateway --> XLMClassifier
-    FastAPIGateway --> IntentClassifier
+    FastAPIGateway --> QwenDecoder
+    FastAPIGateway --> GeminiModel
 
+    XLMEncoder --> HybridRetriever
     HybridRetriever --> VectorMemory
     FastAPIGateway --> VectorMemory
     FastAPIGateway --> PaperExporter
-    NLIVerifier --> CrossrefService
-
+    GeminiModel --> CrossrefService
 ```
 
 | Tier / Zone | Visual Color | Primary Modules | Architectural Responsibility |
