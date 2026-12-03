@@ -23,12 +23,72 @@ export interface ReferenceBlock {
   level?: number;
   orientation?: string;
   section?: string;
+  section_source?: "heading" | "xlmr" | "unclassified";
+  section_confidence?: number;
   source_line_id?: string;
   char_start?: number;
   char_end?: number;
   bbox?: number[]; // [x0, y0, x1, y1]
   source_language?: string;
   translated_text?: string;
+  math_entities_preserved?: number;
+}
+
+export interface NlpPaperSummary {
+  detected_language: string;
+  total_chunks: number;
+  section_counts: Record<string, number>;
+  source_counts: {
+    heading: number;
+    xlmr: number;
+    unclassified: number;
+  };
+  translated_chunks: number;
+  math_entities_preserved_count: number;
+  classifier_model?: string | null;
+}
+
+export interface PipelineStatusResponse {
+  xlm_roberta: {
+    loaded: boolean;
+    status: "active" | "unavailable";
+    device?: string | null;
+    quant?: string | null;
+    model?: string | null;
+    checkpoint?: string | null;
+  };
+  deberta_nli: {
+    loaded: boolean;
+    status: "active" | "heuristic_fallback" | "unavailable";
+    device?: string | null;
+    quant?: string | null;
+    model?: string | null;
+  };
+  gemini: {
+    configured: boolean;
+    status: "active" | "fallback";
+    model?: string | null;
+  };
+  retriever: {
+    loaded: boolean;
+    status: "active" | "unavailable";
+    device?: string | null;
+    quant?: string | null;
+    indexed_chunks: number;
+  };
+  vram: {
+    allocated_mb: number;
+    ceiling_mb: number;
+  };
+  classifier_eval?: {
+    n_test?: number;
+    n_train?: number;
+    gpu_name?: string;
+    finetuned?: {
+      accuracy?: number;
+      macro_f1?: number;
+    };
+  } | null;
 }
 
 export interface ReferenceCounts {
@@ -59,9 +119,13 @@ export interface ReferenceSummary {
 
 export interface ReferenceDetail extends ReferenceSummary {
   blocks: ReferenceBlock[];
+  nlpSummary?: NlpPaperSummary | null;
   sections?: Array<{
     id: string;
     label: string;
+    section_class?: string;
+    section_source?: string;
+    section_confidence?: number;
     page: number;
     content: string;
     source_line_id?: string;

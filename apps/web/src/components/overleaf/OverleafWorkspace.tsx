@@ -9,6 +9,7 @@ import { OverleafFileTree } from "./OverleafFileTree";
 import { OverleafEditor } from "./OverleafEditor";
 import { OverleafPreview } from "./OverleafPreview";
 import { OverleafCopilot } from "./OverleafCopilot";
+import { NlpPipelinePanel } from "./NlpPipelinePanel";
 import { IconRail } from "@/components/layout/IconRail";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
@@ -228,6 +229,9 @@ export const OverleafWorkspace: React.FC = () => {
   const [copilotWidth, setCopilotWidth] = useState<number>(340);
   const [copilotWidthHydrated, setCopilotWidthHydrated] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [showNlpModal, setShowNlpModal] = useState<boolean>(false);
+  const [nlpModalDetail, setNlpModalDetail] = useState<any>(null);
+  const [nlpModalLoading, setNlpModalLoading] = useState<boolean>(false);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
 
@@ -592,6 +596,30 @@ export const OverleafWorkspace: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => {
+              setShowNlpModal(true);
+              if (selectedReferenceId) {
+                setNlpModalLoading(true);
+                projectApi
+                  .getReferenceDetail(projectId, selectedReferenceId)
+                  .then((d) => setNlpModalDetail(d))
+                  .catch(() => setNlpModalDetail(null))
+                  .finally(() => setNlpModalLoading(false));
+              } else {
+                setNlpModalDetail(null);
+              }
+            }}
+            className="ol-icon-btn"
+            style={{ width: "auto", padding: "0 8px", gap: "4px", fontSize: "11px", fontWeight: 800 }}
+            title="Inspect Multilingual NLP Pipeline"
+            aria-label="Open NLP Pipeline Modal"
+          >
+            <Layers size={14} strokeWidth={1.8} />
+            <span>NLP Pipeline</span>
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
             title="Toggle Scholar Assistant"
@@ -855,6 +883,44 @@ export const OverleafWorkspace: React.FC = () => {
                 </button>
               )}
             </div>
+          </div>
+        </div>
+      )}
+
+      {/* NLP Pipeline Modal */}
+      {showNlpModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Multilingual NLP Pipeline"
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 65,
+            background: "rgba(20, 20, 19, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "24px",
+          }}
+        >
+          <div
+            style={{
+              width: "100%",
+              maxWidth: "820px",
+              height: "82vh",
+              border: "3px solid #141413",
+              borderRadius: "8px",
+              boxShadow: "8px 8px 0 #141413",
+              overflow: "hidden",
+            }}
+          >
+            <NlpPipelinePanel
+              detail={nlpModalDetail}
+              mode="pipeline"
+              loadingDetail={nlpModalLoading}
+              onClose={() => setShowNlpModal(false)}
+            />
           </div>
         </div>
       )}

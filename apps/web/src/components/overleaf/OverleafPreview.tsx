@@ -2,6 +2,9 @@
 
 import React, { useState, useEffect, useRef, useCallback } from "react";
 import { useManuscriptStore } from "@/store/manuscriptStore";
+import { projectApi } from "@/services/projectApi";
+import { ReferenceDetail } from "@/types/project";
+import { NlpPipelinePanel } from "./NlpPipelinePanel";
 import { syncAuthHeadersAsync } from "@/lib/auth";
 import {
   ZoomIn,
@@ -170,6 +173,7 @@ const PdfPageCard: React.FC<PdfPageCardProps> = ({ pdf, pageNumber, scale }) => 
 
 export const OverleafPreview: React.FC = () => {
   const {
+    projectId,
     pdfUrl,
     compileStatus,
     compileLog,
@@ -180,6 +184,10 @@ export const OverleafPreview: React.FC = () => {
     selectedReferenceId,
     selectReference
   } = useManuscriptStore();
+
+  const [refViewMode, setRefViewMode] = useState<"pdf" | "chunks" | "pipeline">("pdf");
+  const [refDetail, setRefDetail] = useState<ReferenceDetail | null>(null);
+  const [loadingRefDetail, setLoadingRefDetail] = useState<boolean>(false);
 
   const paneRef = useRef<HTMLDivElement>(null);
   const scrollportRef = useRef<HTMLDivElement>(null);
@@ -224,6 +232,31 @@ export const OverleafPreview: React.FC = () => {
   // Determine active PDF URL: either compiled manuscript or selected reference
   const selectedRef = references.find((r) => r.id === selectedReferenceId);
   const activePdfUrl = selectedRef ? selectedRef.fileUrl : pdfUrl;
+
+  useEffect(() => {
+    setRefDetail(null);
+    if (!selectedRef) {
+      setRefViewMode("pdf");
+      return;
+    }
+    if (refViewMode === "pdf") return;
+    let cancelled = false;
+    setLoadingRefDetail(true);
+    projectApi
+      .getReferenceDetail(projectId, selectedRef.id)
+      .then((d) => {
+        if (!cancelled) setRefDetail(d);
+      })
+      .catch(() => {
+        if (!cancelled) setRefDetail(null);
+      })
+      .finally(() => {
+        if (!cancelled) setLoadingRefDetail(false);
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [projectId, selectedRef?.id, refViewMode]);
 
   useEffect(() => {
     setSelectionPopover((prev) => ({ ...prev, visible: false }));
@@ -423,6 +456,27 @@ export const OverleafPreview: React.FC = () => {
             </span>
           </div>
           <div className="ol-ref-view-actions">
+            <div style={{ display: "inline-flex", border: "1.5px solid #141413", borderRadius: "4px", overflow: "hidden", marginRight: "4px" }}>
+              {(["pdf", "chunks", "pipeline"] as const).map((m) => (
+                <button
+                  key={m}
+                  type="button"
+                  onClick={() => setRefViewMode(m)}
+                  style={{
+                    padding: "3px 7px",
+                    fontSize: "10.5px",
+                    fontWeight: 800,
+                    border: "none",
+                    borderRight: m !== "pipeline" ? "1px solid #141413" : "none",
+                    background: refViewMode === m ? "#141413" : "#EEE4D1",
+                    color: refViewMode === m ? "#FFFFFF" : "#141413",
+                    cursor: "pointer",
+                  }}
+                >
+                  {m === "pdf" ? "PDF" : m === "chunks" ? "NLP Chunks" : "NLP Pipeline"}
+                </button>
+              ))}
+            </div>
             <button
               type="button"
               onClick={() => dispatchInsertLatex("cite")}
@@ -529,7 +583,16 @@ export const OverleafPreview: React.FC = () => {
         </div>
       </div>
 
-      {/* Main Canvas Area */}
+      {/* Main Canvas Area (PDF or NLP Inspector) */}
+      {selectedRef && refViewMode !== "pdf" ? (
+        <div style={{ flex: 1, minHeight: 0, overflow: "hidden" }}>
+          <NlpPipelinePanel
+            detail={refDetail}
+            mode={refViewMode}
+            loadingDetail={loadingRefDetail}
+          />
+        </div>
+      ) : (
       <div
         ref={scrollportRef}
         className="ol-pdf-scrollport"
@@ -615,6 +678,7 @@ export const OverleafPreview: React.FC = () => {
           </div>
         )}
       </div>
+      )}
 
       {/* Floating PDF Text Selection Popover (Quote, Cite, Ask Copilot, Copy) */}
       {selectionPopover.visible && (

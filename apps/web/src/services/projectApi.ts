@@ -9,7 +9,8 @@ import {
   Manuscript,
   CompileResult,
   AiEditResponse,
-  AiChatResponse
+  AiChatResponse,
+  PipelineStatusResponse
 } from "../types/project";
 import { parsePdfClientSide } from "./pdfExtractor";
 import { compileLatexToBlobUrl } from "./latexPdfGenerator";
@@ -991,6 +992,27 @@ class ProjectApiService {
         citations: []
       };
     }
+  }
+
+  async getPipelineStatus(): Promise<PipelineStatusResponse | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/pipeline/status`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as PipelineStatusResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  async classifyText(text: string): Promise<any> {
+    return this.request<any>("/classify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ text }),
+    });
   }
 }
 
