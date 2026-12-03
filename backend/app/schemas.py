@@ -26,9 +26,7 @@ class ChatQueryRequest(BaseModel):
     projectId: Optional[str] = Field(None, max_length=256)
     referenceIds: Optional[List[str]] = None
     inlineReferences: Optional[List[Dict[str, Any]]] = None
-    projectId: Optional[str] = Field(None, max_length=256)
-    referenceIds: Optional[List[str]] = None
-    inlineReferences: Optional[List[Dict[str, Any]]] = None
+    sectionFilter: Optional[str] = Field(None, max_length=64)
 
 
 class CreateSessionRequest(BaseModel):

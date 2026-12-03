@@ -5,8 +5,10 @@ ResearchSathi - NLI Claim Verification, Intent Classification & Scholarly DOI Ro
 from typing import Dict, Any, List
 import httpx
 from fastapi import APIRouter, HTTPException, Depends
+from fastapi.responses import JSONResponse
 
 from app.auth import require_workspace_user
+from app.translator import detect_language
 from app.schemas import (
     ClaimVerificationRequest,
     BatchClaimVerificationRequest,
@@ -51,6 +53,7 @@ def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depen
                 "text": r["raw_text"],
                 "page": r["page"],
                 "section": r["section"],
+                "section_source": r.get("section_source", "heading"),
                 "source_line_id": r.get("source_line_id"),
                 "char_start": r.get("char_start"),
                 "char_end": r.get("char_end"),
@@ -158,12 +161,33 @@ def classify_intent(payload: IntentClassificationRequest, user: Dict[str, Any] =
 
 @router.post("/api/classify")
 def classify_text(payload: ClassifyRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
-    """Classifies raw academic text into a standardized scholarly section."""
-    if state.classifier_service:
-        result = state.classifier_service.predict(payload.text)
-    else:
-        result = {"section": "METHODOLOGY", "confidence": 0.89}
-    return {"success": True, "data": result}
+    """Classifies raw academic text into the 6 IMRaD classes via real XLM-RoBERTa inference."""
+    if state.classifier_service is None:
+        return JSONResponse(
+            status_code=503,
+            content={
+                "success": False,
+                "status": "classifier_unavailable",
+                "detail": "XLM-RoBERTa section classifier is not loaded.",
+                "model": None,
+            },
+        )
+    detected_lang = detect_language(payload.text).upper()
+    pred = state.classifier_service.predict(payload.text)
+    model_name = getattr(state.classifier_service, "model_label", "xlm-roberta-base")
+    return {
+        "success": True,
+        "status": "ok",
+        "data": {
+            "section": pred["label"],
+            "label": pred["label"],
+            "confidence": round(float(pred["confidence"]), 4),
+            "probabilities": pred["all_scores"],
+            "all_scores": pred["all_scores"],
+            "detected_language": detected_lang,
+            "model": model_name,
+        },
+    }
 
 
 @router.post("/api/reports/generate")

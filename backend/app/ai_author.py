@@ -1420,10 +1420,15 @@ def process_ai_chat(
         manuscript_ctx += f"\nACTIVE MANUSCRIPT EXCERPT (main.tex):\n{_clip_preserve(source, 2000)}\n"
 
     if evidence:
-        ctx = "\n\n".join(f"[{e['citeKey']}] \"{e['title']}\" (Section: {e['section']}, p.{e['page']})\n{_clip(e['text'], 900)}" for e in evidence)
+        # Group evidence clearly with section labels so Gemini can cite "(Methodology section)" etc.
+        ctx = "\n\n".join(
+            f"[{e['citeKey']}] \"{e['title']}\" ({e['section']} section, p.{e['page']})\n{_clip(e['text'], 900)}"
+            for e in evidence
+        )
         grounding = (
-            "EVIDENCE from the user's uploaded PDFs is below. For any claim about those papers, rely strictly on it "
-            "and cite inline using LaTeX \\cite{key} (for example \\cite{" + evidence[0]["citeKey"] + "}) using ONLY the exact keys shown. "
+            "EVIDENCE from the user's uploaded PDFs is below, tagged by IMRaD section. For any claim about those papers, rely strictly on it, "
+            "mention the relevant section (e.g., '(Methodology section)'), and cite inline using LaTeX \\cite{key} "
+            "(for example \\cite{" + evidence[0]["citeKey"] + "}) using ONLY the exact keys shown. "
             "When summarizing or comparing multiple papers, address EVERY paper present in EVIDENCE completely without cutting off early. "
             "If the evidence does not answer the question, say so plainly. "
             "General knowledge may be used for background, but label it as general knowledge.\n\n" + ctx

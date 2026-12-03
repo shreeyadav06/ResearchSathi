@@ -25,9 +25,10 @@ HARDWARE ACCELERATION:
 """
 
 import os
+import re
 import torch
 import numpy as np
-from typing import Dict, List, Any, Optional
+from typing import Dict, List, Any, Optional, Tuple
 from datasets import Dataset
 from transformers import (
     AutoTokenizer,
@@ -60,6 +61,78 @@ LABEL2ID: Dict[str, int] = {label: idx for idx, label in enumerate(LABELS)}
 # Base Hugging Face checkpoint
 MODEL_NAME: str = "xlm-roberta-base"
 
+STOP_HEADING_KEYWORDS = (
+    "reference",
+    "bibliograph",
+    "acknowledg",
+    "appendix",
+    "ethics",
+    "broader impact",
+    "reproducib",
+    "author contribution",
+    "checklist",
+    "funding",
+    "referencias",
+    "literaturverzeichnis",
+)
+
+# Priority order matters: LIMITATIONS before DISCUSSION; METHODOLOGY before RESULTS.
+HEADING_CLASS_RULES: List[Tuple[str, Tuple[str, ...]]] = [
+    ("LIMITATIONS", ("limitation", "limitacion", "einschränkung", "future work", "threats to validity", "caveat", "shortcoming")),
+    ("ABSTRACT", ("abstract", "resumen", "résumé", "zusammenfassung", "摘要")),
+    ("INTRODUCTION", ("introduction", "introducción", "einleitung", "background", "related work", "preliminar", "motivation", "literature review", "trabajos relacionados", "引言")),
+    (
+        "METHODOLOGY",
+        (
+            "experimental setup",
+            "methodology",
+            "metodología",
+            "méthodologie",
+            "methodik",
+            "methods",
+            "method",
+            "approach",
+            "architecture",
+            "proposed model",
+            "system model",
+            "framework",
+            "algorithm",
+            "implementation",
+            "formulation",
+            "dataset",
+            "方法",
+        ),
+    ),
+    (
+        "RESULTS",
+        ("result", "resultado", "résultat", "ergebnis", "experiment", "experimento", "evaluation", "ablation", "benchmark", "empirical", "finding", "结果"),
+    ),
+    ("DISCUSSION", ("discussion", "discusión", "diskussion", "conclusion", "conclusiones", "schlussfolgerung", "concluding", "analysis", "análisis", "implication", "讨论", "结论")),
+]
+
+
+def map_reliable_heading(raw_label: str) -> Optional[str]:
+    """
+    Maps a detected PDF heading label to one of the 6 canonical IMRaD classes.
+    Returns None for missing headings, 'Page N' continuation blocks, or unmapped/stop headings
+    so XLM-RoBERTa can classify those chunks directly from their body text.
+    """
+    raw_clean = (raw_label or "").strip()
+    if not raw_clean or re.match(r"^page\s+\d+$", raw_clean, re.IGNORECASE):
+        return None
+    if raw_clean.upper() in LABEL2ID:
+        return raw_clean.upper()
+
+    norm = re.sub(r"^(?:section\s+)?(?:\d+(?:\.\d+)*|[ivxlcdm]+)\.?[\s:.-]*", "", raw_clean.lower(), flags=re.IGNORECASE)
+    norm = re.sub(r"[:\s]+$", "", norm).strip()
+    if not norm or any(kw in norm for kw in STOP_HEADING_KEYWORDS):
+        return None
+
+    for target_cls, keywords in HEADING_CLASS_RULES:
+        if any(kw in norm for kw in keywords):
+            return target_cls
+    return None
+
 
 # ---------------------------------------------------------------------------
 # 2. INFERENCE CLASSIFIER CLASS
@@ -67,8 +140,8 @@ MODEL_NAME: str = "xlm-roberta-base"
 class SectionClassifier:
     """
     Production-ready wrapper for XLM-RoBERTa inference.
-    Loads model weights onto the local GPU, handles multilingual tokenization,
-    and converts raw logits into calibrated confidence percentages.
+    Loads model weights onto CUDA (FP16) or CPU (dynamic INT8) via model_runtime,
+    handles multilingual tokenization, and returns calibrated 6-class probabilities.
     """
 
     def __init__(self, model_path: str = MODEL_NAME, device: Optional[str] = None):
@@ -78,6 +151,8 @@ class SectionClassifier:
         :param device: 'cuda' or 'cpu'. Defaults to CUDA if available.
         """
         print(f"[SectionClassifier] Initializing from '{model_path}'...")
+        self.model_path = model_path
+        self.model_label = "xlm-roberta-base (fine-tuned)" if os.path.isdir(model_path) else model_path
         # Shared runtime: FP16 on CUDA/MPS, dynamic INT8 on CPU, CUDA -> MPS -> CPU routing
         self.tokenizer, self.model, self.device, self.quant = mr.load_sequence_classifier(
             model_path,
@@ -92,43 +167,122 @@ class SectionClassifier:
     def warmup(self) -> None:
         mr.warmup_classifier(self.tokenizer, self.model, self.device, "section_classifier")
 
+    def predict_batch(
+        self,
+        texts: List[str],
+        batch_size: int = 16,
+        max_length: int = 128,
+    ) -> List[Dict[str, Any]]:
+        """
+        Batched language-agnostic classification over EN/FR/DE/ZH/ES passages.
+        """
+        if not texts:
+            return []
+        assert self.tokenizer is not None
+        results: List[Dict[str, Any]] = []
+        self.model.eval()
+        model_id2label = {int(k): str(v) for k, v in getattr(self.model.config, "id2label", ID2LABEL).items()}
+
+        with torch.no_grad():
+            for start in range(0, len(texts), max(1, batch_size)):
+                batch = [t[:2000] if t else "" for t in texts[start : start + max(1, batch_size)]]
+                inputs = self.tokenizer(
+                    batch,
+                    return_tensors="pt",
+                    truncation=True,
+                    max_length=max_length,
+                    padding=True,
+                ).to(self.device)
+                logits = self.model(**inputs).logits
+                probs_batch = torch.softmax(logits.float(), dim=-1).cpu().numpy()
+                for probs in probs_batch:
+                    pred_id = int(np.argmax(probs))
+                    all_scores = {
+                        model_id2label.get(idx, ID2LABEL[idx]): round(float(probs[idx]), 6)
+                        for idx in range(len(LABELS))
+                    }
+                    # Ensure canonical 6-class key order
+                    ordered_scores = {lbl: float(all_scores.get(lbl, 0.0)) for lbl in LABELS}
+                    pred_label = model_id2label.get(pred_id, ID2LABEL.get(pred_id, "METHODOLOGY"))
+                    if pred_label not in LABEL2ID:
+                        pred_label = max(ordered_scores, key=ordered_scores.get)
+                    results.append({
+                        "label": pred_label,
+                        "confidence": round(float(ordered_scores.get(pred_label, float(probs[pred_id]))), 6),
+                        "all_scores": ordered_scores,
+                    })
+        return results
+
     def predict(self, text: str) -> Dict[str, Any]:
         """
         Classifies an input paragraph into one of the 6 academic sections.
-        
-        :param text: Text string in English, French, German, Chinese, or Spanish.
-        :return: Dict containing:
-            - 'label': The predicted class name (e.g., 'METHODOLOGY')
-            - 'confidence': Top class probability (0.0 to 1.0)
-            - 'all_scores': Dictionary mapping every class to its probability
         """
-        # Step 1: Tokenize input text (truncates to 512 tokens maximum)
-        assert self.tokenizer is not None
-        inputs = self.tokenizer(
-            text,
-            return_tensors="pt",
-            truncation=True,
-            max_length=512,
-            padding=True
-        ).to(self.device)
+        preds = self.predict_batch([text], batch_size=1, max_length=128)
+        return preds[0]
 
-        # Step 2: Forward pass without gradient tracking (saves GPU VRAM & time)
-        with torch.no_grad():
-            outputs = self.model(**inputs)
-            logits = outputs.logits
 
-            # Step 3: Apply Softmax: P(y_i) = exp(z_i) / sum(exp(z_j))
-            probabilities = torch.softmax(logits, dim=-1).cpu().numpy()[0]
-            predicted_id = int(np.argmax(probabilities))
+def classify_paper_sections(
+    sections: List[Dict[str, Any]],
+    classifier: Optional[SectionClassifier] = None,
+    max_length: int = 128,
+) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
+    """
+    Combines reliable PDF heading detection with batched XLM-RoBERTa inference.
+    - If a reliable heading mapping exists, assigns source='heading', confidence=1.0.
+    - Otherwise classifies raw text with XLM-RoBERTa (language-agnostic, batched, max_length=128)
+      and assigns source='xlmr' with real softmax confidence.
+    - Never fabricates labels/scores if classifier is None (assigns source='unclassified').
+    """
+    section_counts: Dict[str, int] = {lbl: 0 for lbl in LABELS}
+    source_counts: Dict[str, int] = {"heading": 0, "xlmr": 0, "unclassified": 0}
+    pending_indices: List[int] = []
+    pending_texts: List[str] = []
 
-        return {
-            "label": ID2LABEL[predicted_id],
-            "confidence": float(probabilities[predicted_id]),
-            "all_scores": {
-                ID2LABEL[idx]: float(probabilities[idx]) 
-                for idx in range(len(LABELS))
-            }
-        }
+    for idx, sec in enumerate(sections):
+        raw_label = str(sec.get("label") or sec.get("title") or "")
+        mapped = map_reliable_heading(raw_label)
+        if mapped:
+            sec["section_class"] = mapped
+            sec["section_source"] = "heading"
+            sec["section_confidence"] = 1.0
+            if not raw_label or re.match(r"^page\s+\d+$", raw_label.strip(), re.IGNORECASE):
+                sec["label"] = mapped
+            section_counts[mapped] += 1
+            source_counts["heading"] += 1
+        else:
+            content = str(sec.get("content") or "").strip()
+            if content and classifier is not None:
+                pending_indices.append(idx)
+                pending_texts.append(content)
+            else:
+                sec["section_class"] = "UNCLASSIFIED"
+                sec["section_source"] = "unclassified"
+                sec["section_confidence"] = 0.0
+                source_counts["unclassified"] += 1
+
+    if pending_texts and classifier is not None:
+        preds = classifier.predict_batch(pending_texts, batch_size=16, max_length=max_length)
+        for sec_idx, pred in zip(pending_indices, preds):
+            sec = sections[sec_idx]
+            lbl = pred["label"]
+            conf = round(float(pred["confidence"]), 4)
+            sec["section_class"] = lbl
+            sec["section_source"] = "xlmr"
+            sec["section_confidence"] = conf
+            sec["section_scores"] = pred["all_scores"]
+            raw_lbl = str(sec.get("label") or "").strip()
+            if not raw_lbl or re.match(r"^page\s+\d+$", raw_lbl, re.IGNORECASE):
+                sec["label"] = lbl
+            if lbl in section_counts:
+                section_counts[lbl] += 1
+            source_counts["xlmr"] += 1
+
+    stats = {
+        "section_counts": section_counts,
+        "source_counts": source_counts,
+        "classifier_model": getattr(classifier, "model_label", None) if classifier else None,
+    }
+    return sections, stats
 
 
 # ---------------------------------------------------------------------------

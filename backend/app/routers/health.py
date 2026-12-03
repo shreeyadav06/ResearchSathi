@@ -2,9 +2,11 @@
 ResearchSathi - Health Checks, Diagnostics & Auth Status Router.
 """
 
+import json
 import os
 import shutil
 import hashlib
+from pathlib import Path
 from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 
@@ -137,6 +139,64 @@ def get_runtime_health():
     resident footprints, and runtime metrics.
     """
     return mr.runtime_report()
+
+
+@router.get("/api/pipeline/status")
+def get_pipeline_status():
+    """
+    Returns honest runtime status of every NLP subsystem (loaded vs fallback/unavailable)
+    along with any real empirical evaluation metrics from backend/eval/results/classifier.json.
+    """
+    clf = state.classifier_service
+    ver = state.verifier_service
+    ret = state.retriever_service
+    llm = state.get_llm_service()
+
+    ver_ready = bool(ver and getattr(ver, "is_ready", False))
+    ver_quant = getattr(ver, "quant", "heuristic") if ver else "unavailable"
+
+    eval_path = Path(__file__).resolve().parent.parent.parent / "eval" / "results" / "classifier.json"
+    classifier_eval = None
+    if eval_path.exists():
+        try:
+            classifier_eval = json.loads(eval_path.read_text(encoding="utf-8"))
+        except Exception:
+            classifier_eval = None
+
+    return {
+        "xlm_roberta": {
+            "loaded": clf is not None,
+            "status": "active" if clf is not None else "unavailable",
+            "device": getattr(clf, "device", None) if clf else None,
+            "quant": getattr(clf, "quant", None) if clf else None,
+            "model": getattr(clf, "model_label", None) if clf else None,
+            "checkpoint": getattr(clf, "model_path", None) if clf else None,
+        },
+        "deberta_nli": {
+            "loaded": ver_ready,
+            "status": "active" if ver_ready else ("heuristic_fallback" if ver is not None else "unavailable"),
+            "device": getattr(ver, "device", "cpu") if ver else None,
+            "quant": ver_quant,
+            "model": "cross-encoder/nli-deberta-v3-base" if ver_ready else "lexical-negation-heuristic",
+        },
+        "gemini": {
+            "configured": llm is not None,
+            "status": "active" if llm is not None else "fallback",
+            "model": (getattr(llm, "model", None) or get_gemini_model()) if llm else None,
+        },
+        "retriever": {
+            "loaded": ret is not None,
+            "status": "active" if ret is not None else "unavailable",
+            "device": getattr(ret, "device", None) if ret else None,
+            "quant": getattr(ret, "quant", None) if ret else None,
+            "indexed_chunks": len(getattr(ret, "chunks", [])) if ret else 0,
+        },
+        "vram": {
+            "allocated_mb": mr.get_vram_usage_mb(),
+            "ceiling_mb": mr.HARD_VRAM_CEILING_MB,
+        },
+        "classifier_eval": classifier_eval,
+    }
 
 
 @router.get("/api/auth/me")

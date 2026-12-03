@@ -20,12 +20,15 @@ class ReferenceBlock(BaseModel):
     level: Optional[int] = 1
     orientation: Optional[str] = "portrait"
     section: Optional[str] = None
+    section_source: Optional[str] = None  # "heading" | "xlmr" | "unclassified"
+    section_confidence: Optional[float] = None
     source_line_id: Optional[str] = None
     char_start: Optional[int] = None
     char_end: Optional[int] = None
     bbox: Optional[List[float]] = None  # [x0, y0, x1, y1]
     source_language: Optional[str] = None
     translated_text: Optional[str] = None
+    math_entities_preserved: int = 0
 
 
 class ReferenceCounts(BaseModel):
@@ -57,6 +60,7 @@ class ReferenceSummary(BaseModel):
 class ReferenceDetail(ReferenceSummary):
     blocks: List[ReferenceBlock] = Field(default_factory=list)
     sections: List[Dict[str, Any]] = Field(default_factory=list)
+    nlpSummary: Optional[Dict[str, Any]] = None
 
 
 class Job(BaseModel):

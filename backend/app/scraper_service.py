@@ -371,8 +371,13 @@ class AcademicScraperService:
                 "pageImages": {}
             }
 
-        # Run math-preserving multilingual language detection & translation
-        parsed = enrich_multilingual_paper(parsed, translator=translator)
+        # Run language detection -> XLM-RoBERTa classification -> math-preserving translation
+        try:
+            import app.state as app_state
+            cls_service = getattr(app_state, "classifier_service", None)
+        except Exception:
+            cls_service = None
+        parsed = enrich_multilingual_paper(parsed, translator=translator, classifier=cls_service)
 
         safe_slug = "".join(c for c in title.lower()[:28] if c.isalnum() or c in "-_").strip("-_") or "paper"
         doc_id = f"doc-scraped-{safe_slug}-{int(time.time() * 1000) % 100000}"
@@ -620,19 +625,30 @@ class AcademicScraperService:
         with open(path_or_err, "rb") as f:
             pdf_bytes = f.read()
         parsed = extract_metadata_and_text(pdf_bytes, filename=os.path.basename(path_or_err), technique="auto")
-        parsed = enrich_multilingual_paper(parsed, translator=translator)
+        try:
+            import app.state as app_state
+            cls_service = getattr(app_state, "classifier_service", None)
+        except Exception:
+            cls_service = None
+        parsed = enrich_multilingual_paper(parsed, translator=translator, classifier=cls_service)
         secs = parsed.get("sections") or detail.sections or []
         blocks = [
             ReferenceBlock(
                 id=f"blk-{i + 1}",
                 type="text",
                 page=int(s.get("page") or 1),
-                section=str(s.get("label") or s.get("title") or "Body"),
+                section=str(s.get("section_class") or s.get("label") or s.get("title") or "Body"),
+                section_source=s.get("section_source"),
+                section_confidence=s.get("section_confidence"),
+                source_language=s.get("source_language"),
+                translated_text=s.get("translated_content"),
+                math_entities_preserved=int(s.get("math_entities_preserved_count") or 0),
                 text=str(s.get("translated_content") or s.get("content") or ""),
             )
             for i, s in enumerate(secs)
             if (s.get("translated_content") or s.get("content") or "").strip()
         ]
+        detail.nlpSummary = parsed.get("nlp_summary")
         detail.sections = secs
         detail.blocks = blocks
         detail.totalPages = int(parsed.get("totalPages") or detail.totalPages or 1)

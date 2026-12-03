@@ -12,6 +12,7 @@ import glob
 from typing import List, Dict, Any, Optional
 from app.pdf_parser import extract_metadata_and_text
 from app.translator import AcademicTranslator, detect_language
+from app.classifier import LABELS, classify_paper_sections
 
 LOCAL_PAPERS_DIRS = [
     os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data", "papers")),
@@ -27,43 +28,70 @@ def ensure_local_papers_dir() -> str:
     return primary
 
 
+def _math_count(value: Any) -> int:
+    if isinstance(value, bool):
+        return int(value)
+    if isinstance(value, int):
+        return max(0, value)
+    if isinstance(value, (list, tuple, set, dict)):
+        return len(value)
+    return 0
+
+
 def enrich_multilingual_paper(
     parsed: Dict[str, Any],
-    translator: Optional[AcademicTranslator] = None
+    translator: Optional[AcademicTranslator] = None,
+    classifier: Any = None,
 ) -> Dict[str, Any]:
     """
-    Detects non-English text in abstract and sections, runs math-preserving
-    translation via AcademicTranslator, and records detected ISO language codes.
-    Guarantees the authentic primary language is first in parsed["languages"].
-    Uses section-level voting to prevent incidental English abstracts or publisher
-    headers from overriding the paper's genuine body language (e.g. Spanish).
+    Multilingual NLP Pipeline Order:
+      Stage 1: Language detection per section and primary paper language voting (EN/FR/DE/ZH/ES/JA)
+      Stage 2: Language-agnostic IMRaD section classification on raw text (heading rules + XLM-RoBERTa)
+      Stage 3: Math-preserving translation (__MATH_ENTITY_N__ masking & restoration)
+    Returns enriched parsed dict with per-section labels/sources/confidences and parsed["nlp_summary"].
     """
     sections = parsed.get("sections", [])
-    
-    # Collect full-body sample and per-section language votes
+
+    # Stage 1: Language Detection (EN/FR/DE/ZH/ES/JA) on extracted sections
     section_votes: Dict[str, int] = {}
     combined_body = []
-    
     for sec in sections:
         c = (sec.get("content") or "").strip()
         if not c or len(c) < 30:
+            sec.setdefault("source_language", "EN")
             continue
         sec_lang = detect_language(c).upper()
         section_votes[sec_lang] = section_votes.get(sec_lang, 0) + 1
         combined_body.append(c[:400])
         sec["source_language"] = sec_lang
+
+    # Stage 2: Language-Agnostic Section Classification (XLM-RoBERTa runs BEFORE translation)
+    sections, cls_stats = classify_paper_sections(sections, classifier=classifier, max_length=128)
+
+    # Stage 3: Math-Aware Translation (__MATH_ENTITY_N__ masking & restoration)
+    translated_chunks = 0
+    total_math_entities = 0
+    for sec in sections:
+        c = (sec.get("content") or "").strip()
+        sec_lang = str(sec.get("source_language") or "EN").upper()
+        if not c or len(c) < 30:
+            continue
         if translator and sec_lang != "EN":
             trans_res = translator.translate_passage(c, use_llm=False)
             if trans_res.get("was_translated"):
                 sec["translated_content"] = trans_res["translated_text"]
                 sec["source_language"] = trans_res["source_language"].upper()
-                sec["math_preserved"] = trans_res["math_entities_preserved"]
+                preserved_val = trans_res.get("math_entities_preserved")
+                preserved_count = _math_count(preserved_val)
+                sec["math_preserved"] = preserved_val
+                sec["math_entities_preserved_count"] = preserved_count
+                translated_chunks += 1
+                total_math_entities += preserved_count
 
-    # Determine primary language: if Spanish (ES) or another non-English language has strong body presence, prioritize it
+    # Determine primary language via body sample + section voting override
     body_text = " ".join(combined_body)
     primary_doc_lang = detect_language(body_text).upper() if body_text else "EN"
-    
-    # Section voting override: if 2+ sections are Spanish/German/French/Chinese/Japanese and outvote English body
+
     non_en_votes = {lang: count for lang, count in section_votes.items() if lang != "EN"}
     if non_en_votes:
         top_non_en = max(non_en_votes.items(), key=lambda x: x[1])
@@ -73,26 +101,35 @@ def enrich_multilingual_paper(
 
     abstract = parsed.get("abstract", "")
     translated_abstract = abstract
-
     if abstract:
         abs_lang = detect_language(abstract).upper()
         if translator and abs_lang != "EN":
             trans_abs = translator.translate_passage(abstract, use_llm=False)
             if trans_abs.get("was_translated"):
                 translated_abstract = trans_abs["translated_text"]
+                total_math_entities += _math_count(trans_abs.get("math_entities_preserved"))
 
-    # Academic research papers are written in one dominant language: store only the primary language
     parsed["primary_language"] = primary_doc_lang
     parsed["languages"] = [primary_doc_lang]
     parsed["translated_abstract"] = translated_abstract
     parsed["sections"] = sections
+    parsed["nlp_summary"] = {
+        "detected_language": primary_doc_lang,
+        "total_chunks": len(sections),
+        "section_counts": cls_stats.get("section_counts", {lbl: 0 for lbl in LABELS}),
+        "source_counts": cls_stats.get("source_counts", {"heading": 0, "xlmr": 0, "unclassified": 0}),
+        "translated_chunks": translated_chunks,
+        "math_entities_preserved_count": total_math_entities,
+        "classifier_model": cls_stats.get("classifier_model"),
+    }
     return parsed
 
 
 def scan_and_ingest_local_papers(
     paper_database: Dict[str, Dict[str, Any]],
     retriever_service=None,
-    translator: Optional[AcademicTranslator] = None
+    translator: Optional[AcademicTranslator] = None,
+    classifier: Any = None,
 ) -> List[Dict[str, Any]]:
     """
     Discovers all PDF documents across local papers folders and indexes them.
@@ -126,7 +163,7 @@ def scan_and_ingest_local_papers(
                 content = f.read()
 
             parsed = extract_metadata_and_text(content, filename=filename)
-            parsed = enrich_multilingual_paper(parsed, translator=translator)
+            parsed = enrich_multilingual_paper(parsed, translator=translator, classifier=classifier)
             sections = parsed.get("sections", [])
 
             paper_data = {
@@ -141,6 +178,7 @@ def scan_and_ingest_local_papers(
                 "abstract": parsed["abstract"],
                 "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
                 "sections": sections,
+                "nlp_summary": parsed.get("nlp_summary"),
                 "pageImages": parsed.get("pageImages", {}),
                 "orientation": parsed.get("orientation", "portrait"),
                 "aspectRatio": parsed.get("aspectRatio", 0.77),

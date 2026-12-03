@@ -82,7 +82,8 @@ def sync_papers(user: Dict[str, Any] = Depends(require_workspace_user)):
     ingested = scan_and_ingest_local_papers(
         paper_database=state.PAPER_DATABASE,
         retriever_service=state.retriever_service,
-        translator=state.translator_service
+        translator=state.translator_service,
+        classifier=state.classifier_service,
     )
     return {
         "success": True,
@@ -112,7 +113,11 @@ async def upload_document(
             raise HTTPException(status_code=400, detail="Uploaded file must be a valid PDF starting with %PDF-.")
 
         parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
-        parsed = enrich_multilingual_paper(parsed, translator=state.translator_service)
+        parsed = enrich_multilingual_paper(
+            parsed,
+            translator=state.translator_service,
+            classifier=state.classifier_service,
+        )
 
         doc_id = f"doc-upload-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
         save_dir = ensure_local_papers_dir()
@@ -138,6 +143,7 @@ async def upload_document(
             "abstract": parsed["abstract"],
             "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
             "sections": parsed["sections"],
+            "nlp_summary": parsed.get("nlp_summary"),
             "pageImages": parsed.get("pageImages", {}),
             "orientation": parsed.get("orientation", "portrait"),
             "aspectRatio": parsed.get("aspectRatio", 0.77),

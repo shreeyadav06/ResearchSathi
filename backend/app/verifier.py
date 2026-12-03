@@ -214,6 +214,7 @@ class ClaimVerifier:
             "best_premise": best_premise_data.get("text", ""),
             "source_page": best_premise_data.get("page", 1),
             "source_section": best_premise_data.get("section", "Section"),
+            "source_section_origin": best_premise_data.get("section_source", "heading"),
             "source_line_id": best_premise_data.get("source_line_id"),
             "char_start": best_premise_data.get("char_start"),
             "char_end": best_premise_data.get("char_end"),
@@ -270,6 +271,7 @@ class ClaimVerifier:
                         "text": ch.get("raw_text") or ch.get("text") or "",
                         "page": ch.get("page", 1),
                         "section": ch.get("section", "GENERAL"),
+                        "section_source": ch.get("section_source", "heading"),
                         "source_line_id": ch.get("source_line_id"),
                         "char_start": ch.get("char_start"),
                         "char_end": ch.get("char_end"),
@@ -282,6 +284,7 @@ class ClaimVerifier:
                         "text": ch.get("raw_text") or ch.get("text") or "",
                         "page": ch.get("page", 1),
                         "section": ch.get("section", "GENERAL"),
+                        "section_source": ch.get("section_source", "heading"),
                         "source_line_id": ch.get("source_line_id"),
                         "char_start": ch.get("char_start"),
                         "char_end": ch.get("char_end"),
@@ -296,6 +299,10 @@ class ClaimVerifier:
 
             cit_copy["nli_status"] = st
             cit_copy["nli_confidence"] = conf
+            if v_res.get("source_section"):
+                cit_copy["source_section"] = v_res["source_section"]
+            if v_res.get("source_section_origin"):
+                cit_copy["source_section_origin"] = v_res["source_section_origin"]
             if v_res.get("source_line_id") and not cit_copy.get("source_line_id"):
                 cit_copy["source_line_id"] = v_res["source_line_id"]
             if v_res.get("bbox") and not cit_copy.get("bbox"):

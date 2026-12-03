@@ -58,11 +58,15 @@ class DocumentChunk:
         source_line_id: Optional[str] = None,
         char_start: Optional[int] = None,
         char_end: Optional[int] = None,
-        bbox: Optional[List[float]] = None
+        bbox: Optional[List[float]] = None,
+        section_source: str = "heading",
+        section_confidence: float = 1.0,
     ):
         self.chunk_id = chunk_id
         self.document_id = document_id
         self.section_label = section_label
+        self.section_source = section_source
+        self.section_confidence = section_confidence
         self.page_number = page_number
         self.text = text
         self.paper_title = paper_title
@@ -98,12 +102,16 @@ class CitationResult:
         char_end: Optional[int] = None,
         bbox: Optional[List[float]] = None,
         nli_status: Optional[str] = None,
-        nli_confidence: Optional[float] = None
+        nli_confidence: Optional[float] = None,
+        section_source: Optional[str] = None,
+        section_confidence: Optional[float] = None,
     ):
         self.id = citation_id
         self.text = text
         self.page = page
         self.section = section
+        self.section_source = section_source
+        self.section_confidence = section_confidence
         self.score = score
         self.document_id = document_id
         self.paper_title = paper_title
@@ -139,11 +147,35 @@ class CitationResult:
             "char_end": self.char_end,
             "bbox": self.bbox
         }
+        if self.section_source:
+            d["section_source"] = self.section_source
+        if self.section_confidence is not None:
+            d["section_confidence"] = round(float(self.section_confidence), 4)
         if self.nli_status:
             d["nli_status"] = self.nli_status
         if self.nli_confidence is not None:
             d["nli_confidence"] = round(self.nli_confidence, 4)
         return d
+
+
+def infer_query_section_intent(query: str) -> Optional[str]:
+    """Maps question intent cues to one of the 6 canonical IMRaD section classes."""
+    q = (query or "").lower()
+    if not q:
+        return None
+    if re.search(r"\b(limitation|future work|weakness|drawback|shortcoming|threat|caveat|limitaci[oó]n|einschr[aä]nkung)\b|局限", q):
+        return "LIMITATIONS"
+    if re.search(r"\b(method|methodology|approach|architecture|algorithm|model|dataset|setup|implement|how did they|how was|m[eé]thode|metodolog[ií]a)\b|方法", q):
+        return "METHODOLOGY"
+    if re.search(r"\b(result|accuracy|f1|score|benchmark|performance|ablation|finding|evaluation|outperform|resultado|r[eé]sultat|ergebnis)\b|结果", q):
+        return "RESULTS"
+    if re.search(r"\b(discussion|conclusion|conclude|implication|takeaway|interpret|discusi[oó]n|diskussion)\b|结论|讨论", q):
+        return "DISCUSSION"
+    if re.search(r"\b(abstract|overview|summarize the paper|summary of the paper|resumen)\b|摘要", q):
+        return "ABSTRACT"
+    if re.search(r"\b(introduction|motivation|background|related work|problem statement|why did)\b|引言", q):
+        return "INTRODUCTION"
+    return None
 
 
 def tokenize_for_bm25(text: str) -> List[str]:
@@ -251,7 +283,9 @@ class SemanticRetriever:
 
         new_chunks = []
         for sec in sections:
-            label = sec.get("label") or sec.get("title") or "GENERAL"
+            label = sec.get("section_class") or sec.get("label") or sec.get("title") or "GENERAL"
+            sec_source = str(sec.get("section_source") or "heading")
+            sec_conf = float(sec.get("section_confidence") if sec.get("section_confidence") is not None else 1.0)
             page = sec.get("page", 1)
             sec_orientation = sec.get("orientation") or doc_orientation
             content = sec.get("content", "")
@@ -289,7 +323,9 @@ class SemanticRetriever:
                     source_line_id=sec_line_id or f"p{page}-L{idx*4+1}-L{idx*4+4}",
                     char_start=p_start,
                     char_end=p_end,
-                    bbox=sec_bbox or [72.0, 72.0, 540.0, 720.0]
+                    bbox=sec_bbox or [72.0, 72.0, 540.0, 720.0],
+                    section_source=sec_source,
+                    section_confidence=sec_conf,
                 )
                 new_chunks.append(chunk)
 
@@ -323,7 +359,8 @@ class SemanticRetriever:
         query: str,
         top_k: int = 3,
         document_id: Optional[str] = None,
-        exclude_document_id: Optional[str] = None
+        exclude_document_id: Optional[str] = None,
+        section_filter: Optional[str] = None,
     ) -> List[Dict[str, Any]]:
         """Standard semantic retrieval (alias for hybrid_retrieve with balanced alpha)."""
         return self.hybrid_retrieve(
@@ -331,7 +368,8 @@ class SemanticRetriever:
             top_k=top_k,
             document_id=document_id,
             exclude_document_id=exclude_document_id,
-            alpha=0.65
+            alpha=0.65,
+            section_filter=section_filter,
         )
 
     def hybrid_retrieve(
@@ -341,12 +379,14 @@ class SemanticRetriever:
         document_id: Optional[str] = None,
         exclude_document_id: Optional[str] = None,
         alpha: float = 0.65,
-        document_ids: Optional[List[str]] = None
+        document_ids: Optional[List[str]] = None,
+        section_filter: Optional[str] = None,
+        boost_section_intent: bool = True,
     ) -> List[Dict[str, Any]]:
         """
-        Executes hybrid search:
-          FinalScore = alpha * DenseScore + (1 - alpha) * BM25Score
-        Optionally filters by specific paper document_id or searches across all papers.
+        Executes section-aware hybrid search:
+          FinalScore = alpha * DenseScore + (1 - alpha) * BM25Score + SectionIntentBoost
+        Supports optional section_filter (e.g. 'METHODOLOGY') and question-intent boosting.
         """
         if self.embeddings is None or len(self.chunks) == 0:
             return []
@@ -372,11 +412,18 @@ class SemanticRetriever:
         else:
             bm25_norm = np.zeros_like(cos_scores)
 
-        # 3. Combine scores with alpha weighting
+        # 3. Combine scores with alpha weighting + optional section-intent boost (+0.12)
         combined_scores = alpha * cos_scores + (1 - alpha) * bm25_norm
+        intent_section = infer_query_section_intent(query) if boost_section_intent else None
+        if intent_section:
+            for c_idx, ch in enumerate(self.chunks):
+                ch_sec = str(ch.section_label or "").upper()
+                if intent_section in ch_sec or ch_sec == intent_section:
+                    combined_scores[c_idx] += 0.12
 
         # 4. Rank indices
         candidate_indices = np.argsort(combined_scores)[::-1]
+        norm_section_filter = section_filter.strip().upper() if section_filter else None
 
         results: List[Dict[str, Any]] = []
         rank = 1
@@ -396,6 +443,14 @@ class SemanticRetriever:
             if document_ids is not None and chunk.document_id not in document_ids:
                 continue
 
+            # Optional IMRaD section filter
+            if norm_section_filter and norm_section_filter != "ALL":
+                ch_sec = str(chunk.section_label or "").upper()
+                if norm_section_filter not in ch_sec and ch_sec != norm_section_filter:
+                    continue
+
+            chunk_src = getattr(chunk, "section_source", "heading")
+            chunk_conf = getattr(chunk, "section_confidence", 1.0)
             citation = CitationResult(
                 citation_id=rank,
                 text=chunk.text,
@@ -412,13 +467,17 @@ class SemanticRetriever:
                 source_line_id=chunk.source_line_id,
                 char_start=chunk.char_start,
                 char_end=chunk.char_end,
-                bbox=chunk.bbox
+                bbox=chunk.bbox,
+                section_source=chunk_src,
+                section_confidence=chunk_conf,
             )
 
             results.append({
                 "citation": citation.to_dict(),
                 "raw_text": chunk.text,
                 "section": chunk.section_label,
+                "section_source": chunk_src,
+                "section_confidence": chunk_conf,
                 "page": chunk.page_number,
                 "score": float(combined_scores[idx]),
                 "dense_score": float(cos_scores[idx]),

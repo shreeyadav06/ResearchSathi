@@ -824,6 +824,8 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         if payload.documentId == "doc-draft" and not state.PAPER_DATABASE.get(f"doc-draft-{sanitize_identifier(user_uid)}", state.PAPER_DATABASE.get("doc-draft", {})).get("sections"):
             target_doc_id = None
 
+        # Multilingual NLP Flow: detect language -> XLM-RoBERTa section classification ->
+        # math-preserving translation -> section-aware retrieval -> Gemini generation -> DeBERTa NLI verification
         paper = state.get_paper_or_default(payload.documentId, owner_id=user_uid)
         retrieved_chunks = state.retrieve_corpus_evidence(
             query=clean_query,
@@ -831,6 +833,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
             document_id=target_doc_id,
             exclude_draft=False,
             owner_id=user_uid,
+            section_filter=payload.sectionFilter,
         )
 
         if not retrieved_chunks and target_doc_id is not None:

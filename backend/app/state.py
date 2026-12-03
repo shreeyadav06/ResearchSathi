@@ -136,10 +136,11 @@ def retrieve_corpus_evidence(
     document_id: Optional[str] = None,
     exclude_draft: bool = False,
     owner_id: Optional[str] = None,
+    section_filter: Optional[str] = None,
 ) -> List[Dict[str, Any]]:
     """
-    Retrieves evidence chunks across PAPER_DATABASE using Hybrid Dense+BM25 when
-    retriever_service is loaded, or a deterministic CPU lexical/translated chunk ranker.
+    Retrieves evidence chunks across PAPER_DATABASE using section-aware Hybrid Dense+BM25
+    when retriever_service is loaded, or a deterministic CPU lexical/translated chunk ranker.
     """
     results: List[Dict[str, Any]] = []
     excl_id = "doc-draft" if exclude_draft else None
@@ -151,7 +152,8 @@ def retrieve_corpus_evidence(
                 top_k=top_k,
                 document_id=document_id,
                 exclude_document_id=excl_id,
-                alpha=0.65
+                alpha=0.65,
+                section_filter=section_filter,
             )
             results = [
                 r for r in raw_results
@@ -161,6 +163,9 @@ def retrieve_corpus_evidence(
             print(f"[Retriever] Hybrid retrieve fallback: {e}")
 
     # CPU fallback or supplement when retriever_service is None or returned fewer chunks
+    from app.retriever import infer_query_section_intent
+    norm_filter = section_filter.strip().upper() if section_filter else None
+    intent_section = infer_query_section_intent(query)
     q_tokens = set(tokenize_for_bm25(query))
     candidate_chunks: List[Dict[str, Any]] = []
 
@@ -178,6 +183,9 @@ def retrieve_corpus_evidence(
         if not secs and paper.get("abstract"):
             secs = [{
                 "label": "ABSTRACT",
+                "section_class": "ABSTRACT",
+                "section_source": "heading",
+                "section_confidence": 1.0,
                 "page": 1,
                 "content": paper.get("abstract", ""),
                 "translated_content": paper.get("translated_abstract", "")
@@ -185,7 +193,9 @@ def retrieve_corpus_evidence(
 
         doc_orientation = paper.get("orientation", "portrait")
         for sec in secs:
-            label = sec.get("label") or sec.get("title") or "1. INTRODUCTION"
+            label = sec.get("section_class") or sec.get("label") or sec.get("title") or "1. INTRODUCTION"
+            if norm_filter and norm_filter != "ALL" and norm_filter not in str(label).upper():
+                continue
             page = sec.get("page", 1)
             sec_orientation = sec.get("orientation") or doc_orientation
             raw_content = sec.get("translated_content") or sec.get("content") or ""
@@ -197,10 +207,14 @@ def retrieve_corpus_evidence(
             c_tokens = set(tokenize_for_bm25(combined_text))
             overlap = len(q_tokens.intersection(c_tokens))
             score = (overlap / max(1, len(q_tokens))) if q_tokens else 0.5
+            if intent_section and intent_section in str(label).upper():
+                score += 0.12
 
             candidate_chunks.append({
                 "raw_text": combined_text.strip(),
                 "section": label,
+                "section_source": sec.get("section_source", "heading"),
+                "section_confidence": sec.get("section_confidence", 1.0),
                 "page": page,
                 "score": round(float(score), 4),
                 "document_id": doc_id,
@@ -276,15 +290,29 @@ paper_exporter_service = AcademicPaperExporter()
 scraper_bot_service = AcademicScraperService()
 
 
+def _resolve_classifier_path() -> str:
+    """Prefers fine-tuned 6-class IMRaD checkpoint, then saved_classifier, else base xlm-roberta-base."""
+    backend_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+    candidates = [
+        os.path.join(backend_root, "eval", "checkpoints", "xlmr_imrad_6class"),
+        os.path.join(backend_root, "saved_classifier"),
+        "./saved_classifier",
+    ]
+    for path in candidates:
+        if os.path.isfile(os.path.join(path, "config.json")):
+            return path
+    return "xlm-roberta-base"
+
+
 def _init_ml_services_and_corpus() -> None:
     """Eagerly initializes local PyTorch NLP pipelines unless DISABLE_LOCAL_ML_MODELS=1 is set."""
     global classifier_service, retriever_service, verifier_service, intent_service
     if not _LOAD_LOCAL_ML:
         return
 
-    if has_cuda and classifier_service is None and SectionClassifier:
+    if classifier_service is None and SectionClassifier:
         try:
-            classifier_path = "./saved_classifier" if os.path.exists("./saved_classifier") else "xlm-roberta-base"
+            classifier_path = _resolve_classifier_path()
             classifier_service = SectionClassifier(model_path=classifier_path)
         except Exception as e:
             print(f"[Server Startup] SectionClassifier deferred: {e}")
@@ -348,7 +376,8 @@ if os.environ.get("ENABLE_AUTO_SEED") == "1":
         scan_and_ingest_local_papers(
             paper_database=PAPER_DATABASE,
             retriever_service=retriever_service,
-            translator=translator_service
+            translator=translator_service,
+            classifier=classifier_service,
         )
     except Exception as e:
         print(f"[Server Startup] Initial local papers scan deferred: {e}")
