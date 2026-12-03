@@ -48,6 +48,8 @@ env/
 
 # ML Checkpoints & Large Model Weights (>100MB)
 backend/saved_classifier/
+backend/eval/papers/
+backend/eval/checkpoints/
 *.safetensors
 *.bin
 *.pt

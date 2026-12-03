@@ -1,0 +1,77 @@
+{
+  "timestamp_utc": "2026-12-03T06:38:11.657853+00:00",
+  "status": "completed",
+  "gpu_name": "NVIDIA GeForce RTX 4050 Laptop GPU",
+  "gpu_total_vram_mb": 6140.5,
+  "torch_version": "2.6.0+cu124",
+  "transformers_version": "5.20.1",
+  "bitsandbytes_version": "0.50.2",
+  "model_id": "Qwen/Qwen2.5-1.5B-Instruct",
+  "sample_file": "backend/eval/sample.txt",
+  "sample_chars": 4174,
+  "sample_tokens": 1235,
+  "perplexity_window": {
+    "max_length": 256,
+    "stride": 128
+  },
+  "logit_prefix_tokens": 128,
+  "generation_config": {
+    "new_tokens": 100,
+    "warmup_runs": 1,
+    "timed_runs": 3,
+    "do_sample": false
+  },
+  "configs": {
+    "fp16": {
+      "status": "measured",
+      "vram_after_load_mb": 2944.4,
+      "peak_vram_mb": 3331.22,
+      "perplexity": 22.2942,
+      "rmse_vs_fp16": 0.0,
+      "mae_vs_fp16": 0.0,
+      "avg_gen_time_s": 6.857,
+      "run_times_s": [
+        6.932,
+        6.8278,
+        6.8112
+      ],
+      "latency_ms_per_token": 68.57,
+      "tokens_per_sec": 14.58,
+      "new_tokens": 100
+    },
+    "int8": {
+      "status": "measured",
+      "vram_after_load_mb": 1705.49,
+      "peak_vram_mb": 2084.32,
+      "perplexity": 22.3973,
+      "rmse_vs_fp16": 0.20624,
+      "mae_vs_fp16": 0.140853,
+      "avg_gen_time_s": 37.3938,
+      "run_times_s": [
+        36.2383,
+        37.1517,
+        38.7913
+      ],
+      "latency_ms_per_token": 373.94,
+      "tokens_per_sec": 2.67,
+      "new_tokens": 100
+    },
+    "nf4": {
+      "status": "measured",
+      "vram_after_load_mb": 1108.43,
+      "peak_vram_mb": 1487.12,
+      "perplexity": 23.9564,
+      "rmse_vs_fp16": 0.648632,
+      "mae_vs_fp16": 0.43542,
+      "avg_gen_time_s": 10.4099,
+      "run_times_s": [
+        10.3293,
+        10.202,
+        10.6982
+      ],
+      "latency_ms_per_token": 104.1,
+      "tokens_per_sec": 9.61,
+      "new_tokens": 100
+    }
+  }
+}

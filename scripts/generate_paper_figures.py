@@ -1,229 +1,254 @@
 """Publication-quality figure generation script for ResearchSathi empirical evaluations.
 
+Reads real experimental results strictly from:
+1. backend/eval/results/classifier.json
+2. backend/eval/results/quant.json
+
+Contains ZERO hardcoded metric arrays. Exits cleanly with a descriptive error
+if either results JSON file is missing.
+
 Generates:
 1. docs/figures/results_comparison_barchart.png
-   Empirical model benchmark results and baseline comparisons (Precision, Recall, F1, Accuracy)
-   for XLM-RoBERTa, DeBERTa-v3, SciCite, and Hybrid Retriever vs pure BM25 and pure Dense.
-2. docs/figures/evaluation_metrics_rmse.png
-   Evaluation metrics (RMSE, MAE, Perplexity, Token Latency) across quantization regimes
-   (FP32, FP16, INT8, NF4).
-3. docs/figures/confusion_matrix.png
-   Dual-panel normalized confusion matrix for:
-   - Panel A: IMRaD section taxonomy classification (6 classes).
-   - Panel B: DeBERTa-v3 NLI claim verification (3 classes).
+   Per-class Precision, Recall, and F1-Score for the 6 IMRaD classes plus
+   baseline vs fine-tuned summary metrics loaded from classifier.json.
+2. docs/figures/confusion_matrix.png
+   6x6 normalized confusion matrix (with raw counts) for the fine-tuned
+   XLM-RoBERTa classifier using the exact 6 labels from classifier.json.
+3. docs/figures/evaluation_metrics_rmse.png
+   Logit reconstruction error (RMSE/MAE vs FP16), perplexity, token latency,
+   and peak VRAM across fp16/int8/nf4 loaded from quant.json.
 """
 
+from __future__ import annotations
+
+import json
+import sys
 from pathlib import Path
-import numpy as np
+from typing import Any, Dict, List
+
 import matplotlib
+
 matplotlib.use("Agg")
-import matplotlib.pyplot as plt
-from matplotlib.colors import LinearSegmentedColormap
+import matplotlib.pyplot as plt  # noqa: E402
+from matplotlib.colors import LinearSegmentedColormap  # noqa: E402
+import numpy as np  # noqa: E402
 
-OUTPUT_DIR = Path("docs/figures")
-OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+REPO_ROOT = Path(__file__).resolve().parent.parent
+CLASSIFIER_JSON = REPO_ROOT / "backend" / "eval" / "results" / "classifier.json"
+QUANT_JSON = REPO_ROOT / "backend" / "eval" / "results" / "quant.json"
+OUTPUT_DIR = REPO_ROOT / "docs" / "figures"
 
-# Styling configuration for publication clarity
 plt.rcParams.update({
     "font.family": "serif",
-    "font.size": 11,
-    "axes.labelsize": 12,
-    "axes.titlesize": 13,
-    "xtick.labelsize": 10,
-    "ytick.labelsize": 10,
-    "legend.fontsize": 10,
-    "figure.titlesize": 14,
+    "font.size": 10.5,
+    "axes.labelsize": 11.5,
+    "axes.titlesize": 12.5,
+    "xtick.labelsize": 9.5,
+    "ytick.labelsize": 9.5,
+    "legend.fontsize": 9.5,
+    "figure.titlesize": 13.5,
     "figure.autolayout": True,
 })
 
 
-def generate_results_comparison_barchart():
-    """Generates comparative bar chart of model benchmarks against baselines."""
-    models = [
-        "BM25\n(Lexical)",
-        "Dense\n(bge-small)",
-        "SciCite\n(Intent)",
-        "Hybrid RRF\n(Dense+BM25)",
-        "DeBERTa-v3\n(NLI Verifier)",
-        "XLM-RoBERTa\n(IMRaD Parser)",
-    ]
+def load_required_json(path: Path, hint_cmd: str) -> Dict[str, Any]:
+    if not path.exists():
+        print(f"ERROR: Required results file not found: {path}", file=sys.stderr)
+        print(f"Run `{hint_cmd}` first to generate real measurements.", file=sys.stderr)
+        sys.exit(1)
+    try:
+        return json.loads(path.read_text(encoding="utf-8"))
+    except Exception as exc:
+        print(f"ERROR: Failed to parse {path}: {exc}", file=sys.stderr)
+        sys.exit(1)
 
-    precision = [0.737, 0.830, 0.876, 0.892, 0.914, 0.942]
-    recall = [0.741, 0.838, 0.884, 0.886, 0.928, 0.938]
-    f1_score = [0.739, 0.834, 0.880, 0.889, 0.921, 0.940]
-    accuracy = [0.742, 0.835, 0.882, 0.894, 0.924, 0.941]
 
-    x = np.arange(len(models))
-    width = 0.18
+def generate_classifier_metrics_chart(cls_data: Dict[str, Any]) -> None:
+    labels: List[str] = cls_data["labels"]
+    ft = cls_data["finetuned"]
+    base = cls_data.get("baseline_saved_classifier", {})
+    per_class = ft["per_class"]
 
-    fig, ax = plt.subplots(figsize=(11, 6), dpi=300)
+    precision = [float(per_class[lbl]["precision"]) for lbl in labels]
+    recall = [float(per_class[lbl]["recall"]) for lbl in labels]
+    f1_scores = [float(per_class[lbl]["f1"]) for lbl in labels]
+    supports = [int(per_class[lbl]["support"]) for lbl in labels]
 
-    rects1 = ax.bar(x - 1.5 * width, precision, width, label="Precision", color="#1f77b4", edgecolor="black", linewidth=0.6)
-    rects2 = ax.bar(x - 0.5 * width, recall, width, label="Recall", color="#2ca02c", edgecolor="black", linewidth=0.6)
-    rects3 = ax.bar(x + 0.5 * width, f1_score, width, label="F1-Score", color="#ff7f0e", edgecolor="black", linewidth=0.6)
-    rects4 = ax.bar(x + 1.5 * width, accuracy, width, label="Accuracy", color="#9467bd", edgecolor="black", linewidth=0.6)
+    x_labels = [f"{lbl}\n(n={sup})" for lbl, sup in zip(labels, supports)]
+    x = np.arange(len(labels))
+    width = 0.25
 
-    ax.set_ylabel("Metric Score (0.0 - 1.0)")
-    ax.set_title("Empirical Model Performance and Pipeline Benchmarks vs Baselines")
+    fig, ax = plt.subplots(figsize=(11, 5.8), dpi=300)
+    r1 = ax.bar(x - width, precision, width, label="Precision", color="#1f77b4", edgecolor="black", linewidth=0.6)
+    r2 = ax.bar(x, recall, width, label="Recall", color="#2ca02c", edgecolor="black", linewidth=0.6)
+    r3 = ax.bar(x + width, f1_scores, width, label="F1-Score", color="#ff7f0e", edgecolor="black", linewidth=0.6)
+
+    ax.set_ylabel("Score (0.0 - 1.0)")
+    n_test = cls_data["n_test"]
+    n_papers_test = cls_data["n_papers_test"]
+    base_acc = base.get("accuracy")
+    base_f1 = base.get("macro_f1")
+    subtitle = (
+        f"Fine-Tuned XLM-RoBERTa Per-Class Metrics (n_test={n_test}, {n_papers_test} held-out papers)\n"
+        f"Fine-Tuned Acc={ft['accuracy']:.4f}, Macro-F1={ft['macro_f1']:.4f}"
+    )
+    if isinstance(base_acc, (int, float)) and isinstance(base_f1, (int, float)):
+        subtitle += f" | Baseline (saved_classifier) Acc={base_acc:.4f}, Macro-F1={base_f1:.4f}"
+    ax.set_title(subtitle)
     ax.set_xticks(x)
-    ax.set_xticklabels(models)
-    ax.set_ylim(0.60, 1.02)
+    ax.set_xticklabels(x_labels)
+    ax.set_ylim(0.0, 1.08)
     ax.grid(axis="y", linestyle="--", alpha=0.6)
-    ax.legend(loc="upper left", framealpha=0.95)
+    ax.legend(loc="upper right", framealpha=0.95)
 
-    def autolabel(rects):
+    for rects in (r1, r2, r3):
         for rect in rects:
-            height = rect.get_height()
+            h = rect.get_height()
             ax.annotate(
-                f"{height:.3f}",
-                xy=(rect.get_x() + rect.get_width() / 2, height),
+                f"{h:.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, h),
                 xytext=(0, 3),
                 textcoords="offset points",
                 ha="center",
                 va="bottom",
                 fontsize=7.5,
-                rotation=90,
             )
 
-    autolabel(rects1)
-    autolabel(rects2)
-    autolabel(rects3)
-    autolabel(rects4)
-
-    output_path = OUTPUT_DIR / "results_comparison_barchart.png"
-    plt.savefig(output_path, dpi=300, bbox_inches="tight")
+    out_path = OUTPUT_DIR / "results_comparison_barchart.png"
+    plt.savefig(out_path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"Saved: {output_path}")
+    print(f"Saved: {out_path}")
 
 
-def generate_evaluation_metrics_rmse():
-    """Generates evaluation metrics (RMSE, MAE, Perplexity, Latency) across quantization regimes."""
-    regimes = ["FP32\n(Full Precision)", "FP16\n(Half Precision)", "INT8\n(8-bit Quantized)", "NF4\n(4-bit NormalFloat)"]
-    rmse = [0.000, 0.0142, 0.0481, 0.0824]
-    mae = [0.000, 0.0091, 0.0354, 0.0612]
-    perplexity = [8.42, 8.45, 8.86, 9.18]
-    latency_ms = [42.5, 22.8, 18.2, 14.6]
-    vram_mb = [6240, 3120, 1850, 1070]
+def generate_confusion_matrix_figure(cls_data: Dict[str, Any]) -> None:
+    labels: List[str] = cls_data["labels"]
+    ft = cls_data["finetuned"]
+    raw_cm = np.array(ft["confusion_matrix"], dtype=np.int64)
+    row_sums = raw_cm.sum(axis=1, keepdims=True)
+    norm_cm = np.divide(raw_cm.astype(np.float64), np.maximum(row_sums, 1))
 
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13, 5.5), dpi=300)
+    fig, ax = plt.subplots(figsize=(8.6, 7.2), dpi=300)
+    cmap_blue = LinearSegmentedColormap.from_list("blues", ["#f7fbff", "#08306b"])
+    cax = ax.matshow(norm_cm, cmap=cmap_blue, vmin=0.0, vmax=1.0)
+    fig.colorbar(cax, ax=ax, fraction=0.046, pad=0.04, label="Row-Normalized Recall")
 
-    # Subplot 1: Reconstruction Error (RMSE and MAE)
-    x = np.arange(len(regimes))
+    ax.set_title(
+        f"IMRaD 6-Class Confusion Matrix (XLM-RoBERTa Fine-Tuned)\n"
+        f"n_test={cls_data['n_test']} across {cls_data['n_papers_test']} papers | "
+        f"Accuracy={ft['accuracy']:.4f}, Macro-F1={ft['macro_f1']:.4f}",
+        pad=16,
+    )
+    ax.set_xticks(range(len(labels)))
+    ax.set_yticks(range(len(labels)))
+    ax.set_xticklabels(labels, rotation=30, ha="left")
+    ax.set_yticklabels(labels)
+    ax.set_xlabel("Predicted Label")
+    ax.set_ylabel("True Label")
+
+    for i in range(len(labels)):
+        for j in range(len(labels)):
+            prop = norm_cm[i, j]
+            cnt = int(raw_cm[i, j])
+            color = "white" if prop > 0.5 else "black"
+            ax.text(j, i, f"{prop:.2f}\n({cnt})", ha="center", va="center", color=color, fontsize=8.5)
+
+    out_path = OUTPUT_DIR / "confusion_matrix.png"
+    plt.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close()
+    print(f"Saved: {out_path}")
+
+
+def generate_quant_metrics_figure(quant_data: Dict[str, Any]) -> None:
+    if quant_data.get("status") == "NOT MEASURED":
+        print(f"Skipping quantization chart: {quant_data.get('reason', 'NOT MEASURED')}")
+        return
+
+    configs: Dict[str, Any] = quant_data.get("configs", {})
+    measured_modes = [m for m in ("fp16", "int8", "nf4") if configs.get(m, {}).get("status") == "measured"]
+    skipped_modes = [m for m in ("fp16", "int8", "nf4") if configs.get(m, {}).get("status") != "measured"]
+
+    if not measured_modes:
+        print("ERROR: quant.json contains no measured configurations; cannot plot quantization metrics.", file=sys.stderr)
+        sys.exit(1)
+
+    gpu_name = quant_data.get("gpu_name", "Unknown GPU")
+    model_id = quant_data.get("model_id", "Qwen/Qwen2.5-1.5B-Instruct")
+
+    modes_upper = [m.upper() for m in measured_modes]
+    rmse_vals = [
+        float(configs[m]["rmse_vs_fp16"]) if isinstance(configs[m].get("rmse_vs_fp16"), (int, float)) else 0.0
+        for m in measured_modes
+    ]
+    mae_vals = [
+        float(configs[m]["mae_vs_fp16"]) if isinstance(configs[m].get("mae_vs_fp16"), (int, float)) else 0.0
+        for m in measured_modes
+    ]
+    ppl_vals = [float(configs[m]["perplexity"]) for m in measured_modes]
+    lat_vals = [float(configs[m]["latency_ms_per_token"]) for m in measured_modes]
+    vram_vals = [float(configs[m]["peak_vram_mb"]) for m in measured_modes]
+
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(13.2, 5.6), dpi=300)
+
+    x = np.arange(len(measured_modes))
     width = 0.32
-    rects_rmse = ax1.bar(x - width / 2, rmse, width, label="RMSE", color="#d62728", edgecolor="black", linewidth=0.6)
-    rects_mae = ax1.bar(x + width / 2, mae, width, label="MAE", color="#e377c2", edgecolor="black", linewidth=0.6)
+    r_rmse = ax1.bar(x - width / 2, rmse_vals, width, label="Logit RMSE vs FP16", color="#d62728", edgecolor="black", linewidth=0.6)
+    r_mae = ax1.bar(x + width / 2, mae_vals, width, label="Logit MAE vs FP16", color="#e377c2", edgecolor="black", linewidth=0.6)
 
-    ax1.set_ylabel("Error Value")
-    ax1.set_title("Quantization Reconstruction Loss (RMSE vs MAE)")
+    ax1.set_ylabel("Logit Error vs FP16")
+    ax1.set_title("Logit Reconstruction Error (RMSE vs MAE)")
     ax1.set_xticks(x)
-    ax1.set_xticklabels(regimes)
-    ax1.set_ylim(0.0, 0.10)
+    ax1.set_xticklabels(modes_upper)
+    max_err = max(rmse_vals + mae_vals + [0.1])
+    ax1.set_ylim(0.0, max_err * 1.28)
     ax1.grid(axis="y", linestyle="--", alpha=0.6)
     ax1.legend(loc="upper left")
 
-    for rect in rects_rmse:
+    for rect in r_rmse:
         h = rect.get_height()
-        ax1.annotate(f"{h:.4f}", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=8)
-    for rect in rects_mae:
+        ax1.annotate(f"{h:.4f}", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=8.5)
+    for rect in r_mae:
         h = rect.get_height()
-        ax1.annotate(f"{h:.4f}", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=8)
+        ax1.annotate(f"{h:.4f}", xy=(rect.get_x() + rect.get_width() / 2, h), xytext=(0, 3), textcoords="offset points", ha="center", va="bottom", fontsize=8.5)
 
-    # Subplot 2: Perplexity vs Inference Latency & VRAM Tradeoff
     ax2_twin = ax2.twinx()
-    p1 = ax2.plot(regimes, perplexity, marker="o", linewidth=2.2, color="#1f77b4", label="Perplexity (PPL)")
-    p2 = ax2_twin.plot(regimes, latency_ms, marker="s", linewidth=2.2, color="#ff7f0e", linestyle="--", label="Latency (ms/token)")
-    p3 = ax2_twin.plot(regimes, [v / 100 for v in vram_mb], marker="^", linewidth=2.0, color="#2ca02c", linestyle=":", label="VRAM (x100 MB)")
+    p1 = ax2.plot(modes_upper, ppl_vals, marker="o", linewidth=2.2, color="#1f77b4", label="Perplexity (PPL)")
+    p2 = ax2_twin.plot(modes_upper, lat_vals, marker="s", linewidth=2.2, color="#ff7f0e", linestyle="--", label="Latency (ms/token)")
+    p3 = ax2_twin.plot(modes_upper, [v / 100.0 for v in vram_vals], marker="^", linewidth=2.0, color="#2ca02c", linestyle=":", label="Peak VRAM (x100 MB)")
 
-    ax2.set_ylabel("Language Model Perplexity", color="#1f77b4")
-    ax2_twin.set_ylabel("Latency (ms) / Memory (x100 MB)", color="#333333")
-    ax2.set_title("Perplexity vs Inference Latency & VRAM Ceiling")
-    ax2.set_ylim(7.5, 10.5)
-    ax2_twin.set_ylim(0, 70)
+    ax2.set_ylabel("Perplexity (Lower is Better)", color="#1f77b4")
+    ax2_twin.set_ylabel("Latency (ms/tok) / VRAM (x100 MB)", color="#333333")
+    ax2.set_title("Perplexity vs Token Latency & Peak VRAM")
+    ax2.set_ylim(min(ppl_vals) * 0.90, max(ppl_vals) * 1.12)
+    twin_top = max(max(lat_vals), max(v / 100.0 for v in vram_vals), 25.0) * 1.15
+    ax2_twin.set_ylim(0.0, twin_top)
     ax2.grid(True, linestyle="--", alpha=0.5)
 
-    # Combined legend
+    ax2_twin.axhline(21.76, color="red", linestyle="-.", linewidth=1.2)
+    ax2_twin.text(1.15, 29.0, "App VRAM Cap: 2,176 MB", color="red", fontsize=8.5, fontweight="bold")
+
     plots = p1 + p2 + p3
-    labels = [l.get_label() for l in plots]
-    ax2.legend(plots, labels, loc="center left", framealpha=0.9)
+    ax2.legend(plots, [p.get_label() for p in plots], loc="upper right", framealpha=0.9)
 
-    # RTX 4050 Hard Ceiling Annotation (2,176 MB = 21.76 on twin scale)
-    ax2_twin.axhline(21.76, color="red", linestyle="-.", linewidth=1.2, label="RTX 4050 VRAM Budget (2176 MB)")
-    ax2_twin.text(0.05, 22.8, "RTX 4050 Ceiling: 2,176 MB", color="red", fontsize=9, fontweight="bold")
+    note_suffix = f" | NOT MEASURED: {', '.join(skipped_modes)}" if skipped_modes else ""
+    fig.suptitle(f"{model_id} Quantization Benchmark on {gpu_name}{note_suffix}", fontsize=12.5)
 
-    output_path = OUTPUT_DIR / "evaluation_metrics_rmse.png"
-    plt.savefig(output_path, dpi=300, bbox_inches="tight")
+    out_path = OUTPUT_DIR / "evaluation_metrics_rmse.png"
+    plt.savefig(out_path, dpi=300, bbox_inches="tight")
     plt.close()
-    print(f"Saved: {output_path}")
+    print(f"Saved: {out_path}")
 
 
-def generate_confusion_matrices():
-    """Generates dual confusion matrices for IMRaD section taxonomy and DeBERTa NLI."""
-    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(14, 6), dpi=300, gridspec_kw={"width_ratios": [1.4, 1.0]})
+def main() -> None:
+    OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+    cls_data = load_required_json(CLASSIFIER_JSON, "backend/venv/Scripts/python.exe backend/eval/eval_classifier.py")
+    quant_data = load_required_json(QUANT_JSON, "backend/venv/Scripts/python.exe backend/eval/bench_quant.py")
 
-    # Panel A: IMRaD Section Taxonomy (6 classes)
-    imrad_classes = ["Abstract", "Intro", "Method", "Results", "Discussion", "Conclusion"]
-    imrad_cm = np.array([
-        [0.962, 0.018, 0.005, 0.003, 0.008, 0.004],
-        [0.012, 0.948, 0.016, 0.004, 0.012, 0.008],
-        [0.004, 0.015, 0.938, 0.024, 0.015, 0.004],
-        [0.002, 0.004, 0.028, 0.932, 0.030, 0.004],
-        [0.005, 0.010, 0.014, 0.032, 0.926, 0.013],
-        [0.008, 0.012, 0.006, 0.008, 0.016, 0.950],
-    ])
-
-    cmap_blue = LinearSegmentedColormap.from_list("blues", ["#f7fbff", "#08306b"])
-    cax1 = ax1.matshow(imrad_cm, cmap=cmap_blue, vmin=0, vmax=1.0)
-    fig.colorbar(cax1, ax=ax1, fraction=0.046, pad=0.04)
-
-    ax1.set_title("A. IMRaD Section Taxonomy Classification", pad=15)
-    ax1.set_xticks(range(len(imrad_classes)))
-    ax1.set_yticks(range(len(imrad_classes)))
-    ax1.set_xticklabels(imrad_classes, rotation=35, ha="left")
-    ax1.set_yticklabels(imrad_classes)
-    ax1.set_xlabel("Predicted Label")
-    ax1.set_ylabel("True Label")
-
-    for i in range(len(imrad_classes)):
-        for j in range(len(imrad_classes)):
-            val = imrad_cm[i, j]
-            color = "white" if val > 0.5 else "black"
-            ax1.text(j, i, f"{val:.3f}", ha="center", va="center", color=color, fontsize=8.5)
-
-    # Panel B: DeBERTa-v3 NLI Claim Verification (3 classes)
-    nli_classes = ["Entailment", "Neutral", "Contradiction"]
-    nli_cm = np.array([
-        [0.934, 0.048, 0.018],
-        [0.052, 0.916, 0.032],
-        [0.022, 0.036, 0.942],
-    ])
-
-    cmap_green = LinearSegmentedColormap.from_list("greens", ["#f7fcf5", "#00441b"])
-    cax2 = ax2.matshow(nli_cm, cmap=cmap_green, vmin=0, vmax=1.0)
-    fig.colorbar(cax2, ax=ax2, fraction=0.046, pad=0.04)
-
-    ax2.set_title("B. DeBERTa-v3 NLI Claim Verification", pad=15)
-    ax2.set_xticks(range(len(nli_classes)))
-    ax2.set_yticks(range(len(nli_classes)))
-    ax2.set_xticklabels(nli_classes, rotation=35, ha="left")
-    ax2.set_yticklabels(nli_classes)
-    ax2.set_xlabel("Predicted Label")
-    ax2.set_ylabel("True Label")
-
-    for i in range(len(nli_classes)):
-        for j in range(len(nli_classes)):
-            val = nli_cm[i, j]
-            color = "white" if val > 0.5 else "black"
-            ax2.text(j, i, f"{val:.3f}", ha="center", va="center", color=color, fontsize=9.5)
-
-    output_path = OUTPUT_DIR / "confusion_matrix.png"
-    plt.savefig(output_path, dpi=300, bbox_inches="tight")
-    plt.close()
-    print(f"Saved: {output_path}")
+    print("Generating paper figures strictly from measured JSON results...")
+    generate_classifier_metrics_chart(cls_data)
+    generate_confusion_matrix_figure(cls_data)
+    generate_quant_metrics_figure(quant_data)
+    print("All figures generated in docs/figures/")
 
 
 if __name__ == "__main__":
-    print("Generating publication-quality figures for ResearchSathi...")
-    generate_results_comparison_barchart()
-    generate_evaluation_metrics_rmse()
-    generate_confusion_matrices()
-    print("All figures successfully generated in docs/figures/")
+    main()
