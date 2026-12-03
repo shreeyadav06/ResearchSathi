@@ -69,7 +69,7 @@ ResearchSathi implements defensive controls aligned with OWASP Top 10:2025 stand
 
 ## 4. Generative AI and LLM Threat Model (OWASP GenAI Top 10:2026)
 
-ResearchSathi operates local LLMs (Qwen2.5-1.5B-Instruct) and embedding models (XLM-RoBERTa, MiniLM-L12-v2, DeBERTa-v3). Specific controls mitigate GenAI threat vectors:
+ResearchSathi runs primary generation and translation through the Google Gemini REST API (`gemini-flash-lite-latest`), with local `Qwen2.5-1.5B-Instruct` disabled in the active server build and reserved for offline/quantization benchmarking. Optional local PyTorch models include `MiniLM-L12-v2` (dense retrieval), `cross-encoder/nli-deberta-v3-base` (loaded only when CUDA is available or `ENABLE_HEAVY_MODELS=1`, otherwise using lexical/negation heuristic fallback), and `xlm-roberta-base` (loaded on CUDA/`ENABLE_HEAVY_MODELS=1` exclusively for `POST /api/classify`). Specific controls mitigate GenAI threat vectors:
 
 ### 4.1 Prompt Injection and Jailbreaks (LLM01)
 - Prompt Sanitization & Boundary Isolation: All dynamic context and user queries are wrapped within strict XML-style boundary markers `<untrusted_context>` and `<untrusted_query>`. System instructions explicitly direct the LLM:
@@ -97,5 +97,5 @@ ResearchSathi operates local LLMs (Qwen2.5-1.5B-Instruct) and embedding models (
 
 ### 4.5 Untrusted Document Ingestion (LLM04)
 - Magic Byte Verification: Uploaded documents must begin with `%PDF-` and have a minimum byte length before parser execution.
-- Text Stream Sanitization: Raw PDF byte streams, font dictionaries, and embedded metadata are sanitized via Unicode `NFKC` normalization and regex stripping of binary streams (`%PDF-`, `<<...>>`, `endobj`) and ASCII control characters.
+- Text Stream Sanitization: Raw PDF byte streams, font dictionaries, and embedded metadata are sanitized via Unicode `NFC` normalization (preserving mathematical superscripts and subscripts while expanding ligatures separately) and regex stripping of binary streams (`%PDF-`, `<<...>>`, `endobj`) and ASCII control characters.
 - Image Sanitization: Figures extracted or embedded into reports are decoded through Pillow (`PIL.Image.open`) and re-encoded into clean PNG byte streams to neutralize embedded malicious payloads.

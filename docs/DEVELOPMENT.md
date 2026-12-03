@@ -110,7 +110,7 @@ The backend test suite in `backend/tests/` covers PDF layout sanitization, table
 
 | Test File | Scope & Assertions |
 | :--- | :--- |
-| `backend/tests/test_pdf_parser.py` | Verifies `clean_scholarly_text()` NFKC normalization, `%PDF` stream stripping, hyphenated line-break repair, `extract_tables_from_layout()`, and `extract_metadata_and_text()` section extraction. |
+| `backend/tests/test_pdf_parser.py` | Verifies `clean_scholarly_text()` NFC normalization, `%PDF` stream stripping, hyphenated line-break repair, `extract_tables_from_layout()`, and `extract_metadata_and_text()` section extraction. |
 | `backend/tests/test_upload_endpoint.py` | Tests `POST /api/documents/upload` via FastAPI `TestClient`, validating PDF validation (`400` on non-PDF/empty bytes) and indexed section structures. |
 | `backend/tests/test_pipeline_e2e.py` | End-to-end integration tests for session lifecycle (`/api/chat/sessions`), grounded Q&A (`/api/chat/query`), draft synchronization (`/api/draft/sync`), NLI claim verification (`/api/verify/claim`), and `.docx`/`.tex`/`.md` exports (`/api/export/paper`). |
 
