@@ -19,6 +19,8 @@ import csv
 import gc
 import json
 import os
+import random
+import shutil
 from collections import Counter
 from datetime import datetime, timezone
 from pathlib import Path
@@ -55,12 +57,11 @@ RESULTS_DIR = EVAL_DIR / "results"
 CLASSIFIER_JSON = RESULTS_DIR / "classifier.json"
 REPORT_TXT = RESULTS_DIR / "classification_report.txt"
 
-MAX_LENGTH = 192
-EPOCHS = 5
+MAX_LENGTH = 256
+EPOCHS = 6
 BATCH_SIZE = 8
-GRAD_ACCUM = 2
-LEARNING_RATE = 2e-5
-WARMUP_STEPS = 15
+GRAD_ACCUM = 1
+LEARNING_RATE = 3e-5
 WEIGHT_DECAY = 0.01
 EVAL_BATCH_SIZE = 32
 SEED = 42
@@ -77,9 +78,19 @@ class WeightedTrainer(Trainer):
         labels = inputs.get("labels")
         outputs = model(**inputs)
         logits = outputs.get("logits")
-        loss_fct = torch.nn.CrossEntropyLoss(weight=self.class_weights.to(logits.device))
-        loss = loss_fct(logits.view(-1, model.config.num_labels), labels.view(-1))
+        loss_fct = torch.nn.CrossEntropyLoss(
+            weight=self.class_weights.to(device=logits.device, dtype=torch.float32),
+        )
+        loss = loss_fct(logits.float().view(-1, model.config.num_labels), labels.view(-1))
         return (loss, outputs) if return_outputs else loss
+
+
+def compute_metrics(eval_pred: Any) -> Dict[str, float]:
+    logits, labels = eval_pred
+    preds = np.argmax(logits, axis=-1)
+    acc = float(accuracy_score(labels, preds))
+    macro_f1 = float(f1_score(labels, preds, labels=list(range(len(LABELS))), average="macro", zero_division=0))
+    return {"accuracy": acc, "macro_f1": macro_f1}
 
 
 def load_split(path: Path) -> Tuple[List[str], List[str], List[str]]:
@@ -107,7 +118,7 @@ def evaluate_checkpoint(
     tokenizer = AutoTokenizer.from_pretrained(str(model_dir))
     load_kwargs: Dict[str, Any] = {}
     if device == "cuda":
-        load_kwargs["dtype"] = torch.float16
+        load_kwargs["dtype"] = torch.bfloat16 if torch.cuda.is_bf16_supported() else torch.float16
     model = AutoModelForSequenceClassification.from_pretrained(str(model_dir), **load_kwargs).to(device)
     model.eval()
 
@@ -162,14 +173,67 @@ def evaluate_checkpoint(
     }
 
 
+def split_internal_val_by_paper(
+    sentences: List[str],
+    labels: List[str],
+    paper_ids: List[str],
+    seed: int = SEED,
+) -> Tuple[List[str], List[str], List[str], List[str]]:
+    """Splits train.csv papers (~85% train / ~15% val) without touching test.csv."""
+    unique_papers = sorted(set(paper_ids))
+    if len(unique_papers) < 4:
+        return sentences, labels, sentences, labels
+    rng = random.Random(seed + 1)
+    val_n = max(2, round(len(unique_papers) * 0.15))
+
+    paper_classes = {}
+    for lbl, pid in zip(labels, paper_ids):
+        paper_classes.setdefault(pid, set()).add(lbl)
+
+    val_set = set()
+    for _ in range(200):
+        shuffled = list(unique_papers)
+        rng.shuffle(shuffled)
+        cand = set(shuffled[:val_n])
+        tr_cand = set(shuffled[val_n:])
+        tr_lbls = set().union(*(paper_classes[p] for p in tr_cand))
+        va_lbls = set().union(*(paper_classes[p] for p in cand))
+        if all(lbl in tr_lbls for lbl in LABELS) and all(lbl in va_lbls for lbl in LABELS):
+            val_set = cand
+            break
+    if not val_set:
+        shuffled = list(unique_papers)
+        rng.shuffle(shuffled)
+        val_set = set(shuffled[:val_n])
+
+    tr_s, tr_l, va_s, va_l = [], [], [], []
+    for s, l, p in zip(sentences, labels, paper_ids):
+        if p in val_set:
+            va_s.append(s)
+            va_l.append(l)
+        else:
+            tr_s.append(s)
+            tr_l.append(l)
+    return tr_s, tr_l, va_s, va_l
+
+
 def finetune_xlmr(
     train_sentences: List[str],
     train_labels: List[str],
+    train_paper_ids: List[str],
     output_dir: Path,
     device: str,
-) -> str:
+) -> Dict[str, Any]:
+    use_bf16 = bool(device == "cuda" and torch.cuda.is_bf16_supported())
+    use_fp16 = bool(device == "cuda" and not use_bf16)
     optimizer_name = "adamw_bnb_8bit" if device == "cuda" else "adamw_torch"
-    print(f"\n[ClassifierEval] Fine-tuning {MODEL_NAME} on {len(train_sentences)} sentences ({device}, optim={optimizer_name})...")
+
+    tr_s, tr_l, va_s, va_l = split_internal_val_by_paper(train_sentences, train_labels, train_paper_ids)
+    print(
+        f"\n[ClassifierEval] Fine-tuning {MODEL_NAME} ({device}, optim={optimizer_name}, "
+        f"bf16={use_bf16}, fp16={use_fp16}, tr={len(tr_s)}, val={len(va_s)})..."
+    )
+
     tokenizer = AutoTokenizer.from_pretrained(MODEL_NAME)
     model = AutoModelForSequenceClassification.from_pretrained(
         MODEL_NAME,
@@ -178,18 +242,11 @@ def finetune_xlmr(
         label2id=LABEL2ID,
     ).to(device)
 
-    counts = Counter(train_labels)
-    total = len(train_labels)
+    counts = Counter(tr_l)
+    total = len(tr_l)
     raw_weights = [((total / (len(LABELS) * max(1, counts[lbl]))) ** 0.5) for lbl in LABELS]
     mean_w = sum(raw_weights) / len(raw_weights)
     norm_weights = torch.tensor([w / mean_w for w in raw_weights], dtype=torch.float32)
-
-    ds = Dataset.from_dict(
-        {
-            "text": train_sentences,
-            "label": [LABEL2ID[lbl] for lbl in train_labels],
-        }
-    )
 
     def preprocess(examples: Dict[str, Any]) -> Dict[str, Any]:
         return tokenizer(
@@ -199,38 +256,73 @@ def finetune_xlmr(
             max_length=MAX_LENGTH,
         )
 
-    tokenized = ds.map(preprocess, batched=True)
+    tr_ds = Dataset.from_dict({"text": tr_s, "label": [LABEL2ID[lbl] for lbl in tr_l]}).map(preprocess, batched=True)
+    va_ds = Dataset.from_dict({"text": va_s, "label": [LABEL2ID[lbl] for lbl in va_l]}).map(preprocess, batched=True)
+
+    total_steps = max(1, (len(tr_s) // (BATCH_SIZE * GRAD_ACCUM)) * EPOCHS)
+    warmup_steps = max(10, int(total_steps * 0.1))
+
+    if output_dir.exists():
+        for ckpt_dir in output_dir.glob("checkpoint-*"):
+            shutil.rmtree(ckpt_dir, ignore_errors=True)
 
     args = TrainingArguments(
         output_dir=str(output_dir),
         num_train_epochs=EPOCHS,
         per_device_train_batch_size=BATCH_SIZE,
+        per_device_eval_batch_size=EVAL_BATCH_SIZE,
         gradient_accumulation_steps=GRAD_ACCUM,
         learning_rate=LEARNING_RATE,
-        warmup_steps=WARMUP_STEPS,
+        lr_scheduler_type="cosine",
+        warmup_steps=warmup_steps,
         weight_decay=WEIGHT_DECAY,
+        max_grad_norm=1.0,
         optim=optimizer_name,
-        fp16=(device == "cuda"),
+        bf16=use_bf16,
+        fp16=use_fp16,
         gradient_checkpointing=True,
-        logging_steps=20,
-        save_strategy="no",
+        save_only_model=True,
+        logging_steps=40,
+        eval_strategy="epoch",
+        save_strategy="epoch",
+        load_best_model_at_end=True,
+        metric_for_best_model="macro_f1",
+        greater_is_better=True,
+        save_total_limit=1,
         report_to="none",
         seed=SEED,
     )
 
-    trainer = WeightedTrainer(class_weights=norm_weights, model=model, args=args, train_dataset=tokenized)
+    trainer = WeightedTrainer(
+        class_weights=norm_weights,
+        model=model,
+        args=args,
+        train_dataset=tr_ds,
+        eval_dataset=va_ds,
+        compute_metrics=compute_metrics,
+    )
     trainer.train()
 
     output_dir.mkdir(parents=True, exist_ok=True)
     model.save_pretrained(str(output_dir))
     tokenizer.save_pretrained(str(output_dir))
-    print(f"[ClassifierEval] Saved fine-tuned checkpoint to {output_dir}")
+    for ckpt_dir in output_dir.glob("checkpoint-*"):
+        shutil.rmtree(ckpt_dir, ignore_errors=True)
+    print(f"[ClassifierEval] Saved best fine-tuned checkpoint to {output_dir}")
 
     del trainer, model
     gc.collect()
     if torch.cuda.is_available():
         torch.cuda.empty_cache()
-    return optimizer_name
+
+    return {
+        "optimizer": optimizer_name,
+        "bf16": use_bf16,
+        "fp16": use_fp16,
+        "warmup_steps": warmup_steps,
+        "n_internal_train": len(tr_s),
+        "n_internal_val": len(va_s),
+    }
 
 
 def main() -> None:
@@ -257,7 +349,7 @@ def main() -> None:
     else:
         baseline_res = {"status": "NOT MEASURED", "reason": f"Missing {BASELINE_CHECKPOINT_DIR}"}
 
-    optimizer_name = finetune_xlmr(train_sents, train_lbls, NEW_CHECKPOINT_DIR, device)
+    train_meta = finetune_xlmr(train_sents, train_lbls, train_pids, NEW_CHECKPOINT_DIR, device)
 
     print(f"\n[ClassifierEval] Evaluating newly fine-tuned checkpoint: {NEW_CHECKPOINT_DIR}")
     finetuned_res = evaluate_checkpoint(NEW_CHECKPOINT_DIR, test_sents, test_lbls, device)
@@ -281,12 +373,17 @@ def main() -> None:
             "per_device_train_batch_size": BATCH_SIZE,
             "gradient_accumulation_steps": GRAD_ACCUM,
             "learning_rate": LEARNING_RATE,
-            "warmup_steps": WARMUP_STEPS,
+            "lr_scheduler_type": "cosine",
+            "warmup_steps": train_meta["warmup_steps"],
             "weight_decay": WEIGHT_DECAY,
-            "optimizer": optimizer_name,
+            "optimizer": train_meta["optimizer"],
             "class_weighted_loss": True,
+            "label_smoothing": 0.0,
             "max_length": MAX_LENGTH,
-            "fp16": (device == "cuda"),
+            "bf16": train_meta["bf16"],
+            "fp16": train_meta["fp16"],
+            "n_internal_train": train_meta["n_internal_train"],
+            "n_internal_val": train_meta["n_internal_val"],
             "seed": SEED,
             "checkpoint_dir": str(NEW_CHECKPOINT_DIR.relative_to(BACKEND_DIR.parent)).replace("\\", "/"),
         },

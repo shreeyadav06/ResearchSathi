@@ -358,23 +358,23 @@ Implemented via `SectionClassifier` in `backend/app/classifier.py` and loaded fr
 
 ### 5.1 IMRaD Section Classifier Evaluation (`backend/eval/results/classifier.json`)
 
-Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` across **25 open-access arXiv `cs.CL` papers** parsed through `backend/app/pdf_parser.py` and split by paper (`seed=42`, zero paper overlap): `n_train = 1,193` sentences (`19` papers) and `n_test = 471` sentences (`6` papers) across the 6 canonical classes.
+Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` across **94 open-access arXiv `cs.CL` papers** (90 LaTeXML HTML + 4 plain-mode PDF fallbacks via `backend/eval/build_dataset.py`) split strictly by paper (`seed=42`, zero paper overlap): `n_train = 4,004` paragraph chunks (`70` papers) and `n_test = 1,351` paragraph chunks (`24` held-out papers) across the 6 canonical classes.
 
 ![Empirical Per-Class Performance and Baseline Comparison](figures/results_comparison_barchart.png)
 
 | Evaluation Run | Accuracy | Macro-F1 | Weighted-F1 | Scope & Configuration |
 | :--- | :---: | :---: | :---: | :--- |
-| **Baseline (`backend/saved_classifier/`)** | `0.2378` (23.8%) | `0.0643` | `0.0917` | Existing checkpoint from `classifier.py` toy dataset (`30` examples); predicts `METHODOLOGY` for 469/471 test sentences. |
-| **Fine-Tuned `xlm-roberta-base` (`backend/eval/checkpoints/xlmr_imrad_6class/`)** | **`0.2994`** (29.9%) | **`0.2700`** | **`0.2803`** | 5 epochs, `batch=8`, `grad_accum=2`, `adamw_bnb_8bit`, inverse-sqrt class weights, `lr=2e-5`, `warmup_steps=15`, `max_length=192`, FP16 CUDA on RTX 4050. |
+| **Baseline (`backend/saved_classifier/`)** | `0.2642` (26.4%) | `0.0697` | `0.1105` | Existing checkpoint from `classifier.py` toy dataset (`30` examples); predicts `METHODOLOGY` for 1,350/1,351 test chunks. |
+| **Fine-Tuned `xlm-roberta-base` (`backend/eval/checkpoints/xlmr_imrad_6class/`)** | **`0.5914`** (59.1%) | **`0.5264`** | **`0.5922`** | 6 epochs, `batch=8`, `grad_accum=1`, `adamw_bnb_8bit`, inverse-sqrt class weights (`label_smoothing=0.0`), `lr=3e-5`, `warmup_steps=259`, `max_length=256`, `bf16` CUDA on RTX 4050 (`3,468` internal train / `536` val). |
 
-| Class (`n_test = 471`) | Support | Precision | Recall | F1-Score |
+| Class (`n_test = 1,351`) | Support | Precision | Recall | F1-Score |
 | :--- | :---: | :---: | :---: | :---: |
-| **`ABSTRACT`** | 49 | 0.1440 | 0.3673 | 0.2069 |
-| **`INTRODUCTION`** | 104 | 0.3352 | 0.5769 | 0.4240 |
-| **`METHODOLOGY`** | 112 | 0.5000 | 0.2500 | 0.3333 |
-| **`RESULTS`** | 91 | 0.3514 | 0.2857 | 0.3152 |
-| **`DISCUSSION`** | 102 | 0.2632 | 0.0490 | 0.0826 |
-| **`LIMITATIONS`** | 13 | 0.2222 | 0.3077 | 0.2581 |
+| **`ABSTRACT`** | 82 | 0.4578 | 0.4634 | 0.4606 |
+| **`INTRODUCTION`** | 408 | 0.6577 | 0.6593 | 0.6585 |
+| **`METHODOLOGY`** | 357 | 0.6045 | 0.6078 | 0.6061 |
+| **`RESULTS`** | 345 | 0.6356 | 0.6319 | 0.6337 |
+| **`DISCUSSION`** | 102 | 0.2768 | 0.3039 | 0.2897 |
+| **`LIMITATIONS`** | 57 | 0.5778 | 0.4561 | 0.5098 |
 
 ![IMRaD Section Taxonomy Confusion Matrix](figures/confusion_matrix.png)
 

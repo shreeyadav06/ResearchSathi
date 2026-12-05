@@ -13,9 +13,9 @@ All reported numbers and figures in `docs/figures/`, `docs/ARCHITECTURE.md`, and
 From the repository root:
 
 ```powershell
-# 1. Fetch open-access cs.CL arXiv PDFs into backend/eval/papers/, parse with
-#    backend/app/pdf_parser.py, build backend/eval/data.csv, split ~75/25 by
-#    paper into train.csv and test.csv, and extract backend/eval/sample.txt:
+# 1. Cache open-access cs.CL arXiv papers (LaTeXML HTML when available, plain-mode PDF
+#    fallback otherwise) into backend/eval/papers/, build backend/eval/data.csv, split
+#    ~75/25 by paper into train.csv and test.csv, and create sample.txt if missing:
 .\backend\venv\Scripts\python.exe -u backend\eval\build_dataset.py
 
 # 2. Evaluate baseline backend/saved_classifier/ on test.csv, fine-tune
@@ -33,5 +33,5 @@ From the repository root:
 
 ## Tracked vs. Ignored Artifacts
 
-- **Gitignored (never committed):** `backend/eval/papers/` (downloaded PDFs), `backend/eval/checkpoints/` (fine-tuned model weights), `backend/saved_classifier/` (existing demo checkpoint).
+- **Gitignored (never committed):** `backend/eval/papers/` (cached PDFs and HTML sidecars), `backend/eval/checkpoints/` (fine-tuned model weights), `backend/saved_classifier/` (existing demo checkpoint).
 - **Tracked outputs:** `backend/eval/data.csv`, `backend/eval/train.csv`, `backend/eval/test.csv`, `backend/eval/sample.txt`, `backend/eval/results/classifier.json`, `backend/eval/results/classification_report.txt`, `backend/eval/results/quant.json`.

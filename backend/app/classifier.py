@@ -123,7 +123,13 @@ def map_reliable_heading(raw_label: str) -> Optional[str]:
     if raw_clean.upper() in LABEL2ID:
         return raw_clean.upper()
 
-    norm = re.sub(r"^(?:section\s+)?(?:\d+(?:\.\d+)*|[ivxlcdm]+)\.?[\s:.-]*", "", raw_clean.lower(), flags=re.IGNORECASE)
+    norm = re.sub(r"\s+", " ", raw_clean.lower()).strip()
+    norm = re.sub(
+        r"^(?:section\s+)?(?:\d+(?:\.\d+)*(?:\.\s*|\s+|:\s*|-\s*)|[ivxlcdm]+(?:\.\s*|\s+|:\s*))\s*",
+        "",
+        norm,
+        flags=re.IGNORECASE,
+    )
     norm = re.sub(r"[:\s]+$", "", norm).strip()
     if not norm or any(kw in norm for kw in STOP_HEADING_KEYWORDS):
         return None
@@ -171,7 +177,7 @@ class SectionClassifier:
         self,
         texts: List[str],
         batch_size: int = 16,
-        max_length: int = 128,
+        max_length: int = 256,
     ) -> List[Dict[str, Any]]:
         """
         Batched language-agnostic classification over EN/FR/DE/ZH/ES passages.
@@ -217,14 +223,14 @@ class SectionClassifier:
         """
         Classifies an input paragraph into one of the 6 academic sections.
         """
-        preds = self.predict_batch([text], batch_size=1, max_length=128)
+        preds = self.predict_batch([text], batch_size=1, max_length=256)
         return preds[0]
 
 
 def classify_paper_sections(
     sections: List[Dict[str, Any]],
     classifier: Optional[SectionClassifier] = None,
-    max_length: int = 128,
+    max_length: int = 256,
 ) -> Tuple[List[Dict[str, Any]], Dict[str, Any]]:
     """
     Combines reliable PDF heading detection with batched XLM-RoBERTa inference.

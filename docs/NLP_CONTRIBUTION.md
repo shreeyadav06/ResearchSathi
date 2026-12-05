@@ -26,9 +26,9 @@ ResearchSathi executes a deterministic 7-stage multilingual pipeline combining l
 *Stack:* Next.js 15, React 19, TypeScript 5.7, CodeMirror 6, Zustand, Cytoscape.js, `pdfjs-dist` (`6.5.438`), FastAPI, SQLite 3 WAL, Tectonic LaTeX.
 
 ## 4. What Is Measured vs. Planned
-- **Measured — 6-Class IMRaD Section Classifier (`backend/eval/results/classifier.json`):** Evaluated across 25 arXiv `cs.CL` papers split by paper (`n_train = 1,193` / 19 papers, `n_test = 471` / 6 papers) on `NVIDIA GeForce RTX 4050 Laptop GPU`:
-  - **30-sentence demo checkpoint (`backend/saved_classifier/`):** Accuracy `0.2378`, Macro-F1 `0.0643`.
-  - **Weighted `adamw_bnb_8bit` fine-tune (`5` epochs, `lr=2e-5`, `max_len=192`):** Accuracy `0.2994`, Macro-F1 `0.2700`, Weighted-F1 `0.2803` (per-class F1: `ABSTRACT=0.2069`, `INTRODUCTION=0.4240`, `METHODOLOGY=0.3333`, `RESULTS=0.3152`, `DISCUSSION=0.0826`, `LIMITATIONS=0.2581`).
+- **Measured — 6-Class IMRaD Section Classifier (`backend/eval/results/classifier.json`):** Evaluated across 94 arXiv `cs.CL` papers split strictly by paper (`n_train = 4,004` paragraph chunks / 70 papers, `n_test = 1,351` paragraph chunks / 24 held-out papers) on `NVIDIA GeForce RTX 4050 Laptop GPU`:
+  - **30-sentence demo checkpoint (`backend/saved_classifier/`):** Accuracy `0.2642`, Macro-F1 `0.0697`, Weighted-F1 `0.1105`.
+  - **Weighted `adamw_bnb_8bit` fine-tune (`6` epochs, `lr=3e-5`, `max_len=256`, `bf16`):** Accuracy `0.5914`, Macro-F1 `0.5264`, Weighted-F1 `0.5922` (per-class F1: `ABSTRACT=0.4606`, `INTRODUCTION=0.6585`, `METHODOLOGY=0.6061`, `RESULTS=0.6337`, `DISCUSSION=0.2897`, `LIMITATIONS=0.5098`).
 - **Measured — Quantization Tradeoffs (`backend/eval/results/quant.json`):** `Qwen/Qwen2.5-1.5B-Instruct` on `backend/eval/sample.txt` (`4,174` chars / `1,235` tokens, RTX 4050):
   - `FP16`: `3,331.22 MB` peak VRAM, `22.2942` PPL, `68.57 ms/tok` (`14.58 tok/s`).
   - `INT8`: `2,084.32 MB` peak VRAM, `22.3973` PPL, `373.94 ms/tok` (`2.67 tok/s`), logit RMSE `0.206240`.
@@ -36,6 +36,6 @@ ResearchSathi executes a deterministic 7-stage multilingual pipeline combining l
 - **Planned / Not Yet Measured:** Dataset-scale benchmarks for `DeBERTa-v3` NLI (`SNLI`/`SciFact`), `MiniLM-L12-v2` + `BM25Okapi` MRR/Recall@k, multi-language labeled IMRaD test set (`FR`/`DE`/`ZH`/`ES` held-out papers), and Gemini translation chrF/BLEU — **not yet measured**.
 
 ## 5. Limitations
-1. **Small Fine-Tuning & Held-Out Corpus:** Training on `1,193` noisy auto-extracted sentences from 19 English arXiv papers and testing on 6 held-out papers yields modest single-sentence F1 (`0.2700` macro-F1), because isolated sentences without surrounding paragraph context blur `DISCUSSION`, `INTRODUCTION`, and `RESULTS`.
+1. **Uncontextualized Chunk Ambiguity:** Even on `4,004` clean paragraph chunks from 70 training papers, classifying an isolated 2–3 sentence chunk without document position or neighboring section headers achieves `0.5914` held-out accuracy (`0.5264` macro-F1), with remaining confusion between summary prose in `DISCUSSION` (`0.2897` F1) and `ABSTRACT`/`INTRODUCTION`.
 2. **Cloud Dependency for Generation:** Generative Q&A, Copilot LaTeX edits, PRISMA reports, and LLM translation depend on external Google Gemini (`gemini-flash-lite-latest`), while local `Qwen2.5-1.5B` remains disabled in the live server to preserve latency and VRAM headroom.
 3. **Rule + Encoder Coupling:** Reliable PDF headings still supersede `XLM-RoBERTa` (`source="heading"`); `XLM-RoBERTa` fills unheaded/continuation blocks and arbitrary `/api/classify` text.
