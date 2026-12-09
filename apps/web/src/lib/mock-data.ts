@@ -277,16 +277,6 @@ export const MOCK_REFERENCES_MAP: Record<string, string[]> = {
   "W3088710214": ["W2100837269", "W2145321689"], // DDPM references ResNet, Adam
 };
 
-export const SEARCH_SUGGESTION_PILLS = [
-  "Attention Is All You Need",
-  "Graph Convolutional Networks",
-  "Deep Residual Learning",
-  "AlphaFold",
-  "Vision Transformers",
-  "Diffusion Models",
-  "CRISPR-Cas9",
-];
-
 export function getPaperById(id: string): MockPaper | undefined {
   return MOCK_PAPERS.find((p) => p.id === id);
 }

@@ -22,8 +22,6 @@
 
 import { Paper } from "@/types";
 
-import { MOCK_PAPERS } from "./mock-data";
-
 import { syncAuthHeadersAsync } from "./auth";
 
 const BACKEND_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "";

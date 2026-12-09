@@ -3,7 +3,6 @@
 import { useEffect, useMemo, useRef, useState, useCallback } from "react";
 import cytoscape, { Core } from "cytoscape";
 import cola from "cytoscape-cola";
-import coseBilkent from "cytoscape-cose-bilkent";
 import {
   ZoomIn,
   ZoomOut,
@@ -21,7 +20,6 @@ import { GraphData } from "@/types";
 if (typeof window !== "undefined") {
   try {
     cytoscape.use(cola);
-    cytoscape.use(coseBilkent);
   } catch (e) {
     // Ignore duplicate extension registration
   }
