@@ -33,7 +33,7 @@ import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import { SlashCommandMenu, useSlashCommandInput } from "@/components/common/SlashCommandMenu";
 import { DRAWER_SLASH_COMMANDS, resolveSlashSubmission } from "@/utils/slashCommands";
 import { syncAuthHeadersAsync, logoutUser, getStoredUser } from "@/lib/auth";
-import { searchAcademicLiterature, uploadDocumentPDF } from "@/lib/apiAdapter";
+import { searchAcademicLiterature } from "@/lib/apiAdapter";
 import { projectApi } from "@/services/projectApi";
 import { ReferenceSummary } from "@/types/project";
 import { MockPaper } from "@/lib/mock-data";
@@ -78,6 +78,13 @@ interface ChatbotDrawerProps {
   widthPx?: number;
 }
 
+const WELCOME_MESSAGE: ChatMessage = {
+  id: "welcome",
+  sender: "ai",
+  text: "Hello! I am your **ResearchSathi Copilot**. Type `/` to pick `/Summarize`, `/Scrape Papers`, `/Write Paper`, or `/Upload Reference PDF`, then add your prompt after it.",
+  timestamp: "Just now",
+};
+
 export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
   isOpen,
   onClose,
@@ -87,17 +94,11 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
 }) => {
   const router = useRouter();
   const { addToReadingList, openReadingList, readingListPapers, currentWorkspaceId, toggleReadingList, reorderReadingList } = useWorkspace();
-  const [messages, setMessages] = useState<ChatMessage[]>([
-    {
-      id: "welcome",
-      sender: "ai",
-      text: "Hello! I am your **ResearchSathi Copilot**. Type `/` to pick `/Summarize`, `/Scrape Papers`, `/Write Paper`, or `/Upload Reference PDF`, then add your prompt after it.",
-      timestamp: "Just now",
-    },
-  ]);
+  const [messages, setMessages] = useState<ChatMessage[]>([WELCOME_MESSAGE]);
   const [input, setInput] = useState("");
   const [isLoading, setIsLoading] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const copiedTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
   const [showScrapePanel, setShowScrapePanel] = useState(false);
   const [scrapeQuery, setScrapeQuery] = useState("");
   const [scrapeSource, setScrapeSource] = useState("all");
@@ -165,22 +166,29 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       sessionId === "default-session" && activeUser?.id
         ? `default-${activeUser.id.replace(/[^a-zA-Z0-9_-]/g, "")}`
         : sessionId;
-    if (!effectiveSid) return;
-    let active = true;
+    if (!effectiveSid) {
+      setMessages([WELCOME_MESSAGE]);
+      return;
+    }
+    const controller = new AbortController();
     syncAuthHeadersAsync()
       .then((headers) =>
         fetch(`/api/chat/sessions/${encodeURIComponent(effectiveSid)}`, {
           headers,
+          signal: controller.signal,
           credentials: "include",
         })
       )
       .then((res) => (res.ok ? res.json() : null))
       .then((json) => {
-        if (!active || !json?.data?.messages || !Array.isArray(json.data.messages) || json.data.messages.length === 0) {
+        if (controller.signal.aborted) return;
+        const rawMessages = json?.data?.messages;
+        if (!Array.isArray(rawMessages) || rawMessages.length === 0) {
+          setMessages([WELCOME_MESSAGE]);
           return;
         }
         setMessages(
-          json.data.messages.map((m: any) => ({
+          rawMessages.map((m: any) => ({
             id: String(m.id),
             sender: m.sender === "user" ? "user" : "ai",
             text: String(m.text || ""),
@@ -191,14 +199,25 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       })
       .catch(() => {});
     return () => {
-      active = false;
+      controller.abort();
     };
   }, [sessionId]);
 
-  const handleCopy = (id: string, text: string) => {
-    navigator.clipboard.writeText(text);
-    setCopiedId(id);
-    setTimeout(() => setCopiedId(null), 1500);
+  useEffect(() => {
+    return () => {
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+    };
+  }, []);
+
+  const handleCopy = async (id: string, text: string) => {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopiedId(id);
+      if (copiedTimerRef.current) clearTimeout(copiedTimerRef.current);
+      copiedTimerRef.current = setTimeout(() => setCopiedId(null), 1500);
+    } catch {
+      // Ignore clipboard permission errors
+    }
   };
 
   const toReadingListPaper = (raw: any, idx: number = 0): MockPaper => ({
@@ -337,31 +356,13 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
     if (files.length === 0) return;
     setIsUploadingPdf(true);
     try {
-      const uploadedNames: string[] = [];
-      for (const file of files) {
-        const res = await uploadDocumentPDF(file);
-        uploadedNames.push(file.name);
-        addToReadingList({
-          id: res.documentId || `pdf-${Date.now()}`,
-          title: file.name.replace(/\.pdf$/i, ""),
-          authors: [{ name: "Uploaded Reference PDF" }],
-          year: new Date().getFullYear(),
-          venue: "Uploaded PDF",
-          doi: "",
-          citationCount: 0,
-          referenceCount: 0,
-          similarCount: 0,
-          abstract: `User-uploaded reference PDF (${file.name}).`,
-          keywords: [],
-          isOpenAccess: true,
-        });
-      }
       const projRes = await projectApi.uploadReferences(activeProjectId, files, "auto");
       const freshRefs = await projectApi.getReferences(activeProjectId).catch(() => projRes.references);
       if (Array.isArray(freshRefs)) {
         setProjectRefs(freshRefs);
         setSelectedRefIds((prev) => Array.from(new Set([...prev, ...projRes.references.map((r) => r.id)])));
       }
+      const uploadedNames = (projRes.references?.length ? projRes.references.map((r) => r.title || r.filename) : files.map((f) => f.name));
       setMessages((prev) => [
         ...prev,
         {
@@ -910,7 +911,9 @@ export const ChatbotDrawer: React.FC<ChatbotDrawerProps> = ({
       {showRefPicker && (
         <div className="px-3 py-2 border-t border-gray-200 bg-stone-50 max-h-36 overflow-y-auto space-y-1 shrink-0">
           <div className="text-[11px] font-medium text-gray-600">
-            Project & Uploaded References ({selectedRefIds.length}/{projectRefs.length + readingListPapers.length})
+            Project & Uploaded References (
+            {selectedRefIds.filter((id) => projectRefs.some((r) => r.id === id)).length + readingListPapers.length}/
+            {projectRefs.length + readingListPapers.length})
           </div>
           {projectRefs.length === 0 && readingListPapers.length === 0 ? (
             <div className="text-[11px] text-gray-500">Upload PDFs or save scraped papers to ground drafting.</div>

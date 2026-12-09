@@ -25,6 +25,15 @@ if (typeof window !== "undefined") {
   }
 }
 
+function hashUnit(seed: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < seed.length; i++) {
+    h ^= seed.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return (h >>> 0) / 4294967295;
+}
+
 interface CytoscapeGraphProps {
   data: GraphData;
   selectedPaperId?: string;
@@ -51,7 +60,7 @@ export function CytoscapeGraph({
   const dataRef = useRef(data);
   dataRef.current = data;
   const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
-  const [panMode, setPanMode] = useState(false);
+  const [panMode, setPanMode] = useState(true);
   const [hoveredNode, setHoveredNode] = useState<any>(null);
 
   const graphKey = useMemo(() => {
@@ -62,6 +71,7 @@ export function CytoscapeGraph({
 
   // Initialize and update Cytoscape instance only when graph topology or layoutMode changes
   useEffect(() => {
+    setHoveredNode(null);
     if (!containerRef.current) return;
 
     const currentData = dataRef.current;
@@ -312,7 +322,10 @@ export function CytoscapeGraph({
           const maxLog = Math.log10(maxCite + 1);
           const posY = -((logCites / maxLog) * 450 - 225);
 
-          return { x: posX + (Math.random() - 0.5) * 40, y: posY + (Math.random() - 0.5) * 40 };
+          const nid = String(node.id() || "");
+          const jitterX = (hashUnit(`${nid}:x`) - 0.5) * 40;
+          const jitterY = (hashUnit(`${nid}:y`) - 0.5) * 40;
+          return { x: posX + jitterX, y: posY + jitterY };
         },
       } as any).run();
     } else {
@@ -341,33 +354,72 @@ export function CytoscapeGraph({
     }
   };
 
-  const handleZoomIn = () => {
-    if (cyRef.current) {
-      cyRef.current.zoom(cyRef.current.zoom() * 1.25);
-    }
-  };
+  const handleZoomIn = useCallback(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.zoom({
+      level: cy.zoom() * 1.25,
+      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+    });
+  }, []);
 
-  const handleZoomOut = () => {
-    if (cyRef.current) {
-      cyRef.current.zoom(cyRef.current.zoom() * 0.8);
-    }
-  };
+  const handleZoomOut = useCallback(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    cy.zoom({
+      level: cy.zoom() * 0.8,
+      renderedPosition: { x: cy.width() / 2, y: cy.height() / 2 },
+    });
+  }, []);
 
-  const handleRecenter = () => {
+  const handleRecenter = useCallback(() => {
     if (cyRef.current) {
       cyRef.current.fit(undefined, 40);
       cyRef.current.center();
     }
-  };
+  }, []);
 
-  const togglePanMode = () => {
-    if (cyRef.current) {
-      const next = !panMode;
-      setPanMode(next);
-      cyRef.current.panningEnabled(next);
-      cyRef.current.boxSelectionEnabled(!next);
-    }
-  };
+  const togglePanMode = useCallback(() => {
+    setPanMode((prev) => {
+      const next = !prev;
+      if (cyRef.current) {
+        cyRef.current.panningEnabled(next);
+        cyRef.current.boxSelectionEnabled(!next);
+      }
+      return next;
+    });
+  }, []);
+
+  useEffect(() => {
+    const onKeyDown = (e: KeyboardEvent) => {
+      const target = e.target as HTMLElement | null;
+      if (
+        target &&
+        (target.tagName === "INPUT" ||
+          target.tagName === "TEXTAREA" ||
+          target.tagName === "SELECT" ||
+          target.isContentEditable)
+      ) {
+        return;
+      }
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.code === "Space") {
+        e.preventDefault();
+        togglePanMode();
+      } else if (e.key === "f" || e.key === "F") {
+        e.preventDefault();
+        handleRecenter();
+      } else if (e.key === "+" || e.key === "=") {
+        e.preventDefault();
+        handleZoomIn();
+      } else if (e.key === "-" || e.key === "_") {
+        e.preventDefault();
+        handleZoomOut();
+      }
+    };
+    window.addEventListener("keydown", onKeyDown);
+    return () => window.removeEventListener("keydown", onKeyDown);
+  }, [togglePanMode, handleRecenter, handleZoomIn, handleZoomOut]);
 
   return (
     <div className={`relative w-full h-full bg-transparent overflow-hidden select-none ${className}`}>

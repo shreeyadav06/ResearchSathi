@@ -1,13 +1,13 @@
 "use client";
 
-import React, { useEffect, useMemo, useState } from "react";
+import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   PipelineStatusResponse,
   ReferenceBlock,
   ReferenceDetail,
 } from "@/types/project";
 import { projectApi } from "@/services/projectApi";
-import { Cpu, Languages, Layers, Sparkles, X } from "lucide-react";
+import { Cpu, Languages, Layers, RefreshCw, Sparkles, X } from "lucide-react";
 
 const IMRAD_CLASSES = [
   "ABSTRACT",
@@ -53,22 +53,37 @@ export const NlpPipelinePanel: React.FC<NlpPipelinePanelProps> = ({
   const [showTranslatedMap, setShowTranslatedMap] = useState<Record<string, boolean>>({});
   const [pipelineStatus, setPipelineStatus] = useState<PipelineStatusResponse | null>(null);
   const [statusLoading, setStatusLoading] = useState<boolean>(false);
+  const mountedRef = useRef<boolean>(true);
 
   useEffect(() => {
-    let cancelled = false;
-    const loadStatus = async () => {
-      setStatusLoading(true);
+    mountedRef.current = true;
+    return () => {
+      mountedRef.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
+    setSectionFilter("ALL");
+    setShowTranslatedMap({});
+  }, [detail?.id]);
+
+  const loadPipelineStatus = useCallback(async () => {
+    setStatusLoading(true);
+    try {
       const st = await projectApi.getPipelineStatus();
-      if (!cancelled) {
+      if (mountedRef.current) {
         setPipelineStatus(st);
+      }
+    } finally {
+      if (mountedRef.current) {
         setStatusLoading(false);
       }
-    };
-    void loadStatus();
-    return () => {
-      cancelled = true;
-    };
-  }, [detail?.id]);
+    }
+  }, []);
+
+  useEffect(() => {
+    void loadPipelineStatus();
+  }, [loadPipelineStatus]);
 
   // Prefer text/list/heading/table/caption blocks; fallback to sections if blocks are absent
   const normalizedChunks = useMemo(() => {
@@ -517,16 +532,43 @@ export const NlpPipelinePanel: React.FC<NlpPipelinePanelProps> = ({
               gap: "10px",
             }}
           >
-            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center" }}>
+            <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: "8px", flexWrap: "wrap" }}>
               <div style={{ display: "flex", alignItems: "center", gap: "6px", fontSize: "12px", fontWeight: 900, textTransform: "uppercase" }}>
                 <Cpu size={14} color="#C4452D" />
-                <span>Backend Model Runtime Status (`/api/pipeline/status`)</span>
-              </div>
-              {pipelineStatus?.vram && (
-                <span style={{ fontSize: "10.5px", fontWeight: 800, background: "#EEE4D1", border: "1.5px solid #141413", borderRadius: "4px", padding: "2px 6px" }}>
-                  VRAM: {pipelineStatus.vram.allocated_mb} / {pipelineStatus.vram.ceiling_mb} MB
+                <span>
+                  Backend Model Runtime Status (<code>/api/pipeline/status</code>)
                 </span>
-              )}
+              </div>
+              <div style={{ display: "flex", alignItems: "center", gap: "6px" }}>
+                {pipelineStatus?.vram && (
+                  <span style={{ fontSize: "10.5px", fontWeight: 800, background: "#EEE4D1", border: "1.5px solid #141413", borderRadius: "4px", padding: "2px 6px" }}>
+                    VRAM: {pipelineStatus.vram.allocated_mb} / {pipelineStatus.vram.ceiling_mb} MB
+                  </span>
+                )}
+                <button
+                  type="button"
+                  onClick={() => void loadPipelineStatus()}
+                  disabled={statusLoading}
+                  aria-label="Refresh backend pipeline status"
+                  title="Refresh backend status"
+                  style={{
+                    display: "inline-flex",
+                    alignItems: "center",
+                    gap: "4px",
+                    fontSize: "10.5px",
+                    fontWeight: 800,
+                    background: "#EEE4D1",
+                    color: "#141413",
+                    border: "1.5px solid #141413",
+                    borderRadius: "4px",
+                    padding: "2px 7px",
+                    cursor: statusLoading ? "not-allowed" : "pointer",
+                  }}
+                >
+                  <RefreshCw size={11} className={statusLoading ? "animate-spin" : ""} />
+                  <span>{statusLoading ? "Refreshing" : "Refresh"}</span>
+                </button>
+              </div>
             </div>
 
             {statusLoading && !pipelineStatus ? (
@@ -560,7 +602,7 @@ export const NlpPipelinePanel: React.FC<NlpPipelinePanelProps> = ({
               </div>
             ) : (
               <div style={{ fontSize: "12px", fontWeight: 700 }}>
-                Could not reach `/api/pipeline/status` (backend offline).
+                Could not reach <code>/api/pipeline/status</code> (backend offline).
               </div>
             )}
 
@@ -568,7 +610,7 @@ export const NlpPipelinePanel: React.FC<NlpPipelinePanelProps> = ({
               <div style={{ fontSize: "11px", fontWeight: 700, background: "#FFF3B0", border: "1.5px solid #141413", borderRadius: "4px", padding: "7px 9px", display: "flex", alignItems: "center", gap: "6px" }}>
                 <Sparkles size={13} />
                 <span>
-                  Measured Benchmark (`classifier.json`, n_test={pipelineStatus.classifier_eval.n_test}):{" "}
+                  Measured Benchmark (<code>classifier.json</code>, n_test={pipelineStatus.classifier_eval.n_test}):{" "}
                   Accuracy <strong>{((pipelineStatus.classifier_eval.finetuned.accuracy || 0) * 100).toFixed(1)}%</strong>,{" "}
                   Macro-F1 <strong>{(pipelineStatus.classifier_eval.finetuned.macro_f1 || 0).toFixed(4)}</strong>{" "}
                   on {pipelineStatus.classifier_eval.gpu_name}

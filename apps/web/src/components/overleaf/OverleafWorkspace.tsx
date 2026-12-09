@@ -16,6 +16,7 @@ import { SettingsModal } from "@/components/panels/SettingsModal";
 import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { projectApi } from "@/services/projectApi";
+import type { ReferenceDetail } from "@/types/project";
 import {
   getStoredUser,
   getGuestUsageStatus,
@@ -77,13 +78,24 @@ export const OverleafWorkspace: React.FC = () => {
     text: string;
   }
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
+  const toastTimersRef = useRef<Set<ReturnType<typeof setTimeout>>>(new Set());
+
+  useEffect(() => {
+    const timers = toastTimersRef.current;
+    return () => {
+      timers.forEach((timer) => clearTimeout(timer));
+      timers.clear();
+    };
+  }, []);
 
   const addToast = useCallback((type: "info" | "success" | "error" | "warning", text: string) => {
     const id = `t-${Date.now()}-${Math.random().toString(36).substring(2, 5)}`;
-    setToasts((prev) => [...prev, { id, type, text }]);
-    setTimeout(() => {
+    setToasts((prev) => [...prev.slice(-3), { id, type, text }]);
+    const timer = setTimeout(() => {
+      toastTimersRef.current.delete(timer);
       setToasts((prev) => prev.filter((t) => t.id !== id));
     }, 4000);
+    toastTimersRef.current.add(timer);
   }, []);
 
   const router = useRouter();
@@ -230,8 +242,10 @@ export const OverleafWorkspace: React.FC = () => {
   const [copilotWidthHydrated, setCopilotWidthHydrated] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
   const [showNlpModal, setShowNlpModal] = useState<boolean>(false);
-  const [nlpModalDetail, setNlpModalDetail] = useState<any>(null);
+  const [nlpModalDetail, setNlpModalDetail] = useState<ReferenceDetail | null>(null);
   const [nlpModalLoading, setNlpModalLoading] = useState<boolean>(false);
+  const nlpLoadSeqRef = useRef<number>(0);
+  const modalTriggerRef = useRef<HTMLElement | null>(null);
   const [viewMode, setViewMode] = useState<"split" | "editor-only" | "preview-only">("split");
   const [splitRatio, setSplitRatio] = useState<number>(50); // 50% left, 50% right
 
@@ -316,24 +330,6 @@ export const OverleafWorkspace: React.FC = () => {
     }
   }, [pdfUrl, projectId, addToast]);
 
-  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter)
-  useEffect(() => {
-    const handleKeyDown = (e: KeyboardEvent) => {
-      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
-      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
-        e.preventDefault();
-        saveManuscript().then(() => handleRecompile());
-        addToast("info", "Saving & compiling manuscript...");
-      } else if (isCmdOrCtrl && e.key === "Enter") {
-        e.preventDefault();
-        void handleRecompile();
-        addToast("info", "Compiling manuscript preview...");
-      }
-    };
-    window.addEventListener("keydown", handleKeyDown);
-    return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [saveManuscript, handleRecompile, addToast]);
-
   const splitContainerRef = useRef<HTMLDivElement>(null);
   const [isDragging, setIsDragging] = useState<boolean>(false);
   const [isGeneratingReport, setIsGeneratingReport] = useState<boolean>(false);
@@ -347,6 +343,70 @@ export const OverleafWorkspace: React.FC = () => {
     referenceCount: number;
     mode: string;
   } | null>(null);
+
+  const restoreModalFocus = useCallback(() => {
+    const trigger = modalTriggerRef.current;
+    modalTriggerRef.current = null;
+    if (trigger && typeof trigger.focus === "function") {
+      requestAnimationFrame(() => trigger.focus());
+    }
+  }, []);
+
+  const closeSynthesisModal = useCallback(() => {
+    setSynthesisModal(null);
+    restoreModalFocus();
+  }, [restoreModalFocus]);
+
+  const closeNlpModal = useCallback(() => {
+    nlpLoadSeqRef.current += 1;
+    setShowNlpModal(false);
+    setNlpModalLoading(false);
+    restoreModalFocus();
+  }, [restoreModalFocus]);
+
+  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter, Escape for modals)
+  useEffect(() => {
+    const handleKeyDown = (e: KeyboardEvent) => {
+      if (e.key === "Escape") {
+        if (synthesisModal) {
+          e.preventDefault();
+          closeSynthesisModal();
+          return;
+        }
+        if (showNlpModal) {
+          e.preventDefault();
+          closeNlpModal();
+          return;
+        }
+      }
+      const target = e.target as HTMLElement | null;
+      const inEditor = Boolean(target?.closest?.(".cm-editor"));
+      const isFormInput =
+        !inEditor &&
+        Boolean(
+          target &&
+            (target.tagName === "INPUT" ||
+              target.tagName === "TEXTAREA" ||
+              target.tagName === "SELECT" ||
+              target.isContentEditable)
+        );
+      if (isFormInput || synthesisModal || showNlpModal || showSettingsModal) {
+        return;
+      }
+      const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
+        e.preventDefault();
+        saveManuscript().then(() => handleRecompile());
+        addToast("info", "Saving & compiling manuscript...");
+      } else if (isCmdOrCtrl && e.key === "Enter") {
+        e.preventDefault();
+        void handleRecompile();
+        addToast("info", "Compiling manuscript preview...");
+      }
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [saveManuscript, handleRecompile, addToast, synthesisModal, showNlpModal, showSettingsModal, closeSynthesisModal, closeNlpModal]);
   const [currentSelection, setCurrentSelection] = useState<{ from: number; to: number; text: string }>({
     from: 0,
     to: 0,
@@ -596,16 +656,25 @@ export const OverleafWorkspace: React.FC = () => {
 
           <button
             type="button"
-            onClick={() => {
+            onClick={(e) => {
+              modalTriggerRef.current = e.currentTarget;
+              const reqSeq = ++nlpLoadSeqRef.current;
               setShowNlpModal(true);
               if (selectedReferenceId) {
                 setNlpModalLoading(true);
                 projectApi
                   .getReferenceDetail(projectId, selectedReferenceId)
-                  .then((d) => setNlpModalDetail(d))
-                  .catch(() => setNlpModalDetail(null))
-                  .finally(() => setNlpModalLoading(false));
+                  .then((d) => {
+                    if (nlpLoadSeqRef.current === reqSeq) setNlpModalDetail(d);
+                  })
+                  .catch(() => {
+                    if (nlpLoadSeqRef.current === reqSeq) setNlpModalDetail(null);
+                  })
+                  .finally(() => {
+                    if (nlpLoadSeqRef.current === reqSeq) setNlpModalLoading(false);
+                  });
               } else {
+                setNlpModalLoading(false);
                 setNlpModalDetail(null);
               }
             }}
@@ -759,7 +828,7 @@ export const OverleafWorkspace: React.FC = () => {
 
       {/* Floating Status Toast Notifications */}
       {toasts.length > 0 && (
-        <div className="ol-toast-container">
+        <div className="ol-toast-container" role="status" aria-live="polite" aria-atomic="false">
           {toasts.map((t) => (
             <div key={t.id} className={`ol-toast ${t.type}`}>
               {t.type === "success" && <Check size={14} color="#34d399" />}
@@ -779,6 +848,9 @@ export const OverleafWorkspace: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-labelledby="synthesis-modal-title"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeSynthesisModal();
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -817,7 +889,7 @@ export const OverleafWorkspace: React.FC = () => {
               <button
                 type="button"
                 aria-label="Close Literature Review Modal"
-                onClick={() => setSynthesisModal(null)}
+                onClick={closeSynthesisModal}
                 style={{ background: "transparent", border: "none", color: "#475569", cursor: "pointer", padding: "4px" }}
               >
                 <X size={18} />
@@ -837,9 +909,13 @@ export const OverleafWorkspace: React.FC = () => {
             <div style={{ display: "flex", flexWrap: "wrap", gap: "8px", justifyContent: "flex-end", padding: "12px 18px", borderTop: "1px solid #e2e8f0", background: "#f8fafc" }}>
               <button
                 type="button"
-                onClick={() => {
-                  navigator.clipboard.writeText(synthesisModal.review);
-                  addToast("success", "Copied Literature Review Markdown");
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(synthesisModal.review);
+                    addToast("success", "Copied Literature Review Markdown");
+                  } catch {
+                    addToast("error", "Clipboard write denied by browser");
+                  }
                 }}
                 style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
               >
@@ -849,9 +925,13 @@ export const OverleafWorkspace: React.FC = () => {
               {synthesisModal.latexSection && (
                 <button
                   type="button"
-                  onClick={() => {
-                    navigator.clipboard.writeText(synthesisModal.latexSection);
-                    addToast("success", "Copied Literature Review LaTeX section");
+                  onClick={async () => {
+                    try {
+                      await navigator.clipboard.writeText(synthesisModal.latexSection);
+                      addToast("success", "Copied Literature Review LaTeX section");
+                    } catch {
+                      addToast("error", "Clipboard write denied by browser");
+                    }
                   }}
                   style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 12px", borderRadius: "8px", border: "1px solid #cbd5e1", background: "#ffffff", color: "#0f172a", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
                 >
@@ -873,7 +953,7 @@ export const OverleafWorkspace: React.FC = () => {
                     });
                     applyPendingPatch();
                     setActiveFile("main.tex");
-                    setSynthesisModal(null);
+                    closeSynthesisModal();
                     addToast("success", "Inserted Literature Review section into main.tex");
                   }}
                   style={{ display: "inline-flex", alignItems: "center", gap: "6px", padding: "7px 14px", borderRadius: "8px", border: "none", background: "#0f766e", color: "#ffffff", fontSize: "12px", fontWeight: 600, cursor: "pointer" }}
@@ -893,6 +973,9 @@ export const OverleafWorkspace: React.FC = () => {
           role="dialog"
           aria-modal="true"
           aria-label="Multilingual NLP Pipeline"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeNlpModal();
+          }}
           style={{
             position: "fixed",
             inset: 0,
@@ -919,7 +1002,7 @@ export const OverleafWorkspace: React.FC = () => {
               detail={nlpModalDetail}
               mode="pipeline"
               loadingDetail={nlpModalLoading}
-              onClose={() => setShowNlpModal(false)}
+              onClose={closeNlpModal}
             />
           </div>
         </div>
