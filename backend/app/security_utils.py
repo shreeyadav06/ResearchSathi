@@ -6,6 +6,8 @@ Defenses for SSRF, Path Traversal, Bounded Payloads, and GenAI Prompt Protection
 import os
 import re
 import socket
+import threading
+import uuid
 import ipaddress
 from urllib.parse import urlparse
 from pathlib import Path
@@ -129,10 +131,10 @@ def is_ssrf_safe_url(url: str, allow_custom_external: bool = True) -> bool:
 
 
 def atomic_write_bytes(path: str, data: bytes) -> None:
-    """Atomically writes binary data to path via a sibling temporary file."""
+    """Atomically writes binary data to path via a unique per-thread sibling temporary file."""
     p = Path(path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
-    temp_path = p.with_name(f".tmp_{os.getpid()}_{p.name}")
+    temp_path = p.with_name(f".tmp_{os.getpid()}_{threading.get_ident()}_{uuid.uuid4().hex[:8]}_{p.name}")
     try:
         with open(temp_path, "wb") as f:
             f.write(data)
