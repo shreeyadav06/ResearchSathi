@@ -30,6 +30,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 import httpx
 from fastapi import Header, Cookie, HTTPException, Depends, status
+from fastapi.concurrency import run_in_threadpool
 from dotenv import load_dotenv
 
 logger = logging.getLogger("researchsathi.auth")
@@ -403,7 +404,7 @@ async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict[
         }
 
     token = authorization.replace("Bearer ", "").strip()
-    return verify_firebase_token(token)
+    return await run_in_threadpool(verify_firebase_token, token)
 
 
 async def require_authenticated_user(
@@ -432,7 +433,7 @@ async def require_workspace_user(
     raw = (authorization or "").strip()
     if raw and raw not in ("Bearer", "Bearer null", "Bearer undefined"):
         token = raw[7:].strip() if raw.startswith("Bearer ") else raw
-        return verify_firebase_token(token)
+        return await run_in_threadpool(verify_firebase_token, token)
     if rs_guest_token and rs_guest_token.startswith("rsg."):
         return verify_guest_token(rs_guest_token)
     raise HTTPException(

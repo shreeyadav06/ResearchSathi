@@ -10,6 +10,7 @@ import logging
 import sqlite3
 from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
+from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.database import save_paper_record
@@ -93,6 +94,60 @@ def sync_papers(user: Dict[str, Any] = Depends(require_workspace_user)):
     }
 
 
+def _process_uploaded_pdf_sync(contents: bytes, filename: str, technique: str, uid: str) -> Dict[str, Any]:
+    parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
+    parsed = enrich_multilingual_paper(
+        parsed,
+        translator=state.translator_service,
+        classifier=state.classifier_service,
+    )
+
+    doc_id = f"doc-upload-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
+    save_dir = ensure_local_papers_dir()
+    safe_fname = re.sub(r'[^a-zA-Z0-9_\.-]', '_', filename)
+    save_path = os.path.join(save_dir, f"{doc_id}_{safe_fname}")
+    try:
+        with open(save_path, "wb") as pf:
+            pf.write(contents)
+    except Exception as se:
+        logging.getLogger("researchsathi.documents").warning("[Upload] Persist file warning: %s", se)
+
+    paper_data = {
+        "id": doc_id,
+        "owner_id": uid,
+        "title": parsed["title"],
+        "author": parsed["authors"],
+        "affiliation": "",
+        "year": 2026,
+        "languages": parsed.get("languages", ["EN"])[:1],
+        "totalPages": parsed["totalPages"],
+        "currentPage": 1,
+        "doi": parsed["doi"],
+        "abstract": parsed["abstract"],
+        "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
+        "sections": parsed["sections"],
+        "nlp_summary": parsed.get("nlp_summary"),
+        "pageImages": parsed.get("pageImages", {}),
+        "orientation": parsed.get("orientation", "portrait"),
+        "aspectRatio": parsed.get("aspectRatio", 0.77),
+        "dimensions": parsed.get("dimensions", {"width": 612, "height": 792}),
+    }
+
+    state.PAPER_DATABASE[doc_id] = paper_data
+    try:
+        save_paper_record(paper_data)
+    except (sqlite3.Error, OSError) as db_exc:
+        logging.getLogger("researchsathi.documents").warning("[Upload] SQLite save warning for %s: %s", doc_id, db_exc)
+
+    if state.retriever_service is not None:
+        try:
+            state.retriever_service.index_paper(doc_id, parsed["sections"], paper_metadata=paper_data)
+        except (RuntimeError, ValueError, KeyError) as e:
+            logging.getLogger("researchsathi.documents").warning(f"[Upload] Vector indexing skipped: {e}")
+
+    return paper_data
+
+
 @router.post("/api/documents/upload")
 async def upload_document(
     file: UploadFile = File(...),
@@ -112,56 +167,13 @@ async def upload_document(
         if len(contents) < 50 or not contents.startswith(b"%PDF-"):
             raise HTTPException(status_code=400, detail="Uploaded file must be a valid PDF starting with %PDF-.")
 
-        parsed = extract_metadata_and_text(contents, filename=filename, technique=technique)
-        parsed = enrich_multilingual_paper(
-            parsed,
-            translator=state.translator_service,
-            classifier=state.classifier_service,
+        paper_data = await run_in_threadpool(
+            _process_uploaded_pdf_sync,
+            contents,
+            filename,
+            technique,
+            str(user.get("uid") or ""),
         )
-
-        doc_id = f"doc-upload-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
-        save_dir = ensure_local_papers_dir()
-        safe_fname = re.sub(r'[^a-zA-Z0-9_\.-]', '_', filename)
-        save_path = os.path.join(save_dir, f"{doc_id}_{safe_fname}")
-        try:
-            with open(save_path, "wb") as pf:
-                pf.write(contents)
-        except Exception as se:
-            print(f"[Upload] Persist file warning: {se}")
-
-        paper_data = {
-            "id": doc_id,
-            "owner_id": str(user.get("uid") or ""),
-            "title": parsed["title"],
-            "author": parsed["authors"],
-            "affiliation": "",
-            "year": 2026,
-            "languages": parsed.get("languages", ["EN"])[:1],
-            "totalPages": parsed["totalPages"],
-            "currentPage": 1,
-            "doi": parsed["doi"],
-            "abstract": parsed["abstract"],
-            "translated_abstract": parsed.get("translated_abstract", parsed["abstract"]),
-            "sections": parsed["sections"],
-            "nlp_summary": parsed.get("nlp_summary"),
-            "pageImages": parsed.get("pageImages", {}),
-            "orientation": parsed.get("orientation", "portrait"),
-            "aspectRatio": parsed.get("aspectRatio", 0.77),
-            "dimensions": parsed.get("dimensions", {"width": 612, "height": 792})
-        }
-
-        state.PAPER_DATABASE[doc_id] = paper_data
-        try:
-            save_paper_record(paper_data)
-        except (sqlite3.Error, OSError):
-            pass
-
-        if state.retriever_service is not None:
-            try:
-                state.retriever_service.index_paper(doc_id, parsed["sections"], paper_metadata=paper_data)
-            except (RuntimeError, ValueError, KeyError) as e:
-                logging.getLogger("researchsathi.documents").warning(f"[Upload] Vector indexing skipped: {e}")
-
         return {"success": True, "data": paper_data}
     except HTTPException:
         raise
