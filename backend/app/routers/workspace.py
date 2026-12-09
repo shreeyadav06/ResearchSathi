@@ -52,6 +52,7 @@ from app.schemas import (
 )
 import app.state as state
 
+logger = logging.getLogger("researchsathi.workspace")
 router = APIRouter(tags=["workspace"])
 
 
@@ -66,18 +67,19 @@ def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool 
         try:
             with open(owner_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            owner_id = data.get("owner")
+            owner_id = (data or {}).get("owner")
             if owner_id and owner_id != uid:
                 raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this project workspace.")
         except HTTPException:
             raise
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.error("Corrupt or unreadable workspace ownership file %s: %s", owner_file, exc)
+            raise HTTPException(status_code=403, detail="Forbidden: Workspace ownership metadata is unreadable.")
     elif allow_claim and uid:
         try:
             atomic_write_text(owner_file, json.dumps({"owner": uid}))
-        except OSError:
-            pass
+        except OSError as exc:
+            logger.warning("Failed to write workspace ownership file %s: %s", owner_file, exc)
     return clean_pid
 
 
@@ -642,6 +644,6 @@ def chat_project_ai(pid: str, payload: AiChatRequest, user: Dict[str, Any] = Dep
             timestamp=now_ts,
             user_id=uid,
         )
-    except Exception:
-        pass
+    except Exception as exc:
+        logger.warning("Failed to persist copilot assistant message for project %s: %s", clean_pid, exc)
     return res

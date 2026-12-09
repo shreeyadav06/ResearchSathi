@@ -3,9 +3,12 @@ ResearchSathi - Shared Application State, Services Registry & Helpers.
 Provides clean singleton access to the document corpus and ML pipelines.
 """
 
+import logging
 import os
 import re
 import sys
+
+logger = logging.getLogger("researchsathi.state")
 from typing import List, Optional, Dict, Any
 from app.conversation_memory import ConversationMemoryManager
 from app.translator import AcademicTranslator
@@ -75,7 +78,7 @@ try:
         if p.get("id"):
             PAPER_DATABASE[p["id"]] = p
 except Exception as _e:
-    pass
+    logger.warning("Failed to hydrate corpus from persistent SQLite storage: %s", _e)
 
 
 def _owner_matches(paper: Dict[str, Any], owner_id: Optional[str]) -> bool:

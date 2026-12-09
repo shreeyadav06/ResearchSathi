@@ -9,10 +9,13 @@ dense/BM25 retriever.
 """
 
 import hashlib
+import logging
 import os
 import re
 import time
 from typing import List, Dict, Any, Optional
+
+logger = logging.getLogger("researchsathi.scraper")
 
 import httpx
 
@@ -414,8 +417,8 @@ class AcademicScraperService:
         try:
             from app.database import save_paper_record
             save_paper_record(paper_data)
-        except Exception:
-            pass
+        except Exception as exc:
+            logger.warning("Failed to persist scraped paper record %s: %s", doc_id, exc)
 
         if index_retriever and retriever_service is not None:
             try:
@@ -597,8 +600,8 @@ class AcademicScraperService:
                         detail.sections,
                         paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Retriever indexing skipped for unhydrated reference %s: %s", ref_id, exc)
             return False
 
         rp = ResearchPaper(
@@ -621,8 +624,8 @@ class AcademicScraperService:
                         detail.sections,
                         paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
                     )
-                except Exception:
-                    pass
+                except Exception as exc:
+                    logger.warning("Retriever fallback indexing failed for %s: %s", ref_id, exc)
             return False
 
         with open(path_or_err, "rb") as f:
@@ -686,8 +689,8 @@ class AcademicScraperService:
                     secs,
                     paper_metadata={"id": ref_id, "projectId": clean_pid, "title": detail.title},
                 )
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.warning("Retriever indexing failed for hydrated reference %s: %s", ref_id, exc)
         return True
 
     def export_scraped_results(self, papers_dicts: List[Dict[str, Any]], fmt: str = "json") -> str:

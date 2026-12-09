@@ -154,8 +154,12 @@ def _gather_unified_references(
                     )
             except HTTPException:
                 raise
-            except Exception:
-                pass
+            except Exception as exc:
+                logger.error("Corrupt or unreadable workspace ownership file %s: %s", owner_file, exc)
+                raise HTTPException(
+                    status_code=403,
+                    detail="Forbidden: Workspace ownership metadata is unreadable.",
+                )
         for summary in list_project_references(clean_pid):
             if summary.status == "error":
                 continue
