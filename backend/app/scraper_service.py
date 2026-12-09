@@ -319,7 +319,10 @@ class AcademicScraperService:
         parsed = None
         local_pdf_path = None
 
-        # Attempt PDF download & full layout extraction if PDF link is present
+        # Enforce SSRF guard and attempt PDF download & full layout extraction
+        if download_pdf and pdf_url and not is_ssrf_safe_url(pdf_url):
+            raise ValueError(f"Blocked unsafe pdf_url (SSRF protection): {pdf_url}")
+
         if download_pdf and research_paper_obj.has_pdf:
             try:
                 ok, path_or_err, _ = self.downloader.download_single(research_paper_obj)

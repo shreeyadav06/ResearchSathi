@@ -198,3 +198,25 @@ def test_idor_verify_claim_isolation(monkeypatch):
         headers={"Authorization": f"Bearer {token_alice}"},
     )
     assert res_alice.status_code == 200
+
+
+def test_ssrf_blocked_in_scraper_ingest():
+    """Verify /api/scraper/ingest rejects private/loopback/metadata pdf_url targets (SSRF)."""
+    import jwt
+
+    token = jwt.encode({"uid": "ssrf-tester-uid", "email": "ssrf@univ.edu"}, "secret", algorithm="HS256")
+    for evil_url in (
+        "http://127.0.0.1:8000/api/health",
+        "http://169.254.169.254/latest/meta-data/",
+        "file:///etc/passwd",
+    ):
+        res = client.post(
+            "/api/scraper/ingest",
+            json={
+                "paper": {"title": "SSRF Probe", "pdf_url": evil_url},
+                "downloadPdf": True,
+            },
+            headers={"Authorization": f"Bearer {token}"},
+        )
+        assert res.status_code == 400
+        assert "ssrf" in res.json().get("detail", "").lower() or "unsafe" in res.json().get("detail", "").lower()

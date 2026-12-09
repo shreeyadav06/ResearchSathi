@@ -11,7 +11,7 @@ from fastapi.responses import FileResponse
 from app.auth import require_workspace_user
 from app.schemas import ScraperSearchRequest, ScraperIngestRequest
 from app.paper_ingestion import ensure_local_papers_dir
-from app.security_utils import sanitize_identifier
+from app.security_utils import is_ssrf_safe_url, sanitize_identifier
 import app.state as state
 
 router = APIRouter(tags=["scraper"])
@@ -59,14 +59,20 @@ def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = 
     ingested_docs = []
     uid = str(user.get("uid") or "")
     for p_dict in targets:
-        doc = state.scraper_bot_service.ingest_scraped_paper(
-            paper_dict=p_dict,
-            paper_database=state.PAPER_DATABASE,
-            retriever_service=state.retriever_service,
-            translator=state.translator_service,
-            download_pdf=payload.downloadPdf,
-            owner_id=uid,
-        )
+        candidate_pdf = str(p_dict.get("pdf_url") or p_dict.get("pdfUrl") or "").strip()
+        if payload.downloadPdf and candidate_pdf and not is_ssrf_safe_url(candidate_pdf):
+            raise HTTPException(status_code=400, detail="Blocked unsafe pdf_url (SSRF protection).")
+        try:
+            doc = state.scraper_bot_service.ingest_scraped_paper(
+                paper_dict=p_dict,
+                paper_database=state.PAPER_DATABASE,
+                retriever_service=state.retriever_service,
+                translator=state.translator_service,
+                download_pdf=payload.downloadPdf,
+                owner_id=uid,
+            )
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc))
         ingested_docs.append(doc)
 
     return {
