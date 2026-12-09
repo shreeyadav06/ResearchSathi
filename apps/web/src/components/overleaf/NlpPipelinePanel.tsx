@@ -7,7 +7,7 @@ import {
   ReferenceDetail,
 } from "@/types/project";
 import { projectApi } from "@/services/projectApi";
-import { Cpu, Languages, Layers, RefreshCw, Sparkles, X } from "lucide-react";
+import { Activity, Cpu, Languages, Layers, RefreshCw, X } from "lucide-react";
 
 const IMRAD_CLASSES = [
   "ABSTRACT",
@@ -608,7 +608,7 @@ export const NlpPipelinePanel: React.FC<NlpPipelinePanelProps> = ({
 
             {pipelineStatus?.classifier_eval?.finetuned && (
               <div style={{ fontSize: "11px", fontWeight: 700, background: "#FFF3B0", border: "1.5px solid #141413", borderRadius: "4px", padding: "7px 9px", display: "flex", alignItems: "center", gap: "6px" }}>
-                <Sparkles size={13} />
+                <Activity size={13} />
                 <span>
                   Measured Benchmark (<code>classifier.json</code>, n_test={pipelineStatus.classifier_eval.n_test}):{" "}
                   Accuracy <strong>{((pipelineStatus.classifier_eval.finetuned.accuracy || 0) * 100).toFixed(1)}%</strong>,{" "}

@@ -7,6 +7,7 @@ import os
 import re
 import socket
 import threading
+import time
 import uuid
 import ipaddress
 from urllib.parse import urlparse
@@ -130,17 +131,29 @@ def is_ssrf_safe_url(url: str, allow_custom_external: bool = True) -> bool:
         return False
 
 
+_PATH_REPLACE_LOCKS = [threading.Lock() for _ in range(64)]
+
+
 def atomic_write_bytes(path: str, data: bytes) -> None:
     """Atomically writes binary data to path via a unique per-thread sibling temporary file."""
     p = Path(path).resolve()
     p.parent.mkdir(parents=True, exist_ok=True)
     temp_path = p.with_name(f".tmp_{os.getpid()}_{threading.get_ident()}_{uuid.uuid4().hex[:8]}_{p.name}")
+    lock = _PATH_REPLACE_LOCKS[hash(str(p)) & 63]
     try:
         with open(temp_path, "wb") as f:
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(temp_path, p)
+        with lock:
+            for attempt in range(5):
+                try:
+                    os.replace(temp_path, p)
+                    break
+                except PermissionError:
+                    if attempt == 4:
+                        raise
+                    time.sleep(0.01 * (attempt + 1))
     finally:
         if temp_path.exists():
             try:

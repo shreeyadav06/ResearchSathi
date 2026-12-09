@@ -21,7 +21,7 @@ def isolate_storage_and_cleanup():
     storage_mod.DATA_ROOT = test_projects_root
     yield
     storage_mod.DATA_ROOT = orig_root
-    for p in (test_db_path,):
+    for p in (test_db_path, f"{test_db_path}-wal", f"{test_db_path}-shm"):
         try:
             if os.path.exists(p):
                 os.remove(p)

@@ -382,7 +382,7 @@ check(
 check(
   chatbotSrc.includes('accept=".pdf"') &&
   overleafCopilotSrc.includes('accept=".pdf"') &&
-  chatbotSrc.includes("uploadDocumentPDF") &&
+  chatbotSrc.includes("uploadReferences") &&
   overleafCopilotSrc.includes("uploadReferences"),
   "Both chatbots provide inline PDF reference upload wired to ingestion APIs"
 );
@@ -441,8 +441,8 @@ for (const relPath of unslopTargets) {
 }
 const evalPageSrc = fs.readFileSync(path.join(WEB_ROOT, "src/app/cross-lingual-model-evaluation/page.tsx"), "utf-8");
 check(
-  evalPageSrc.includes("tabular-nums") && evalPageSrc.includes("Reference baseline") && !evalPageSrc.includes("bg-purple-100"),
-  "cross-lingual-model-evaluation/page.tsx uses tabular-nums, calm neutral/teal accents, and honest Reference baseline provenance"
+  evalPageSrc.includes("tabular-nums") && evalPageSrc.includes("getEvalResults") && !evalPageSrc.includes("bg-purple-100"),
+  "cross-lingual-model-evaluation/page.tsx uses tabular-nums, calm neutral/teal accents, and live /api/eval/results provenance"
 );
 
 // 16. Reference Delete/Reorder & Performance Waterfalls Eliminated
@@ -596,7 +596,7 @@ check(
   backendWorkspaceSrc.includes('("default", "manuscript")') &&
   backendChatSrc.includes('("default", "manuscript")') &&
   authTsSrc.includes('sessionStorage.removeItem("rs_active_project_id")') &&
-  manuscriptStoreSrc.includes("err?.status === 403"),
+  (manuscriptStoreSrc.includes("getErrorStatus(err) === 403") || manuscriptStoreSrc.includes("err?.status === 403")),
   "Shared logical default/manuscript workspaces are per-user namespaced and stale 403 workspace IDs auto-recover"
 );
 check(
