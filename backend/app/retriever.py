@@ -18,6 +18,7 @@ WHY PARAPHRASE-MULTILINGUAL-MINILM-L12-V2?
 
 import os
 import re
+import threading
 import unicodedata
 import torch
 import numpy as np
@@ -235,7 +236,8 @@ class SemanticRetriever:
             except Exception as e:
                 print(f"[SemanticRetriever] Reranker unavailable ({e}); continuing with fused scores.")
 
-        # In-memory corpus index
+        # In-memory corpus index (protected by re-entrant lock for atomic snapshots & updates)
+        self._lock = threading.RLock()
         self.chunks: List[DocumentChunk] = []
         self.embeddings: Optional[torch.Tensor] = None
         self.bm25_index: Optional[BM25Okapi] = None
@@ -247,11 +249,40 @@ class SemanticRetriever:
 
     def clear(self):
         """Clears all indexed document chunks, embeddings, and BM25 index."""
-        self.chunks = []
-        self.embeddings = None
-        self.bm25_index = None
-        self.tokenized_corpus = []
+        with self._lock:
+            self.chunks = []
+            self.embeddings = None
+            self.bm25_index = None
+            self.tokenized_corpus = []
         print("[SemanticRetriever] Index cleared.")
+
+    def remove_paper(self, document_id: str) -> int:
+        """Removes all chunks and embeddings associated with document_id atomically."""
+        with self._lock:
+            keep_indices = [i for i, c in enumerate(self.chunks) if c.document_id != document_id]
+            removed = len(self.chunks) - len(keep_indices)
+            if removed == 0:
+                return 0
+            if not keep_indices:
+                self.chunks = []
+                self.embeddings = None
+                self.bm25_index = None
+                self.tokenized_corpus = []
+                return removed
+
+            self.chunks = [self.chunks[i] for i in keep_indices]
+            self.tokenized_corpus = (
+                [self.tokenized_corpus[i] for i in keep_indices]
+                if len(self.tokenized_corpus) == removed + len(keep_indices)
+                else [tokenize_for_bm25(c.text) for c in self.chunks]
+            )
+            if self.embeddings is not None and self.embeddings.shape[0] == removed + len(keep_indices):
+                idx_tensor = torch.as_tensor(keep_indices, dtype=torch.long, device=self.embeddings.device)
+                self.embeddings = self.embeddings.index_select(0, idx_tensor)
+            else:
+                self.embeddings = None
+            self.bm25_index = BM25Okapi(self.tokenized_corpus) if self.tokenized_corpus else None
+            return removed
 
     def encode_text(self, text: str) -> np.ndarray:
         """Computes dense vector representation for arbitrary text with deterministic caching."""
@@ -283,10 +314,7 @@ class SemanticRetriever:
         language = " / ".join(langs) if isinstance(langs, list) and langs else str(langs or "EN")
         doc_orientation = meta.get("orientation", "portrait")
 
-        # Remove existing chunks for this document_id before re-indexing
-        self.chunks = [c for c in self.chunks if c.document_id != document_id]
-
-        new_chunks = []
+        new_chunks: List[DocumentChunk] = []
         for sec in sections:
             label = sec.get("section_class") or sec.get("label") or sec.get("title") or "GENERAL"
             sec_source = str(sec.get("section_source") or "heading")
@@ -334,29 +362,62 @@ class SemanticRetriever:
                 )
                 new_chunks.append(chunk)
 
-        self.chunks.extend(new_chunks)
+        # Encode only new chunks outside the lock so concurrent reads aren't blocked and we avoid O(N^2) re-encoding
+        new_emb: Optional[torch.Tensor] = None
+        if new_chunks:
+            new_emb = self.model.encode(
+                [c.text for c in new_chunks],
+                batch_size=ENCODE_BATCH_SIZE,
+                convert_to_tensor=True,
+                normalize_embeddings=True,
+                show_progress_bar=False,
+            )
+        new_tokens = [tokenize_for_bm25(c.text) for c in new_chunks]
 
-        if not self.chunks:
-            self.embeddings = None
-            self.bm25_index = None
-            self.tokenized_corpus = []
-            return 0
+        with self._lock:
+            prev_n = len(self.chunks)
+            keep_indices = [i for i, c in enumerate(self.chunks) if c.document_id != document_id]
+            retained_chunks = [self.chunks[i] for i in keep_indices]
+            retained_tokens = (
+                [self.tokenized_corpus[i] for i in keep_indices]
+                if len(self.tokenized_corpus) == prev_n
+                else [tokenize_for_bm25(c.text) for c in retained_chunks]
+            )
 
-        # Encode all chunk texts into dense vectors [N, 384]
-        texts_to_encode = [c.text for c in self.chunks]
-        self.embeddings = self.model.encode(
-            texts_to_encode,
-            batch_size=ENCODE_BATCH_SIZE,
-            convert_to_tensor=True,
-            normalize_embeddings=True,
-            show_progress_bar=False,
-        )
+            retained_emb: Optional[torch.Tensor] = None
+            if retained_chunks and self.embeddings is not None and self.embeddings.shape[0] == prev_n:
+                if len(keep_indices) == prev_n:
+                    retained_emb = self.embeddings
+                else:
+                    idx_tensor = torch.as_tensor(keep_indices, dtype=torch.long, device=self.embeddings.device)
+                    retained_emb = self.embeddings.index_select(0, idx_tensor)
+            elif retained_chunks:
+                retained_emb = self.model.encode(
+                    [c.text for c in retained_chunks],
+                    batch_size=ENCODE_BATCH_SIZE,
+                    convert_to_tensor=True,
+                    normalize_embeddings=True,
+                    show_progress_bar=False,
+                )
 
-        # Update BM25 inverted index
-        self.tokenized_corpus = [tokenize_for_bm25(c.text) for c in self.chunks]
-        self.bm25_index = BM25Okapi(self.tokenized_corpus)
+            self.chunks = retained_chunks + new_chunks
+            self.tokenized_corpus = retained_tokens + new_tokens
 
-        print(f"[SemanticRetriever] Hybrid index updated. Total active chunks: {len(self.chunks)}")
+            if not self.chunks:
+                self.embeddings = None
+                self.bm25_index = None
+                return 0
+
+            if retained_emb is not None and new_emb is not None:
+                self.embeddings = torch.cat([retained_emb, new_emb.to(retained_emb.device)], dim=0)
+            elif new_emb is not None:
+                self.embeddings = new_emb
+            else:
+                self.embeddings = retained_emb
+
+            self.bm25_index = BM25Okapi(self.tokenized_corpus)
+
+        print(f"[SemanticRetriever] Hybrid index updated incrementally. Total active chunks: {len(self.chunks)}")
         return len(new_chunks)
 
     def retrieve(
@@ -393,7 +454,12 @@ class SemanticRetriever:
           FinalScore = alpha * DenseScore + (1 - alpha) * BM25Score + SectionIntentBoost
         Supports optional section_filter (e.g. 'METHODOLOGY') and question-intent boosting.
         """
-        if self.embeddings is None or len(self.chunks) == 0:
+        with self._lock:
+            chunks_snap = list(self.chunks)
+            embeddings_snap = self.embeddings
+            bm25_snap = self.bm25_index
+
+        if embeddings_snap is None or len(chunks_snap) == 0:
             return []
 
         # 1. Compute Dense Cosine Similarity
@@ -403,12 +469,12 @@ class SemanticRetriever:
             normalize_embeddings=True,
             show_progress_bar=False,
         )
-        cos_scores = util.cos_sim(query_embedding.to(self.embeddings.device), self.embeddings)[0].float().cpu().numpy()
+        cos_scores = util.cos_sim(query_embedding.to(embeddings_snap.device), embeddings_snap)[0].float().cpu().numpy()
 
         # 2. Compute BM25 Scores
         query_tokens = tokenize_for_bm25(query)
-        if self.bm25_index and query_tokens:
-            bm25_scores = np.array(self.bm25_index.get_scores(query_tokens))
+        if bm25_snap and query_tokens:
+            bm25_scores = np.array(bm25_snap.get_scores(query_tokens))
             max_bm25 = np.max(bm25_scores) if len(bm25_scores) > 0 else 0
             if max_bm25 > 0:
                 bm25_norm = bm25_scores / max_bm25
@@ -421,7 +487,7 @@ class SemanticRetriever:
         combined_scores = alpha * cos_scores + (1 - alpha) * bm25_norm
         intent_section = infer_query_section_intent(query) if boost_section_intent else None
         if intent_section:
-            for c_idx, ch in enumerate(self.chunks):
+            for c_idx, ch in enumerate(chunks_snap):
                 ch_sec = str(ch.section_label or "").upper()
                 if intent_section in ch_sec or ch_sec == intent_section:
                     combined_scores[c_idx] += 0.12
@@ -434,7 +500,7 @@ class SemanticRetriever:
         rank = 1
         pool_size = max(top_k * 4, 12) if self.reranker is not None else top_k
         for idx in candidate_indices:
-            chunk = self.chunks[idx]
+            chunk = chunks_snap[idx]
 
             # Filter out excluded document (e.g., excluding doc-draft when citing reference papers)
             if exclude_document_id and chunk.document_id == exclude_document_id:
