@@ -9,9 +9,6 @@ import {
   Square,
   Plus,
   Trash2,
-  FileText,
-  CheckCircle2,
-  Filter,
   Code2,
 } from "lucide-react";
 import { Navbar } from "@/components/layout/Navbar";
@@ -26,54 +23,55 @@ export interface PrismaTask {
   createdAt: string;
 }
 
+const PRISMA_CATEGORIES: PrismaTask["category"][] = [
+  "Methodology",
+  "Evaluation",
+  "Evidence",
+  "SciFact",
+  "Literature",
+  "PRISMA",
+];
+
 const INITIAL_TASKS: PrismaTask[] = [
   {
-    id: "task-1",
-    text: "Define eligibility criteria for cross-lingual NLP benchmarks (English, German, French, Hindi, Spanish)",
-    completed: true,
+    id: "prisma-1",
+    text: "Define study eligibility criteria, language scope, and publication window (PRISMA Item 5)",
+    completed: false,
     category: "PRISMA",
-    sectionRef: "Section 3.1",
-    createdAt: "2026-11-01",
+    sectionRef: "Protocol",
+    createdAt: "Starter Template",
   },
   {
-    id: "task-2",
-    text: "Extract IMRaD section headers across 1,400+ multilingual scientific articles",
-    completed: true,
+    id: "prisma-2",
+    text: "Run systematic search queries across arXiv, Semantic Scholar, and OpenAlex (PRISMA Item 6)",
+    completed: false,
+    category: "Literature",
+    sectionRef: "Identification",
+    createdAt: "Starter Template",
+  },
+  {
+    id: "prisma-3",
+    text: "Deduplicate records and screen abstracts for inclusion/exclusion (PRISMA Item 8)",
+    completed: false,
     category: "Methodology",
-    sectionRef: "Section 2.2",
-    createdAt: "2026-11-02",
+    sectionRef: "Screening",
+    createdAt: "Starter Template",
   },
   {
-    id: "task-3",
-    text: "Fine-tune XLM-RoBERTa-base classifier for 6-class section categorization",
-    completed: true,
-    category: "Methodology",
-    sectionRef: "Section 3.2",
-    createdAt: "2026-11-02",
+    id: "prisma-4",
+    text: "Verify quantitative findings and cited statistics with NLI claim checks (PRISMA Item 13)",
+    completed: false,
+    category: "SciFact",
+    sectionRef: "Verification",
+    createdAt: "Starter Template",
   },
   {
-    id: "task-4",
-    text: "Measure zero-shot transfer macro-F1 across 5 non-English evaluation splits",
-    completed: true,
-    category: "Evaluation",
-    sectionRef: "Section 4.1",
-    createdAt: "2026-11-03",
-  },
-  {
-    id: "task-5",
-    text: "Implement score fusion between dense MiniLM-L12 embeddings and sparse BM25 retrieval",
+    id: "prisma-5",
+    text: "Synthesize structured PRISMA evidence tables and export BibTeX into LaTeX workspace",
     completed: false,
     category: "Evidence",
-    sectionRef: "Section 3.3",
-    createdAt: "2026-11-03",
-  },
-  {
-    id: "task-6",
-    text: "Draft Camera-Ready manuscript in Overleaf IEEE conference format",
-    completed: false,
-    category: "PRISMA",
-    sectionRef: "Section 5.0",
-    createdAt: "2026-11-03",
+    sectionRef: "Synthesis",
+    createdAt: "Starter Template",
   },
 ];
 
@@ -90,21 +88,26 @@ export default function PrismaTasksPage() {
     if (u) setUser(u);
     try {
       const stored = localStorage.getItem("rs_prisma_tasks");
-      if (stored) setTasks(JSON.parse(stored));
-    } catch {}
+      if (stored) {
+        const parsed = JSON.parse(stored);
+        if (Array.isArray(parsed)) setTasks(parsed);
+      }
+    } catch {
+      // Ignore corrupt localStorage checklist payload
+    }
   }, []);
 
   const saveTasks = (next: PrismaTask[]) => {
     setTasks(next);
     try {
       localStorage.setItem("rs_prisma_tasks", JSON.stringify(next));
-    } catch {}
+    } catch {
+      // Ignore storage quota failures
+    }
   };
 
   const handleToggleTask = (id: string) => {
-    saveTasks(
-      tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
-    );
+    saveTasks(tasks.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t)));
   };
 
   const handleDeleteTask = (id: string) => {
@@ -138,12 +141,9 @@ export default function PrismaTasksPage() {
 
   return (
     <div className="w-screen h-screen flex flex-col text-[#141413] overflow-hidden font-sans">
-      {/* 1. Global Navigation */}
       <Navbar user={user} onLogout={() => { logoutUser(); router.push("/login"); }} />
 
-      {/* 2. Main Content Body */}
       <main className="flex-1 overflow-y-auto p-6 md:p-10 max-w-5xl mx-auto w-full flex flex-col gap-8">
-        {/* Header Strip */}
         <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-gray-200 pb-6">
           <div>
             <div className="flex items-center gap-2 mb-1">
@@ -153,7 +153,7 @@ export default function PrismaTasksPage() {
               </span>
             </div>
             <h1 className="text-2xl font-semibold text-gray-950 tracking-tight">
-              Systematic Review & PRISMA Task Checklist
+              Systematic Review &amp; PRISMA Task Checklist
             </h1>
             <p className="text-sm text-gray-600 mt-1">
               Track methodology compliance, evidence extraction, and claim verification steps.
@@ -171,13 +171,10 @@ export default function PrismaTasksPage() {
           </div>
         </div>
 
-        {/* Progress Card */}
         <div className="bg-white border border-gray-200 rounded-2xl p-6 shadow-sm flex flex-col gap-3">
           <div className="flex items-center justify-between">
             <div>
-              <span className="text-xs font-medium text-gray-500">
-                Checklist completion
-              </span>
+              <span className="text-xs font-medium text-gray-500">Checklist completion</span>
               <div className="text-2xl font-semibold text-gray-950 mt-0.5 tabular-nums">
                 {completedCount} of {tasks.length} items completed ({progressPercent}%)
               </div>
@@ -187,7 +184,6 @@ export default function PrismaTasksPage() {
             </div>
           </div>
 
-          {/* Progress Bar */}
           <div className="w-full bg-gray-100 h-2.5 rounded-full overflow-hidden">
             <div
               className="bg-teal-700 h-full rounded-full transition-[width] duration-300"
@@ -196,11 +192,11 @@ export default function PrismaTasksPage() {
           </div>
         </div>
 
-        {/* Add New Task Form */}
         <form onSubmit={handleAddTask} className="bg-white border border-gray-200 rounded-2xl p-4 shadow-sm flex flex-col md:flex-row gap-3 items-center">
           <input
             type="text"
             required
+            aria-label="New systematic review task"
             placeholder="Add new systematic review or methodology task..."
             value={newTaskText}
             onChange={(e) => setNewTaskText(e.target.value)}
@@ -208,16 +204,16 @@ export default function PrismaTasksPage() {
           />
 
           <select
+            aria-label="Task category"
             value={selectedCategory}
-            onChange={(e) => setSelectedCategory(e.target.value as any)}
+            onChange={(e) => setSelectedCategory(e.target.value as PrismaTask["category"])}
             className="p-2.5 bg-gray-50 rounded-xl border border-gray-300 focus:border-teal-700 outline-none text-xs font-medium text-gray-700 shrink-0"
           >
-            <option value="Methodology">Methodology</option>
-            <option value="Evaluation">Evaluation</option>
-            <option value="Evidence">Evidence</option>
-            <option value="SciFact">SciFact</option>
-            <option value="Literature">Literature</option>
-            <option value="PRISMA">PRISMA</option>
+            {PRISMA_CATEGORIES.map((cat) => (
+              <option key={cat} value={cat}>
+                {cat}
+              </option>
+            ))}
           </select>
 
           <button
@@ -229,13 +225,13 @@ export default function PrismaTasksPage() {
           </button>
         </form>
 
-        {/* Filter Toolbar */}
         <div className="flex items-center justify-between text-xs">
           <div className="flex items-center gap-2">
             {(["all", "pending", "completed"] as const).map((m) => (
               <button
                 key={m}
                 type="button"
+                aria-pressed={filterMode === m}
                 onClick={() => setFilterMode(m)}
                 className={`px-3 py-1 rounded-lg font-medium capitalize transition-colors ${
                   filterMode === m
@@ -251,74 +247,73 @@ export default function PrismaTasksPage() {
           <span className="text-gray-500 font-medium tabular-nums">Showing {filteredTasks.length} tasks</span>
         </div>
 
-        {/* Task Cards List */}
         <div className="flex flex-col gap-2.5">
-          {filteredTasks.map((task) => (
-            <div
-              key={task.id}
-              onClick={() => handleToggleTask(task.id)}
-              className={`p-4 rounded-xl border transition-colors cursor-pointer flex items-center justify-between gap-4 ${
-                task.completed
-                  ? "bg-gray-50/80 border-gray-200 text-gray-400"
-                  : "bg-white border-gray-200 hover:border-teal-500 text-gray-900 shadow-sm"
-              }`}
-            >
-              <div className="flex items-center gap-3">
-                <button
-                  type="button"
-                  onClick={(e) => {
-                    e.stopPropagation();
-                    handleToggleTask(task.id);
-                  }}
-                  className={`p-1 rounded transition-colors ${
-                    task.completed ? "text-teal-600" : "text-gray-400 hover:text-black"
-                  }`}
-                >
-                  {task.completed ? (
-                    <CheckSquare className="w-5 h-5" />
-                  ) : (
-                    <Square className="w-5 h-5" />
-                  )}
-                </button>
-
-                <div className="flex flex-col">
-                  <span
-                    className={`text-xs font-semibold leading-relaxed ${
-                      task.completed ? "line-through text-gray-400" : "text-gray-950"
+          {filteredTasks.length === 0 ? (
+            <div className="bg-white border border-dashed border-gray-300 rounded-xl p-8 text-center text-xs text-gray-500">
+              No tasks in this view. Add a new checklist item above or restore the starter template.
+            </div>
+          ) : (
+            filteredTasks.map((task) => (
+              <div
+                key={task.id}
+                className={`p-4 rounded-xl border transition-colors flex items-center justify-between gap-4 ${
+                  task.completed
+                    ? "bg-gray-50/80 border-gray-200 text-gray-400"
+                    : "bg-white border-gray-200 hover:border-teal-500 text-gray-900 shadow-sm"
+                }`}
+              >
+                <div className="flex items-center gap-3 flex-1 min-w-0">
+                  <button
+                    type="button"
+                    aria-label={task.completed ? `Mark incomplete: ${task.text}` : `Mark complete: ${task.text}`}
+                    aria-pressed={task.completed}
+                    onClick={() => handleToggleTask(task.id)}
+                    className={`p-1 rounded transition-colors shrink-0 ${
+                      task.completed ? "text-teal-600" : "text-gray-400 hover:text-black"
                     }`}
                   >
-                    {task.text}
-                  </span>
-                  <div className="flex items-center gap-2 mt-1">
-                    <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-600">
-                      {task.category}
-                    </span>
-                    {task.sectionRef && (
-                      <span className="text-[10.5px] text-teal-700 font-medium">
-                        {task.sectionRef}
-                      </span>
+                    {task.completed ? (
+                      <CheckSquare className="w-5 h-5" />
+                    ) : (
+                      <Square className="w-5 h-5" />
                     )}
+                  </button>
+
+                  <div className="flex flex-col min-w-0">
+                    <span
+                      className={`text-xs font-semibold leading-relaxed ${
+                        task.completed ? "line-through text-gray-400" : "text-gray-950"
+                      }`}
+                    >
+                      {task.text}
+                    </span>
+                    <div className="flex items-center gap-2 mt-1">
+                      <span className="px-2 py-0.5 rounded text-[10px] font-bold bg-gray-100 text-gray-600">
+                        {task.category}
+                      </span>
+                      {task.sectionRef && (
+                        <span className="text-[10.5px] text-teal-700 font-medium">
+                          {task.sectionRef}
+                        </span>
+                      )}
+                    </div>
                   </div>
                 </div>
-              </div>
 
-              <button
-                type="button"
-                onClick={(e) => {
-                  e.stopPropagation();
-                  handleDeleteTask(task.id);
-                }}
-                className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-                title="Delete task"
-                aria-label={`Delete task ${task.text}`}
-              >
-                <Trash2 className="w-4 h-4" />
-              </button>
-            </div>
-          ))}
+                <button
+                  type="button"
+                  onClick={() => handleDeleteTask(task.id)}
+                  className="p-1 rounded text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors shrink-0"
+                  title="Delete task"
+                  aria-label={`Delete task ${task.text}`}
+                >
+                  <Trash2 className="w-4 h-4" />
+                </button>
+              </div>
+            ))
+          )}
         </div>
       </main>
     </div>
   );
 }
-
