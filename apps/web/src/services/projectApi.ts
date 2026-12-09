@@ -1007,6 +1007,19 @@ class ProjectApiService {
     }
   }
 
+  async getEvalResults(): Promise<Record<string, any> | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/eval/results`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as Record<string, any>;
+    } catch {
+      return null;
+    }
+  }
+
   async classifyText(text: string): Promise<any> {
     return this.request<any>("/classify", {
       method: "POST",
