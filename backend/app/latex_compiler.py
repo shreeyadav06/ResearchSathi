@@ -8,11 +8,31 @@ import re
 import time
 import shutil
 import hashlib
+import logging
 import subprocess
+import threading
 from typing import Dict, Any, List, Optional
 from pydantic import BaseModel
 from app.manuscript_manager import ensure_reference_entries, find_undefined_citations
 from app.ingestion.storage import get_project_dir
+from app.security_utils import atomic_write_bytes
+
+_compile_logger = logging.getLogger("researchsathi.compiler")
+_COMPILE_LOCKS_GUARD = threading.Lock()
+_COMPILE_LOCKS: Dict[str, threading.Lock] = {}
+
+
+def _get_compile_lock(project_id: str) -> threading.Lock:
+    with _COMPILE_LOCKS_GUARD:
+        if len(_COMPILE_LOCKS) > 500:
+            idle = [k for k, lk in _COMPILE_LOCKS.items() if not lk.locked()]
+            for k in idle[:250]:
+                _COMPILE_LOCKS.pop(k, None)
+        lock = _COMPILE_LOCKS.get(project_id)
+        if lock is None:
+            lock = threading.Lock()
+            _COMPILE_LOCKS[project_id] = lock
+        return lock
 
 
 def resolve_tectonic_bin() -> Optional[str]:
@@ -168,9 +188,11 @@ def compile_manuscript(
     bib: Optional[str] = None,
     assets_dir: Optional[str] = None
 ) -> CompileResult:
-    bib = ensure_reference_entries(project_id, bib)
-    result = _compile_manuscript_inner(project_id, source, bib, assets_dir)
-    return _with_citation_diagnostics(result, find_undefined_citations(source, bib))
+    lock = _get_compile_lock(project_id)
+    with lock:
+        resolved_bib = ensure_reference_entries(project_id, bib)
+        result = _compile_manuscript_inner(project_id, source, resolved_bib, assets_dir)
+        return _with_citation_diagnostics(result, find_undefined_citations(source, resolved_bib))
 
 
 def _compile_manuscript_inner(
@@ -200,17 +222,14 @@ def _compile_manuscript_inner(
     build_dir = os.path.abspath(os.path.join(project_root, "build"))
     os.makedirs(build_dir, exist_ok=True)
 
-    # Every project reference key must exist in refs.bib, otherwise \cite renders as [?]
-    bib = ensure_reference_entries(project_id, bib)
-    compile_source = _prepare_compile_source(source, bib)
+    resolved_bib = bib if bib is not None else ensure_reference_entries(project_id, None)
+    compile_source = _prepare_compile_source(source, resolved_bib)
 
     tex_path = os.path.abspath(os.path.join(build_dir, "main.tex"))
-    with open(tex_path, "w", encoding="utf-8") as f:
-        f.write(compile_source)
+    atomic_write_bytes(tex_path, compile_source.encode("utf-8"))
 
     bib_path = os.path.abspath(os.path.join(build_dir, "refs.bib"))
-    with open(bib_path, "w", encoding="utf-8") as f:
-        f.write(bib)
+    atomic_write_bytes(bib_path, resolved_bib.encode("utf-8"))
 
     pdf_out_path = os.path.abspath(os.path.join(build_dir, "main.pdf"))
     final_pdf_path = os.path.abspath(os.path.join(build_dir, "output.pdf"))
@@ -218,9 +237,8 @@ def _compile_manuscript_inner(
     tectonic_bin = resolve_tectonic_bin()
     # If tectonic binary is missing, automatically use pure-Python fallback
     if not tectonic_bin or not os.path.exists(tectonic_bin):
-        pdf_bytes = build_pure_python_pdf(source, bib)
-        with open(final_pdf_path, "wb") as f:
-            f.write(pdf_bytes)
+        pdf_bytes = build_pure_python_pdf(source, resolved_bib)
+        atomic_write_bytes(final_pdf_path, pdf_bytes)
         duration = int((time.time() - start_time) * 1000)
         return CompileResult(
             ok=True,
@@ -252,12 +270,21 @@ def _compile_manuscript_inner(
         duration = int((time.time() - start_time) * 1000)
 
         if proc.returncode == 0 and os.path.exists(pdf_out_path):
-            # Success: rename/copy to output.pdf
+            # Success: atomically publish main.pdf -> output.pdf
             try:
-                import shutil
-                shutil.copy2(pdf_out_path, final_pdf_path)
-            except OSError:
-                pass
+                with open(pdf_out_path, "rb") as src_pdf:
+                    atomic_write_bytes(final_pdf_path, src_pdf.read())
+            except OSError as copy_exc:
+                _compile_logger.error("Failed to publish compiled PDF %s: %s", final_pdf_path, copy_exc)
+                return CompileResult(
+                    ok=False,
+                    pdfUrl=None,
+                    sourceHash=source_hash,
+                    log=f"{combined_log}\nFailed to publish compiled PDF: {copy_exc}",
+                    diagnostics=diagnostics,
+                    engine="tectonic",
+                    durationMs=duration,
+                )
 
             return CompileResult(
                 ok=True,

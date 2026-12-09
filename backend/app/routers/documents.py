@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, s
 from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
-from app.database import save_paper_record
+from app.database import delete_paper_record, save_paper_record
 from app.auth import require_workspace_user
 from app.pdf_parser import extract_metadata_and_text
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper, ensure_local_papers_dir
@@ -35,10 +35,20 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
     Syncs documents from the client workspace into PAPER_DATABASE and indexes them.
     """
     uid = str(user.get("uid") or "")
+    doc_logger = logging.getLogger("researchsathi.documents")
     if payload.clearExisting:
         to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
         for k in to_remove:
             state.PAPER_DATABASE.pop(k, None)
+            try:
+                delete_paper_record(k)
+            except (sqlite3.Error, OSError) as exc:
+                doc_logger.warning("[DocumentSync] DB delete warning for %s: %s", k, exc)
+            if state.retriever_service is not None:
+                try:
+                    state.retriever_service.remove_paper(k)
+                except Exception as exc:
+                    doc_logger.warning("[DocumentSync] Retriever remove warning for %s: %s", k, exc)
 
     synced_count = 0
     for doc in payload.documents:
@@ -51,12 +61,16 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
         doc_copy = dict(doc)
         doc_copy["owner_id"] = uid
         state.PAPER_DATABASE[doc_id] = doc_copy
+        try:
+            save_paper_record(doc_copy)
+        except (sqlite3.Error, OSError) as exc:
+            doc_logger.warning("[DocumentSync] DB save warning for %s: %s", doc_id, exc)
         synced_count += 1
         if state.retriever_service is not None and doc.get("sections"):
             try:
                 state.retriever_service.index_paper(doc_id, doc["sections"], paper_metadata=doc_copy)
-            except Exception as e:
-                print(f"[DocumentSync] Indexing warning for {doc_id}: {e}")
+            except Exception as exc:
+                doc_logger.warning("[DocumentSync] Indexing warning for %s: %s", doc_id, exc)
 
     return {
         "success": True,
@@ -67,11 +81,21 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
 
 @router.delete("/api/documents")
 def clear_documents(user: Dict[str, Any] = Depends(require_workspace_user)):
-    """Flushes documents owned by the caller from PAPER_DATABASE and index."""
+    """Flushes documents owned by the caller from PAPER_DATABASE, SQLite, and retriever index."""
     uid = str(user.get("uid") or "")
+    doc_logger = logging.getLogger("researchsathi.documents")
     to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
     for k in to_remove:
         state.PAPER_DATABASE.pop(k, None)
+        try:
+            delete_paper_record(k)
+        except (sqlite3.Error, OSError) as exc:
+            doc_logger.warning("[DocumentsClear] DB delete warning for %s: %s", k, exc)
+        if state.retriever_service is not None:
+            try:
+                state.retriever_service.remove_paper(k)
+            except Exception as exc:
+                doc_logger.warning("[DocumentsClear] Retriever remove warning for %s: %s", k, exc)
     if state.retriever_service is not None and not state.PAPER_DATABASE:
         state.retriever_service.clear()
     return {"success": True, "message": "Corpus database cleared."}
@@ -241,8 +265,8 @@ def sync_draft_document(payload: DraftSyncRequest, user: Dict[str, Any] = Depend
     state.PAPER_DATABASE[doc_id] = paper_data
     try:
         save_paper_record(paper_data)
-    except (sqlite3.Error, OSError):
-        pass
+    except (sqlite3.Error, OSError) as exc:
+        logging.getLogger("researchsathi.documents").warning("[DraftSync] DB save warning for %s: %s", doc_id, exc)
 
     if state.retriever_service is not None and payload.sections:
         try:
