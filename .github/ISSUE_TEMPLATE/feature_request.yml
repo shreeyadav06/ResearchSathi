@@ -1,0 +1,26 @@
+name: Feature Request
+description: Propose an engineering enhancement for the NLP pipeline, backend services, or web UI
+title: "[Feature]: "
+labels: ["enhancement"]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem Statement
+      description: What workflow gap or performance bottleneck does this feature solve?
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed Design
+      description: Specify API contracts, schema changes, model configuration (`core/config.py`), or UI behavior.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Verification & Acceptance Criteria
+      description: List the pytest or Next.js checks that prove correctness.
+    validations:
+      required: true

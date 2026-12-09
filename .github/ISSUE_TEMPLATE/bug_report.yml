@@ -1,0 +1,61 @@
+name: Bug Report
+description: Report a reproducible defect in the backend API, NLP pipeline, or Next.js workspace
+title: "[Bug]: "
+labels: ["bug", "triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Please provide exact reproduction details and measured behavior so we can verify the fix with a regression test.
+  - type: dropdown
+    id: subsystem
+    attributes:
+      label: Affected Subsystem
+      options:
+        - Backend API / FastAPI (`backend/app/routers/`)
+        - Multilingual NLP Pipeline (XLM-RoBERTa / Fusion / NLI / Translation)
+        - Hybrid Retriever & SQLite Persistence (`retriever.py` / `database.py`)
+        - LaTeX Workspace & Compiler (`OverleafWorkspace.tsx` / `latex_compiler.py`)
+        - Citation Graph & Corpus Discovery (`CytoscapeGraph.tsx` / `corpus-search`)
+        - Auth & Workspace Isolation
+    validations:
+      required: true
+  - type: textarea
+    id: summary
+    attributes:
+      label: Observed Behavior
+      description: What failed, threw an HTTP error, or rendered incorrectly?
+      placeholder: Include exact HTTP status codes, traceback lines, or UI state mismatches.
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected Behavior
+    validations:
+      required: true
+  - type: textarea
+    id: repro
+    attributes:
+      label: Steps to Reproduce
+      placeholder: |
+        1. Start backend with ...
+        2. Send request / interact with ...
+        3. Observe ...
+    validations:
+      required: true
+  - type: dropdown
+    id: runtime_mode
+    attributes:
+      label: Runtime Configuration
+      options:
+        - CPU / Gemini REST fallback (`DISABLE_LOCAL_ML_MODELS=1`)
+        - CUDA GPU + Local XLM-RoBERTa / DeBERTa-v3
+        - Offline Client Fallback (`pdfjs-dist` + browser preview)
+    validations:
+      required: true
+  - type: textarea
+    id: environment
+    attributes:
+      label: Environment Details
+      placeholder: "OS, Python version, Node version, GPU (if any), and git commit hash."

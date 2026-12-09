@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
@@ -44,6 +47,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt pytest pytest-anyio httpx
 
+      - name: Verify Python Syntax
+        run: |
+          find backend/app -name '*.py' -print0 | xargs -0 python -m py_compile
+
       - name: Execute Backend Test Suites
         env:
           ENVIRONMENT: "development"
@@ -52,7 +59,7 @@ jobs:
           DISABLE_LOCAL_ML_MODELS: "1"
           ENABLE_HEAVY_MODELS: "0"
         run: |
-          python -m pytest backend/tests/test_storage_concurrency.py backend/tests/test_security_and_edge_cases.py backend/tests/test_modular_routers.py backend/tests/test_firebase_auth.py backend/tests/test_upload_endpoint.py backend/tests/test_debug_ui_fixes.py backend/tests/test_latex_workspace.py backend/tests/unit backend/tests/security backend/tests/performance -q
+          python -m pytest backend/tests/test_nlp_pipeline.py backend/tests/test_storage_concurrency.py backend/tests/test_security_and_edge_cases.py backend/tests/test_modular_routers.py backend/tests/test_firebase_auth.py backend/tests/test_upload_endpoint.py backend/tests/test_debug_ui_fixes.py backend/tests/test_latex_workspace.py backend/tests/unit backend/tests/security backend/tests/performance -q
 
   frontend-e2e-verification:
     name: Frontend Build, Module Verification & Playwright E2E
@@ -61,10 +68,10 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Set up Node.js 20
+      - name: Set up Node.js 22
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: "npm"
 
       - name: Install root and workspace dependencies

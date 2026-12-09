@@ -1,0 +1,32 @@
+name: Model & Evaluation Run
+description: Track real classifier training, quantization, retrieval, or subsystem benchmark updates
+title: "[Eval]: "
+labels: ["evaluation", "nlp"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        **Policy:** Never commit unverified or hardcoded metrics. Every figure and documentation claim must map back to outputs in `backend/eval/results/*.json`.
+  - type: checkboxes
+    id: benchmarks_run
+    attributes:
+      label: Evaluation Scripts Executed
+      options:
+        - label: Dataset Builder (`backend/eval/build_dataset.py` - paper-level split)
+        - label: 6-Class XLM-RoBERTa Eval (`backend/eval/eval_classifier.py` -> `results/classifier.json`)
+        - label: Quantization / VRAM Benchmark (`backend/eval/bench_quant.py` -> `results/quant.json`)
+        - label: Retrieval R@K Benchmark (`backend/eval/bench_retrieval.py` -> `results/retrieval.json`)
+        - label: Subsystem Losslessness & NLI Bounds (`backend/eval/bench_subsystems.py` -> `results/subsystems.json`)
+        - label: Paper Figure Regeneration (`scripts/generate_paper_figures.py`)
+  - type: textarea
+    id: metrics_summary
+    attributes:
+      label: Exact JSON Results Summary
+      description: Paste exact outputs observed from `backend/eval/results/*.json` alongside GPU/CPU hardware details.
+    validations:
+      required: true
+  - type: textarea
+    id: artifacts
+    attributes:
+      label: Updated Figures & Docs
+      placeholder: List regenerated files under `docs/figures/` and synced markdown docs.
