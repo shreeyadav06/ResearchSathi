@@ -1,0 +1,64 @@
+{
+  "timestamp_utc": "2026-12-09T17:09:15.696310+00:00",
+  "math_masking": {
+    "n_sentences": 80,
+    "n_multilingual_curated": 6,
+    "n_arxiv_corpus": 74,
+    "total_entities_masked": 106,
+    "lossless_restoration_count": 80,
+    "lossless_restoration_rate": 1.0,
+    "language_detection_accuracy": 1.0,
+    "mean_latency_ms": 1.4043
+  },
+  "nli_verifier": {
+    "mode": "heuristic_fallback",
+    "engine": "heuristic",
+    "n_pairs": 36,
+    "accuracy": 1.0,
+    "macro_f1": 1.0,
+    "probability_invariant_pass_rate": 1.0,
+    "mean_latency_ms": 0.0327,
+    "per_class": {
+      "ENTAILED": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 12
+      },
+      "NEUTRAL": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 12
+      },
+      "CONTRADICTED": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 12
+      }
+    },
+    "confusion_matrix": [
+      [
+        12,
+        0,
+        0
+      ],
+      [
+        0,
+        12,
+        0
+      ],
+      [
+        0,
+        0,
+        12
+      ]
+    ],
+    "labels": [
+      "ENTAILED",
+      "NEUTRAL",
+      "CONTRADICTED"
+    ]
+  }
+}
