@@ -102,15 +102,47 @@ class Settings(BaseSettings):
         description="Fast mock pipeline flag for low-overhead unit testing",
     )
 
-    # Google Gemini API Integration (AI Agent & Synthesis)
+    # Google Gemini API Integration & Model Registry
     GEMINI_API_KEY: str = Field(
         default="",
         description="Google Gemini API key (leave blank until configured)",
     )
     GEMINI_MODEL: str = Field(
-        default="gemini-flash-lite-latest",
-        description="Target Gemini model identifier",
+        default="gemini-2.5-flash",
+        description="Primary Gemini model identifier",
     )
+    GEMINI_FALLBACK_MODELS: Union[List[str], str] = Field(
+        default=[
+            "gemini-2.5-flash",
+            "gemini-2.5-flash-lite",
+            "gemini-flash-lite-latest",
+        ],
+        description="Ordered Gemini fallback model candidates on 404/429/503",
+    )
+    CLASSIFIER_MODEL_ID: str = Field(
+        default="xlm-roberta-base",
+        description="Multilingual IMRaD section classifier checkpoint or HF ID",
+    )
+    EMBEDDING_MODEL_ID: str = Field(
+        default="sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+        description="Multilingual dense sentence encoder HF ID",
+    )
+    NLI_MODEL_ID: str = Field(
+        default="cross-encoder/nli-deberta-v3-base",
+        description="NLI cross-encoder model ID for claim verification",
+    )
+
+    @field_validator("GEMINI_FALLBACK_MODELS", mode="before")
+    @classmethod
+    def parse_fallback_models(cls, value: Union[List[str], str]) -> List[str]:
+        if isinstance(value, str):
+            items = [item.strip() for item in value.split(",") if item.strip()]
+            return items if items else [
+                "gemini-2.5-flash",
+                "gemini-2.5-flash-lite",
+                "gemini-flash-lite-latest",
+            ]
+        return value
 
     @field_validator("CORS_ORIGINS", mode="before")
     @classmethod

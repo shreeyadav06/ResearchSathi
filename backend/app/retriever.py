@@ -26,11 +26,16 @@ from sentence_transformers import SentenceTransformer, util
 from rank_bm25 import BM25Okapi
 from app import model_runtime as mr
 from app.core.cache import embedding_cache, compute_sha256
+from app.core.config import get_settings
 
 # ---------------------------------------------------------------------------
 # 1. CONFIGURATION & MODEL SELECTION
 # ---------------------------------------------------------------------------
-EMBEDDING_MODEL_NAME = "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+EMBEDDING_MODEL_NAME = (
+    os.getenv("EMBEDDING_MODEL_ID")
+    or get_settings().EMBEDDING_MODEL_ID
+    or "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2"
+)
 FALLBACK_MODEL_NAME = "sentence-transformers/all-MiniLM-L6-v2"
 # Optional second-stage relevance cross-encoder (enable with RS_RERANKER=1)
 RERANKER_MODEL_NAME = "cross-encoder/ms-marco-MiniLM-L-6-v2"

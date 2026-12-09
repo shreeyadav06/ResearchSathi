@@ -19,6 +19,7 @@ from dotenv import load_dotenv
 import httpx
 
 from app.core.cache import ContentAddressedCache, compute_sha256
+from app.core.config import get_settings
 
 logger = logging.getLogger("researchsathi.gemini")
 
@@ -27,11 +28,11 @@ _BACKEND_DIR = Path(__file__).resolve().parent.parent
 load_dotenv(_BACKEND_DIR.parent / ".env", override=False)
 load_dotenv(_BACKEND_DIR / ".env", override=False)
 
-DEFAULT_GEMINI_MODEL = "gemini-flash-lite-latest"
+DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
 FALLBACK_MODELS = [
+    "gemini-2.5-flash",
+    "gemini-2.5-flash-lite",
     "gemini-flash-lite-latest",
-    "gemini-3.5-flash-lite",
-    "gemini-3.1-flash-lite",
 ]
 
 NO_GEMINI_API_MESSAGE = (
@@ -65,6 +66,18 @@ def _get_http_client() -> httpx.Client:
         return _HTTP_CLIENT
 
 
+def close_http_client() -> None:
+    """Close shared Gemini httpx.Client cleanly during server shutdown."""
+    global _HTTP_CLIENT
+    with _HTTP_CLIENT_LOCK:
+        if _HTTP_CLIENT is not None and not _HTTP_CLIENT.is_closed:
+            try:
+                _HTTP_CLIENT.close()
+            except Exception:
+                pass
+            _HTTP_CLIENT = None
+
+
 def get_gemini_api_key() -> str:
     """Reads GEMINI_API_KEY (or GOOGLE_API_KEY alias) from environment variables."""
     raw = (os.getenv("GEMINI_API_KEY") or os.getenv("GOOGLE_API_KEY") or "").strip()
@@ -74,8 +87,11 @@ def get_gemini_api_key() -> str:
 
 
 def get_gemini_model() -> str:
-    """Returns configured Gemini model name, defaulting to token-optimized flash-lite."""
-    return (os.getenv("GEMINI_MODEL") or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
+    """Returns configured Gemini model name, defaulting to configured settings model."""
+    env_val = (os.getenv("GEMINI_MODEL") or "").strip()
+    if env_val:
+        return env_val
+    return (get_settings().GEMINI_MODEL or DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
 
 
 def is_gemini_configured() -> bool:
@@ -141,7 +157,8 @@ class GeminiAssistant:
         primary = (self.model or get_gemini_model()).strip() or DEFAULT_GEMINI_MODEL
         seen = {primary}
         chain = [primary]
-        for fb in FALLBACK_MODELS:
+        configured_fallbacks = get_settings().GEMINI_FALLBACK_MODELS or FALLBACK_MODELS
+        for fb in configured_fallbacks:
             if fb not in seen:
                 chain.append(fb)
                 seen.add(fb)
@@ -221,9 +238,15 @@ class GeminiAssistant:
         for model_name in models_chain:
             url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent"
             for attempt in range(3):
-                payload = json.loads(json.dumps(base_payload))
+                gen_cfg = dict(base_payload["generationConfig"])
                 if not include_thinking:
-                    payload["generationConfig"].pop("thinkingConfig", None)
+                    gen_cfg.pop("thinkingConfig", None)
+                payload = {
+                    "contents": base_payload["contents"],
+                    "generationConfig": gen_cfg,
+                }
+                if "systemInstruction" in base_payload:
+                    payload["systemInstruction"] = base_payload["systemInstruction"]
 
                 try:
                     resp = client.post(url, params={"key": key}, json=payload)
@@ -233,7 +256,11 @@ class GeminiAssistant:
                     continue
 
                 if resp.status_code == 200:
-                    data = resp.json()
+                    try:
+                        data = resp.json()
+                    except ValueError as exc:
+                        last_error = f"Gemini returned malformed JSON ({model_name}): {exc}"
+                        continue
                     usage = data.get("usageMetadata") or {}
                     logger.info(
                         "[Gemini] model=%s prompt_tok=%s out_tok=%s total_tok=%s",
@@ -261,7 +288,15 @@ class GeminiAssistant:
                     continue
                 if resp.status_code in (429, 503):
                     if attempt < 2:
-                        time.sleep(min(2.5, 0.5 * (2 ** attempt)))
+                        retry_after = 0.0
+                        headers = getattr(resp, "headers", None) or {}
+                        raw_ra = headers.get("Retry-After") if hasattr(headers, "get") else None
+                        if raw_ra:
+                            try:
+                                retry_after = min(5.0, max(0.0, float(raw_ra)))
+                            except ValueError:
+                                retry_after = 0.0
+                        time.sleep(max(retry_after, min(2.5, 0.5 * (2 ** attempt))))
                         continue
                     # Move to next fallback model
                     break

@@ -20,17 +20,17 @@ MODELS:
 """
 
 import os
-import os
 import torch
 import numpy as np
 from typing import List, Dict, Any, Optional, Tuple
 import re
 from transformers import AutoTokenizer, AutoModelForSequenceClassification  # noqa: F401
 from app import model_runtime as mr
+from app.core.config import get_settings
 
 # Standard NLI Label Mapping for Cross-Encoder / DeBERTa
 NLI_LABELS = ["CONTRADICTED", "NEUTRAL", "ENTAILED"]
-NLI_MODEL_ID = "cross-encoder/nli-deberta-v3-base"
+NLI_MODEL_ID = os.getenv("NLI_MODEL_ID") or get_settings().NLI_MODEL_ID or "cross-encoder/nli-deberta-v3-base"
 
 
 class ClaimVerifier:
@@ -186,9 +186,19 @@ class ClaimVerifier:
                     status = "NEUTRAL"
                     confidence = 0.70
 
-                p_entailed = confidence if status == "ENTAILED" else 0.15
-                p_contradiction = confidence if status == "CONTRADICTED" else 0.10
-                p_neutral = 1.0 - p_entailed - p_contradiction
+                rem = max(0.0, 1.0 - float(confidence))
+                if status == "ENTAILED":
+                    p_entailed = round(float(confidence), 4)
+                    p_contradiction = round(min(0.08, rem * 0.3), 4)
+                    p_neutral = round(max(0.0, 1.0 - p_entailed - p_contradiction), 4)
+                elif status == "CONTRADICTED":
+                    p_contradiction = round(float(confidence), 4)
+                    p_entailed = round(min(0.08, rem * 0.3), 4)
+                    p_neutral = round(max(0.0, 1.0 - p_contradiction - p_entailed), 4)
+                else:
+                    p_neutral = round(float(confidence), 4)
+                    p_entailed = round(rem * 0.55, 4)
+                    p_contradiction = round(max(0.0, 1.0 - p_neutral - p_entailed), 4)
 
             # Prioritize definitive empirical evidence (ENTAILED or CONTRADICTED) over vague NEUTRAL
             effective_score = confidence + (0.20 if status in ("ENTAILED", "CONTRADICTED") else 0.0)
