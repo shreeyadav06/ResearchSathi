@@ -147,7 +147,8 @@ class ProjectApiService {
   private async request<T>(
     endpoint: string,
     options: RequestInit = {},
-    _retried: boolean = false
+    _retried: boolean = false,
+    timeoutMs: number = 20000
   ): Promise<T> {
     const isOnline = await this.checkBackendOnline();
     if (!isOnline) {
@@ -161,11 +162,31 @@ class ProjectApiService {
       }
     }
 
-    const res = await fetch(`${this.baseUrl}${endpoint}`, {
-      ...options,
-      headers,
-      credentials: "include"
-    });
+    const controller = new AbortController();
+    const externalSignal = options.signal;
+    const onExternalAbort = () => controller.abort();
+    if (externalSignal) {
+      if (externalSignal.aborted) {
+        controller.abort();
+      } else {
+        externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+      }
+    }
+    const timer = setTimeout(() => controller.abort(), timeoutMs);
+    let res: Response;
+    try {
+      res = await fetch(`${this.baseUrl}${endpoint}`, {
+        ...options,
+        headers,
+        signal: controller.signal,
+        credentials: "include"
+      });
+    } finally {
+      clearTimeout(timer);
+      if (externalSignal) {
+        externalSignal.removeEventListener("abort", onExternalAbort);
+      }
+    }
 
     if (res.status === 401 && !_retried) {
       const refreshed = await this.getAuthHeaders(true);
@@ -173,7 +194,7 @@ class ProjectApiService {
         const retryHeaders = new Headers(options.headers || {});
         retryHeaders.delete("Authorization");
         retryHeaders.delete("authorization");
-        return this.request<T>(endpoint, { ...options, headers: retryHeaders }, true);
+        return this.request<T>(endpoint, { ...options, headers: retryHeaders }, true, timeoutMs);
       }
     }
 
@@ -295,7 +316,17 @@ class ProjectApiService {
   }
 
   private removeClientReference(projectId: string, refId: string) {
-    const list = this.getClientReferences(projectId).filter((r) => r.id !== refId);
+    const existingList = this.getClientReferences(projectId);
+    const target = existingList.find((r) => r.id === refId);
+    const cachedDetail = this.detailCache[refId] || this.clientRefDetails[refId];
+    for (const url of [target?.fileUrl, cachedDetail?.fileUrl]) {
+      if (typeof url === "string" && url.startsWith("blob:") && typeof URL !== "undefined") {
+        try {
+          URL.revokeObjectURL(url);
+        } catch {}
+      }
+    }
+    const list = existingList.filter((r) => r.id !== refId);
     this.clientRefs[projectId] = list;
     delete this.clientRefDetails[refId];
     delete this.detailCache[refId];
@@ -486,29 +517,64 @@ class ProjectApiService {
     };
   }
 
-  async getJob(jobId: string): Promise<Job> {
-    return await this.request<Job>(`/jobs/${encodeURIComponent(jobId)}`);
+  async getJob(jobId: string, signal?: AbortSignal): Promise<Job> {
+    return await this.request<Job>(`/jobs/${encodeURIComponent(jobId)}`, signal ? { signal } : {});
   }
 
   async pollJob(
     jobId: string,
     onProgress?: (job: Job) => void,
     intervalMs: number = 1000,
-    maxAttempts: number = 180
+    maxAttempts: number = 180,
+    signal?: AbortSignal
   ): Promise<Job> {
     if (!jobId || jobId.startsWith("client-")) {
       return { id: jobId || "client-done", kind: "parse", status: "done", progress: 100, stage: "Complete" };
     }
+    let transientErrors = 0;
+    const maxTransientErrors = 3;
     for (let i = 0; i < maxAttempts; i++) {
-      const job = await this.getJob(jobId);
-      if (onProgress) onProgress(job);
-      if (job.status === "done") {
-        return job;
+      if (signal?.aborted) {
+        throw new Error("Job polling cancelled.");
       }
-      if (job.status === "error") {
-        throw new Error(job.error || "Job processing failed.");
+      try {
+        const job = await this.getJob(jobId, signal);
+        transientErrors = 0;
+        if (onProgress) onProgress(job);
+        if (job.status === "done") {
+          return job;
+        }
+        if (job.status === "error") {
+          throw new Error(job.error || "Job processing failed.");
+        }
+      } catch (err) {
+        if (signal?.aborted || (err instanceof Error && err.name === "AbortError")) {
+          throw new Error("Job polling cancelled.");
+        }
+        const status = typeof err === "object" && err !== null && "status" in err ? Number((err as { status?: unknown }).status) : 0;
+        if (status >= 400 && status < 500 && status !== 429) {
+          throw err;
+        }
+        transientErrors += 1;
+        if (transientErrors >= maxTransientErrors) {
+          throw err;
+        }
       }
-      await new Promise((r) => setTimeout(r, intervalMs));
+      await new Promise<void>((resolve, reject) => {
+        if (signal?.aborted) {
+          reject(new Error("Job polling cancelled."));
+          return;
+        }
+        const onAbort = () => {
+          clearTimeout(timer);
+          reject(new Error("Job polling cancelled."));
+        };
+        const timer = setTimeout(() => {
+          if (signal) signal.removeEventListener("abort", onAbort);
+          resolve();
+        }, intervalMs);
+        if (signal) signal.addEventListener("abort", onAbort, { once: true });
+      });
     }
     throw new Error("Job polling timed out.");
   }

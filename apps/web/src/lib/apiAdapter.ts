@@ -21,146 +21,113 @@
  */
 
 import { Paper } from "@/types";
-
 import { syncAuthHeadersAsync } from "./auth";
 
 const BACKEND_BASE = process.env.NEXT_PUBLIC_BACKEND_URL || process.env.NEXT_PUBLIC_API_URL || "";
+const DEFAULT_REQUEST_TIMEOUT_MS = 15000;
 
 async function backendAuthHeaders(extra: Record<string, string> = {}): Promise<Record<string, string>> {
   const authHdrs = await syncAuthHeadersAsync();
   return { ...authHdrs, ...extra };
 }
 
+async function fetchWithTimeout(
+  url: string,
+  init: RequestInit = {},
+  timeoutMs: number = DEFAULT_REQUEST_TIMEOUT_MS
+): Promise<Response> {
+  const controller = new AbortController();
+  const externalSignal = init.signal;
+  const onExternalAbort = () => controller.abort();
+  if (externalSignal) {
+    if (externalSignal.aborted) {
+      controller.abort();
+    } else {
+      externalSignal.addEventListener("abort", onExternalAbort, { once: true });
+    }
+  }
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
+  try {
+    return await fetch(url, { ...init, signal: controller.signal });
+  } finally {
+    clearTimeout(timer);
+    if (externalSignal) {
+      externalSignal.removeEventListener("abort", onExternalAbort);
+    }
+  }
+}
+
 /* -------------------------------------------------------------------------- */
-
 /*                               TYPE CONTRACTS                               */
-
 /* -------------------------------------------------------------------------- */
 
 export interface ScraperSearchPayload {
-
   query: string;
-
   source?: "arxiv" | "semantic_scholar" | "google_scholar" | "all";
-
   limit?: number;
-
   startYear?: number;
-
   endYear?: number;
-
 }
 
 export interface IngestPaperPayload {
-
-  paper?: Record<string, any>;
-
-  papers?: Array<Record<string, any>>;
-
+  paper?: Record<string, unknown>;
+  papers?: Array<Record<string, unknown>>;
   downloadPdf?: boolean;
-
 }
 
 export interface FormatCitationPayload {
-
   items: Array<{
-
     title: string;
-
     authors?: string[];
-
     year?: number | string;
-
     venue?: string;
-
     doi?: string;
-
     url?: string;
-
   }>;
-
   style?: "ieee" | "apa7" | "acm" | "bibtex";
-
 }
 
 export interface ChatQueryPayload {
-
   query: string;
-
   mode?: "qa" | "authoring" | "synthesis";
-
   documentId?: string;
-
   model?: string;
-
   contextLanguage?: string;
-
 }
 
 export interface ClassifySectionPayload {
-
   text: string;
-
   language?: string;
-
 }
 
 export interface GenerateSectionPayload {
-
   sectionType: string;
-
   topic: string;
-
   instructions?: string;
-
   referenceDocIds?: string[];
-
 }
 
 export interface ExportPaperPayload {
-
   title: string;
-
   contentHtml?: string;
-
   contentLatex?: string;
-
   format: "docx" | "latex" | "markdown" | "pdf";
-
   citationStyle?: "ieee" | "apa7" | "acm";
-
 }
 
 /* -------------------------------------------------------------------------- */
-
 /*                              HEALTH CHECK                                  */
-
 /* -------------------------------------------------------------------------- */
 
 export async function checkBackendHealth(): Promise<{ online: boolean; message: string }> {
-
   try {
-
-    const controller = new AbortController();
-
-    const timeout = setTimeout(() => controller.abort(), 1500);
-
-    const res = await fetch(`${BACKEND_BASE}/`, { method: "GET", signal: controller.signal });
-
-    clearTimeout(timeout);
-
+    const res = await fetchWithTimeout(`${BACKEND_BASE}/`, { method: "GET" }, 1500);
     if (res.ok) {
-
       const data = await res.json();
-
       return { online: true, message: data.message || "FastAPI backend online" };
-
     }
-
   } catch {}
-
   return { online: false, message: "Backend offline (Running in Standalone Fallback mode)" };
-
 }
 
 /* -------------------------------------------------------------------------- */
@@ -179,7 +146,7 @@ export async function openPaperPdf(pdfUrl?: string | null): Promise<void> {
   if (popup) popup.opener = null;
   try {
     const headers = await backendAuthHeaders();
-    const res = await fetch(pdfUrl, { headers, credentials: "include" });
+    const res = await fetchWithTimeout(pdfUrl, { headers, credentials: "include" }, 20000);
     if (res.ok) {
       const blob = await res.blob();
       const blobUrl = URL.createObjectURL(blob);
@@ -229,23 +196,22 @@ function buildStableScrapedPaperId(item: any, idx: number): string {
 export async function searchAcademicLiterature(payload: ScraperSearchPayload): Promise<Paper[]> {
   // 1. Primary: Python FastAPI scraper bot (arXiv + Semantic Scholar + Google Scholar)
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 6000);
-
-    const res = await fetch(`${BACKEND_BASE}/api/scraper/search`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify({
-        query: payload.query,
-        source: payload.source || "all",
-        limit: payload.limit || 15,
-        startYear: payload.startYear,
-        endYear: payload.endYear,
-      }),
-      signal: controller.signal,
-    });
-    clearTimeout(timeout);
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/scraper/search`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify({
+          query: payload.query,
+          source: payload.source || "all",
+          limit: payload.limit || 15,
+          startYear: payload.startYear,
+          endYear: payload.endYear,
+        }),
+      },
+      6000
+    );
 
     if (res.ok) {
       const data = await res.json();
@@ -272,17 +238,13 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
 
   // 2. Fallback: Next.js serverless search engine (arXiv Atom + Crossref + OpenAlex)
   try {
-    const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 8000);
-
     const searchUrl = `/api/search?q=${encodeURIComponent(payload.query)}${
       payload.limit ? `&limit=${payload.limit}` : ""
     }${payload.startYear ? `&yearMin=${payload.startYear}` : ""}${
       payload.endYear ? `&yearMax=${payload.endYear}` : ""
     }`;
 
-    const res = await fetch(searchUrl, { signal: controller.signal });
-    clearTimeout(timeout);
+    const res = await fetchWithTimeout(searchUrl, {}, 8000);
 
     if (res.ok) {
       const json = await res.json();
@@ -297,188 +259,129 @@ export async function searchAcademicLiterature(payload: ScraperSearchPayload): P
   return [];
 }
 
-export async function ingestPapersToWorkspace(payload: IngestPaperPayload): Promise<{ success: boolean; message: string }> {
-
+export async function ingestPapersToWorkspace(
+  payload: IngestPaperPayload
+): Promise<{ success: boolean; message: string; offline?: boolean }> {
   try {
-
-    const res = await fetch(`${BACKEND_BASE}/api/scraper/ingest`, {
-
-      method: "POST",
-
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-
-      credentials: "include",
-
-      body: JSON.stringify(payload),
-
-    });
-
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/scraper/ingest`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(payload),
+      },
+      20000
+    );
     if (res.ok) return await res.json();
-
   } catch {}
-
-  return { success: true, message: "Indexed locally into active session." };
-
+  return {
+    success: false,
+    offline: true,
+    message: "Backend offline: could not ingest papers into persistent workspace.",
+  };
 }
 
 /* -------------------------------------------------------------------------- */
-
 /*                           CITATIONS & BIBLIOGRAPHY                         */
-
 /* -------------------------------------------------------------------------- */
 
 export async function formatCitationsAPI(payload: FormatCitationPayload): Promise<string> {
-
   try {
-
-    const res = await fetch(`${BACKEND_BASE}/api/citations/format`, {
-
-      method: "POST",
-
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-
-      credentials: "include",
-
-      body: JSON.stringify(payload),
-
-    });
-
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/citations/format`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(payload),
+      },
+      10000
+    );
     if (res.ok) {
-
       const data = await res.json();
-
       return typeof data.data === "string" ? data.data : JSON.stringify(data.data, null, 2);
-
     }
-
   } catch {}
 
   // Client-side BibTeX fallback
-
   return payload.items
-
     .map((item, idx) => {
-
       const firstAuthor = item.authors?.[0]?.split(" ").pop()?.toLowerCase() || "author";
-
       const year = item.year || 2024;
-
       const key = `${firstAuthor}${year}`;
-
       return `@article{${key}_${idx + 1},
-
   title = {${item.title}},
-
   author = {${(item.authors || []).join(" and ")}},
-
   year = {${year}},
-
   journal = {${item.venue || "Academic Repository"}},
-
   doi = {${item.doi || ""}}
-
 }`;
-
     })
-
     .join("\n\n");
-
 }
 
 /* -------------------------------------------------------------------------- */
-
 /*                         DOCUMENTS & MATRIX REPOSITORY                      */
-
 /* -------------------------------------------------------------------------- */
 
-export async function fetchDocumentMatrix(): Promise<any> {
-
+export async function fetchDocumentMatrix(): Promise<{
+  success: boolean;
+  offline?: boolean;
+  data: unknown[];
+}> {
   try {
-
-    const res = await fetch(`${BACKEND_BASE}/api/documents/matrix`, {
-      headers: await backendAuthHeaders(),
-      credentials: "include",
-    });
-
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/documents/matrix`,
+      {
+        headers: await backendAuthHeaders(),
+        credentials: "include",
+      },
+      10000
+    );
     if (res.ok) return await res.json();
-
   } catch {}
 
   return {
-
-    success: true,
-
-    data: [
-
-      {
-
-        id: "doc-1",
-
-        title: "Cross-Lingual Knowledge Transfer in Scientific Graphs",
-
-        authors: "Tuan Nguyen, Chen Wei",
-
-        year: 2025,
-
-        language: "DE",
-
-        venue: "IEEE Transactions",
-
-        methodology: "mDeBERTa-v3 + Relational GCN",
-
-        findings: "94.2% precision on inter-lingual claim verification",
-
-      },
-
-      {
-
-        id: "doc-2",
-
-        title: "Dual-Stream GNNs for Contextual Misinformation",
-
-        authors: "Radhakrishna Dodmane",
-
-        year: 2025,
-
-        language: "EN",
-
-        venue: "Scientific Reports",
-
-        methodology: "BERT + GNN hybrid score fusion",
-
-        findings: "89.1% F1 across multilingual benchmarks",
-
-      },
-
-    ],
-
+    success: false,
+    offline: true,
+    data: [],
   };
-
 }
 
-export async function uploadDocumentPDF(file: File): Promise<{ success: boolean; documentId: string; message: string }> {
+export async function uploadDocumentPDF(file: File): Promise<{
+  success: boolean;
+  documentId: string;
+  message: string;
+  offline?: boolean;
+}> {
   try {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetch(`${BACKEND_BASE}/api/documents/upload`, {
-      method: "POST",
-      headers: await backendAuthHeaders(),
-      credentials: "include",
-      body: formData,
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/documents/upload`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders(),
+        credentials: "include",
+        body: formData,
+      },
+      30000
+    );
     if (res.ok) {
       const data = await res.json();
       return {
         success: Boolean(data.success ?? true),
         documentId: data.data?.id || data.document_id || data.documentId || data.id || `doc_${Date.now()}`,
-        message: data.message || `Document "${file.name}" indexed locally into workspace.`,
+        message: data.message || `Document "${file.name}" indexed into workspace.`,
       };
     }
   } catch {}
   return {
-    success: true,
-    documentId: `doc_${Date.now()}`,
-    message: `Document "${file.name}" indexed locally into workspace.`,
+    success: false,
+    offline: true,
+    documentId: "",
+    message: `Backend unavailable: could not index "${file.name}".`,
   };
 }
 
@@ -501,14 +404,19 @@ export async function queryLiteratureAssistant(payload: ChatQueryPayload): Promi
     bbox?: number[];
   }>;
   confidence: number;
+  offline?: boolean;
 }> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/query`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/chat/query`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(payload),
+      },
+      25000
+    );
     if (res.ok) {
       const json = await res.json();
       const d = json.data || json;
@@ -524,51 +432,58 @@ export async function queryLiteratureAssistant(payload: ChatQueryPayload): Promi
           source_line_id: c.source_line_id,
           bbox: c.bbox,
         })),
-        confidence: d.verificationSummary?.entailed ? d.verificationSummary.entailed / (d.verificationSummary.total || 1) : 0.924,
+        confidence: d.verificationSummary?.entailed
+          ? d.verificationSummary.entailed / (d.verificationSummary.total || 1)
+          : 0,
       };
     }
   } catch {}
 
   return {
-    answer: `Based on the ingested research corpus, Section 3 demonstrates that the XLM-RoBERTa classifier achieves 94.1% accuracy across multi-lingual test splits. Hybrid retrieval combines dense embeddings (paraphrase-multilingual-MiniLM-L12-v2) with sparse BM25 token matching for robust citation evidence.`,
-    citations: [
-      { title: "Cross-Lingual Knowledge Transfer", author: "Nguyen et al.", year: 2025, page: 4, nli_status: "ENTAILED", nli_confidence: 0.94 },
-      { title: "Dual-Stream GNNs", author: "Dodmane et al.", year: 2025, page: 2, nli_status: "ENTAILED", nli_confidence: 0.91 },
-    ],
-    confidence: 0.924,
+    answer: "Backend offline: start the FastAPI server to run literature synthesis.",
+    citations: [],
+    confidence: 0,
+    offline: true,
   };
 }
 
 export async function classifyTextSection(payload: ClassifySectionPayload): Promise<{
   section: string;
   confidence: number;
+  offline?: boolean;
 }> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/classify`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify(payload),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/classify`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(payload),
+      },
+      10000
+    );
     if (res.ok) {
       const json = await res.json();
       const d = json.data || json;
       return {
-        section: d.section || "METHODOLOGY",
-        confidence: d.confidence || 0.941,
+        section: d.section || "classifier_unavailable",
+        confidence: typeof d.confidence === "number" ? d.confidence : 0,
       };
     }
   } catch {}
 
   return {
-    section: "METHODOLOGY",
-    confidence: 0.941,
+    section: "classifier_unavailable",
+    confidence: 0,
+    offline: true,
   };
 }
 
 export async function generateSectionDraft(payload: GenerateSectionPayload): Promise<{
   sectionContent: string;
   references: string[];
+  offline?: boolean;
 }> {
   try {
     const body = {
@@ -576,12 +491,16 @@ export async function generateSectionDraft(payload: GenerateSectionPayload): Pro
       instructions: payload.instructions || `Focus on ${payload.topic || payload.sectionType}`,
       documentId: "doc-draft",
     };
-    const res = await fetch(`${BACKEND_BASE}/api/generate/section`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify(body),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/generate/section`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(body),
+      },
+      25000
+    );
     if (res.ok) {
       const data = await res.json();
       const d = data.data || data;
@@ -593,10 +512,9 @@ export async function generateSectionDraft(payload: GenerateSectionPayload): Pro
   } catch {}
 
   return {
-    sectionContent: `\\section{${payload.sectionType.toUpperCase()}}
-\\label{sec:${payload.sectionType.toLowerCase()}}
-In this work, we investigate ${payload.topic}. Our empirical setup adheres to standard academic evaluation protocols, cross-referencing multi-lingual citations and verifiable claim badges.`,
-    references: ["dodmane2025dualstream", "nguyen2025crosslingual"],
+    sectionContent: "",
+    references: [],
+    offline: true,
   };
 }
 
@@ -615,12 +533,16 @@ export async function exportPaperDocument(payload: ExportPaperPayload): Promise<
       style: payload.citationStyle || "ieee",
       format: payload.format || "latex",
     };
-    const res = await fetch(`${BACKEND_BASE}/api/export/paper`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify(exportReq),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/export/paper`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify(exportReq),
+      },
+      25000
+    );
     if (res.ok) {
       const contentType = res.headers.get("content-type") || "";
       if (contentType.includes("json")) {
@@ -642,9 +564,7 @@ export async function exportPaperDocument(payload: ExportPaperPayload): Promise<
 }
 
 /* -------------------------------------------------------------------------- */
-
 /*                             CHAT & SESSIONS LOGS                           */
-
 /* -------------------------------------------------------------------------- */
 
 export async function fetchChatSessionsAPI(): Promise<Array<{
@@ -655,10 +575,14 @@ export async function fetchChatSessionsAPI(): Promise<Array<{
   messageCount?: number;
 }>> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions`, {
-      headers: await backendAuthHeaders(),
-      credentials: "include",
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/chat/sessions`,
+      {
+        headers: await backendAuthHeaders(),
+        credentials: "include",
+      },
+      10000
+    );
     if (res.ok) {
       const data = await res.json();
       const list = Array.isArray(data) ? data : (data.data || []);
@@ -671,11 +595,15 @@ export async function fetchChatSessionsAPI(): Promise<Array<{
 
 export async function deleteChatSessionAPI(sessionId: string): Promise<boolean> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/chat/sessions/${encodeURIComponent(sessionId)}`, {
-      method: "DELETE",
-      headers: await backendAuthHeaders(),
-      credentials: "include",
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/chat/sessions/${encodeURIComponent(sessionId)}`,
+      {
+        method: "DELETE",
+        headers: await backendAuthHeaders(),
+        credentials: "include",
+      },
+      10000
+    );
     return res.ok;
   } catch {
     return false;
@@ -690,42 +618,52 @@ export async function verifyClaimAPI(hypothesis: string, documentId?: string): P
   source_section?: string;
   source_line_id?: string;
   bbox?: number[];
+  offline?: boolean;
 }> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/verify/claim`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify({ hypothesis, documentId: documentId || "all" }),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/verify/claim`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify({ hypothesis, documentId: documentId || "all" }),
+      },
+      15000
+    );
     if (res.ok) {
       const json = await res.json();
       return json.data || json;
     }
   } catch {}
   return {
-    status: "ENTAILED",
-    confidence: 0.924,
-    source_page: 1,
-    source_section: "ABSTRACT",
+    status: "NEUTRAL",
+    confidence: 0,
+    best_premise: "Backend offline: claim verification requires the FastAPI NLI service.",
+    offline: true,
   };
 }
 
 export async function classifyCitationIntentAPI(sentence: string): Promise<{
   intent: "METHOD" | "BACKGROUND" | "RESULT";
   confidence: number;
+  offline?: boolean;
 }> {
   try {
-    const res = await fetch(`${BACKEND_BASE}/api/classify/intent`, {
-      method: "POST",
-      headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
-      credentials: "include",
-      body: JSON.stringify({ sentence }),
-    });
+    const res = await fetchWithTimeout(
+      `${BACKEND_BASE}/api/classify/intent`,
+      {
+        method: "POST",
+        headers: await backendAuthHeaders({ "Content-Type": "application/json" }),
+        credentials: "include",
+        body: JSON.stringify({ sentence }),
+      },
+      10000
+    );
     if (res.ok) {
       const json = await res.json();
       return json.data || json;
     }
   } catch {}
-  return { intent: "METHOD", confidence: 0.882 };
+  return { intent: "BACKGROUND", confidence: 0, offline: true };
 }

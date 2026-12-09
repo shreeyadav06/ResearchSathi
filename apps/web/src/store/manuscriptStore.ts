@@ -127,6 +127,7 @@ export function applyEditOps(source: string, ops: any[]): string {
 
 let saveTimer: any = null;
 let undoCompileTimer: any = null;
+let compileSeq = 0;
 let lastSourceEditTs = 0;
 let lastBibEditTs = 0;
 const MAX_HISTORY_STEPS = 100;
@@ -468,22 +469,45 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   compileManuscript: async () => {
     const { projectId, source, bib } = get();
     const submittedSourceHash = sha1Short(source);
+    const seq = ++compileSeq;
     set({ compileStatus: "compiling" });
 
     try {
       const result = await projectApi.compileLatex(projectId, source, bib);
+      if (seq !== compileSeq) {
+        if (typeof result.pdfUrl === "string" && result.pdfUrl.startsWith("blob:") && typeof URL !== "undefined") {
+          try {
+            URL.revokeObjectURL(result.pdfUrl);
+          } catch {}
+        }
+        return;
+      }
+      const prevPdfUrl = get().pdfUrl;
+      const nextPdfUrl = result.pdfUrl || prevPdfUrl;
+      if (
+        prevPdfUrl &&
+        nextPdfUrl &&
+        prevPdfUrl !== nextPdfUrl &&
+        prevPdfUrl.startsWith("blob:") &&
+        typeof URL !== "undefined"
+      ) {
+        try {
+          URL.revokeObjectURL(prevPdfUrl);
+        } catch {}
+      }
       const latestSourceHash = sha1Short(get().source);
       const isStale = latestSourceHash !== submittedSourceHash;
 
       set({
         compileStatus: !result.ok ? "error" : isStale ? "stale" : "ready",
-        pdfUrl: result.pdfUrl || get().pdfUrl,
+        pdfUrl: nextPdfUrl,
         compiledSourceHash: submittedSourceHash,
         diagnostics: result.diagnostics || [],
         compileLog: result.log || "",
         compileEngine: result.engine || "tectonic"
       });
     } catch (err: any) {
+      if (seq !== compileSeq) return;
       set({
         compileStatus: "error",
         compileLog: err.message || "Compilation failed."
@@ -582,6 +606,11 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
   deleteReference: async (refId: string) => {
     const { projectId, references, bib, selectedReferenceId } = get();
     const target = references.find((r) => r.id === refId);
+    if (typeof target?.fileUrl === "string" && target.fileUrl.startsWith("blob:") && typeof URL !== "undefined") {
+      try {
+        URL.revokeObjectURL(target.fileUrl);
+      } catch {}
+    }
     const nextRefs = references.filter((r) => r.id !== refId);
     set({
       references: nextRefs,
