@@ -28,6 +28,7 @@ import os
 import re
 import torch
 import numpy as np
+from pathlib import Path
 from typing import Dict, List, Any, Optional, Tuple
 from datasets import Dataset
 from transformers import (
@@ -37,6 +38,12 @@ from transformers import (
     TrainingArguments
 )
 from app import model_runtime as mr
+from app.section_fusion import (
+    apply_linear_fusion,
+    extract_paper_fusion_features,
+    load_fusion_bundle,
+    softmax_logits,
+)
 
 # ---------------------------------------------------------------------------
 # 1. SCHOLARLY TAXONOMY & LABEL DICTIONARIES
@@ -159,6 +166,8 @@ class SectionClassifier:
         print(f"[SectionClassifier] Initializing from '{model_path}'...")
         self.model_path = model_path
         self.model_label = "xlm-roberta-base (fine-tuned)" if os.path.isdir(model_path) else model_path
+        fusion_path = Path(__file__).resolve().parent.parent / "eval" / "results" / "fusion_calibration.json"
+        self.fusion_bundle = load_fusion_bundle(fusion_path) if os.path.isdir(model_path) else None
         # Shared runtime: FP16 on CUDA/MPS, dynamic INT8 on CPU, CUDA -> MPS -> CPU routing
         self.tokenizer, self.model, self.device, self.quant = mr.load_sequence_classifier(
             model_path,
@@ -178,6 +187,7 @@ class SectionClassifier:
         texts: List[str],
         batch_size: int = 16,
         max_length: int = 256,
+        return_logits: bool = False,
     ) -> List[Dict[str, Any]]:
         """
         Batched language-agnostic classification over EN/FR/DE/ZH/ES passages.
@@ -200,8 +210,9 @@ class SectionClassifier:
                     padding=True,
                 ).to(self.device)
                 logits = self.model(**inputs).logits
+                raw_logits = logits.float().cpu().numpy()
                 probs_batch = torch.softmax(logits.float(), dim=-1).cpu().numpy()
-                for probs in probs_batch:
+                for idx_in_batch, probs in enumerate(probs_batch):
                     pred_id = int(np.argmax(probs))
                     all_scores = {
                         model_id2label.get(idx, ID2LABEL[idx]): round(float(probs[idx]), 6)
@@ -212,11 +223,14 @@ class SectionClassifier:
                     pred_label = model_id2label.get(pred_id, ID2LABEL.get(pred_id, "METHODOLOGY"))
                     if pred_label not in LABEL2ID:
                         pred_label = max(ordered_scores, key=ordered_scores.get)
-                    results.append({
+                    item: Dict[str, Any] = {
                         "label": pred_label,
                         "confidence": round(float(ordered_scores.get(pred_label, float(probs[pred_id]))), 6),
                         "all_scores": ordered_scores,
-                    })
+                    }
+                    if return_logits:
+                        item["logits"] = [float(x) for x in raw_logits[idx_in_batch]]
+                    results.append(item)
         return results
 
     def predict(self, text: str) -> Dict[str, Any]:
@@ -267,7 +281,32 @@ def classify_paper_sections(
                 source_counts["unclassified"] += 1
 
     if pending_texts and classifier is not None:
-        preds = classifier.predict_batch(pending_texts, batch_size=16, max_length=max_length)
+        fusion_bundle = getattr(classifier, "fusion_bundle", None)
+        preds = classifier.predict_batch(
+            pending_texts,
+            batch_size=16,
+            max_length=max_length,
+            return_logits=bool(fusion_bundle),
+        )
+        if fusion_bundle and len(preds) >= 2 and all("logits" in p for p in preds):
+            total_secs = max(1, len(sections) - 1)
+            rel_positions = [idx / total_secs for idx in pending_indices]
+            raw_logits = np.asarray([p["logits"] for p in preds], dtype=np.float64)
+            cal_probs = softmax_logits(raw_logits, temperature=float(fusion_bundle.get("temperature", 1.0)))
+            feats = extract_paper_fusion_features(
+                pending_texts,
+                cal_probs,
+                rel_positions,
+                total_chunks=len(sections),
+            )
+            fused_probs = apply_linear_fusion(feats, fusion_bundle)
+            for row_idx, pred in enumerate(preds):
+                fp = fused_probs[row_idx]
+                best_id = int(np.argmax(fp))
+                pred["all_scores"] = {lbl: round(float(fp[i]), 6) for i, lbl in enumerate(LABELS)}
+                pred["label"] = LABELS[best_id]
+                pred["confidence"] = round(float(fp[best_id]), 6)
+
         for sec_idx, pred in zip(pending_indices, preds):
             sec = sections[sec_idx]
             lbl = pred["label"]
