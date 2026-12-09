@@ -1,0 +1,84 @@
+{
+  "timestamp_utc": "2026-12-09T17:08:16.204909+00:00",
+  "embedding_model": "sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2",
+  "n_papers_test": 24,
+  "n_indexed_chunks": 1275,
+  "n_queries_total": 69,
+  "n_queries_section_targeted": 45,
+  "overall": {
+    "bm25_only": {
+      "n_queries": 69,
+      "recall_at_1": 0.3478,
+      "recall_at_5": 0.5362,
+      "recall_at_10": 0.7246,
+      "mrr_at_10": 0.4296,
+      "ndcg_at_10": 0.386,
+      "mean_latency_ms": 20.728
+    },
+    "dense_only": {
+      "n_queries": 69,
+      "recall_at_1": 0.3623,
+      "recall_at_5": 0.5362,
+      "recall_at_10": 0.6812,
+      "mrr_at_10": 0.4364,
+      "ndcg_at_10": 0.3621,
+      "mean_latency_ms": 0.488
+    },
+    "hybrid_rrf": {
+      "n_queries": 69,
+      "recall_at_1": 0.3623,
+      "recall_at_5": 0.5652,
+      "recall_at_10": 0.7101,
+      "mrr_at_10": 0.4415,
+      "ndcg_at_10": 0.3825,
+      "mean_latency_ms": 1.937
+    },
+    "hybrid_rrf_section_filter": {
+      "n_queries": 69,
+      "recall_at_1": 0.7826,
+      "recall_at_5": 0.8841,
+      "recall_at_10": 0.942,
+      "mrr_at_10": 0.8344,
+      "ndcg_at_10": 0.6762,
+      "mean_latency_ms": 0.979
+    }
+  },
+  "section_targeted": {
+    "bm25_only": {
+      "n_queries": 45,
+      "recall_at_1": 0.0,
+      "recall_at_5": 0.2889,
+      "recall_at_10": 0.5778,
+      "mrr_at_10": 0.1254,
+      "ndcg_at_10": 0.0892,
+      "mean_latency_ms": 20.728
+    },
+    "dense_only": {
+      "n_queries": 45,
+      "recall_at_1": 0.0444,
+      "recall_at_5": 0.2889,
+      "recall_at_10": 0.5111,
+      "mrr_at_10": 0.1469,
+      "ndcg_at_10": 0.094,
+      "mean_latency_ms": 0.488
+    },
+    "hybrid_rrf": {
+      "n_queries": 45,
+      "recall_at_1": 0.0222,
+      "recall_at_5": 0.3333,
+      "recall_at_10": 0.5556,
+      "mrr_at_10": 0.1436,
+      "ndcg_at_10": 0.0914,
+      "mean_latency_ms": 1.937
+    },
+    "hybrid_rrf_section_filter": {
+      "n_queries": 45,
+      "recall_at_1": 0.6667,
+      "recall_at_5": 0.8222,
+      "recall_at_10": 0.9111,
+      "mrr_at_10": 0.7461,
+      "ndcg_at_10": 0.5418,
+      "mean_latency_ms": 0.979
+    }
+  }
+}
