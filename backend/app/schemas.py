@@ -5,7 +5,7 @@ across all API endpoints.
 """
 
 from typing import List, Optional, Dict, Any
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 
 class CitationItem(BaseModel):
@@ -70,19 +70,35 @@ class WebVerifyRequest(BaseModel):
 
 
 class FormatCitationRequest(BaseModel):
-    items: List[Dict[str, Any]]
+    items: List[Dict[str, Any]] = Field(..., max_length=200)
     style: str = Field("ieee", max_length=64)
 
 
 class ExportPaperRequest(BaseModel):
     title: str = Field("Academic Research Manuscript", max_length=1000)
     abstract: str = Field("Research synthesis abstract.", max_length=20000)
-    sections: Optional[List[Dict[str, Any]]] = None
-    keywords: Optional[List[str]] = None
+    sections: Optional[List[Dict[str, Any]]] = Field(None, max_length=100)
+    keywords: Optional[List[str]] = Field(None, max_length=50)
     authors: Optional[str] = Field(None, max_length=1000)
-    citations: Optional[List[Dict[str, Any]]] = None
+    citations: Optional[List[Dict[str, Any]]] = Field(None, max_length=300)
     style: str = Field("ieee", max_length=64)
     format: str = Field("docx", max_length=32)  # "docx" | "latex" | "markdown"
+
+    @field_validator("style", mode="before")
+    @classmethod
+    def validate_style(cls, value: str) -> str:
+        clean = str(value or "ieee").strip().lower()
+        if clean not in {"ieee", "apa", "apa7", "acm"}:
+            raise ValueError("Unsupported citation style; allowed: ieee, apa, apa7, acm.")
+        return clean
+
+    @field_validator("format", mode="before")
+    @classmethod
+    def validate_format(cls, value: str) -> str:
+        clean = str(value or "docx").strip().lower()
+        if clean not in {"docx", "latex", "tex", "markdown", "md"}:
+            raise ValueError("Unsupported export format; allowed: docx, latex, tex, markdown, md.")
+        return clean
 
 
 class GenerateSectionRequest(BaseModel):
@@ -116,6 +132,20 @@ class ScraperSearchRequest(BaseModel):
     startYear: Optional[int] = Field(None, ge=1800, le=2100)
     endYear: Optional[int] = Field(None, ge=1800, le=2100)
 
+    @field_validator("source", mode="before")
+    @classmethod
+    def validate_source(cls, value: str) -> str:
+        clean = str(value or "arxiv").strip().lower()
+        if clean not in {"arxiv", "semantic_scholar", "semanticscholar", "google_scholar", "all"}:
+            raise ValueError("Unsupported scraper source; allowed: arxiv, semantic_scholar, google_scholar, all.")
+        return clean
+
+    @model_validator(mode="after")
+    def validate_year_range(self) -> "ScraperSearchRequest":
+        if self.startYear is not None and self.endYear is not None and self.startYear > self.endYear:
+            raise ValueError("startYear must be less than or equal to endYear.")
+        return self
+
 
 class ManuscriptUpdateRequest(BaseModel):
     source: str = Field(..., max_length=500000)
@@ -139,8 +169,15 @@ class AiEditRequest(BaseModel):
 class GenerateReportJobRequest(BaseModel):
     topic: Optional[str] = Field(None, max_length=2000)
     instructions: Optional[str] = Field(None, max_length=10000)
-    referenceIds: Optional[List[str]] = None
-    inlineReferences: Optional[List[Dict[str, Any]]] = None
+    referenceIds: Optional[List[str]] = Field(None, max_length=100)
+    inlineReferences: Optional[List[Dict[str, Any]]] = Field(None, max_length=50)
+
+
+class SynthesizeReviewRequest(BaseModel):
+    topic: Optional[str] = Field(None, max_length=2000)
+    instructions: Optional[str] = Field(None, max_length=10000)
+    referenceIds: Optional[List[str]] = Field(None, max_length=100)
+    inlineReferences: Optional[List[Dict[str, Any]]] = Field(None, max_length=50)
 
 
 class AiChatRequest(BaseModel):
@@ -148,13 +185,13 @@ class AiChatRequest(BaseModel):
     source: Optional[str] = Field(None, max_length=500000)
     selection: Optional[Dict[str, Any]] = None
     sessionId: Optional[str] = Field(None, max_length=256)
-    referenceIds: Optional[List[str]] = None
-    inlineReferences: Optional[List[Dict[str, Any]]] = None
+    referenceIds: Optional[List[str]] = Field(None, max_length=100)
+    inlineReferences: Optional[List[Dict[str, Any]]] = Field(None, max_length=50)
 
 
 class ScraperIngestRequest(BaseModel):
     paper: Optional[Dict[str, Any]] = None
-    papers: Optional[List[Dict[str, Any]]] = None
+    papers: Optional[List[Dict[str, Any]]] = Field(None, max_length=50)
     downloadPdf: bool = True
 
 

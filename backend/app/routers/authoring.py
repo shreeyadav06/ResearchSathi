@@ -66,13 +66,14 @@ def export_paper_document(payload: ExportPaperRequest, user: Dict[str, Any] = De
     )
 
     fmt = payload.format.lower()
+    safe_style = sanitize_identifier(payload.style.lower())
 
     if fmt == "docx":
         docx_io = state.paper_exporter_service.export_docx(full_paper)
         return Response(
             content=docx_io.getvalue(),
             media_type="application/vnd.openxmlformats-officedocument.wordprocessingml.document",
-            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.docx"}
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{safe_style}.docx"}
         )
 
     elif fmt in ("latex", "tex"):
@@ -81,13 +82,13 @@ def export_paper_document(payload: ExportPaperRequest, user: Dict[str, Any] = De
             return Response(
                 content=zip_io.getvalue(),
                 media_type="application/zip",
-                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_latex.zip"}
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{safe_style}_latex.zip"}
             )
         tex_content = state.paper_exporter_service.export_latex(full_paper)
         return Response(
             content=tex_content,
             media_type="text/x-tex",
-            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.tex"}
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{safe_style}.tex"}
         )
 
     else:
@@ -96,13 +97,13 @@ def export_paper_document(payload: ExportPaperRequest, user: Dict[str, Any] = De
             return Response(
                 content=zip_io.getvalue(),
                 media_type="application/zip",
-                headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}_markdown.zip"}
+                headers={"Content-Disposition": f"attachment; filename=manuscript_{safe_style}_markdown.zip"}
             )
         md_content = state.paper_exporter_service.export_markdown(full_paper)
         return Response(
             content=md_content,
             media_type="text/markdown",
-            headers={"Content-Disposition": f"attachment; filename=manuscript_{payload.style}.md"}
+            headers={"Content-Disposition": f"attachment; filename=manuscript_{safe_style}.md"}
         )
 
 

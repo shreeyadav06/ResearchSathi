@@ -10,7 +10,7 @@ import logging
 import sqlite3
 from typing import Dict, Any, List
 from fastapi import APIRouter, HTTPException, UploadFile, File, Form, Depends, status
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from app.database import save_paper_record
 from app.auth import require_workspace_user
@@ -24,7 +24,7 @@ router = APIRouter(tags=["documents"])
 
 
 class DocumentSyncRequest(BaseModel):
-    documents: List[Dict[str, Any]]
+    documents: List[Dict[str, Any]] = Field(default_factory=list, max_length=100)
     clearExisting: bool = False
 
 

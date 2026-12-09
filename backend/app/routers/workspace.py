@@ -46,6 +46,7 @@ from app.schemas import (
     AiEditRequest,
     AiChatRequest,
     GenerateReportJobRequest,
+    SynthesizeReviewRequest,
     ReferenceOrderRequest,
     ReferenceQueryRequest,
     ScrapedReferencesImportRequest,
@@ -510,12 +511,12 @@ def generate_project_report_job(pid: str, payload: GenerateReportJobRequest, use
 
 
 @router.post("/api/projects/{pid}/ai/synthesize-review", status_code=202)
-def synthesize_review_job(pid: str, payload: Optional[Dict[str, Any]] = None, user: Dict[str, Any] = Depends(require_workspace_user)):
+def synthesize_review_job(pid: str, payload: Optional[SynthesizeReviewRequest] = None, user: Dict[str, Any] = Depends(require_workspace_user)):
     clean_pid = _resolve_owned_project_id(pid, user)
-    topic = (payload or {}).get("topic")
-    instructions = (payload or {}).get("instructions")
-    ref_ids = (payload or {}).get("referenceIds")
-    inline_refs = (payload or {}).get("inlineReferences")
+    topic = payload.topic if payload else None
+    instructions = payload.instructions if payload else None
+    ref_ids = payload.referenceIds if payload else None
+    inline_refs = payload.inlineReferences if payload else None
     job = create_job("synthesize_review", stage="Gathering project literature evidence", owner_id=str(user.get("uid") or ""))
 
     def review_worker(job_id: str, proj_id: str, top: Optional[str], inst: Optional[str], r_ids: Optional[List[str]], i_refs: Optional[List[Dict[str, Any]]]):
