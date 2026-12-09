@@ -30,7 +30,7 @@ flowchart TD
         Translator["Language Detector & Math-Preserving Translator<br/>(EN/FR/DE/ZH/ES, __MATH_ENTITY_N__)"]
         XLMClassifier["XLM-RoBERTa Section Classifier<br/>(6-Class IMRaD, Ingestion + /api/classify)"]
         HybridRetriever["Section-Aware Hybrid Retriever<br/>(MiniLM-L12-v2 384-d + NFC BM25Okapi)"]
-        GeminiEngine["Gemini Generation Engine<br/>(gemini-flash-lite-latest; Qwen Disabled)"]
+        GeminiEngine["Gemini Generation Engine<br/>(gemini-2.5-flash; Qwen Disabled)"]
         NLIVerifier["DeBERTa-v3 NLI Verifier<br/>(CUDA / Heuristic Fallback)"]
     end
 
@@ -77,7 +77,7 @@ flowchart LR
     LD --> XC["Section Classification<br/>(Heading Rules + XLM-RoBERTa<br/>6 IMRaD Classes)"]
     XC --> MT["Math Masking (__MATH_ENTITY_N__)<br/>& Translation (translator.py)"]
     MT --> RET["Section-Aware Retrieval<br/>(MiniLM-L12 + NFC BM25Okapi<br/>section_filter + intent boost)"]
-    RET --> GEM["Gemini Generation<br/>(gemini-flash-lite-latest)<br/>Section-Grounded Answers"]
+    RET --> GEM["Gemini Generation<br/>(gemini-2.5-flash)<br/>Section-Grounded Answers"]
     GEM --> NLI["NLI Claim Verification<br/>(DeBERTa-v3 / Heuristic)<br/>source_section + origin"]
 ```
 
@@ -86,9 +86,9 @@ flowchart LR
 | Tier / Zone | Visual Color | Primary Modules | Architectural Responsibility |
 | :--- | :--- | :--- | :--- |
 | **Tier 1: Client Presentation & Workspace** | Terracotta (`#C4452D`) & Cream (`#EEE4D1`) | `OverleafWorkspace.tsx`, `OverleafEditor.tsx`, `OverleafPreview.tsx`, `OverleafCopilot.tsx`, `CytoscapeGraph.tsx`, `ChatbotDrawer.tsx`, `manuscriptStore.ts`, `Mascot.tsx` | Next.js 15 App Router pages (`/`, `/app`, `/projects`, `/split-academic-workspace`), CodeMirror 6 LaTeX editing, HiDPI PDF.js 6.5 preview + `TextLayer`, Cytoscape citation graphs, Gemini AI copilots with persisted history, and strict Neo-Brutalist UI. |
-| **Tier 2: Orchestration & API Gateway** | Ink (`#141413`) | `dev.js`, Next.js `/api/*` proxy, `backend/app/main.py`, `backend/app/auth.py` | Root `npm run dev` orchestrator (`dev.js`), `/api/*` HTTP proxy, Firebase JWT + 1h/24h guest quota verification (`require_workspace_user`), per-user `default`/`manuscript` isolation, and CORS/CSP enforcement. |
-| **Tier 3: Applied NLP, Authoring, Scraper & RAG Engines** | Deep Violet (`#4c1d95`) | `pdf_parser.py`, `gemini_client.py`, `classifier.py`, `translator.py`, `retriever.py`, `generator.py`, `scraper_service.py`, `backend/scrap/`, `conversation_memory.py`, `verifier.py`, `web_verifier.py`, `paper_exporter.py` | Deterministic PDF layout/table/figure extraction, XLM-RoBERTa 6-class IMRaD section classification (`POST /api/classify`), academic paper scraping (arXiv, Semantic Scholar, Google Scholar), math-preserving Gemini translation, Gemini-backed multi-reference synthesis (`Qwen2.5-1.5B` disabled in server build), hybrid dense/BM25 RAG, dual-vector conversational recall, DeBERTa-v3 NLI verification (CUDA/`ENABLE_HEAVY_MODELS=1` or lexical heuristic fallback), and `.docx`/`.tex`/`.md` synthesis. |
-| **Tier 4: Persistence, Compute & Registries** | Amber (`#7c2d12`) | `database.py` (`researchsathi.db`), Google Gemini REST (`gemini-flash-lite-latest`), Optional PyTorch CUDA Models, Crossref / arXiv / Semantic Scholar APIs | SQLite relational & 384-d `float32` BLOB vector storage, Gemini cloud generation/translation, optional local GPU inference (`MiniLM-L12`, `DeBERTa-v3`, `XLM-R`; `Qwen2.5-1.5B` disabled in active server and reserved for quantization benchmarks), and online/offline scholarly resolution. |
+| **Tier 2: Orchestration & API Gateway** | Ink (`#141413`) | `dev.js`, Next.js `/api/*` proxy, `backend/app/main.py`, `backend/app/auth.py` | Root `npm run dev` orchestrator (`dev.js`), `/api/*` HTTP proxy, Firebase JWT + 1h/24h guest quota verification (`require_workspace_user`), fail-closed `owner.json` per-user isolation, malformed `Content-Length` HTTP 400 guards, and CORS/CSP enforcement. |
+| **Tier 3: Applied NLP, Authoring, Scraper & RAG Engines** | Deep Violet (`#4c1d95`) | `pdf_parser.py`, `gemini_client.py`, `classifier.py`, `section_fusion.py`, `translator.py`, `retriever.py`, `generator.py`, `scraper_service.py`, `backend/scrap/`, `conversation_memory.py`, `verifier.py`, `web_verifier.py`, `paper_exporter.py` | Deterministic PDF layout/table/figure extraction, XLM-RoBERTa + paper-context fusion 6-class IMRaD section classification (`POST /api/classify`), academic paper scraping (arXiv, Semantic Scholar, Google Scholar), math-preserving Gemini translation, Gemini-backed multi-reference synthesis (`Qwen2.5-1.5B` disabled in server build), thread-safe hybrid dense/BM25 RAG, dual-vector conversational recall, DeBERTa-v3 NLI verification (CUDA/`ENABLE_HEAVY_MODELS=1` or `[0, 1]` sum-to-1 heuristic fallback), and `.docx`/`.tex`/`.md` synthesis. |
+| **Tier 4: Persistence, Compute & Registries** | Amber (`#7c2d12`) | `database.py` (`researchsathi.db`), Google Gemini REST (`gemini-2.5-flash`), Optional PyTorch CUDA Models, Crossref / arXiv / Semantic Scholar APIs | SQLite WAL DB with composite indexes & 384-d `float32` BLOB vector storage, Gemini cloud generation/translation via `core/config.py`, optional local GPU inference (`MiniLM-L12`, `DeBERTa-v3`, `XLM-R`; `Qwen2.5-1.5B` disabled in active server and reserved for quantization benchmarks), and online/offline scholarly resolution. |
 
 ---
 
@@ -101,7 +101,7 @@ flowchart LR
 | **PDF Ingestion & Sanitization** | **`pypdf` 4.0 Layout Mode + NFC Sanitizer** | Executes 100% on CPU (`OpenDataLoader-PDF` with `pypdf` layout fallback). Strips corrupted PDF object streams (`%PDF-`, `<<...>>`), normalizes via Unicode `NFC` (preserving superscripts/subscripts while expanding typographic ligatures separately), reconstructs multi-column tables into Markdown, and extracts embedded figures as Base64 PNG/JPEG data URIs. |
 | **Academic Paper Scraping Bot** | **`backend/scrap/` + `AcademicScraperService`** | Queries arXiv Atom XML API, Semantic Scholar Graph API, and Google Scholar concurrently, deduplicates titles, downloads open-access PDFs via `httpx`, translates non-English passages, and indexes papers into the workspace. |
 | **Hybrid Document Retrieval** | **`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`** | Pure dense retrieval misses exact mathematical variables, chemical identifiers, or acronym matches; pure BM25 fails on cross-lingual queries. Weighted linear fusion ($\alpha = 0.65$) handles cross-lingual semantic matches alongside exact technical tokens. |
-| **Multilingual Research Paper Authoring** | **Google Gemini (`gemini-flash-lite-latest`) + Cross-Corpus Reference Grounding** | Synthesizes structured research prose and diffs across uploaded/scraped reference papers via `backend/app/gemini_client.py`, binding inline `\cite{...}` keys to `refs.bib`. Local `Qwen/Qwen2.5-1.5B-Instruct` (`LiteratureAssistant`) is disabled in the active server build. |
+| **Multilingual Research Paper Authoring** | **Google Gemini (`gemini-2.5-flash` + fallback chain) + Cross-Corpus Reference Grounding** | Synthesizes structured research prose and diffs across uploaded/scraped reference papers via `backend/app/gemini_client.py` and `backend/app/core/config.py`, binding inline `\cite{...}` keys to `refs.bib`. Local `Qwen/Qwen2.5-1.5B-Instruct` (`LiteratureAssistant`) is disabled in the active server build. |
 | **Conversational Vector Memory** | **SQLite 3 + `numpy.float32` Binary BLOBs** | Eliminates external vector database overhead for local workstation deployment while supporting sub-millisecond cosine similarity search over session-scoped 350-character dialogue chunks. |
 | **Claim & Citation Verification** | **`cross-encoder/nli-deberta-v3-base` (or Heuristic Fallback) + Crossref REST API** | Loads `DeBERTa-v3` NLI (`ENTAILED`, `CONTRADICTED`, `NEUTRAL`) when CUDA is available or `ENABLE_HEAVY_MODELS=1`, falling back cleanly to a lexical/negation heuristic engine on CPU-only runs, paired with live Crossref (`https://api.crossref.org/works/{doi}`) and `OFFLINE_SCHOLARLY_REGISTRY`. |
 | **Cross-Lingual Section Classification** | **`xlm-roberta-base` (`POST /api/classify`)** | Categorizes scholarly text blocks into the 6 standardized IMRaD taxonomy classes (`ABSTRACT`, `INTRODUCTION`, `METHODOLOGY`, `RESULTS`, `DISCUSSION`, `LIMITATIONS`) via `POST /api/classify` when CUDA or `ENABLE_HEAVY_MODELS=1` is active (with benchmark results reported in Section 5.1). |
@@ -236,7 +236,7 @@ flowchart TD
     Embed --> CorpusSearch["Hybrid Corpus Retrieval (65% Dense Cosine + 35% BM25Okapi)"]
     MemoryRecall --> ContextPack["Grounded Context Assembly (Evidence Snippets with Citation Anchors)"]
     CorpusSearch --> ContextPack
-    ContextPack --> LLM["Google Gemini REST (gemini-flash-lite-latest)<br/>(Qwen2.5 Disabled in Active Server)"]
+    ContextPack --> LLM["Google Gemini REST (gemini-2.5-flash)<br/>(Qwen2.5 Disabled in Active Server)"]
     LLM --> Output["Grounded Response / Full Research Paper with Citations"]
 
 ```
@@ -309,7 +309,7 @@ When a researcher uploads or scrapes multiple reference papers across different 
    - Collects every non-draft paper in `PAPER_DATABASE` (`get_reference_papers()`), deduplicates by title, and assigns deterministic IEEE/ACM citation indices `[1]`, `[2]`, `[3]`, etc.
    - Extracts each paper's detected language (`EN`, `DE`, `FR`, `ZH`, `ES`, `JA`), translated abstract, methodology excerpts, and empirical findings (`retrieve_corpus_evidence()`).
 2. **Publication-Grade 6-Section Synthesis (`synthesize_multilingual_research_paper`)**:
-   - Synthesizes a complete, structured academic manuscript via Google Gemini (`gemini-flash-lite-latest`, with deterministic fallback if unconfigured; local `Qwen/Qwen2.5-1.5B-Instruct` is disabled in the active server build) containing:
+   - Synthesizes a complete, structured academic manuscript via Google Gemini (`gemini-2.5-flash` with fallback chain, or deterministic fallback if unconfigured; local `Qwen/Qwen2.5-1.5B-Instruct` is disabled in the active server build) containing:
      - `Title` & `Abstract`
      - `1. Introduction`
      - `2. Multilingual Literature Review` (explicitly noting source languages and cross-lingual contributions of each reference `[1]..[N]`)
@@ -350,7 +350,7 @@ Implemented via `SectionClassifier` in `backend/app/classifier.py` and loaded fr
 2. **Cross-Lingual Representation Learning**:
    - Built on `xlm-roberta-base`, fine-tuned for 6-class sequence classification (`backend/eval/eval_classifier.py`). Empirical results on the held-out paper-split evaluation set (`backend/eval/results/classifier.json`) are reported in Section 5.1.
 3. **Runtime Invocation & Fallback**:
-   - `POST /api/classify` calls `classifier_service.predict(text)` when loaded on CUDA or `ENABLE_HEAVY_MODELS=1`, returning a static fallback payload otherwise (`verification.py`).
+   - `POST /api/classify` calls `classifier_service.predict(text)` when loaded on CUDA or `ENABLE_HEAVY_MODELS=1`, returning an explicit `503 classifier_unavailable` error otherwise (`verification.py`, zero fake stubs).
 
 ---
 
@@ -378,13 +378,13 @@ Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` across **94 open-access arXiv `
 
 ![IMRaD Section Taxonomy Confusion Matrix](figures/confusion_matrix.png)
 
-*Note on Subsystem Benchmarks:* Dataset-scale evaluation of `DeBERTa-v3` NLI, `MiniLM-L12-v2` + BM25 retrieval, `SciCite` intent classification, and Gemini translation fidelity remain **NOT MEASURED** on labeled external corpora; automated unit/functional verification is documented in `docs/TESTING.md`.
+*Note on Remaining Unmeasured Corpora:* Dataset-scale evaluation of `DeBERTa-v3` CUDA NLI on `SNLI`/`SciFact`, multi-language labeled IMRaD test splits (`FR`/`DE`/`ZH`/`ES`), `SciCite` intent classification, and Gemini translation chrF/BLEU fidelity remain **NOT MEASURED** on labeled external corpora. Live measured artifacts are served via `GET /api/eval/results`, while automated unit/security/concurrency verification is documented in `docs/TESTING.md`.
 
 ---
 
 ### 5.2 Model Quantization & Hardware Inference Matrix (`backend/eval/results/quant.json`)
 
-Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` (`6,140.5 MB` VRAM, Torch `2.6.0+cu124`, Transformers `5.20.1`, BitsAndBytes `0.50.2`) using `Qwen/Qwen2.5-1.5B-Instruct` on the fixed 4,174-character (`1,235`-token) excerpt in `backend/eval/sample.txt`. Note that in the active application server, `Qwen/Qwen2.5-1.5B-Instruct` is disabled in favor of Gemini (`gemini-flash-lite-latest`), while `NF4` validates local execution well inside the `2,176 MB` server budget in `backend/app/model_runtime.py`.
+Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` (`6,140.5 MB` VRAM, Torch `2.6.0+cu124`, Transformers `5.20.1`, BitsAndBytes `0.50.2`) using `Qwen/Qwen2.5-1.5B-Instruct` on the fixed 4,174-character (`1,235`-token) excerpt in `backend/eval/sample.txt`. Note that in the active application server, `Qwen/Qwen2.5-1.5B-Instruct` is disabled in favor of Google Gemini (`gemini-2.5-flash` with fallback chain in `backend/app/core/config.py`), while `NF4` validates local execution well inside the `2,176 MB` server budget in `backend/app/model_runtime.py`.
 
 ![Quantization Error, Perplexity, and VRAM Tradeoffs](figures/evaluation_metrics_rmse.png)
 
@@ -394,12 +394,33 @@ Measured on `NVIDIA GeForce RTX 4050 Laptop GPU` (`6,140.5 MB` VRAM, Torch `2.6.
 | **`INT8`** (`bitsandbytes` `load_in_8bit`) | 1,705.49 MB | 2,084.32 MB | 22.3973 | 373.94 ms/tok | 2.67 tok/s | 0.206240 | 0.140853 | Yes |
 | **`NF4`** (`bitsandbytes` 4-bit Double Quant) | **1,108.43 MB** | **1,487.12 MB** | 23.9564 | 104.10 ms/tok | **9.61 tok/s** | 0.648632 | 0.435420 | **Yes** |
 
+### 5.2.1 Section-Aware Hybrid Retrieval Benchmark (`backend/eval/results/retrieval.json`)
+
+Measured across `1,275` indexed paragraph chunks from 24 held-out test papers (`69` total queries, `45` section-targeted queries) using `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi` via `backend/eval/bench_retrieval.py`:
+
+![Section-Aware Hybrid Retrieval Benchmark](figures/retrieval_benchmark.png)
+
+| Retrieval Strategy | Overall R@1 | Overall R@5 | Overall R@10 | Overall MRR@10 | Section-Targeted R@5 | Section-Targeted R@10 | Section-Targeted MRR@10 | Mean Latency (ms) |
+| :--- | :---: | :---: | :---: | :---: | :---: | :---: | :---: | :---: |
+| **`bm25_only`** | 0.3478 | 0.5362 | 0.7246 | 0.4296 | 0.2889 | 0.5778 | 0.1254 | 20.728 |
+| **`dense_only`** | 0.3623 | 0.5362 | 0.6812 | 0.4364 | 0.2889 | 0.5111 | 0.1469 | **0.488** |
+| **`hybrid_rrf`** | 0.3623 | 0.5652 | 0.7101 | 0.4415 | 0.3333 | 0.5556 | 0.1436 | 1.937 |
+| **`hybrid_rrf_section_filter`** | **0.7826** | **0.8841** | **0.9420** | **0.8344** | **0.8222** | **0.9111** | **0.7461** | 0.979 |
+
+### 5.2.2 Deterministic Subsystem Verification (`backend/eval/results/subsystems.json`)
+
+Measured via `backend/eval/bench_subsystems.py`:
+- **Multilingual Math Entity Masking & Language Detection (`n = 80` sentences: 6 multilingual curated + 74 arXiv corpus, `106` masked entities):** `1.0` (`100.0%`, `80/80`) lossless restoration rate, `1.0` (`100.0%`) language detection accuracy, `1.4043 ms` mean latency.
+- **Claim Verifier (`mode = "heuristic_fallback"`, `n = 36` balanced pairs across `ENTAILED`/`NEUTRAL`/`CONTRADICTED`):** `1.0` accuracy, `1.0` macro-F1, `1.0` `[0, 1]` sum-to-1 probability invariant pass rate, `0.0327 ms` mean latency.
+
 #### Reproducing All Measurements & Figures (`backend/eval/`)
 
 ```powershell
 .\backend\venv\Scripts\python.exe -u backend\eval\build_dataset.py
 .\backend\venv\Scripts\python.exe -u backend\eval\eval_classifier.py
 .\backend\venv\Scripts\python.exe -u backend\eval\bench_quant.py
+.\backend\venv\Scripts\python.exe -u backend\eval\bench_retrieval.py
+.\backend\venv\Scripts\python.exe -u backend\eval\bench_subsystems.py
 .\backend\venv\Scripts\python.exe scripts\generate_paper_figures.py
 ```
 

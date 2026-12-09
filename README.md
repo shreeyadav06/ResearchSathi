@@ -18,7 +18,7 @@ ResearchSathi is an end-to-end scholarly research platform and publication-grade
 
 ### Runtime Stack
 - **Frontend Client (`:3000`):** Next.js 15 (App Router, Turbopack), React 19, TypeScript 5.7, CodeMirror 6, HiDPI `pdfjs-dist` (`^6.5.438`) with synced local worker (`/pdf.worker.min.mjs`) and selectable `TextLayer`, Zustand state store (`manuscriptStore.ts`), Cytoscape.js citation graphs, strict Neo-Brutalist UI (`#D9C9A5`, `#EEE4D1`, `#C4452D`, `#141413`) with React Bits `DotGrid` backdrop, and Concept B Companion Panda `<Mascot />`.
-- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, Google Gemini REST (`gemini-flash-lite-latest`), and optional local PyTorch CUDA acceleration (opt out with `DISABLE_LOCAL_ML_MODELS=1`).
+- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, centralized model registry (`backend/app/core/config.py`) defaulting to Google Gemini REST (`gemini-2.5-flash` with fallback chain `gemini-2.5-flash-lite` -> `gemini-flash-lite-latest`), and optional local PyTorch CUDA acceleration (opt out with `DISABLE_LOCAL_ML_MODELS=1`).
 - **Storage & Vector Indexing:** SQLite 3 (WAL mode) relational + binary vector store (`conversation_vectors`, `papers`, `sessions`, `messages`, `guest_quotas`) and BM25 lexical index, plus isolated per-workspace filesystem storage under `backend/data/projects/`.
 - **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (multi-column text/tables), MinerU (formulas and graphics when installed), PyPDF (fallback parser), and Tectonic (standalone IEEEtran LaTeX compiler).
 
@@ -48,12 +48,12 @@ flowchart TD
         PyPDF["PyPDF Engine<br/>(Heuristic Fallback)"]
     end
 
-    subgraph SemanticMemory ["4. 3-Model NLP, Retrieval & Verification"]
-        VectorDB[("SQLite 3 Binary Vector Store<br/>(FP16 / float32 Embeddings)")]
-        BM25["BM25 Lexical Index"]
-        XLMEncoder["XLM-RoBERTa (Encoder & Translator)<br/>(6-Class IMRaD + __MATH_ENTITY_N__)"]
-        QwenDecoder["Qwen2.5-1.5B (Local Decoder)<br/>(4-bit NF4 Synthesis & EditOps)"]
-        GeminiModel["Google Gemini (Cloud Decoder & Verifier)<br/>(gemini-flash-lite-latest Q&A & Claim Check)"]
+    subgraph SemanticMemory ["4. Multilingual NLP, Retrieval & Verification"]
+        VectorDB[("SQLite 3 Binary Vector Store<br/>(float32 Embeddings + WAL)")]
+        BM25["NFC BM25 Lexical Index"]
+        XLMEncoder["XLM-RoBERTa Classifier & Math-Masked Translator<br/>(6-Class IMRaD + section_fusion.py + __MATH_ENTITY_N__)"]
+        NLIVerifier["DeBERTa-v3 NLI Verifier<br/>(CUDA / Heuristic Fallback)"]
+        GeminiModel["Google Gemini (Cloud Decoder)<br/>(gemini-2.5-flash + Fallback Chain)"]
     end
 
     subgraph SynthesisTypesetting ["5. Synthesis & Compilation Engines"]
@@ -87,7 +87,7 @@ flowchart TD
     ReportGen --> VectorDB
     ReportGen --> BM25
     ReportGen --> XLMEncoder
-    ReportGen --> QwenDecoder
+    ReportGen --> NLIVerifier
     ReportGen --> GeminiModel
     ReportGen --> ManuscriptMgr
 
@@ -109,51 +109,56 @@ flowchart TD
 - Vision-based formula and tabular extraction via **MinerU**, parsing inline and display equations (`$$...$$`), structured data grids, and high-resolution figures.
 - Automatic routing with heuristic fallback to PyPDF ensuring zero ingestion failures on non-standard PDFs.
 
-### 3.3 Grounded Citation Verification & Dual Decoders
-- **Google Gemini (`gemini-flash-lite-latest`)** and local **Qwen2.5-1.5B** (4-bit NF4 decoder) synthesize grounded responses and verify claims against retrieved source passages and Crossref DOI metadata.
-- Claims must bind to indexed BibTeX keys with page-level provenance (e.g., `\cite{vaswani2017} (p. 4)`).
+### 3.3 Grounded Citation Verification & Cloud/Local Inference
+- **Google Gemini (`gemini-2.5-flash` + fallback chain)** handles generative Q&A, Copilot edits, and literature synthesis against retrieved source passages and Crossref DOI metadata (`Qwen/Qwen2.5-1.5B-Instruct` is disabled in the live server build to preserve VRAM headroom).
+- Claims are checked via `cross-encoder/nli-deberta-v3-base` on CUDA (`ENABLE_HEAVY_MODELS=1`) or deterministic `[0, 1]` sum-to-1 heuristic fallback on CPU, binding `\cite{...}` keys to indexed `refs.bib` entries and page provenance.
 
 ### 3.4 Cross-Lingual IMRaD Section Classification (XLM-RoBERTa)
-- **6-Class Taxonomy Categorization:** Fine-tuned `xlm-roberta-base` classifies ingested reference segments and manuscript sections into canonical IMRaD categories (`Abstract`, `Introduction`, `Methodology`, `Results`, `Discussion`, `Conclusion`/`References`).
-- **Empirical Accuracy & Generalization:** Achieves **0.940 F1** (0.942 Precision, 0.938 Recall, 94.1% Accuracy) on the arXiv Multilingual Section Benchmark with **91.4% zero-shot cross-lingual transfer** across English, Spanish, German, French, and Chinese.
-- **Hardware Optimization:** Resident in CUDA FP16 consuming **530 MB VRAM** at **62 ms** inference latency; gracefully degrades to Dynamic INT8 on CPU (**280 MB RAM**, 125 ms).
-- **Targeted Evidence Retrieval:** Bridges the hybrid retriever by tagging chunk metadata with explicit section types, allowing generative modules to pull evidence specifically from methodologies or empirical result sections.
+- **6-Class Canonical Taxonomy:** Combined structural headings (`source="heading"`) and `xlm-roberta-base` (`source="xlmr"`, wired with `backend/app/section_fusion.py` temperature calibration and paper-position features) classify chunks into `ABSTRACT`, `INTRODUCTION`, `METHODOLOGY`, `RESULTS`, `DISCUSSION`, and `LIMITATIONS`. Missing local weights return explicit `503 classifier_unavailable` on `POST /api/classify` instead of stubs.
+- **Measured Evaluation (`backend/eval/results/classifier.json`):** Across 94 open-access arXiv `cs.CL` papers split strictly by paper (`n_train = 4,004` / 70 papers, `n_test = 1,351` / 24 papers) on `NVIDIA GeForce RTX 4050 Laptop GPU`, the 30-sentence demo checkpoint (`backend/saved_classifier/`) scored `0.2642` accuracy (`0.0697` macro-F1), while 6-epoch class-weighted `adamw_bnb_8bit` fine-tuning reached **`0.5914` accuracy**, **`0.5264` macro-F1**, and **`0.5922` weighted-F1**.
+- **Section-Aware Retrieval Impact (`backend/eval/results/retrieval.json`):** Tagging chunks by IMRaD class allows `hybrid_rrf_section_filter` (`MiniLM-L12-v2` + `BM25Okapi`) to achieve **`0.8841` Overall R@5** (`0.9420` R@10, `0.8344` MRR@10) and **`0.8222` Section-Targeted R@5** (`0.9111` R@10, `0.7461` MRR@10) at `0.979 ms` mean latency vs. `0.5362` Overall / `0.2889` Targeted R@5 for `bm25_only`.
 
 ### 3.5 Split-Pane Overleaf-Style IDE (`/split-academic-workspace`)
-- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor (`\documentclass[conference]{IEEEtran}`), HiDPI `PDF.js` Preview Canvas (`outputScale <= 2.5`, selectable `TextLayer`), and Docked Resizable AI Copilot with persisted chat history across tabs.
+- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor (`\documentclass[conference]{IEEEtran}`), HiDPI `PDF.js` Preview Canvas (`outputScale <= 2.5`, selectable `TextLayer`), Annotated NLP Pipeline Modal, and Docked Resizable AI Copilot with persisted chat history across tabs.
 - **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`, plus automatic BibTeX entry injection during compilation.
 - **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) keeping extracted document sections and `.tex` source aligned.
-- **Resilient Compilation Pipeline:** Tectonic LaTeX compilation with automated `\write18`/`\openout`/`\catcode` pre-checks and pure-Python multi-page fallback rendering (`build_pure_python_pdf`) on engine unavailability.
-- **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` persists buffers and recompiles; `Ctrl+Enter` / `Cmd+Enter` triggers compilation.
-- **Single Working Manuscript Constraint:** Enforces one active manuscript per workspace with per-user `default`/`manuscript` namespacing, `owner.json` isolation, and optimistic locking (`409 Conflict`).
+- **Resilient Compilation Pipeline:** Tectonic LaTeX compilation with per-project compile locks, atomic `output.pdf` publish, automated `\write18`/`\openout`/`\catcode` pre-checks, and pure-Python multi-page fallback rendering (`build_pure_python_pdf`) on engine unavailability.
+- **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` persists buffers and recompiles (safely ignored inside modals/form inputs); `Ctrl+Enter` / `Cmd+Enter` triggers compilation.
+- **Single Working Manuscript Constraint:** Enforces one active manuscript per workspace with per-user `default`/`manuscript` namespacing, fail-closed `owner.json` isolation, and optimistic locking (`409 Conflict`).
 
 ### 3.6 Direct-Authoring AI Copilot & Anti-Hallucination Pipeline
-- **Strict Grounding:** Copilot Q&A, literature review synthesis, and full paper generation anchor claims directly to indexed SQLite/hybrid retrieval chunks and project reference PDFs via Gemini REST (`gemini-flash-lite-latest`, cached via SHA-256).
+- **Strict Grounding:** Copilot Q&A, literature review synthesis, and full paper generation anchor claims directly to indexed SQLite/hybrid retrieval chunks and project reference PDFs via Gemini REST (`gemini-2.5-flash` + fallback chain, cached via SHA-256).
 - **Citation Sanitization:** Deterministic verification binds `\cite{...}` tags against indexed `refs.bib` keys and repairs unbalanced LaTeX braces/environments before compilation.
 - **Context-Aware & Natural Edits:** Accepts natural-language instructions, prior summary/draft follow-ups, cursor selections, and slash commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`).
 - **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`, dynamic `header` rewrites) with an in-editor review banner and apply lock once merged into `.tex`.
 
-### 3.7 Resident 3-Model Pipeline & Hardware Matrix
+### 3.7 Runtime & Measured Benchmark Matrix (`NVIDIA RTX 4050 6 GB`)
 
-| Model Backbone | Subsystem Role | Precision / Mode | Memory Footprint | Latency / Speed | Task F1 / Accuracy |
-| :--- | :--- | :---: | :---: | :---: | :---: |
-| **`xlm-roberta-base`** | Encoder, Translator & IMRaD Classifier | FP16 (CUDA Optimized) | 530 MB VRAM | 62 ms | 0.940 F1 (94.1% Acc) |
-| **`Qwen/Qwen2.5-1.5B-Instruct`** | Local Grounded Decoder & EditOps | 4-bit NF4 + Double Quant | 1,070 MB VRAM | 68.5 tok/s (210ms TTFT) | 0.924 (Synthesis) |
-| **`gemini-flash-lite-latest`** | Cloud Decoder, Q&A & Claim Verifier | Google Gemini REST | 0 MB Local VRAM | SHA-256 Cached | Zero-GPU Cloud Mode |
-| **Total Local Pipeline** | **XLM-R + Qwen2.5 + BM25 Stack** | **4-bit NF4 + FP16** | **1,600 MB VRAM** | **< 600 ms** | **Runs on 6 GB RTX 4050 (>4.5 GB Headroom)** |
+All metrics below come strictly from `backend/eval/results/*.json` (served at `GET /api/eval/results`):
 
-### 3.8 Empirical Benchmark Performance & Visual Evaluation
+| Model / Benchmark Artifact | Subsystem Role | Precision / Mode | Measured Footprint / Speed | Measured Quality Metric |
+| :--- | :--- | :---: | :---: | :---: |
+| **`xlm-roberta-base`** (`classifier.json`) | 6-Class IMRaD Section Classifier | `bf16` CUDA fine-tune / INT8 CPU | Fits `2,176 MB` cap | `0.5914` Acc, `0.5264` Macro-F1 (`n_test=1,351`) |
+| **`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`** (`retrieval.json`) | Section-Filtered Hybrid RRF Retriever | CUDA FP16 / CPU | `0.979 ms` mean query latency | `0.8841` Overall R@5, `0.8222` Targeted R@5 (`n=1,275`) |
+| **`Qwen/Qwen2.5-1.5B-Instruct`** (`quant.json`) | Quantization Tradeoff Reference (disabled in live server) | 4-bit NF4 vs INT8 vs FP16 | `1,487.12 MB` peak VRAM (`NF4`), `9.61 tok/s` | `23.9564` PPL (`0.648632` RMSE vs FP16 `22.2942`) |
+| **`math_masking` & `nli_verifier`** (`subsystems.json`) | Math Preservation & Heuristic NLI | Regex + `heuristic_fallback` | `1.4043 ms` mask / `0.0327 ms` NLI | `100.0%` lossless (`n=80`), `1.0` NLI acc/invariant (`n=36`) |
+| **`gemini-2.5-flash`** (`core/config.py`) | Cloud Decoder, Synthesis & Translation | Google Gemini REST | `0 MB` Local VRAM (SHA-256 cached) | Ordered fallback chain (`flash-lite`) |
 
-ResearchSathi incorporates multi-tier empirical evaluations across retrieval baselines, quantization error regimes, and multi-class classification taxonomies:
+### 3.8 Empirical Benchmark Visualizations (`docs/figures/`)
 
-#### Empirical Performance vs Baselines
+Generated exclusively from `backend/eval/results/*.json` via `scripts/generate_paper_figures.py`:
+
+#### Classifier Per-Class Metrics vs. Baseline (`classifier.json`)
 ![Model Performance Comparison vs Baselines](docs/figures/results_comparison_barchart.png)
 
-#### Quantization Tradeoffs (RMSE, MAE, Perplexity, and VRAM Ceiling)
+#### Quantization Error, Perplexity & VRAM Ceiling (`quant.json`)
 ![Quantization Error and VRAM Budget](docs/figures/evaluation_metrics_rmse.png)
 
-#### Taxonomy Confusion Matrices (IMRaD Section Classification & NLI Verification)
-![Dual Confusion Matrices](docs/figures/confusion_matrix.png)
+#### 6-Class IMRaD Confusion Matrix (`classifier.json`)
+![IMRaD Section Confusion Matrix](docs/figures/confusion_matrix.png)
+
+#### Section-Aware Hybrid Retrieval R@K & MRR@10 (`retrieval.json`)
+![Section-Aware Hybrid Retrieval Benchmark](docs/figures/retrieval_benchmark.png)
 
 ---
 
@@ -161,7 +166,7 @@ ResearchSathi incorporates multi-tier empirical evaluations across retrieval bas
 
 - **Operating System:** Windows 10/11, Ubuntu 22.04+, or macOS 13+
 - **Python:** Version 3.12 or higher
-- **Node.js:** Version 20.x or higher (npm 10+)
+- **Node.js:** Version 22.x or higher (matches `.github/workflows/ci.yml`, npm 10+)
 - **GPU (Recommended):** NVIDIA GPU with CUDA 12.1+ for FP16 inference; CPU execution supported via PyTorch fallback.
 - **Typesetting Binary:** Standalone `tectonic` binary placed in `backend/bin/tectonic.exe` (Windows) or available on system `PATH`.
 
@@ -228,6 +233,9 @@ All API routes are served by FastAPI (`:8000`) and proxied through Next.js (`/ap
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/guest` | Optional `X-Device-Id` header | `{ success, uid, token, expiresAt, remainingMinutes }` | Mints/resumes a 1h/day signed guest session (`rsg.*`) + cookie. |
 | `GET` | `/api/health/parsers` | None | `{ opendataloader, mineru, latex, llm }` | Health status of ingestion engines, Tectonic compiler, and Gemini API. |
+| `GET` | `/api/pipeline/status` | None | `{ xlm_roberta, deberta_nli, gemini, retriever, vram, classifier_eval }` | Honest live model load status, fallback mode, and VRAM telemetry. |
+| `GET` | `/api/eval/results` | None | `{ classifier, quant, retrieval, subsystems }` | Returns verified benchmark JSON payloads from `backend/eval/results/`. |
+| `POST` | `/api/classify` | `{ text, language? }` | `{ section, confidence, probabilities, language, model }` | 6-class XLM-RoBERTa classification (`503 classifier_unavailable` if unloaded). |
 | `POST` | `/api/chat/query` | `{ query, sessionId, projectId, referenceIds, mode }` | `{ success, data: { text, citations, recommendations, draftManuscript } }` | Conversational memory + hybrid RAG Q&A or grounded draft synthesis. |
 | `GET` | `/api/projects/{pid}/manuscript` | None | `{ projectId, version, source, bib, updatedAt }` | Fetches active IEEEtran manuscript buffers or creates initial template. |
 | `PUT` | `/api/projects/{pid}/manuscript` | `{ source, bib, baseVersion }` | `{ projectId, version, source, bib, updatedAt }` | Saves manuscript with optimistic locking (`409 Conflict` on stale version). |
@@ -247,29 +255,26 @@ All API routes are served by FastAPI (`:8000`) and proxied through Next.js (`/ap
 ## 7. Verification & Testing
 
 ### 7.1 Backend Test Suite (`pytest`)
-Run the backend test tiers from `backend/`:
-```bash
-cd backend
-.\venv\Scripts\python.exe -m pytest tests/unit tests/security tests/performance tests/test_debug_ui_fixes.py tests/test_latex_workspace.py -v
-# Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 70 passed
+Run the CI-parity backend test tiers from the repository root:
+```powershell
+$env:ENVIRONMENT="development"; $env:TESTING="1"; $env:DEV_ALLOW_UNVERIFIED_JWT="1"; $env:DISABLE_LOCAL_ML_MODELS="1"; $env:ENABLE_HEAVY_MODELS="0"
+.\backend\venv\Scripts\pytest.exe backend/tests/test_nlp_pipeline.py backend/tests/unit backend/tests/security backend/tests/performance backend/tests/test_storage_concurrency.py backend/tests/test_modular_routers.py backend/tests/test_latex_workspace.py backend/tests/test_upload_endpoint.py -q
+# Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 85 passed, 0 failed
 ```
 
 ### 7.2 Frontend Typecheck, Unit/E2E Suites & Playwright
-```bash
-# TypeScript check and Next.js production build
+```powershell
+# TypeScript check and Next.js production build (23/23 routes)
 npm --prefix apps/web run typecheck
 npm run build
 
-# Frontend regression & 4-tier E2E contract checks (127 checks + 295 E2E feature checks)
+# Frontend regression & contract checks (127 passed, 0 failed)
 node apps/web/tests/debug-ui-fixes.test.mjs
 node apps/web/scripts/run-e2e-suite.js
 npm --prefix apps/web run test:m1
 
 # Headless Chromium browser E2E suite (14 specs)
 npx playwright test
-
-# Full-stack batch runner
-npm run test:all
 ```
 
 ---
