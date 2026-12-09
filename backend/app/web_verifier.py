@@ -66,6 +66,14 @@ class ScholarlyVerifier:
             headers={"User-Agent": "ResearchSathi-Verification-Engine/1.0 (mailto:team@researchsathi.edu)"}
         )
 
+    def close(self) -> None:
+        """Close the underlying httpx.Client connection pool cleanly."""
+        if getattr(self, "client", None) is not None and not self.client.is_closed:
+            try:
+                self.client.close()
+            except Exception:
+                pass
+
     def extract_doi(self, text: str) -> Optional[str]:
         """Extracts standard digital object identifier pattern (10.XXXX/...) from text."""
         match = re.search(r'\b10\.\d{4,9}/[-._;()/:A-Za-z0-9]+\b', text)

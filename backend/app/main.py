@@ -14,6 +14,7 @@ load_dotenv(_BASE_DIR.parent / ".env", override=False)
 load_dotenv(_BASE_DIR / ".env", override=False)
 load_dotenv(override=False)
 import time
+from contextlib import asynccontextmanager
 from typing import List, Dict
 import threading
 from collections import defaultdict
@@ -23,7 +24,7 @@ from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
 from app.core.exceptions import ResearchSathiBaseException
-from app.security_utils import MAX_UPLOAD_SIZE
+from app.gemini_client import close_http_client
 import app.state as state
 from app.routers import (
     health,
@@ -53,10 +54,19 @@ retrieve_corpus_evidence = state.retrieve_corpus_evidence
 # ---------------------------------------------------------------------------
 # FASTAPI APPLICATION SETUP & CORS CONFIGURATION
 # ---------------------------------------------------------------------------
+@asynccontextmanager
+async def lifespan(_app: FastAPI):
+    yield
+    close_http_client()
+    if getattr(state, "web_verifier_engine", None) is not None and hasattr(state.web_verifier_engine, "close"):
+        state.web_verifier_engine.close()
+
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
     version=settings.VERSION,
+    lifespan=lifespan,
 )
 
 cors_origins_env = os.getenv("CORS_ORIGINS", "")
@@ -64,6 +74,10 @@ if cors_origins_env:
     allowed_origins = [o.strip() for o in cors_origins_env.split(",") if o.strip()]
 else:
     allowed_origins = settings.CORS_ORIGINS
+
+_CSP_CONNECT_SOURCES = " ".join(
+    dict.fromkeys(["'self'", "http://127.0.0.1:8000", *allowed_origins])
+)
 
 app.add_middleware(
     CORSMiddleware,
@@ -84,17 +98,26 @@ _RATE_LIMIT_WINDOW = 60.0  # seconds
 
 @app.middleware("http")
 async def security_and_rate_limiting_middleware(request: Request, call_next):
-    # 1. Early rejection of oversized payloads
+    # 1. Early rejection of malformed or oversized payloads
     content_length = request.headers.get("content-length")
     if content_length:
         try:
-            if int(content_length) > MAX_UPLOAD_SIZE:
+            length_val = int(content_length)
+            if length_val < 0:
+                return JSONResponse(
+                    status_code=status.HTTP_400_BAD_REQUEST,
+                    content={"detail": "Invalid Content-Length header."},
+                )
+            if length_val > MAX_UPLOAD_SIZE:
                 return JSONResponse(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
                     content={"detail": f"Request entity exceeds maximum payload size of {MAX_UPLOAD_SIZE // (1024 * 1024)}MB."}
                 )
         except ValueError:
-            pass
+            return JSONResponse(
+                status_code=status.HTTP_400_BAD_REQUEST,
+                content={"detail": "Malformed Content-Length header."},
+            )
 
     # 2. Sliding-Window Rate Limiting
     client_ip = request.client.host if request.client else "127.0.0.1"
@@ -138,7 +161,7 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
             "default-src 'self' data: blob:; "
             "script-src 'self'; "
             "style-src 'self' 'unsafe-inline'; "
-            "connect-src 'self' http://127.0.0.1:8000 http://localhost:3000; "
+            f"connect-src {_CSP_CONNECT_SOURCES}; "
             "frame-ancestors 'self';"
         )
 
