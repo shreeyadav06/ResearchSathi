@@ -8,8 +8,11 @@ tokenized representations, and embedding vectors.
 import hashlib
 import json
 import os
+import tempfile
+import threading
+from collections import OrderedDict
 from pathlib import Path
-from typing import Any, Dict, List, Optional
+from typing import Any, Optional
 from app.core.config import get_settings
 
 
@@ -24,13 +27,14 @@ def compute_sha256(data: bytes | str) -> str:
 
 
 class ContentAddressedCache:
-    """Thread-safe, content-addressed disk cache with in-memory LRU layer."""
+    """Thread-safe, content-addressed disk cache with bounded in-memory LRU layer."""
 
     def __init__(self, cache_subdir: str = "ast") -> None:
         settings = get_settings()
         self.base_dir = Path(settings.CACHE_DIR) / cache_subdir
         self.base_dir.mkdir(parents=True, exist_ok=True)
-        self._memory_cache: Dict[str, Any] = {}
+        self._lock = threading.Lock()
+        self._memory_cache: OrderedDict[str, Any] = OrderedDict()
         self._max_memory_entries: int = 128
 
     def _file_path(self, key: str) -> Path:
@@ -41,18 +45,27 @@ class ContentAddressedCache:
         target_dir.mkdir(parents=True, exist_ok=True)
         return target_dir / f"{key}.json"
 
+    def _put_memory_lru(self, key: str, value: Any) -> None:
+        if key in self._memory_cache:
+            self._memory_cache.move_to_end(key)
+        self._memory_cache[key] = value
+        while len(self._memory_cache) > self._max_memory_entries:
+            self._memory_cache.popitem(last=False)
+
     def get(self, key: str) -> Optional[Any]:
         """Retrieves cached payload by hash key; checks memory then disk."""
-        if key in self._memory_cache:
-            return self._memory_cache[key]
+        with self._lock:
+            if key in self._memory_cache:
+                self._memory_cache.move_to_end(key)
+                return self._memory_cache[key]
 
         path = self._file_path(key)
         if path.exists():
             try:
                 with open(path, "r", encoding="utf-8") as f:
                     data = json.load(f)
-                if len(self._memory_cache) < self._max_memory_entries:
-                    self._memory_cache[key] = data
+                with self._lock:
+                    self._put_memory_lru(key, data)
                 return data
             except (json.JSONDecodeError, OSError):
                 return None
@@ -60,20 +73,26 @@ class ContentAddressedCache:
 
     def set(self, key: str, value: Any) -> None:
         """Persists payload to content-addressed disk path and in-memory cache."""
-        if len(self._memory_cache) >= self._max_memory_entries:
-            # Evict oldest entry
-            oldest_key = next(iter(self._memory_cache))
-            self._memory_cache.pop(oldest_key, None)
-        self._memory_cache[key] = value
+        with self._lock:
+            self._put_memory_lru(key, value)
 
         path = self._file_path(key)
-        temp_path = path.with_suffix(".tmp")
+        temp_path: Optional[Path] = None
         try:
-            with open(temp_path, "w", encoding="utf-8") as f:
-                json.dump(value, f, ensure_ascii=False)
-            os.replace(temp_path, path)
+            with tempfile.NamedTemporaryFile(
+                mode="w",
+                encoding="utf-8",
+                dir=str(path.parent),
+                prefix=f".{key[:8]}_",
+                suffix=".tmp",
+                delete=False,
+            ) as tmp:
+                temp_path = Path(tmp.name)
+                json.dump(value, tmp, ensure_ascii=False)
+                tmp.flush()
+            os.replace(str(temp_path), str(path))
         except OSError:
-            if temp_path.exists():
+            if temp_path is not None and temp_path.exists():
                 try:
                     temp_path.unlink()
                 except OSError:
@@ -81,7 +100,8 @@ class ContentAddressedCache:
 
     def clear(self) -> None:
         """Clears memory cache."""
-        self._memory_cache.clear()
+        with self._lock:
+            self._memory_cache.clear()
 
 
 # Global cache singletons
