@@ -36,6 +36,7 @@ import numpy as np  # noqa: E402
 REPO_ROOT = Path(__file__).resolve().parent.parent
 CLASSIFIER_JSON = REPO_ROOT / "backend" / "eval" / "results" / "classifier.json"
 QUANT_JSON = REPO_ROOT / "backend" / "eval" / "results" / "quant.json"
+RETRIEVAL_JSON = REPO_ROOT / "backend" / "eval" / "results" / "retrieval.json"
 OUTPUT_DIR = REPO_ROOT / "docs" / "figures"
 
 plt.rcParams.update({
@@ -65,7 +66,7 @@ def load_required_json(path: Path, hint_cmd: str) -> Dict[str, Any]:
 
 def generate_classifier_metrics_chart(cls_data: Dict[str, Any]) -> None:
     labels: List[str] = cls_data["labels"]
-    ft = cls_data["finetuned"]
+    ft = cls_data.get("contextual_position_fusion") or cls_data["finetuned"]
     base = cls_data.get("baseline_saved_classifier", {})
     per_class = ft["per_class"]
 
@@ -122,7 +123,7 @@ def generate_classifier_metrics_chart(cls_data: Dict[str, Any]) -> None:
 
 def generate_confusion_matrix_figure(cls_data: Dict[str, Any]) -> None:
     labels: List[str] = cls_data["labels"]
-    ft = cls_data["finetuned"]
+    ft = cls_data.get("contextual_position_fusion") or cls_data["finetuned"]
     raw_cm = np.array(ft["confusion_matrix"], dtype=np.int64)
     row_sums = raw_cm.sum(axis=1, keepdims=True)
     norm_cm = np.divide(raw_cm.astype(np.float64), np.maximum(row_sums, 1))
@@ -238,6 +239,61 @@ def generate_quant_metrics_figure(quant_data: Dict[str, Any]) -> None:
     print(f"Saved: {out_path}")
 
 
+def generate_retrieval_figure(ret_data: Dict[str, Any]) -> None:
+    modes = ("bm25_only", "dense_only", "hybrid_rrf", "hybrid_rrf_section_filter")
+    mode_labels = ["BM25 Only", "Dense MiniLM", "Hybrid RRF", "Hybrid RRF\n(+Section Filter)"]
+    overall = ret_data["overall"]
+    targeted = ret_data["section_targeted"]
+
+    ov_r5 = [float(overall[m]["recall_at_5"]) for m in modes]
+    ov_mrr = [float(overall[m]["mrr_at_10"]) for m in modes]
+    tg_r5 = [float(targeted[m]["recall_at_5"]) for m in modes]
+    tg_mrr = [float(targeted[m]["mrr_at_10"]) for m in modes]
+
+    x = np.arange(len(modes))
+    width = 0.34
+    fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(12.6, 5.2), dpi=300)
+
+    b1 = ax1.bar(x - width / 2, ov_r5, width, label="Recall@5", color="#1f77b4", edgecolor="black", linewidth=0.6)
+    b2 = ax1.bar(x + width / 2, ov_mrr, width, label="MRR@10", color="#ff7f0e", edgecolor="black", linewidth=0.6)
+    ax1.set_title(f"Overall Retrieval ({ret_data['n_queries_total']} queries, {ret_data['n_papers_test']} held-out papers)")
+    ax1.set_xticks(x)
+    ax1.set_xticklabels(mode_labels)
+    ax1.set_ylabel("Score (0.0 - 1.0)")
+    ax1.set_ylim(0.0, 1.08)
+    ax1.grid(axis="y", linestyle="--", alpha=0.6)
+    ax1.legend(loc="upper left")
+
+    b3 = ax2.bar(x - width / 2, tg_r5, width, label="Recall@5", color="#2ca02c", edgecolor="black", linewidth=0.6)
+    b4 = ax2.bar(x + width / 2, tg_mrr, width, label="MRR@10", color="#d62728", edgecolor="black", linewidth=0.6)
+    ax2.set_title(f"Section-Targeted Queries ({ret_data['n_queries_section_targeted']} Methodology/Results queries)")
+    ax2.set_xticks(x)
+    ax2.set_xticklabels(mode_labels)
+    ax2.set_ylabel("Score (0.0 - 1.0)")
+    ax2.set_ylim(0.0, 1.08)
+    ax2.grid(axis="y", linestyle="--", alpha=0.6)
+    ax2.legend(loc="upper left")
+
+    for rects in (b1, b2, b3, b4):
+        for rect in rects:
+            h = rect.get_height()
+            rect.axes.annotate(
+                f"{h:.2f}",
+                xy=(rect.get_x() + rect.get_width() / 2, h),
+                xytext=(0, 3),
+                textcoords="offset points",
+                ha="center",
+                va="bottom",
+                fontsize=8.0,
+            )
+
+    fig.suptitle(f"Hybrid Retrieval Ablation ({ret_data['n_indexed_chunks']} held-out chunks, {ret_data['embedding_model'].split('/')[-1]})", fontsize=12.5)
+    out_path = OUTPUT_DIR / "retrieval_benchmark.png"
+    plt.savefig(out_path, dpi=300, bbox_inches="tight")
+    plt.close()
+    print(f"Saved: {out_path}")
+
+
 def main() -> None:
     OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
     cls_data = load_required_json(CLASSIFIER_JSON, "backend/venv/Scripts/python.exe backend/eval/eval_classifier.py")
@@ -247,6 +303,9 @@ def main() -> None:
     generate_classifier_metrics_chart(cls_data)
     generate_confusion_matrix_figure(cls_data)
     generate_quant_metrics_figure(quant_data)
+    if RETRIEVAL_JSON.exists():
+        ret_data = load_required_json(RETRIEVAL_JSON, "backend/venv/Scripts/python.exe backend/eval/bench_retrieval.py")
+        generate_retrieval_figure(ret_data)
     print("All figures generated in docs/figures/")
 
 

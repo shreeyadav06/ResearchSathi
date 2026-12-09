@@ -199,6 +199,31 @@ def get_pipeline_status():
     }
 
 
+@router.get("/api/eval/results")
+def get_eval_results():
+    """
+    Returns real measured evaluation outputs from backend/eval/results/*.json.
+    Never returns hardcoded defaults; missing result files are reported as null.
+    """
+    results_dir = Path(__file__).resolve().parent.parent.parent / "eval" / "results"
+
+    def _read_json(name: str):
+        p = results_dir / name
+        if not p.exists():
+            return None
+        try:
+            return json.loads(p.read_text(encoding="utf-8"))
+        except Exception:
+            return None
+
+    return {
+        "classifier": _read_json("classifier.json"),
+        "quant": _read_json("quant.json"),
+        "retrieval": _read_json("retrieval.json"),
+        "subsystems": _read_json("subsystems.json"),
+    }
+
+
 @router.get("/api/auth/me")
 def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
     """
