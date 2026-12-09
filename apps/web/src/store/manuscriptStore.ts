@@ -4,11 +4,24 @@ import { latexToSections } from "../utils/latexSync";
 import { reorderItems } from "../utils/referenceOrder";
 import {
   CompileDiagnostic,
+  EditOp,
   AiEditResponse,
   ReferenceSummary,
   ReferenceDetail,
   Job
 } from "../types/project";
+
+function getErrorMessage(err: unknown, fallback: string): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function getErrorStatus(err: unknown): number | undefined {
+  if (typeof err === "object" && err !== null && "status" in err) {
+    const raw = (err as { status?: unknown }).status;
+    if (typeof raw === "number") return raw;
+  }
+  return undefined;
+}
 
 export type SaveStatus = "saved" | "saving" | "unsaved" | "conflict" | "error";
 export type CompileStatus = "idle" | "compiling" | "ready" | "error" | "stale";
@@ -81,7 +94,7 @@ function sha1Short(str: string): string {
 }
 
 // Apply EditOps to source string
-export function applyEditOps(source: string, ops: any[]): string {
+export function applyEditOps(source: string, ops: EditOp[]): string {
   let result = source;
 
   for (const op of ops) {
@@ -125,8 +138,8 @@ export function applyEditOps(source: string, ops: any[]): string {
   return result;
 }
 
-let saveTimer: any = null;
-let undoCompileTimer: any = null;
+let saveTimer: ReturnType<typeof setTimeout> | null = null;
+let undoCompileTimer: ReturnType<typeof setTimeout> | null = null;
 let compileSeq = 0;
 let lastSourceEditTs = 0;
 let lastBibEditTs = 0;
@@ -226,8 +239,8 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
       });
       // Initial background compile
       get().compileManuscript();
-    } catch (err: any) {
-      if (err?.status === 403 && pid !== "manuscript") {
+    } catch (err: unknown) {
+      if (getErrorStatus(err) === 403 && pid !== "manuscript") {
         try {
           if (typeof window !== "undefined") {
             sessionStorage.removeItem("rs_active_project_id");
@@ -241,7 +254,7 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
         await get().loadReferences();
         return;
       }
-      set({ saveStatus: "error", saveError: err.message || "Failed to load manuscript" });
+      set({ saveStatus: "error", saveError: getErrorMessage(err, "Failed to load manuscript") });
     }
   },
 
@@ -429,14 +442,14 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
         saveStatus: "saved",
         saveError: null
       });
-    } catch (err: any) {
-      if (err.status === 409) {
+    } catch (err: unknown) {
+      if (getErrorStatus(err) === 409) {
         set({
           saveStatus: "conflict",
           saveError: "Version conflict: manuscript was modified elsewhere."
         });
       } else {
-        set({ saveStatus: "error", saveError: err.message || "Save failed." });
+        set({ saveStatus: "error", saveError: getErrorMessage(err, "Save failed.") });
       }
     }
   },
@@ -506,11 +519,11 @@ export const useManuscriptStore = create<ManuscriptState>((set, get) => ({
         compileLog: result.log || "",
         compileEngine: result.engine || "tectonic"
       });
-    } catch (err: any) {
+    } catch (err: unknown) {
       if (seq !== compileSeq) return;
       set({
         compileStatus: "error",
-        compileLog: err.message || "Compilation failed."
+        compileLog: getErrorMessage(err, "Compilation failed.")
       });
     }
   },

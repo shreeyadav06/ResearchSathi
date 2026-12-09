@@ -10,11 +10,29 @@ import {
   CompileResult,
   AiEditResponse,
   AiChatResponse,
-  PipelineStatusResponse
+  PipelineStatusResponse,
+  ScrapedPaper,
+  InlineReferencePayload,
+  CopilotMessage,
+  ClassifyResponse
 } from "../types/project";
 import { parsePdfClientSide } from "./pdfExtractor";
 import { compileLatexToBlobUrl } from "./latexPdfGenerator";
 import { orderItemsByIds } from "../utils/referenceOrder";
+
+type HttpError = Error & { status?: number };
+
+function getErrorMessage(err: unknown, fallback: string = "Request failed"): string {
+  return err instanceof Error && err.message ? err.message : fallback;
+}
+
+function getErrorStatus(err: unknown): number | undefined {
+  if (typeof err === "object" && err !== null && "status" in err) {
+    const raw = (err as { status?: unknown }).status;
+    if (typeof raw === "number") return raw;
+  }
+  return undefined;
+}
 
 function sha1Short(str: string): string {
   let hash = 0;
@@ -90,7 +108,7 @@ class ProjectApiService {
   private clientRefs: Record<string, ReferenceSummary[]> = {};
   private clientRefDetails: Record<string, ReferenceDetail> = {};
   private detailCache: Record<string, ReferenceDetail> = {};
-  private clientCopilotMsgs: Record<string, any[]> = {};
+  private clientCopilotMsgs: Record<string, CopilotMessage[]> = {};
   private inFlightHealthCheck: Promise<boolean> | null = null;
   private inFlightRefs: Record<string, Promise<ReferenceSummary[]> | undefined> = {};
 
@@ -206,7 +224,7 @@ class ProjectApiService {
       } catch {
         // ignore json parse error
       }
-      const err: any = new Error(errorMsg);
+      const err: HttpError = new Error(errorMsg);
       err.status = res.status;
       throw err;
     }
@@ -279,7 +297,7 @@ class ProjectApiService {
    * Build compact reference payloads enriched with locally cached sections/blocks so
    * Copilot chat, synthesis, and report endpoints retain full text for client-parsed PDFs.
    */
-  public getInlineReferenceDetails(projectId: string, refs: ReferenceSummary[]): any[] {
+  public getInlineReferenceDetails(projectId: string, refs: ReferenceSummary[]): InlineReferencePayload[] {
     return (refs || []).map((ref) => {
       const cached = this.getClientReferenceDetail(projectId, ref.id) || this.detailCache[ref.id];
       const rawSections = Array.isArray(cached?.sections) ? cached.sections : [];
@@ -505,9 +523,9 @@ class ProjectApiService {
   year={${year}}
 }`;
         this.appendClientBib(projectId, bibEntry);
-      } catch (clientErr: any) {
+      } catch (clientErr: unknown) {
         console.error("[ProjectAPI] Client PDF extraction error:", f.name, clientErr);
-        throw new Error(`Failed to parse ${f.name}: ${clientErr.message || "Invalid PDF format"}`);
+        throw new Error(`Failed to parse ${f.name}: ${getErrorMessage(clientErr, "Invalid PDF format")}`);
       }
     }
 
@@ -672,8 +690,9 @@ class ProjectApiService {
       return await this.request<Manuscript>(
         `/projects/${encodeURIComponent(projectId)}/manuscript`
       );
-    } catch (err: any) {
-      if (err?.status === 401 || err?.status === 403) {
+    } catch (err: unknown) {
+      const status = getErrorStatus(err);
+      if (status === 401 || status === 403) {
         throw err;
       }
       // Backend offline, return client manuscript
@@ -696,8 +715,9 @@ class ProjectApiService {
           body: JSON.stringify({ source, bib, baseVersion })
         }
       );
-    } catch (err: any) {
-      if (err?.status === 409 || err?.status === 401 || err?.status === 403) {
+    } catch (err: unknown) {
+      const status = getErrorStatus(err);
+      if (status === 409 || status === 401 || status === 403) {
         throw err;
       }
       // Backend offline, save to client storage
@@ -775,7 +795,7 @@ class ProjectApiService {
           engine: "client-preview",
           durationMs: 42,
         };
-      } catch (err: any) {
+      } catch (err: unknown) {
         console.warn("[ProjectAPI] Client LaTeX compile fallback error:", err);
       }
     }
@@ -822,7 +842,7 @@ class ProjectApiService {
     topic?: string,
     instructions?: string,
     referenceIds?: string[],
-    inlineReferences?: any[]
+    inlineReferences?: InlineReferencePayload[]
   ): Promise<Job> {
     if (!this.isBackendAlive) {
       await this.checkBackendOnline(true);
@@ -840,12 +860,14 @@ class ProjectApiService {
 
   async importScrapedReferences(
     projectId: string,
-    papers: any[],
+    papers: ScrapedPaper[],
     downloadPdf: boolean = true
   ): Promise<{ references: ReferenceSummary[]; bib: string; count: number }> {
     const normalized = (papers || []).map((p) => {
       const authors = Array.isArray(p?.authors)
-        ? p.authors.map((a: any) => (typeof a === "string" ? a : a?.name || "")).filter(Boolean)
+        ? p.authors
+            .map((a) => (typeof a === "string" ? a : a?.name || ""))
+            .filter(Boolean)
         : typeof p?.author === "string"
         ? p.author.split(",").map((s: string) => s.trim()).filter(Boolean)
         : ["Scholarly Author"];
@@ -853,7 +875,7 @@ class ProjectApiService {
         id: p?.id,
         title: p?.title || "Scraped Academic Paper",
         authors,
-        year: p?.year || new Date().getFullYear(),
+        year: Number(p?.year) || new Date().getFullYear(),
         venue: p?.venue || p?.source || "arXiv",
         doi: p?.doi || "",
         abstract: p?.abstract || "",
@@ -924,7 +946,7 @@ class ProjectApiService {
     topic?: string,
     instructions?: string,
     referenceIds?: string[],
-    inlineReferences?: any[]
+    inlineReferences?: InlineReferencePayload[]
   ): Promise<Job> {
     if (!this.isBackendAlive) {
       await this.checkBackendOnline(true);
@@ -959,7 +981,7 @@ class ProjectApiService {
     );
   }
 
-  public getClientCopilotMessages(projectId: string): any[] {
+  public getClientCopilotMessages(projectId: string): CopilotMessage[] {
     if (this.clientCopilotMsgs[projectId] && this.clientCopilotMsgs[projectId].length > 0) {
       return this.clientCopilotMsgs[projectId];
     }
@@ -968,15 +990,15 @@ class ProjectApiService {
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          this.clientCopilotMsgs[projectId] = parsed;
-          return parsed;
+          this.clientCopilotMsgs[projectId] = parsed as CopilotMessage[];
+          return this.clientCopilotMsgs[projectId];
         }
       }
     } catch {}
     return [];
   }
 
-  public saveClientCopilotMessages(projectId: string, messages: any[]): void {
+  public saveClientCopilotMessages(projectId: string, messages: CopilotMessage[]): void {
     const bounded = Array.isArray(messages) ? messages.slice(-60) : [];
     this.clientCopilotMsgs[projectId] = bounded;
     try {
@@ -990,9 +1012,9 @@ class ProjectApiService {
     }
   }
 
-  public async getCopilotHistory(projectId: string): Promise<any[]> {
+  public async getCopilotHistory(projectId: string): Promise<CopilotMessage[]> {
     try {
-      const data = await this.request<{ messages: any[] }>(
+      const data = await this.request<{ messages: CopilotMessage[] }>(
         `/projects/${encodeURIComponent(projectId)}/ai/chat`
       );
       if (data && Array.isArray(data.messages)) {
@@ -1025,7 +1047,7 @@ class ProjectApiService {
     source?: string,
     selection?: { from: number; to: number; text: string },
     referenceIds?: string[],
-    inlineReferences?: any[]
+    inlineReferences?: InlineReferencePayload[]
   ): Promise<AiChatResponse> {
     try {
       if (!this.isBackendAlive) {
@@ -1039,8 +1061,8 @@ class ProjectApiService {
           body: JSON.stringify({ message, source, selection, referenceIds, inlineReferences })
         }
       );
-    } catch (err: any) {
-      const errMsg = err instanceof Error ? err.message : String(err || "");
+    } catch (err: unknown) {
+      const errMsg = getErrorMessage(err, "");
       const isNetworkOffline =
         !errMsg ||
         errMsg.includes("Failed to fetch") ||
@@ -1073,21 +1095,21 @@ class ProjectApiService {
     }
   }
 
-  async getEvalResults(): Promise<Record<string, any> | null> {
+  async getEvalResults(): Promise<Record<string, unknown> | null> {
     try {
       const res = await fetch(`${this.baseUrl}/eval/results`, {
         method: "GET",
         credentials: "include",
       });
       if (!res.ok) return null;
-      return (await res.json()) as Record<string, any>;
+      return (await res.json()) as Record<string, unknown>;
     } catch {
       return null;
     }
   }
 
-  async classifyText(text: string): Promise<any> {
-    return this.request<any>("/classify", {
+  async classifyText(text: string): Promise<ClassifyResponse> {
+    return this.request<ClassifyResponse>("/classify", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),

@@ -477,7 +477,7 @@ export const OverleafCopilot: React.FC<OverleafCopilotProps> = ({
             {
               id: `ai-syn-${Date.now()}`,
               sender: "ai",
-              text: finished.result.review || "Literature review synthesized.",
+              text: finished.result?.review || "Literature review synthesized.",
               suggestedEdit: patch,
             },
           ]);

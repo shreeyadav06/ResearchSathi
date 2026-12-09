@@ -417,7 +417,7 @@ export const OverleafWorkspace: React.FC = () => {
 
       if (finished.result && (finished.result.review || finished.result.source)) {
         setSynthesisModal({
-          review: finished.result.review || finished.result.source,
+          review: finished.result.review || finished.result.source || "",
           latexSection: finished.result.source || "",
           bib: finished.result.bib || "",
           citations: finished.result.citations || [],

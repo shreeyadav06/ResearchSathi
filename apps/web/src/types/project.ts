@@ -1,5 +1,19 @@
 export type JobStatus = "queued" | "running" | "done" | "error";
 
+export interface JobResult {
+  review?: string;
+  source?: string;
+  bib?: string;
+  citations?: string[];
+  warnings?: string[];
+  referenceCount?: number;
+  citationsCount?: number;
+  tablesCount?: number;
+  mode?: string;
+  references?: ReferenceSummary[];
+  [key: string]: unknown;
+}
+
 export interface Job {
   id: string;
   kind: "parse" | "report" | "synthesize_review";
@@ -7,7 +21,7 @@ export interface Job {
   progress: number;
   stage: string;
   error?: string;
-  result?: any;
+  result?: JobResult;
 }
 
 export interface ReferenceBlock {
@@ -199,6 +213,64 @@ export interface VerificationSummary {
   model_used: string;
 }
 
+export interface ScrapedPaper {
+  id?: string;
+  title: string;
+  authors?: Array<string | { name?: string }>;
+  author?: string;
+  year?: number | string;
+  venue?: string;
+  source?: string;
+  doi?: string;
+  abstract?: string;
+  citations?: number;
+  citationCount?: number;
+  paper_url?: string;
+  paperUrl?: string;
+  pdf_url?: string;
+  pdfUrl?: string;
+  [key: string]: unknown;
+}
+
+export interface InlineReferencePayload {
+  id: string;
+  title: string;
+  authors: string[];
+  year?: number;
+  citeKey: string;
+  abstract?: string;
+  sections?: Array<{
+    label: string;
+    page: number;
+    content: string;
+    translated_content?: string;
+  }>;
+  blocks?: Array<{
+    id?: string;
+    type: string;
+    page: number;
+    text: string;
+  }>;
+}
+
+export interface CopilotMessage {
+  id: string;
+  sender: "user" | "ai";
+  text: string;
+  citations?: CitationReference[];
+  suggestedEdit?: AiEditResponse;
+  scrapedPapers?: ScrapedPaper[];
+}
+
+export interface ClassifyResponse {
+  section: string;
+  confidence: number;
+  language?: string;
+  probabilities?: Record<string, number>;
+  model?: string;
+  status?: string;
+}
+
 export interface AiChatResponse {
   reply: string;
   citations: CitationReference[];
@@ -213,10 +285,11 @@ export interface AiChatResponse {
     topic?: string;
     instructions?: string;
     referenceIds?: string[];
-    inlineReferences?: any[];
+    inlineReferences?: InlineReferencePayload[];
   };
-  recommendations?: any[];
-  downloadedPaper?: any;
+  recommendations?: ScrapedPaper[];
+  downloadedPaper?: ScrapedPaper | null;
+  downloadedPapers?: ScrapedPaper[];
   savedReferences?: ReferenceSummary[];
 }
 
