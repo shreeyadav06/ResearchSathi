@@ -151,3 +151,50 @@ def test_document_upload_rejects_non_pdf_magic_bytes():
     )
     assert res.status_code == 400
     assert "pdf" in res.json().get("detail", "").lower()
+
+
+def test_idor_verify_claim_isolation(monkeypatch):
+    """Verify User B cannot verify claims against User A's private document or 'all' corpus."""
+    import jwt
+    import app.state as state
+
+    token_alice = jwt.encode({"uid": "alice-verify-idor", "email": "alice@univ.edu"}, "secret", algorithm="HS256")
+    token_bob = jwt.encode({"uid": "bob-verify-idor", "email": "bob@univ.edu"}, "secret", algorithm="HS256")
+
+    private_doc_id = "doc-alice-secret-99"
+    monkeypatch.setitem(
+        state.PAPER_DATABASE,
+        private_doc_id,
+        {
+            "id": private_doc_id,
+            "owner_id": "alice-verify-idor",
+            "title": "Alice Secret Findings",
+            "abstract": "Secret proprietary accuracy metric 99.9% achieved by Alice.",
+            "sections": [{"label": "RESULTS", "page": 1, "content": "Secret proprietary accuracy metric 99.9% achieved by Alice."}],
+        },
+    )
+
+    # Bob targeting Alice's specific documentId must receive 403
+    res_direct = client.post(
+        "/api/verify/claim",
+        json={"hypothesis": "Alice achieved 99.9% accuracy", "documentId": private_doc_id},
+        headers={"Authorization": f"Bearer {token_bob}"},
+    )
+    assert res_direct.status_code == 403
+
+    # Bob querying documentId='all' must not leak Alice's premise text
+    res_all = client.post(
+        "/api/verify/claim",
+        json={"hypothesis": "Alice achieved 99.9% accuracy", "documentId": "all"},
+        headers={"Authorization": f"Bearer {token_bob}"},
+    )
+    assert res_all.status_code == 200
+    assert "Secret proprietary" not in res_all.json()["data"].get("best_premise", "")
+
+    # Alice retains legitimate access to her own document
+    res_alice = client.post(
+        "/api/verify/claim",
+        json={"hypothesis": "Alice achieved 99.9% accuracy", "documentId": private_doc_id},
+        headers={"Authorization": f"Bearer {token_alice}"},
+    )
+    assert res_alice.status_code == 200

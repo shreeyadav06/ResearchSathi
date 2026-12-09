@@ -26,11 +26,21 @@ router = APIRouter(tags=["verification"])
 @router.post("/api/verify/claim")
 def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depends(require_workspace_user)):
     """Automated NLI Claim Verification using DeBERTa-v3 cross-encoder."""
-    paper = state.get_paper_or_default(payload.documentId)
-    has_indexed_corpus = bool(state.PAPER_DATABASE) and paper.get("id") != "doc-workspace" and (
-        payload.documentId in state.PAPER_DATABASE or any(
+    uid = str(user.get("uid") or "")
+    target_doc_id = payload.documentId if payload.documentId not in ("all", "", None) else None
+    if target_doc_id and target_doc_id in state.PAPER_DATABASE:
+        if not state._owner_matches(state.PAPER_DATABASE[target_doc_id], uid):
+            raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this document.")
+
+    owned_docs = {
+        k: p for k, p in state.PAPER_DATABASE.items()
+        if state._owner_matches(p, uid)
+    }
+    paper = state.get_paper_or_default(payload.documentId, owner_id=uid)
+    has_indexed_corpus = bool(owned_docs) and paper.get("id") != "doc-workspace" and (
+        payload.documentId in owned_docs or any(
             not k.startswith("doc-draft") and not p.get("isDraft")
-            for k, p in state.PAPER_DATABASE.items()
+            for k, p in owned_docs.items()
         )
     )
     if not has_indexed_corpus:
@@ -46,8 +56,17 @@ def verify_claim(payload: ClaimVerificationRequest, user: Dict[str, Any] = Depen
         }
 
     if state.verifier_service and state.retriever_service:
-        target_doc = payload.documentId if payload.documentId not in ("all", "", None) else None
-        retrieved = state.retriever_service.retrieve(payload.hypothesis, top_k=5, document_id=target_doc)
+        scoped_doc_ids = [target_doc_id] if target_doc_id else list(owned_docs.keys())
+        retrieved = state.retriever_service.hybrid_retrieve(
+            payload.hypothesis,
+            top_k=5,
+            document_id=target_doc_id,
+            document_ids=scoped_doc_ids,
+        )
+        retrieved = [
+            r for r in retrieved
+            if state._owner_matches(state.PAPER_DATABASE.get(r.get("document_id", ""), {}), uid)
+        ]
         candidate_premises = [
             {
                 "text": r["raw_text"],
