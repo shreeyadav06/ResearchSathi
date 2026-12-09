@@ -6,6 +6,8 @@ import time
 import re
 import uuid
 import logging
+import threading
+from collections import OrderedDict
 import httpx
 from typing import Dict, Any, Optional, List
 
@@ -53,8 +55,31 @@ _QA_QUESTION_START_RE = re.compile(
     r'is|are|can|could|would|should|does|do|did)\b',
     re.IGNORECASE
 )
-_SESSION_SEARCH_STATE: Dict[str, Dict[str, Any]] = {}
+_SESSION_SEARCH_LOCK = threading.Lock()
+_SESSION_SEARCH_STATE: OrderedDict[str, Dict[str, Any]] = OrderedDict()
+_MAX_SESSION_SEARCH_ENTRIES = 500
 _PAGE_SIZE = 5
+
+
+def _get_search_state(session_id: str) -> Optional[Dict[str, Any]]:
+    with _SESSION_SEARCH_LOCK:
+        entry = _SESSION_SEARCH_STATE.get(session_id)
+        if entry is not None:
+            _SESSION_SEARCH_STATE.move_to_end(session_id)
+        return entry
+
+
+def _set_search_state(session_id: str, value: Dict[str, Any]) -> None:
+    with _SESSION_SEARCH_LOCK:
+        _SESSION_SEARCH_STATE[session_id] = value
+        _SESSION_SEARCH_STATE.move_to_end(session_id)
+        while len(_SESSION_SEARCH_STATE) > _MAX_SESSION_SEARCH_ENTRIES:
+            _SESSION_SEARCH_STATE.popitem(last=False)
+
+
+def _clear_search_state(session_id: str) -> None:
+    with _SESSION_SEARCH_LOCK:
+        _SESSION_SEARCH_STATE.pop(session_id, None)
 from app.security_utils import sanitize_identifier, sanitize_genai_prompt, strip_emojis
 import app.state as state
 
@@ -280,6 +305,7 @@ def remove_session(session_id: str, user: Dict[str, Any] = Depends(require_works
         raise HTTPException(status_code=404, detail="Session not found.")
     check_session_access(sess, user)
     ok = delete_session(clean_sid)
+    _clear_search_state(clean_sid)
     return {"success": ok}
 
 
@@ -349,7 +375,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
     elif is_download:
         # --- Multi-paper download: collect ALL numbers from the query ---
         # Supports: "download 1,2,3"  "download 1 and 3"  "download papers 2 3 5"
-        cached_papers = _SESSION_SEARCH_STATE.get(session_id, {}).get("papers", [])
+        cached_papers = (_get_search_state(session_id) or {}).get("papers", [])
         all_num_matches = re.findall(r'#?(\d+)', clean_query)
         # Only treat numbers as paper indices when cache exists AND numbers look like indices
         indices: List[int] = []
@@ -595,7 +621,7 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     }
                 }
     elif is_next:
-        prev = _SESSION_SEARCH_STATE.get(session_id)
+        prev = _get_search_state(session_id)
         if not prev or not prev.get("topic"):
             result = {
                 "text": "There is no active paper search yet. Enter a topic or paper name (for example, `nlp` or `attention is all you need`) and I will fetch related papers with links.",
@@ -616,11 +642,14 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
                     "model": "AcademicScraperBot",
                 }
             else:
-                _SESSION_SEARCH_STATE[session_id] = {
-                    "topic": topic,
-                    "offset": next_offset,
-                    "papers": all_papers,
-                }
+                _set_search_state(
+                    session_id,
+                    {
+                        "topic": topic,
+                        "offset": next_offset,
+                        "papers": all_papers,
+                    },
+                )
                 has_more = (next_offset + _PAGE_SIZE) < len(all_papers)
                 rec_text = format_paper_recommendations(
                     topic,
@@ -672,11 +701,14 @@ def chat_query(payload: ChatQueryRequest, user: Dict[str, Any] = Depends(require
         )
         page_size = params["limit"]
         page_papers = all_papers[:page_size]
-        _SESSION_SEARCH_STATE[session_id] = {
-            "topic": topic,
-            "offset": 0,
-            "papers": all_papers,
-        }
+        _set_search_state(
+            session_id,
+            {
+                "topic": topic,
+                "offset": 0,
+                "papers": all_papers,
+            },
+        )
         has_more = len(all_papers) > page_size
         meta_hdr = f"*Scrape Parameters:* Topic=\"{topic}\" | Source={params['source']} | Limit={page_size}" + (
             f" | Years={params['start_year']}-{params['end_year'] or 'present'}" if params["start_year"] else ""

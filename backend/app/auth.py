@@ -25,6 +25,7 @@ import hashlib
 import secrets
 import logging
 import threading
+from collections import OrderedDict
 from pathlib import Path
 from typing import Optional, Dict, Any
 import httpx
@@ -36,7 +37,8 @@ logger = logging.getLogger("researchsathi.auth")
 _GUEST_SECRET_FILE = Path(__file__).resolve().parents[1] / "data" / ".guest_secret"
 _CACHED_GUEST_SECRET: Optional[bytes] = None
 _ID_TOKEN_CACHE_LOCK = threading.Lock()
-_ID_TOKEN_CACHE: Dict[str, tuple[float, Dict[str, Any]]] = {}
+_ID_TOKEN_CACHE: OrderedDict[str, tuple[float, Dict[str, Any]]] = OrderedDict()
+_MAX_ID_TOKEN_CACHE_ENTRIES = 1000
 
 
 def _get_guest_secret() -> bytes:
@@ -255,8 +257,11 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
         now = time.time()
         with _ID_TOKEN_CACHE_LOCK:
             cached = _ID_TOKEN_CACHE.get(token_hash)
-            if cached and cached[0] > now:
-                return dict(cached[1])
+            if cached:
+                if cached[0] > now:
+                    _ID_TOKEN_CACHE.move_to_end(token_hash)
+                    return dict(cached[1])
+                _ID_TOKEN_CACHE.pop(token_hash, None)
 
         try:
             unverified = pyjwt.decode(token, options={"verify_signature": False})
@@ -304,7 +309,13 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                             "claims": unverified,
                         }
                         with _ID_TOKEN_CACHE_LOCK:
+                            expired = [k for k, (exp_ts, _) in _ID_TOKEN_CACHE.items() if exp_ts <= now]
+                            for k in expired:
+                                _ID_TOKEN_CACHE.pop(k, None)
                             _ID_TOKEN_CACHE[token_hash] = (min(exp, now + 300.0), verified_user)
+                            _ID_TOKEN_CACHE.move_to_end(token_hash)
+                            while len(_ID_TOKEN_CACHE) > _MAX_ID_TOKEN_CACHE_ENTRIES:
+                                _ID_TOKEN_CACHE.popitem(last=False)
                         return verified_user
                     raise HTTPException(
                         status_code=status.HTTP_401_UNAUTHORIZED,

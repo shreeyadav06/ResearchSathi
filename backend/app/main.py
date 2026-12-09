@@ -131,10 +131,15 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
     if not is_exempt and _RATE_LIMIT_MAX > 0:
         now = time.time()
         with _RATE_LIMIT_LOCK:
-            if len(_CLIENT_REQUEST_LOGS) > 5000:
+            if len(_CLIENT_REQUEST_LOGS) >= 5000:
                 stale_ips = [ip for ip, ts_list in _CLIENT_REQUEST_LOGS.items() if not ts_list or now - ts_list[-1] >= _RATE_LIMIT_WINDOW]
                 for ip in stale_ips:
                     del _CLIENT_REQUEST_LOGS[ip]
+                while len(_CLIENT_REQUEST_LOGS) >= 5000:
+                    oldest_ip = next(iter(_CLIENT_REQUEST_LOGS), None)
+                    if not oldest_ip:
+                        break
+                    del _CLIENT_REQUEST_LOGS[oldest_ip]
             timestamps = [ts for ts in _CLIENT_REQUEST_LOGS[client_ip] if now - ts < _RATE_LIMIT_WINDOW]
             if len(timestamps) >= _RATE_LIMIT_MAX:
                 _CLIENT_REQUEST_LOGS[client_ip] = timestamps
