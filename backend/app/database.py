@@ -10,11 +10,14 @@ import os
 import time
 import json
 import hashlib
+import logging
 import sqlite3
 import numpy as np
 from datetime import datetime, timezone
 from typing import List, Dict, Any, Optional
 from app.core.config import get_settings
+
+logger = logging.getLogger("researchsathi.db")
 
 settings = get_settings()
 DB_DIR = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "data"))
@@ -97,6 +100,8 @@ def init_db():
     """)
 
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_messages_session ON messages(session_id)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_messages_session_created ON messages(session_id, created_at DESC)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_sessions_user_proj_updated ON sessions(user_id, project_id, updated_at DESC)")
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_vectors_session ON conversation_vectors(session_id)")
 
     cursor.execute("""
@@ -254,21 +259,25 @@ def update_session(
     conn = get_db_connection()
     try:
         now = _utc_now_iso()
-        current = get_session(session_id)
-        if not current:
+        cur = conn.execute(
+            "SELECT id, title, active_document_id, mode FROM sessions WHERE id = ?",
+            (session_id,),
+        )
+        row = cur.fetchone()
+        if not row:
             return None
 
-        new_title = title if title is not None else current["title"]
-        new_doc = active_document_id if active_document_id is not None else current["activeDocumentId"]
-        new_mode = mode if mode is not None else current["mode"]
+        new_title = title if title is not None else row["title"]
+        new_doc = active_document_id if active_document_id is not None else row["active_document_id"]
+        new_mode = mode if mode is not None else row["mode"]
 
         conn.execute(
             """
-            UPDATE sessions 
+            UPDATE sessions
             SET title = ?, active_document_id = ?, mode = ?, updated_at = ?
             WHERE id = ?
             """,
-            (new_title, new_doc, new_mode, now, session_id)
+            (new_title, new_doc, new_mode, now, session_id),
         )
         conn.commit()
         return {
@@ -276,7 +285,7 @@ def update_session(
             "title": new_title,
             "activeDocumentId": new_doc,
             "mode": new_mode,
-            "updatedAt": now
+            "updatedAt": now,
         }
     finally:
         conn.close()
@@ -514,11 +523,24 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
 
         conn.execute(
             """
-            INSERT OR REPLACE INTO papers (
+            INSERT INTO papers (
                 id, title, author, year, doi, abstract, translated_abstract,
                 sections_json, languages_json, orientation, is_draft, metadata_json,
                 created_at, updated_at
             ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                title = excluded.title,
+                author = excluded.author,
+                year = excluded.year,
+                doi = excluded.doi,
+                abstract = excluded.abstract,
+                translated_abstract = excluded.translated_abstract,
+                sections_json = excluded.sections_json,
+                languages_json = excluded.languages_json,
+                orientation = excluded.orientation,
+                is_draft = excluded.is_draft,
+                metadata_json = excluded.metadata_json,
+                updated_at = excluded.updated_at
             """,
             (
                 doc_id, title, author, year, doi, abstract, translated_abstract,
@@ -537,6 +559,36 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
         conn.close()
 
 
+def _safe_json_loads(raw: Optional[str], default: Any, field: str, doc_id: str) -> Any:
+    if not raw:
+        return default
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, type(default)) else default
+    except (json.JSONDecodeError, TypeError) as exc:
+        logger.warning("Corrupt %s JSON for paper '%s': %s", field, doc_id, exc)
+        return default
+
+
+def _row_to_paper_dict(row: sqlite3.Row) -> Dict[str, Any]:
+    doc_id = str(row["id"])
+    meta = _safe_json_loads(row["metadata_json"], {}, "metadata_json", doc_id)
+    return {
+        "id": row["id"],
+        "title": row["title"],
+        "author": row["author"],
+        "year": row["year"],
+        "doi": row["doi"],
+        "abstract": row["abstract"],
+        "translated_abstract": row["translated_abstract"],
+        "sections": _safe_json_loads(row["sections_json"], [], "sections_json", doc_id),
+        "languages": _safe_json_loads(row["languages_json"], ["EN"], "languages_json", doc_id),
+        "orientation": row["orientation"],
+        "isDraft": bool(row["is_draft"]),
+        **meta,
+    }
+
+
 def get_paper_record(doc_id: str) -> Optional[Dict[str, Any]]:
     """Retrieves a single paper record by id from SQLite."""
     conn = get_db_connection()
@@ -545,22 +597,7 @@ def get_paper_record(doc_id: str) -> Optional[Dict[str, Any]]:
         row = cur.fetchone()
         if not row:
             return None
-        meta = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-        paper = {
-            "id": row["id"],
-            "title": row["title"],
-            "author": row["author"],
-            "year": row["year"],
-            "doi": row["doi"],
-            "abstract": row["abstract"],
-            "translated_abstract": row["translated_abstract"],
-            "sections": json.loads(row["sections_json"]),
-            "languages": json.loads(row["languages_json"]),
-            "orientation": row["orientation"],
-            "isDraft": bool(row["is_draft"]),
-            **meta
-        }
-        return paper
+        return _row_to_paper_dict(row)
     finally:
         conn.close()
 
@@ -570,26 +607,7 @@ def list_paper_records() -> List[Dict[str, Any]]:
     conn = get_db_connection()
     try:
         cur = conn.execute("SELECT * FROM papers ORDER BY updated_at DESC")
-        rows = cur.fetchall()
-        papers = []
-        for row in rows:
-            meta = json.loads(row["metadata_json"]) if row["metadata_json"] else {}
-            paper = {
-                "id": row["id"],
-                "title": row["title"],
-                "author": row["author"],
-                "year": row["year"],
-                "doi": row["doi"],
-                "abstract": row["abstract"],
-                "translated_abstract": row["translated_abstract"],
-                "sections": json.loads(row["sections_json"]),
-                "languages": json.loads(row["languages_json"]),
-                "orientation": row["orientation"],
-                "isDraft": bool(row["is_draft"]),
-                **meta
-            }
-            papers.append(paper)
-        return papers
+        return [_row_to_paper_dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
 
