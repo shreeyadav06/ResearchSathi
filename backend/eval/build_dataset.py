@@ -33,7 +33,7 @@ import unicodedata
 import xml.etree.ElementTree as ET
 from collections import Counter
 from pathlib import Path
-from typing import Dict, List, Optional, Tuple
+from typing import Any, Dict, List, Optional, Tuple
 
 import httpx
 from bs4 import BeautifulSoup, Tag
@@ -612,17 +612,32 @@ def split_papers_75_25(
     return sorted(shuffled[target_test_n:]), sorted(shuffled[:target_test_n])
 
 
-def write_csv(path: Path, rows: List[Tuple[str, str, str]]) -> None:
+def attach_position_metadata(
+    paper_rows: Dict[str, List[Tuple[str, str, str]]],
+) -> Dict[str, List[Tuple[str, str, str, int, int, float]]]:
+    """Attach 0-based sequential chunk index, per-paper total, and normalized [0, 1] document position."""
+    enriched: Dict[str, List[Tuple[str, str, str, int, int, float]]] = {}
+    for pid, rows in paper_rows.items():
+        total = len(rows)
+        denom = max(1, total - 1)
+        enriched[pid] = [
+            (sent, lbl, p, idx, total, round(idx / denom, 4))
+            for idx, (sent, lbl, p) in enumerate(rows)
+        ]
+    return enriched
+
+
+def write_csv(path: Path, rows: List[Tuple[Any, ...]]) -> None:
     path.parent.mkdir(parents=True, exist_ok=True)
     with path.open("w", newline="", encoding="utf-8") as f:
         writer = csv.writer(f)
-        writer.writerow(["sentence", "label", "paper_id"])
+        writer.writerow(["sentence", "label", "paper_id", "chunk_idx", "total_chunks", "rel_pos"])
         writer.writerows(rows)
 
 
-def print_counts(name: str, rows: List[Tuple[str, str, str]]) -> None:
-    counts = Counter(lbl for _, lbl, _ in rows)
-    n_papers = len({pid for _, _, pid in rows})
+def print_counts(name: str, rows: List[Tuple[Any, ...]]) -> None:
+    counts = Counter(r[1] for r in rows)
+    n_papers = len({r[2] for r in rows})
     print(f"  {name:10s}: {len(rows):5d} chunks across {n_papers:2d} papers | " + ", ".join(f"{lbl}={counts[lbl]}" for lbl in LABELS))
 
 
@@ -712,12 +727,14 @@ def main() -> None:
         raise RuntimeError(f"Only {len(paper_rows)} usable papers extracted; need at least 4 to split train/test.")
 
     train_pids, test_pids = split_papers_75_25(paper_rows, seed=RANDOM_SEED)
-    train_rows = [r for p in train_pids for r in paper_rows[p]]
-    test_rows = [r for p in test_pids for r in paper_rows[p]]
+    enriched_rows = attach_position_metadata(paper_rows)
+    all_enriched = [r for pid in sorted(enriched_rows) for r in enriched_rows[pid]]
+    train_rows = [r for p in train_pids for r in enriched_rows[p]]
+    test_rows = [r for p in test_pids for r in enriched_rows[p]]
 
     assert set(train_pids).isdisjoint(set(test_pids)), "Paper leakage detected between train and test splits!"
 
-    write_csv(DATA_CSV, all_rows)
+    write_csv(DATA_CSV, all_enriched)
     write_csv(TRAIN_CSV, train_rows)
     write_csv(TEST_CSV, test_rows)
 
@@ -732,7 +749,7 @@ def main() -> None:
         print(f"[Dataset] Saved {len(snippet)} chars of real paper text to {SAMPLE_TXT}")
 
     print("\n[Dataset] Class distribution summary:")
-    print_counts("data.csv", all_rows)
+    print_counts("data.csv", all_enriched)
     print_counts("train.csv", train_rows)
     print_counts("test.csv", test_rows)
     print(f"\n[Dataset] Saved {DATA_CSV}, {TRAIN_CSV}, {TEST_CSV}")
