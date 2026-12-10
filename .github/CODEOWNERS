@@ -1,0 +1,20 @@
+# ResearchSathi Code Ownership & Mandatory Review Routing
+# Maintainers are requested automatically when files in these subsystems change.
+
+# Default repository owners
+* @shreeyadav06
+
+# Backend API, security middleware, SQLite DB, and NLP pipeline
+/backend/app/ @shreeyadav06
+/backend/tests/ @shreeyadav06
+
+# Empirical benchmarks and generated paper figures
+/backend/eval/ @shreeyadav06
+/scripts/generate_paper_figures.py @shreeyadav06
+
+# Next.js 15 frontend, Overleaf LaTeX workspace, and Playwright E2E
+/apps/web/ @shreeyadav06
+/e2e/ @shreeyadav06
+
+# GitHub workflows, Issue Forms, and dependency policy
+/.github/ @shreeyadav06

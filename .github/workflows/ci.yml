@@ -47,6 +47,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install -r backend/requirements.txt pytest pytest-anyio httpx
 
+      - name: Validate GitHub YAML Workflows & Templates
+        run: |
+          python -c "import glob, yaml; files = glob.glob('.github/**/*.yml', recursive=True); [yaml.safe_load(open(f, encoding='utf-8')) for f in files]; print('Validated YAML files:', len(files))"
+
       - name: Verify Python Syntax
         run: |
           find backend/app -name '*.py' -print0 | xargs -0 python -m py_compile
@@ -88,6 +92,7 @@ jobs:
         run: |
           npm --prefix apps/web run test:m1
           node apps/web/tests/debug-ui-fixes.test.mjs
+          node apps/web/tests/settings-and-ui.test.mjs
           node apps/web/scripts/run-e2e-suite.js
 
       - name: Install Playwright Browsers
