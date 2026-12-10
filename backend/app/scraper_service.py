@@ -12,8 +12,10 @@ import hashlib
 import logging
 import os
 import re
+import threading
 import time
-from typing import List, Dict, Any, Optional
+from collections import OrderedDict
+from typing import List, Dict, Any, Optional, Tuple
 
 logger = logging.getLogger("researchsathi.scraper")
 
@@ -186,6 +188,35 @@ class AcademicScraperService:
         self.semantic_scholar = SemanticScholarScraper(timeout=10)
         self.google_scholar = GoogleScholarScraper(request_delay=1.0, timeout=10)
         self.downloader = PDFDownloader(download_dir=self.download_dir, timeout=15)
+        self._search_cache: OrderedDict[Tuple[Any, ...], Tuple[float, List[Dict[str, Any]]]] = OrderedDict()
+        self._search_cache_lock = threading.Lock()
+        self._search_cache_ttl_s = 300.0
+        self._search_cache_max = 128
+        self._search_hits = 0
+        self._search_misses = 0
+
+    def clear_search_cache(self) -> int:
+        """Clears memoized scraper search results and returns evicted count."""
+        with self._search_cache_lock:
+            count = len(self._search_cache)
+            self._search_cache.clear()
+            return count
+
+    def search_cache_stats(self) -> Dict[str, Any]:
+        """Returns scraper TTL cache stats."""
+        now = time.monotonic()
+        with self._search_cache_lock:
+            expired = [k for k, (ts, _) in self._search_cache.items() if now - ts >= self._search_cache_ttl_s]
+            for k in expired:
+                del self._search_cache[k]
+            total = self._search_hits + self._search_misses
+            return {
+                "hits": self._search_hits,
+                "misses": self._search_misses,
+                "hit_rate": round(self._search_hits / total, 4) if total else 0.0,
+                "entries": len(self._search_cache),
+                "ttl_seconds": int(self._search_cache_ttl_s),
+            }
 
     def search_papers(
         self,
@@ -198,10 +229,26 @@ class AcademicScraperService:
         """
         Searches arXiv, OpenAlex, Crossref, Semantic Scholar, and/or Google Scholar
         for academic papers using balanced quotas when `source="all"`.
+        Memoizes non-empty query results for 300s to avoid redundant external calls.
         """
         src = (source or "arxiv").lower().strip()
         raw_items: List[Dict[str, Any]] = []
         capped_limit = max(1, min(limit, 30))
+        norm_query = re.sub(r"\s+", " ", (query or "").strip().lower())
+        if not norm_query:
+            return []
+        cache_key = (norm_query, src, capped_limit, start_year, end_year)
+        now = time.monotonic()
+        with self._search_cache_lock:
+            cached_entry = self._search_cache.get(cache_key)
+            if cached_entry is not None:
+                cached_ts, cached_rows = cached_entry
+                if now - cached_ts < self._search_cache_ttl_s:
+                    self._search_cache.move_to_end(cache_key)
+                    self._search_hits += 1
+                    return [dict(item) for item in cached_rows]
+                del self._search_cache[cache_key]
+            self._search_misses += 1
 
         def _collect_objs(objs: List[ResearchPaper]) -> None:
             for p in objs:
@@ -271,6 +318,13 @@ class AcademicScraperService:
             unique_results.append(item)
             if len(unique_results) >= capped_limit:
                 break
+
+        if unique_results:
+            with self._search_cache_lock:
+                self._search_cache[cache_key] = (time.monotonic(), [dict(item) for item in unique_results])
+                self._search_cache.move_to_end(cache_key)
+                while len(self._search_cache) > self._search_cache_max:
+                    self._search_cache.popitem(last=False)
 
         return unique_results
 

@@ -438,6 +438,31 @@ class SemanticRetriever:
             section_filter=section_filter,
         )
 
+    def get_corpus_stats(self) -> Dict[str, Any]:
+        """Returns thread-safe indexed chunk, document, section, and language counts."""
+        with self._lock:
+            chunks_snap = list(self.chunks)
+            has_dense = self.embeddings is not None
+            has_bm25 = self.bm25_index is not None
+        doc_ids = set()
+        sections: Dict[str, int] = {}
+        languages: Dict[str, int] = {}
+        for ch in chunks_snap:
+            if ch.document_id:
+                doc_ids.add(ch.document_id)
+            sec = str(ch.section_label or "UNCLASSIFIED").upper()
+            sections[sec] = sections.get(sec, 0) + 1
+            lang = str(ch.language or "EN").upper()
+            languages[lang] = languages.get(lang, 0) + 1
+        return {
+            "total_chunks": len(chunks_snap),
+            "unique_documents": len(doc_ids),
+            "sections": sections,
+            "languages": languages,
+            "has_dense_embeddings": has_dense,
+            "has_bm25_index": has_bm25,
+        }
+
     def hybrid_retrieve(
         self,
         query: str,
@@ -454,6 +479,8 @@ class SemanticRetriever:
           FinalScore = alpha * DenseScore + (1 - alpha) * BM25Score + SectionIntentBoost
         Supports optional section_filter (e.g. 'METHODOLOGY') and question-intent boosting.
         """
+        if not (query or "").strip():
+            return []
         with self._lock:
             chunks_snap = list(self.chunks)
             embeddings_snap = self.embeddings

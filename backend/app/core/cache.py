@@ -36,6 +36,8 @@ class ContentAddressedCache:
         self._lock = threading.Lock()
         self._memory_cache: OrderedDict[str, Any] = OrderedDict()
         self._max_memory_entries: int = 128
+        self._hits: int = 0
+        self._misses: int = 0
 
     def _file_path(self, key: str) -> Path:
         # 2-level directory sharding (e.g., ab/cd/abcdef...)
@@ -57,6 +59,7 @@ class ContentAddressedCache:
         with self._lock:
             if key in self._memory_cache:
                 self._memory_cache.move_to_end(key)
+                self._hits += 1
                 return self._memory_cache[key]
 
         path = self._file_path(key)
@@ -66,9 +69,14 @@ class ContentAddressedCache:
                     data = json.load(f)
                 with self._lock:
                     self._put_memory_lru(key, data)
+                    self._hits += 1
                 return data
             except (json.JSONDecodeError, OSError):
+                with self._lock:
+                    self._misses += 1
                 return None
+        with self._lock:
+            self._misses += 1
         return None
 
     def set(self, key: str, value: Any) -> None:
@@ -98,10 +106,28 @@ class ContentAddressedCache:
                 except OSError:
                     pass
 
+    def clear_memory(self) -> int:
+        """Clears in-memory LRU cache and returns evicted entry count."""
+        with self._lock:
+            count = len(self._memory_cache)
+            self._memory_cache.clear()
+            return count
+
     def clear(self) -> None:
         """Clears memory cache."""
+        self.clear_memory()
+
+    def stats(self) -> dict[str, Any]:
+        """Returns thread-safe hit/miss telemetry and memory occupancy."""
         with self._lock:
-            self._memory_cache.clear()
+            total = self._hits + self._misses
+            return {
+                "hits": self._hits,
+                "misses": self._misses,
+                "hit_rate": round(self._hits / total, 4) if total else 0.0,
+                "memory_entries": len(self._memory_cache),
+                "max_memory_entries": self._max_memory_entries,
+            }
 
 
 # Global cache singletons
