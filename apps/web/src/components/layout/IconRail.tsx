@@ -8,6 +8,7 @@ import {
   FileCode2,
   Bookmark,
   FolderKanban,
+  Settings,
 } from "lucide-react";
 
 interface IconRailProps {
@@ -22,6 +23,7 @@ interface IconRailProps {
 }
 
 export const IconRail: React.FC<IconRailProps> = ({
+  onOpenSettings,
   onOpenWorkspaces,
   onOpenCanvas,
   readingListCount = 0,
@@ -119,6 +121,25 @@ export const IconRail: React.FC<IconRailProps> = ({
         >
           <FolderKanban size={18} strokeWidth={2.2} />
           <span className="sr-only">Workspaces</span>
+        </button>
+      </div>
+
+      {/* 2. Bottom Settings Trigger */}
+      <div className="mt-auto flex flex-col items-center gap-2 w-full px-2">
+        <button
+          type="button"
+          onClick={() => {
+            if (onOpenSettings) onOpenSettings();
+            else router.push("/settings");
+          }}
+          className={`nb-icon-btn w-10 h-10 flex items-center justify-center ${
+            pathname === "/settings" ? "!bg-[#C4452D] !text-[#FFFFFF]" : ""
+          }`}
+          title="Settings & Preferences"
+          aria-label="Open Settings"
+        >
+          <Settings size={18} strokeWidth={2.2} />
+          <span className="sr-only">Settings</span>
         </button>
       </div>
     </aside>
