@@ -15,6 +15,7 @@ import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
 import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { useManuscriptStore } from "@/store/manuscriptStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import { projectApi } from "@/services/projectApi";
 import type { ReferenceDetail } from "@/types/project";
 import {
@@ -41,6 +42,8 @@ import {
   X,
   Copy,
   FileCode2,
+  Minimize2,
+  HelpCircle,
 } from "lucide-react";
 import { FormattedMarkdown } from "@/components/common/FormattedMarkdown";
 import {
@@ -241,6 +244,10 @@ export const OverleafWorkspace: React.FC = () => {
   const [copilotWidth, setCopilotWidth] = useState<number>(340);
   const [copilotWidthHydrated, setCopilotWidthHydrated] = useState<boolean>(false);
   const [showSettingsModal, setShowSettingsModal] = useState<boolean>(false);
+  const [showShortcutsModal, setShowShortcutsModal] = useState<boolean>(false);
+  const [isFocusMode, setIsFocusMode] = useState<boolean>(false);
+  const focusPrevRef = useRef<{ tree: boolean; copilot: boolean } | null>(null);
+  const { settings: userSettings, hydrateFromBackend: hydrateSettings } = useSettingsStore();
   const [showNlpModal, setShowNlpModal] = useState<boolean>(false);
   const [nlpModalDetail, setNlpModalDetail] = useState<ReferenceDetail | null>(null);
   const [nlpModalLoading, setNlpModalLoading] = useState<boolean>(false);
@@ -357,6 +364,51 @@ export const OverleafWorkspace: React.FC = () => {
     restoreModalFocus();
   }, [restoreModalFocus]);
 
+  useEffect(() => {
+    void hydrateSettings();
+  }, [hydrateSettings]);
+
+  useEffect(() => {
+    setAutoCompile(userSettings.autoCompile);
+    setMinCitations(userSettings.minCitations);
+    setOpenAccessOnly(userSettings.openAccessOnly);
+  }, [userSettings.autoCompile, userSettings.minCitations, userSettings.openAccessOnly, setAutoCompile]);
+
+  const toggleFocusMode = useCallback(() => {
+    setIsFocusMode((prev) => {
+      if (!prev) {
+        focusPrevRef.current = {
+          tree: isFileTreeCollapsed,
+          copilot: isCopilotOpen,
+        };
+        setIsFileTreeCollapsed(true);
+        setIsCopilotOpen(false);
+        return true;
+      }
+      const saved = focusPrevRef.current;
+      if (saved) {
+        setIsFileTreeCollapsed(saved.tree);
+        setIsCopilotOpen(saved.copilot);
+      } else {
+        setIsFileTreeCollapsed(false);
+        setIsCopilotOpen(true);
+      }
+      focusPrevRef.current = null;
+      return false;
+    });
+  }, [isFileTreeCollapsed, isCopilotOpen]);
+
+  useEffect(() => {
+    const onFocusToggle = () => toggleFocusMode();
+    const onOpenShortcuts = () => setShowShortcutsModal(true);
+    window.addEventListener("rs:toggle-focus-mode", onFocusToggle);
+    window.addEventListener("rs:open-shortcuts", onOpenShortcuts);
+    return () => {
+      window.removeEventListener("rs:toggle-focus-mode", onFocusToggle);
+      window.removeEventListener("rs:open-shortcuts", onOpenShortcuts);
+    };
+  }, [toggleFocusMode]);
+
   const closeNlpModal = useCallback(() => {
     nlpLoadSeqRef.current += 1;
     setShowNlpModal(false);
@@ -364,7 +416,7 @@ export const OverleafWorkspace: React.FC = () => {
     restoreModalFocus();
   }, [restoreModalFocus]);
 
-  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter, Escape for modals)
+  // Global Keyboard Shortcuts (Ctrl+S / Cmd+S, Ctrl+Enter / Cmd+Enter, Ctrl+Shift+F, Escape for modals)
   useEffect(() => {
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === "Escape") {
@@ -376,6 +428,11 @@ export const OverleafWorkspace: React.FC = () => {
         if (showNlpModal) {
           e.preventDefault();
           closeNlpModal();
+          return;
+        }
+        if (showShortcutsModal) {
+          e.preventDefault();
+          setShowShortcutsModal(false);
           return;
         }
       }
@@ -390,10 +447,20 @@ export const OverleafWorkspace: React.FC = () => {
               target.tagName === "SELECT" ||
               target.isContentEditable)
         );
-      if (isFormInput || synthesisModal || showNlpModal || showSettingsModal) {
+      if (isFormInput || synthesisModal || showNlpModal || showSettingsModal || showShortcutsModal) {
         return;
       }
       const isCmdOrCtrl = e.ctrlKey || e.metaKey;
+      if (isCmdOrCtrl && e.shiftKey && (e.key === "f" || e.key === "F")) {
+        e.preventDefault();
+        toggleFocusMode();
+        return;
+      }
+      if (!isCmdOrCtrl && !e.altKey && e.key === "?" && !inEditor) {
+        e.preventDefault();
+        setShowShortcutsModal(true);
+        return;
+      }
       if (isCmdOrCtrl && (e.key === "s" || e.key === "S")) {
         e.preventDefault();
         saveManuscript().then(() => handleRecompile());
@@ -406,7 +473,7 @@ export const OverleafWorkspace: React.FC = () => {
     };
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [saveManuscript, handleRecompile, addToast, synthesisModal, showNlpModal, showSettingsModal, closeSynthesisModal, closeNlpModal]);
+  }, [saveManuscript, handleRecompile, addToast, synthesisModal, showNlpModal, showSettingsModal, showShortcutsModal, closeSynthesisModal, closeNlpModal, toggleFocusMode]);
   const [currentSelection, setCurrentSelection] = useState<{ from: number; to: number; text: string }>({
     from: 0,
     to: 0,
@@ -504,6 +571,7 @@ export const OverleafWorkspace: React.FC = () => {
     <div className="w-screen h-screen flex overflow-hidden bg-transparent" data-theme="neo-brutalism">
       {/* 0. Sleek Vertical Quick Access Rail (56px) */}
       <IconRail
+        onOpenSettings={() => setShowSettingsModal(true)}
         onOpenWorkspaces={() => router.push("/projects")}
         readingListCount={readingListCount}
         onSelectReadingList={() => router.push("/app?view=reading-list")}
@@ -689,6 +757,17 @@ export const OverleafWorkspace: React.FC = () => {
 
           <button
             type="button"
+            onClick={toggleFocusMode}
+            className={`ol-icon-btn ${isFocusMode ? "active" : ""}`}
+            title="Toggle Zen Focus Mode (Ctrl+Shift+F)"
+            aria-label="Toggle Focus Mode"
+            aria-pressed={isFocusMode}
+          >
+            <Minimize2 size={15} strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setIsCopilotOpen((v) => !v)}
             className={`ol-icon-btn ${isCopilotOpen ? "active" : ""}`}
             title="Toggle Scholar Assistant"
@@ -699,9 +778,19 @@ export const OverleafWorkspace: React.FC = () => {
 
           <button
             type="button"
+            onClick={() => setShowShortcutsModal(true)}
+            className="ol-icon-btn"
+            title="Keyboard Shortcuts (?)"
+            aria-label="Keyboard Shortcuts"
+          >
+            <HelpCircle size={15} strokeWidth={1.8} />
+          </button>
+
+          <button
+            type="button"
             onClick={() => setShowSettingsModal(true)}
             className="ol-icon-btn"
-            title="Account & Filter Settings"
+            title="Account & Editor Settings"
             aria-label="Account Settings"
           >
             <Settings size={15} strokeWidth={1.8} />
@@ -1004,6 +1093,68 @@ export const OverleafWorkspace: React.FC = () => {
               loadingDetail={nlpModalLoading}
               onClose={closeNlpModal}
             />
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Cheat Sheet Modal */}
+      {showShortcutsModal && (
+        <div
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard Shortcuts Cheat Sheet"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) setShowShortcutsModal(false);
+          }}
+          style={{
+            position: "fixed",
+            inset: 0,
+            zIndex: 70,
+            background: "rgba(20, 20, 19, 0.55)",
+            display: "flex",
+            alignItems: "center",
+            justifyContent: "center",
+            padding: "24px",
+          }}
+        >
+          <div
+            style={{
+              background: "#EEE4D1",
+              color: "#141413",
+              borderRadius: "8px",
+              width: "100%",
+              maxWidth: "480px",
+              border: "3px solid #141413",
+              boxShadow: "6px 6px 0 #141413",
+              overflow: "hidden",
+            }}
+          >
+            <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "12px 16px", borderBottom: "2.5px solid #141413", background: "#FFFFFF" }}>
+              <h2 style={{ margin: 0, fontSize: "14px", fontWeight: 800 }}>Workspace Keyboard Shortcuts</h2>
+              <button
+                type="button"
+                aria-label="Close Keyboard Shortcuts"
+                onClick={() => setShowShortcutsModal(false)}
+                className="nb-icon-btn p-1"
+              >
+                <X size={16} />
+              </button>
+            </div>
+            <div style={{ padding: "14px 16px", display: "flex", flexDirection: "column", gap: "8px", fontSize: "12px" }}>
+              {[
+                ["Save & Recompile Manuscript", "Ctrl/Cmd + S"],
+                ["Compile PDF Preview", "Ctrl/Cmd + Enter"],
+                ["Open Command Palette", "Ctrl/Cmd + K"],
+                ["Toggle Zen Focus Mode", "Ctrl/Cmd + Shift + F"],
+                ["Open Shortcuts Cheat Sheet", "?"],
+                ["Close Active Modal", "Esc"],
+              ].map(([label, keys]) => (
+                <div key={label} style={{ display: "flex", justifyContent: "space-between", alignItems: "center", background: "#FFFFFF", border: "2px solid #141413", borderRadius: "5px", padding: "7px 10px" }}>
+                  <span style={{ fontWeight: 700 }}>{label}</span>
+                  <kbd style={{ background: "#EEE4D1", border: "1.5px solid #141413", borderRadius: "4px", padding: "2px 7px", fontSize: "11px", fontWeight: 700 }}>{keys}</kbd>
+                </div>
+              ))}
+            </div>
           </div>
         </div>
       )}

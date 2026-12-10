@@ -9,6 +9,7 @@ import { linter, Diagnostic } from "@codemirror/lint";
 import { EditorView, keymap } from "@codemirror/view";
 import { selectAll } from "@codemirror/commands";
 import { useManuscriptStore } from "@/store/manuscriptStore";
+import { useSettingsStore } from "@/store/settingsStore";
 import {
   FileCode,
   GitPullRequest,
@@ -64,6 +65,11 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
     undoFile,
     redoFile
   } = useManuscriptStore();
+
+  const editorFontSize = useSettingsStore((s) => s.settings.editorFontSize);
+  const editorWordWrap = useSettingsStore((s) => s.settings.editorWordWrap);
+  const editorLineNumbers = useSettingsStore((s) => s.settings.editorLineNumbers);
+  const editorTabSize = useSettingsStore((s) => s.settings.editorTabSize);
 
   const canUndo = activeFile === "main.tex" ? sourcePast.length > 0 : bibPast.length > 0;
   const canRedo = activeFile === "main.tex" ? sourceFuture.length > 0 : bibFuture.length > 0;
@@ -331,23 +337,56 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
   );
 
   // Memoize extensions to prevent @uiw/react-codemirror from reconfiguring on every render
-  const extensions = useMemo(() => [
-    stexLanguage,
-    latexCompletion,
-    lintExtension,
-    saveKeymap,
-    EditorView.lineWrapping
-  ], [latexCompletion, lintExtension, saveKeymap]);
+  const extensions = useMemo(() => {
+    const exts = [
+      stexLanguage,
+      latexCompletion,
+      lintExtension,
+      saveKeymap,
+      EditorView.theme({
+        "&": { fontSize: `${editorFontSize}px` },
+        ".cm-content": { fontSize: `${editorFontSize}px` },
+        ".cm-gutters": { fontSize: `${Math.max(11, editorFontSize - 1)}px` },
+      }),
+    ];
+    if (editorWordWrap) {
+      exts.push(EditorView.lineWrapping);
+    }
+    return exts;
+  }, [latexCompletion, lintExtension, saveKeymap, editorFontSize, editorWordWrap]);
 
-  // Compute metrics
-  const words = useMemo(() => {
-    const text = activeContent.trim();
-    return text ? text.split(/\s+/).length : 0;
-  }, [activeContent]);
-
-  const lines = useMemo(() => {
-    return activeContent.split("\n").length;
-  }, [activeContent]);
+  // Compute live LaTeX document statistics
+  const docStats = useMemo(() => {
+    const lineCount = activeContent.split("\n").length;
+    const charCount = activeContent.length;
+    const strippedProse =
+      activeFile === "main.tex"
+        ? activeContent
+            .replace(/%.*$/gm, " ")
+            .replace(/\\[a-zA-Z@]+\*?(?:\[[^\]]*\])?/g, " ")
+            .replace(/[{}~\\]/g, " ")
+        : activeContent;
+    const proseTrimmed = strippedProse.trim();
+    const proseWords = proseTrimmed ? proseTrimmed.split(/\s+/).length : 0;
+    const sectionMatches = activeContent.match(/\\(?:chapter|section|subsection)\*?\{/g);
+    const sectionCount = sectionMatches ? sectionMatches.length : 0;
+    const citeKeys = new Set<string>();
+    const citeRe = /\\cite[a-zA-Z]*\{([^}]+)\}/g;
+    let cm: RegExpExecArray | null;
+    while ((cm = citeRe.exec(activeContent)) !== null) {
+      for (const rawKey of cm[1].split(",")) {
+        const cleaned = rawKey.trim();
+        if (cleaned) citeKeys.add(cleaned);
+      }
+    }
+    return {
+      lines: lineCount,
+      words: proseWords,
+      chars: charCount,
+      sections: sectionCount,
+      citations: citeKeys.size,
+    };
+  }, [activeContent, activeFile]);
 
   return (
     <div className="ol-editor-pane">
@@ -444,12 +483,12 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
         </div>
 
         <div
-          className="ol-editor-metrics"
-          title={`${lines} lines • ${words} words • ${activeContent.length} chars`}
+          className="ol-editor-metrics tabular-nums"
+          title={`${docStats.lines} lines | ${docStats.words} prose words | ${docStats.chars} chars | ${docStats.sections} sections | ${docStats.citations} unique citations`}
         >
-          <span>{lines}L</span>
+          <span>{docStats.lines}L</span>
           <span>·</span>
-          <span>{words}W</span>
+          <span>{docStats.words}W</span>
         </div>
       </div>
 
@@ -490,7 +529,8 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
           onUpdate={handleUpdate}
           readOnly={false}
           basicSetup={{
-            lineNumbers: true,
+            lineNumbers: editorLineNumbers,
+            tabSize: editorTabSize,
             highlightActiveLineGutter: true,
             highlightSpecialChars: true,
             history: false,
@@ -515,6 +555,35 @@ export const OverleafEditor: React.FC<OverleafEditorProps> = ({
             lintKeymap: true
           }}
         />
+      </div>
+
+      {/* Live Document Statistics Footer */}
+      <div
+        aria-label="LaTeX Document Statistics"
+        style={{
+          display: "flex",
+          flexWrap: "wrap",
+          alignItems: "center",
+          justifyContent: "space-between",
+          gap: "8px",
+          padding: "5px 12px",
+          borderTop: "2px solid #141413",
+          background: "#EEE4D1",
+          color: "#141413",
+          fontSize: "11px",
+          fontWeight: 700,
+        }}
+        className="tabular-nums"
+      >
+        <div style={{ display: "flex", alignItems: "center", gap: "10px", flexWrap: "wrap" }}>
+          <span>Words: {docStats.words}</span>
+          <span>Chars: {docStats.chars}</span>
+          <span>Sections: {docStats.sections}</span>
+          <span>Unique Citations: {docStats.citations}</span>
+        </div>
+        <div style={{ color: "#4A443A", fontSize: "10.5px" }}>
+          {editorFontSize}px · {editorTabSize}sp · {editorWordWrap ? "Wrap On" : "Wrap Off"}
+        </div>
       </div>
     </div>
   );
