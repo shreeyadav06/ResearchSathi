@@ -14,6 +14,7 @@
     "test:all": "python scripts/run_all_tests.py",
     "test:e2e": "playwright test",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe -m pytest tests\"",
+    "test:settings": "node apps/web/tests/settings-and-ui.test.mjs",
     "test:web": "npm --prefix apps/web run test:m1"
   },
   "keywords": [
