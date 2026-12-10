@@ -114,7 +114,7 @@ export const FloatingMascotWidget: React.FC = () => {
       unsub();
       if (timerRef.current) clearTimeout(timerRef.current);
     };
-  }, []);
+  }, [clampPosition]);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {

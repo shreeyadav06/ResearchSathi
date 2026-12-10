@@ -57,7 +57,7 @@ const nextConfig = {
   distDir: process.env.NEXT_DIST_DIR || ".next",
   outputFileTracingRoot: __dirname,
   experimental: {
-    optimizePackageImports: ["lucide-react", "firebase", "cytoscape"],
+    optimizePackageImports: ["lucide-react", "firebase", "cytoscape", "@uiw/react-codemirror", "recharts"],
     proxyTimeout: 120_000,
   },
   reactStrictMode: true,

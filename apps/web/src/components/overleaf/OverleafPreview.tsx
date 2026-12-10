@@ -231,11 +231,12 @@ export const OverleafPreview: React.FC = () => {
 
   // Determine active PDF URL: either compiled manuscript or selected reference
   const selectedRef = references.find((r) => r.id === selectedReferenceId);
+  const selectedRefId = selectedRef?.id ?? null;
   const activePdfUrl = selectedRef ? selectedRef.fileUrl : pdfUrl;
 
   useEffect(() => {
     setRefDetail(null);
-    if (!selectedRef) {
+    if (!selectedRefId) {
       setRefViewMode("pdf");
       return;
     }
@@ -243,7 +244,7 @@ export const OverleafPreview: React.FC = () => {
     let cancelled = false;
     setLoadingRefDetail(true);
     projectApi
-      .getReferenceDetail(projectId, selectedRef.id)
+      .getReferenceDetail(projectId, selectedRefId)
       .then((d) => {
         if (!cancelled) setRefDetail(d);
       })
@@ -256,7 +257,7 @@ export const OverleafPreview: React.FC = () => {
     return () => {
       cancelled = true;
     };
-  }, [projectId, selectedRef?.id, refViewMode]);
+  }, [projectId, selectedRefId, refViewMode]);
 
   useEffect(() => {
     setSelectionPopover((prev) => ({ ...prev, visible: false }));
