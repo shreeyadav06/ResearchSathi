@@ -50,6 +50,11 @@ const WorkspaceModal = dynamic(
   () => import("@/components/panels/WorkspaceModal").then((m) => m.WorkspaceModal),
   { ssr: false }
 );
+const CommandPalette = dynamic(
+  () => import("@/components/common/CommandPalette").then((m) => m.CommandPalette),
+  { ssr: false }
+);
+import { useSettingsStore } from "@/store/settingsStore";
 
 import {
 
@@ -761,6 +766,7 @@ function DashboardContent() {
         {/* Sleek Vertical Icon Rail (56px) */}
 
         <IconRail
+          onOpenSettings={() => setShowSettingsModal(true)}
           onOpenWorkspaces={() => setShowWorkspaceModal(true)}
           onOpenCanvas={() => {
             if (activeView === "reading-list") {
@@ -1107,27 +1113,39 @@ function DashboardContent() {
       )}
 
       {showSettingsModal && (
-
         <SettingsModal
-
           user={user}
-
-          minCitations={0}
-
-          openAccessOnly={false}
-
-          onUpdateFilters={() => { }}
-
+          minCitations={useSettingsStore.getState().settings.minCitations}
+          openAccessOnly={useSettingsStore.getState().settings.openAccessOnly}
+          onUpdateFilters={(minCitations, openAccessOnly) => {
+            void useSettingsStore.getState().updateSettings({ minCitations, openAccessOnly });
+          }}
           onClose={() => setShowSettingsModal(false)}
-
           onLogout={() => {
             logoutUser();
             router.push("/login");
           }}
-
         />
-
       )}
+
+      <CommandPalette
+        extraActions={[
+          {
+            id: "canvas-open-settings",
+            label: "Open Settings & Preferences",
+            category: "Workspace",
+            keywords: "preferences filters graph zotero telemetry",
+            onRun: () => setShowSettingsModal(true),
+          },
+          {
+            id: "canvas-export-graph-png",
+            label: "Export Citation Graph as PNG",
+            category: "Graph",
+            keywords: "download image chart png",
+            onRun: () => window.dispatchEvent(new CustomEvent("rs:export-graph-png")),
+          },
+        ]}
+      />
 
       {showWorkspaceModal && (
 

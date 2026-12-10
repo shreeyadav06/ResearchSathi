@@ -13,8 +13,10 @@ import {
   Calendar,
   Layers,
   Minus,
+  Download,
 } from "lucide-react";
 import { GraphData } from "@/types";
+import { useSettingsStore } from "@/store/settingsStore";
 
 // Register Cytoscape layout extensions safely in browser
 if (typeof window !== "undefined") {
@@ -59,7 +61,10 @@ export function CytoscapeGraph({
   onSelectPaperRef.current = onSelectPaper;
   const dataRef = useRef(data);
   dataRef.current = data;
-  const [layoutMode, setLayoutMode] = useState<"network" | "timeline">("network");
+  const defaultGraphLayout = useSettingsStore((s) => s.settings.defaultGraphLayout);
+  const [layoutMode, setLayoutMode] = useState<"network" | "timeline">(defaultGraphLayout || "network");
+  const layoutModeRef = useRef<"network" | "timeline">(layoutMode);
+  layoutModeRef.current = layoutMode;
   const [panMode, setPanMode] = useState(true);
   const [hoveredNode, setHoveredNode] = useState<any>(null);
 
@@ -206,7 +211,7 @@ export function CytoscapeGraph({
     cyRef.current = cy;
 
     // Apply layout based on mode
-    runLayout(cy, layoutMode);
+    runLayout(cy, layoutModeRef.current);
 
     // Event listeners
     cy.on("tap", "node", (evt) => {
@@ -353,6 +358,28 @@ export function CytoscapeGraph({
       }
     }
   };
+
+  const handleExportPng = useCallback(() => {
+    const cy = cyRef.current;
+    if (!cy) return;
+    try {
+      const blob = cy.png({ full: true, scale: 2, bg: "#EEE4D1", output: "blob" }) as Blob;
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement("a");
+      a.href = url;
+      a.download = `citation_graph_${Date.now()}.png`;
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch {
+      // Ignore canvas export failures when graph is empty
+    }
+  }, []);
+
+  useEffect(() => {
+    const onExportGraph = () => handleExportPng();
+    window.addEventListener("rs:export-graph-png", onExportGraph);
+    return () => window.removeEventListener("rs:export-graph-png", onExportGraph);
+  }, [handleExportPng]);
 
   const handleZoomIn = useCallback(() => {
     const cy = cyRef.current;
@@ -555,6 +582,17 @@ export function CytoscapeGraph({
               className="nb-icon-btn p-1.5"
             >
               <ZoomOut className="w-3.5 h-3.5" />
+            </button>
+
+            {/* Export Graph PNG */}
+            <button
+              type="button"
+              onClick={handleExportPng}
+              title="Export Citation Graph as PNG"
+              aria-label="Export Graph PNG"
+              className="nb-icon-btn p-1.5"
+            >
+              <Download className="w-3.5 h-3.5" />
             </button>
           </div>
 

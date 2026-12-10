@@ -25,6 +25,7 @@ import {
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
 import { Mascot } from "@/components/mascot/Mascot";
+import { useSettingsStore } from "@/store/settingsStore";
 
 /* -------------------------------------------------------------------------- */
 /*                                SUBCOMPONENTS                               */
@@ -111,6 +112,7 @@ export interface CandidateCardProps {
   paper: Paper;
   isSelectedSeed: boolean;
   isActive: boolean;
+  compact?: boolean;
   onSelectSeed: (paperId: string) => void;
   onOpenDetail: (paper: Paper) => void;
 }
@@ -119,6 +121,7 @@ export function CandidateCard({
   paper,
   isSelectedSeed,
   isActive,
+  compact = false,
   onSelectSeed,
   onOpenDetail,
 }: CandidateCardProps) {
@@ -135,7 +138,7 @@ export function CandidateCard({
       data-paper-id={paper.id}
       data-active-paper={isActive ? "true" : "false"}
       onClick={() => onOpenDetail(paper)}
-      className={`p-4 rounded-[6px] border-2 border-[#141413] transition-transform cursor-pointer relative flex flex-col gap-2 group select-text ${
+      className={`${compact ? "p-2.5 gap-1.5" : "p-4 gap-2"} rounded-[6px] border-2 border-[#141413] transition-transform cursor-pointer relative flex flex-col group select-text ${
         isActive
           ? "bg-[#EEE4D1] shadow-[4px_4px_0_#C4452D]"
           : isSelectedSeed
@@ -197,17 +200,18 @@ export function CandidateCard({
         </p>
       )}
 
-      {/* Thin Horizontal Divider Rule */}
-      <hr className="border-t-2 border-[#141413]/15 my-1" />
-
-      {/* Abstract Snippet */}
-      <p className="text-xs text-[#4A443A] font-medium line-clamp-2 leading-relaxed">
-        {paper.abstract ? (
-          paper.abstract
-        ) : (
-          <span className="italic text-gray-400 select-none">(No abstract)</span>
-        )}
-      </p>
+      {!compact && (
+        <>
+          <hr className="border-t-2 border-[#141413]/15 my-1" />
+          <p className="text-xs text-[#4A443A] font-medium line-clamp-2 leading-relaxed">
+            {paper.abstract ? (
+              paper.abstract
+            ) : (
+              <span className="italic text-gray-400 select-none">(No abstract)</span>
+            )}
+          </p>
+        </>
+      )}
 
       {/* Footer Metrics */}
       <div className="flex flex-wrap items-center gap-x-2.5 gap-y-1 text-[11px] text-gray-500 pt-1 select-none">
@@ -346,7 +350,8 @@ export function CandidateListColumn({
   const [currentPage, setCurrentPage] = useState(1);
   const [localQuery, setLocalQuery] = useState(searchQuery || "");
   const [libraryFilter, setLibraryFilter] = useState("");
-  const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year">("relevance");
+  const [sortMode, setSortMode] = useState<"relevance" | "citations" | "year" | "year-asc">("relevance");
+  const compactListDensity = useSettingsStore((s) => s.settings.compactListDensity);
   const [layoutMode, setLayoutMode] = useState<"list" | "two-col">("list");
   const [showAutoSaveMenu, setShowAutoSaveMenu] = useState(false);
   const [newCollectionName, setNewCollectionName] = useState("");
@@ -449,6 +454,9 @@ export function CandidateListColumn({
     }
     if (sortMode === "year") {
       return list.sort((a, b) => (b.year || 0) - (a.year || 0));
+    }
+    if (sortMode === "year-asc") {
+      return list.sort((a, b) => (a.year || 0) - (b.year || 0));
     }
     return list;
   }, [sourcePapers, sortMode]);
@@ -763,15 +771,25 @@ export function CandidateListColumn({
           )}
         </div>
       ) : (
-        <div className="px-4 py-2 bg-[#EEE4D1] border-b-[2px] border-[#141413] flex items-center justify-between text-xs text-[#141413]">
-          <span className="font-extrabold">
-            Search Results ({searchResults.length})
+        <div className="px-4 py-2 bg-[#EEE4D1] border-b-[2px] border-[#141413] flex items-center justify-between gap-2 text-xs text-[#141413]">
+          <span className="font-bold truncate">
+            Results ({searchResults.length})
+            {searchQuery ? ` · "${searchQuery}"` : ""}
           </span>
-          {searchQuery && (
-            <span className="truncate max-w-[180px] font-semibold text-[#4A443A] italic">
-              &ldquo;{searchQuery}&rdquo;
-            </span>
-          )}
+          <select
+            aria-label="Sort candidate papers"
+            value={sortMode}
+            onChange={(e) => {
+              setSortMode(e.target.value as "relevance" | "citations" | "year" | "year-asc");
+              setCurrentPage(1);
+            }}
+            className="bg-[#FFFFFF] border-2 border-[#141413] rounded-[4px] px-1.5 py-0.5 text-[11px] font-bold text-[#141413] shrink-0 cursor-pointer"
+          >
+            <option value="relevance">Relevance</option>
+            <option value="citations">Most Cited</option>
+            <option value="year">Newest First</option>
+            <option value="year-asc">Oldest First</option>
+          </select>
         </div>
       )}
 
@@ -879,6 +897,7 @@ export function CandidateListColumn({
               paper={paper}
               isSelectedSeed={selectedSeedIds.includes(paper.id)}
               isActive={activePaper?.id === paper.id}
+              compact={compactListDensity}
               onSelectSeed={toggleSeedSelection}
               onOpenDetail={openPaperDetail}
             />

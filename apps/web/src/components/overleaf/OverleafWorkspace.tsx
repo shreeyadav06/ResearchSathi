@@ -13,6 +13,7 @@ import { NlpPipelinePanel } from "./NlpPipelinePanel";
 import { IconRail } from "@/components/layout/IconRail";
 import { ResizeHandle } from "@/components/layout/ResizeHandle";
 import { SettingsModal } from "@/components/panels/SettingsModal";
+import { CommandPalette } from "@/components/common/CommandPalette";
 import { dispatchMascotState } from "@/components/mascot/mascotEvents";
 import { useManuscriptStore } from "@/store/manuscriptStore";
 import { useSettingsStore } from "@/store/settingsStore";
@@ -1176,6 +1177,42 @@ export const OverleafWorkspace: React.FC = () => {
           }}
         />
       )}
+
+      <CommandPalette
+        extraActions={[
+          {
+            id: "ol-toggle-focus",
+            label: "Toggle Zen Focus Mode",
+            category: "Overleaf",
+            shortcut: "Ctrl+Shift+F",
+            keywords: "distraction freezen collapse panels",
+            onRun: () => toggleFocusMode(),
+          },
+          {
+            id: "ol-compile-pdf",
+            label: "Recompile LaTeX Manuscript",
+            category: "Overleaf",
+            shortcut: "Ctrl+Enter",
+            keywords: "tectonic build preview pdf",
+            onRun: () => void handleRecompile(),
+          },
+          {
+            id: "ol-shortcuts",
+            label: "View Keyboard Shortcuts",
+            category: "Overleaf",
+            shortcut: "?",
+            keywords: "keys hotkeys help",
+            onRun: () => setShowShortcutsModal(true),
+          },
+          {
+            id: "ol-settings",
+            label: "Open Editor & Workspace Settings",
+            category: "Settings",
+            keywords: "font size wrap tab auto compile",
+            onRun: () => setShowSettingsModal(true),
+          },
+        ]}
+      />
     </div>
   );
 };
