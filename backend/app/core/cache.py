@@ -29,6 +29,9 @@ def compute_sha256(data: bytes | str) -> str:
 class ContentAddressedCache:
     """Thread-safe, content-addressed disk cache with bounded in-memory LRU layer."""
 
+    _hits: int = 0
+    _misses: int = 0
+
     def __init__(self, cache_subdir: str = "ast") -> None:
         settings = get_settings()
         self.base_dir = Path(settings.CACHE_DIR) / cache_subdir
