@@ -221,7 +221,7 @@ npm run dev:backend   # FastAPI only (:8000)
 npm run dev:web       # Next.js only (:3000)
 ```
 
-Navigate to `http://localhost:3000` in your browser. The discovery canvas is at `/app`, workspace hub at `/projects`, and the Overleaf IEEEtran LaTeX workspace at `/split-academic-workspace`.
+Navigate to `http://localhost:3000` in your browser. Key workspace views include the discovery canvas (`/app`), workspace hub (`/projects`), Overleaf IEEEtran LaTeX workspace (`/split-academic-workspace`), and full-page Settings Center (`/settings`), plus the `Ctrl+K` / `Cmd+K` Command Palette.
 
 ---
 
@@ -233,6 +233,11 @@ All API routes are served by FastAPI (`:8000`) and proxied through Next.js (`/ap
 | :--- | :--- | :--- | :--- | :--- |
 | `POST` | `/api/auth/guest` | Optional `X-Device-Id` header | `{ success, uid, token, expiresAt, remainingMinutes }` | Mints/resumes a 1h/day signed guest session (`rsg.*`) + cookie. |
 | `GET` | `/api/health/parsers` | None | `{ opendataloader, mineru, latex, llm }` | Health status of ingestion engines, Tectonic compiler, and Gemini API. |
+| `GET` | `/api/health/metrics` | None | `{ uptime_seconds, total_requests, latency_ms, caches, corpus }` | Live server latency percentiles (p50/p95), cache hit rates, and corpus stats. |
+| `GET` | `/api/settings` | Auth / Guest token | `{ success, settings }` | Reads persisted per-user preferences merged with defaults. |
+| `PUT` | `/api/settings` | `UserSettingsPayload` | `{ success, settings }` | Updates user discovery, LaTeX editor, NLP, and Zotero preferences. |
+| `DELETE` | `/api/settings` | Auth / Guest token | `{ success, settings }` | Resets persisted user preferences back to defaults. |
+| `POST` | `/api/settings/cache/clear` | Auth / Guest token | `{ success, cleared }` | Flushes in-memory AST, embedding, and scraper TTL caches. |
 | `GET` | `/api/pipeline/status` | None | `{ xlm_roberta, deberta_nli, gemini, retriever, vram, classifier_eval }` | Honest live model load status, fallback mode, and VRAM telemetry. |
 | `GET` | `/api/eval/results` | None | `{ classifier, quant, retrieval, subsystems }` | Returns verified benchmark JSON payloads from `backend/eval/results/`. |
 | `POST` | `/api/classify` | `{ text, language? }` | `{ section, confidence, probabilities, language, model }` | 6-class XLM-RoBERTa classification (`503 classifier_unavailable` if unloaded). |
@@ -259,17 +264,18 @@ Run the CI-parity backend test tiers from the repository root:
 ```powershell
 $env:ENVIRONMENT="development"; $env:TESTING="1"; $env:DEV_ALLOW_UNVERIFIED_JWT="1"; $env:DISABLE_LOCAL_ML_MODELS="1"; $env:ENABLE_HEAVY_MODELS="0"
 .\backend\venv\Scripts\pytest.exe backend/tests/test_nlp_pipeline.py backend/tests/unit backend/tests/security backend/tests/performance backend/tests/test_storage_concurrency.py backend/tests/test_modular_routers.py backend/tests/test_latex_workspace.py backend/tests/test_upload_endpoint.py -q
-# Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 85 passed, 0 failed
+# Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 91 passed, 0 failed
 ```
 
 ### 7.2 Frontend Typecheck, Unit/E2E Suites & Playwright
 ```powershell
-# TypeScript check and Next.js production build (23/23 routes)
+# TypeScript check and Next.js production build (24/24 routes, 0 ESLint warnings)
 npm --prefix apps/web run typecheck
 npm run build
 
-# Frontend regression & contract checks (127 passed, 0 failed)
+# Frontend regression & settings/UI contract checks (127 + 16 passed, 0 failed)
 node apps/web/tests/debug-ui-fixes.test.mjs
+npm run test:settings
 node apps/web/scripts/run-e2e-suite.js
 npm --prefix apps/web run test:m1
 

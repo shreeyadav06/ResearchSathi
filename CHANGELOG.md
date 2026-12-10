@@ -7,6 +7,19 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ---
 
+## [1.4.0] - 2026-12-10
+
+### Added
+- **Unified Settings Center (`SettingsModal.tsx`, `/settings`, `settingsStore.ts`, `backend/app/routers/settings.py`):** Expanded Settings into a 5-tab workbench (`Search & Graph`, `Editor & LaTeX`, `AI & NLP`, `Account & Data`, `System & Zotero`) with persisted backend CRUD (`GET/PUT/DELETE /api/settings`), JSON backup export/import/reset, live runtime telemetry/cache flushing (`POST /api/settings/cache/clear`), and a dedicated bottom Settings button in `IconRail.tsx`.
+- **Backend Performance & Telemetry (`main.py`, `health.py`, `database.py`, `cache.py`, `scraper_service.py`, `retriever.py`):** Added `GZipMiddleware`, `X-Request-ID` / `X-Process-Time-Ms` headers, rolling p50/p95 telemetry at `GET /api/health/metrics`, SQLite performance PRAGMAs (`temp_store=MEMORY`, 16 MB cache, 64 MB mmap, `wal_autocheckpoint=1000`), `ContentAddressedCache.stats()`, 300s `AcademicScraperService` TTL search memoization, and `SemanticRetriever.get_corpus_stats()`.
+- **Workspace & UI Upgrades:** Added `Ctrl+K` / `Cmd+K` `CommandPalette.tsx`, Overleaf live LaTeX document statistics footer & dynamic editor settings (`fontSize`, `wordWrap`, `lineNumbers`, `tabSize`), Zen Focus Mode (`Ctrl+Shift+F`), Keyboard Shortcuts modal (`?`), `CandidateListColumn` sort dropdown (`Oldest First` + compact density), 2x Citation Graph PNG export (`CytoscapeGraph.tsx`), and `[data-reduced-motion="true"]` CSS overrides.
+- **GitHub & Test Automation:** Added `.github/dependabot.yml`, `.github/CODEOWNERS`, YAML CI syntax checks, `backend/tests/unit/test_settings_and_optimizations.py`, and `apps/web/tests/settings-and-ui.test.mjs` (`npm run test:settings`).
+
+### Fixed
+- **Zero-Warning Production Build:** Eliminated remaining ESLint `react-hooks/exhaustive-deps` warnings across `CytoscapeGraph.tsx`, `FloatingMascotWidget.tsx`, and `OverleafPreview.tsx`, and expanded Next.js `optimizePackageImports` for `@uiw/react-codemirror` and `recharts`.
+
+---
+
 ## [1.3.0] - 2026-12-02
 
 ### Added

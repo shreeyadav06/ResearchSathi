@@ -136,17 +136,17 @@ ResearchSathi/
 │   │   ├── scraper/                    # arXiv, Semantic Scholar, Google Scholar, downloader, exporter
 │   │   └── agent/                      # OpenAI-compatible client, orchestrator & tools
 │   ├── app/
-│   │   ├── main.py                     # FastAPI application orchestrator & security middleware
+│   │   ├── main.py                     # FastAPI server, GZip, request timing metrics & security middleware
 │   │   ├── auth.py                     # Firebase ID token & HMAC guest token verification
 │   │   ├── gemini_client.py            # Token-optimized Google Gemini REST client & SHA-256 cache
 │   │   ├── ai_author.py                # Grounded Copilot chat, natural edits, synthesis & Diff ops
 │   │   ├── latex_compiler.py           # Tectonic LaTeX engine wrapper, BibTeX injector & fallback
-│   │   ├── core/                       # config.py, exceptions.py, cache.py
-│   │   ├── schemas.py                  # Pydantic v2 data contracts & input boundary validation
+│   │   ├── core/                       # config.py, exceptions.py, cache.py (LRU + hit/miss telemetry)
+│   │   ├── schemas.py                  # Pydantic v2 data contracts & UserSettingsPayload validation
 │   │   ├── state.py                    # Shared in-memory corpus & service singletons registry
-│   │   ├── security_utils.py           # SSRF defense, path traversal guard & bounded upload reader
+│   │   ├── security_utils.py           # SSRF defense, path traversal guard & striped atomic I/O
 │   │   ├── ingestion/                  # OpenDataLoader-PDF adapter & per-project workspace storage
-│   │   ├── routers/                    # health, documents, chat, authoring, verification, workspace, scraper
+│   │   ├── routers/                    # health, settings, documents, chat, authoring, verification, workspace, scraper
 │   │   ├── pdf_parser.py               # CPU-safe layout PDF parser, table & figure extractor
 │   │   ├── paper_ingestion.py          # Batch directory scanner, multilingual translation & indexer
 │   │   ├── scraper_service.py          # FastAPI bridge for multi-source paper scraping & ingestion
@@ -166,20 +166,22 @@ ResearchSathi/
     ├── next.config.mjs                 # Security headers, CSP & /api -> http://127.0.0.1:8000 proxy
     ├── public/                         # Synced pdf.worker.min.mjs, favicon.svg, icons/, assets/mascot/
     └── src/
-        ├── app/                        # App Router pages (/, /app, /projects, /split-academic-workspace, /login, /pricing)
+        ├── app/                        # App Router pages (/, /app, /projects, /settings, /split-academic-workspace, /login, /pricing)
         ├── context/WorkspaceContext.tsx# Discovery canvas collections, reading lists & workspace sync
         ├── store/manuscriptStore.ts    # Zustand IEEEtran buffer, undo/redo, patches & compile status
-        ├── services/projectApi.ts      # Typed FastAPI workspace client & automatic guest auth refresh
+        ├── store/settingsStore.ts      # Persisted Zustand user preferences & /api/settings sync
+        ├── services/projectApi.ts      # Typed FastAPI workspace, settings & telemetry client
         ├── lib/                        # auth.ts, firebase.ts, firestoreWorkspaces.ts, apiAdapter.ts
         ├── utils/                      # latexSync.ts, slashCommands.ts, referenceOrder.ts
         └── components/
-            ├── overleaf/               # OverleafWorkspace, OverleafEditor, OverleafPreview, OverleafCopilot, OverleafFileTree
+            ├── overleaf/               # OverleafWorkspace (Focus Mode, Shortcuts), OverleafEditor (live stats), OverleafPreview, OverleafCopilot
             ├── assistant/              # ChatbotDrawer.tsx (Discovery Canvas grounded Q&A drawer)
-            ├── candidates/             # CandidateListColumn.tsx & seed selection bar
-            ├── graph/                  # CytoscapeGraph.tsx (citation network & timeline with minimize/expand)
+            ├── candidates/             # CandidateListColumn.tsx (sorting & compact density) & seed action bar
+            ├── graph/                  # CytoscapeGraph.tsx (citation network, timeline & 2x PNG export)
             ├── mascot/                 # Mascot.tsx, FloatingMascotWidget.tsx, mascotEvents.ts
-            ├── common/                 # DotGrid.tsx, FormattedMarkdown.tsx, PandaMascot.tsx, SlashCommandMenu.tsx
-            └── layout/                 # Navbar.tsx, IconRail.tsx, HorizontalCanvas.tsx, ResizeHandle.tsx
+            ├── common/                 # CommandPalette.tsx (Ctrl+K), DotGrid.tsx, FormattedMarkdown.tsx, PandaMascot.tsx, SlashCommandMenu.tsx
+            ├── panels/                 # SettingsModal.tsx (5-tab SettingsPanel), PaperDetailPanel.tsx, AuthorModal.tsx
+            └── layout/                 # Navbar.tsx, IconRail.tsx (with /settings trigger), HorizontalCanvas.tsx, ResizeHandle.tsx
 
 ---
 
