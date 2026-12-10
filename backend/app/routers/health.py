@@ -224,6 +224,54 @@ def get_eval_results():
     }
 
 
+@router.get("/api/health/metrics")
+def get_health_metrics():
+    """
+    Returns live backend performance telemetry: uptime, latency percentiles,
+    in-memory cache statistics, and indexed retriever corpus counts.
+    """
+    import app.main as main_mod
+    from app.core.cache import ast_cache, embedding_cache
+
+    metrics = main_mod.get_runtime_metrics()
+
+    def _cache_info(cache_obj):
+        stats_fn = getattr(cache_obj, "stats", None)
+        if callable(stats_fn):
+            return stats_fn()
+        mem = getattr(cache_obj, "_memory_cache", {})
+        return {"memory_entries": len(mem)}
+
+    scraper_cache_info: Dict[str, Any] = {"entries": 0}
+    try:
+        from app.scraper_service import scraper_service
+        stats_fn = getattr(scraper_service, "search_cache_stats", None)
+        if callable(stats_fn):
+            scraper_cache_info = stats_fn()
+    except Exception:
+        pass
+
+    retriever = getattr(state, "retriever_service", None)
+    if retriever is not None and callable(getattr(retriever, "get_corpus_stats", None)):
+        corpus_info = retriever.get_corpus_stats()
+    else:
+        chunks = getattr(retriever, "chunks", []) if retriever is not None else []
+        corpus_info = {
+            "total_chunks": len(chunks),
+            "indexed_papers_count": len(state.PAPER_DATABASE),
+        }
+
+    return {
+        **metrics,
+        "caches": {
+            "ast": _cache_info(ast_cache),
+            "embeddings": _cache_info(embedding_cache),
+            "scraper": scraper_cache_info,
+        },
+        "corpus": corpus_info,
+    }
+
+
 @router.get("/api/auth/me")
 def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
     """

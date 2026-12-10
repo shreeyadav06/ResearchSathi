@@ -14,12 +14,14 @@ load_dotenv(_BASE_DIR.parent / ".env", override=False)
 load_dotenv(_BASE_DIR / ".env", override=False)
 load_dotenv(override=False)
 import time
+import uuid
 from contextlib import asynccontextmanager
-from typing import List, Dict
+from typing import List, Dict, Any
 import threading
-from collections import defaultdict
+from collections import defaultdict, deque
 from fastapi import FastAPI, HTTPException, Request, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import JSONResponse
 
 from app.core.config import get_settings
@@ -86,6 +88,7 @@ app.add_middleware(
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
     allow_headers=["*"],
 )
+app.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
 
 # ---------------------------------------------------------------------------
 # APPLICATION SECURITY, PAYLOAD GUARDS & RATE LIMITING MIDDLEWARE
@@ -95,27 +98,81 @@ _CLIENT_REQUEST_LOGS: Dict[str, List[float]] = defaultdict(list)
 _RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_PER_MINUTE", str(settings.RATE_LIMIT_PER_MINUTE)))
 _RATE_LIMIT_WINDOW = 60.0  # seconds
 
+_METRICS_LOCK = threading.Lock()
+_APP_START_TS = time.time()
+_REQUEST_LATENCIES_MS: deque = deque(maxlen=500)
+_TOTAL_REQUESTS = 0
+_ERROR_REQUESTS = 0
+
+
+def _record_request_metric(duration_ms: float, status_code: int) -> None:
+    global _TOTAL_REQUESTS, _ERROR_REQUESTS
+    with _METRICS_LOCK:
+        _TOTAL_REQUESTS += 1
+        if status_code >= 400:
+            _ERROR_REQUESTS += 1
+        _REQUEST_LATENCIES_MS.append(round(float(duration_ms), 3))
+
+
+def get_runtime_metrics() -> Dict[str, Any]:
+    """Returns rolling thread-safe latency percentiles and request counters."""
+    with _METRICS_LOCK:
+        samples = sorted(_REQUEST_LATENCIES_MS)
+        total = _TOTAL_REQUESTS
+        errors = _ERROR_REQUESTS
+    n = len(samples)
+    if n == 0:
+        avg_ms = p50_ms = p95_ms = 0.0
+    else:
+        avg_ms = round(sum(samples) / n, 3)
+        p50_ms = round(samples[min(n - 1, int(0.50 * (n - 1)))], 3)
+        p95_ms = round(samples[min(n - 1, int(0.95 * (n - 1)))], 3)
+    return {
+        "uptime_seconds": round(max(0.0, time.time() - _APP_START_TS), 2),
+        "total_requests": total,
+        "error_requests": errors,
+        "error_rate": round(errors / total, 4) if total else 0.0,
+        "latency_ms": {
+            "avg": avg_ms,
+            "p50": p50_ms,
+            "p95": p95_ms,
+            "sample_size": n,
+        },
+    }
+
 
 @app.middleware("http")
 async def security_and_rate_limiting_middleware(request: Request, call_next):
+    req_start = time.perf_counter()
+    req_id = (request.headers.get("x-request-id") or "").strip()[:48] or uuid.uuid4().hex[:12]
+
     # 1. Early rejection of malformed or oversized payloads
     content_length = request.headers.get("content-length")
     if content_length:
         try:
             length_val = int(content_length)
             if length_val < 0:
+                elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                _record_request_metric(elapsed_ms, status.HTTP_400_BAD_REQUEST)
                 return JSONResponse(
                     status_code=status.HTTP_400_BAD_REQUEST,
+                    headers={"X-Request-ID": req_id, "X-Process-Time-Ms": f"{elapsed_ms:.2f}"},
                     content={"detail": "Invalid Content-Length header."},
                 )
             if length_val > MAX_UPLOAD_SIZE:
+                elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                _record_request_metric(elapsed_ms, status.HTTP_413_REQUEST_ENTITY_TOO_LARGE)
                 return JSONResponse(
                     status_code=status.HTTP_413_REQUEST_ENTITY_TOO_LARGE,
+                    headers={"X-Request-ID": req_id, "X-Process-Time-Ms": f"{elapsed_ms:.2f}"},
                     content={"detail": f"Request entity exceeds maximum payload size of {MAX_UPLOAD_SIZE // (1024 * 1024)}MB."}
                 )
         except ValueError:
+            elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+            _record_request_metric(elapsed_ms, status.HTTP_400_BAD_REQUEST)
             return JSONResponse(
                 status_code=status.HTTP_400_BAD_REQUEST,
+                headers={"X-Request-ID": req_id, "X-Process-Time-Ms": f"{elapsed_ms:.2f}"},
                 content={"detail": "Malformed Content-Length header."},
             )
 
@@ -144,17 +201,27 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
             if len(timestamps) >= _RATE_LIMIT_MAX:
                 _CLIENT_REQUEST_LOGS[client_ip] = timestamps
                 retry_after = int(_RATE_LIMIT_WINDOW - (now - timestamps[0])) + 1
+                elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                _record_request_metric(elapsed_ms, status.HTTP_429_TOO_MANY_REQUESTS)
                 return JSONResponse(
                     status_code=status.HTTP_429_TOO_MANY_REQUESTS,
-                    headers={"Retry-After": str(max(1, retry_after))},
+                    headers={
+                        "Retry-After": str(max(1, retry_after)),
+                        "X-Request-ID": req_id,
+                        "X-Process-Time-Ms": f"{elapsed_ms:.2f}",
+                    },
                     content={"detail": "Rate limit exceeded. Please slow down and retry shortly."}
                 )
             timestamps.append(now)
             _CLIENT_REQUEST_LOGS[client_ip] = timestamps
 
     response = await call_next(request)
+    elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+    _record_request_metric(elapsed_ms, response.status_code)
 
-    # 3. Enforce Strict HTTP Security Headers
+    # 3. Enforce Strict HTTP Security & Telemetry Headers
+    response.headers["X-Request-ID"] = req_id
+    response.headers["X-Process-Time-Ms"] = f"{elapsed_ms:.2f}"
     response.headers["X-Content-Type-Options"] = "nosniff"
     response.headers["X-Frame-Options"] = "SAMEORIGIN"
     response.headers["X-XSS-Protection"] = "1; mode=block"
