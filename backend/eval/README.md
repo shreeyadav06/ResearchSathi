@@ -2,7 +2,16 @@
 
 Reproducible evaluation scripts for the 6-class IMRaD section classifier (`xlm-roberta-base`), CUDA quantization tradeoffs (`Qwen/Qwen2.5-1.5B-Instruct`), section-aware hybrid retrieval, and deterministic NLP subsystems.
 
-All reported numbers and figures in `docs/figures/`, `docs/ARCHITECTURE.md`, `docs/NLP_CONTRIBUTION.md`, `docs/PROJECT_WRITEUP.md`, `README.md`, and `GET /api/eval/results` are read strictly from `backend/eval/results/*.json`.
+All reported numbers and figures in `docs/figures/`, `docs/ARCHITECTURE.md`, `docs/NLP_CONTRIBUTION.md`, `docs/PROJECT_WRITEUP.md`, `README.md`, `GET /api/eval/results`, and `/cross-lingual-model-evaluation` are read strictly from `backend/eval/results/*.json`.
+
+## Latest Verified Results (`backend/eval/results/*.json`)
+
+| Evaluation Artifact | Hardware / Scope | Key Measured Outcomes |
+| :--- | :--- | :--- |
+| `results/classifier.json` | RTX 4050 (`n_train = 4,004` / 70 papers, `n_test = 1,351` / 24 papers) | Baseline `saved_classifier`: Acc `0.2642`, Macro-F1 `0.0697`; Fine-tuned `xlm-roberta-base`: Acc `0.5914`, Macro-F1 `0.5264`, Weighted-F1 `0.5922` |
+| `results/quant.json` | `Qwen/Qwen2.5-1.5B-Instruct` on RTX 4050 (`sample.txt`, `1,235` tokens) | `FP16`: `3,331.22 MB` peak / `22.2942` PPL / `14.58 tok/s`; `INT8`: `2,084.32 MB` / `22.3973` PPL / `0.206240` RMSE; `NF4`: `1,487.12 MB` / `23.9564` PPL / `0.648632` RMSE / `9.61 tok/s` |
+| `results/retrieval.json` | 24 held-out papers (`1,275` chunks, `69` total / `45` section-targeted queries) | `hybrid_rrf_section_filter`: Overall R@5 `0.8841`, R@10 `0.9420`, MRR@10 `0.8344`; Section-Targeted R@5 `0.8222`, MRR@10 `0.7461` (`0.979 ms`) vs. `bm25_only` Overall R@5 `0.5362` |
+| `results/subsystems.json` | Deterministic math masking (`n = 80`) & heuristic NLI (`n = 36`) | Math masking: `1.0` (`100%`) lossless restoration across `106` entities (`1.4043 ms`); Heuristic NLI: `1.0` accuracy, macro-F1, and probability invariant (`0.0327 ms`) |
 
 ## Canonical 6-Class IMRaD Taxonomy
 

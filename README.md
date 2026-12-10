@@ -6,7 +6,7 @@ Autonomous Multilingual Academic Research, Scholarly Literature Ingestion, Natur
 [![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](https://opensource.org/licenses/MIT)
 [![Python 3.12+](https://img.shields.io/badge/python-3.12%2B-3776AB.svg)](https://www.python.org/)
 [![FastAPI 0.110+](https://img.shields.io/badge/FastAPI-0.110%2B-009688.svg)](https://fastapi.tiangolo.com/)
-[![Next.js 15](https://img.shields.io/badge/Next.js-15-000000.svg)](https://nextjs.org/)
+[![Next.js 16](https://img.shields.io/badge/Next.js-16-000000.svg)](https://nextjs.org/)
 [![React 19](https://img.shields.io/badge/React-19-61DAFB.svg)](https://react.dev/)
 [![PyTorch CUDA](https://img.shields.io/badge/PyTorch-CUDA%20FP16-EE4C2C.svg)](https://pytorch.org/)
 
@@ -14,12 +14,12 @@ Autonomous Multilingual Academic Research, Scholarly Literature Ingestion, Natur
 
 ## 1. System Overview
 
-ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), hybrid dense + BM25 semantic retrieval, Natural Language Inference claim verification, Cytoscape citation graph discovery, and an Overleaf-style split-pane authoring IDE powered by Tectonic.
+ResearchSathi is an end-to-end scholarly research platform and publication-grade LaTeX authoring environment. Designed for researchers, machine learning scientists, and academic writers, the platform integrates reference PDF ingestion, multimodal visual extraction (equations, tables, and figures), hybrid dense + BM25 semantic retrieval, Natural Language Inference claim verification, Cytoscape citation graph discovery, a unified 5-tab Settings Center, and an Overleaf-style split-pane authoring IDE powered by Tectonic.
 
 ### Runtime Stack
-- **Frontend Client (`:3000`):** Next.js 15 (App Router, Turbopack), React 19, TypeScript 5.7, CodeMirror 6, HiDPI `pdfjs-dist` (`^6.5.438`) with synced local worker (`/pdf.worker.min.mjs`) and selectable `TextLayer`, Zustand state store (`manuscriptStore.ts`), Cytoscape.js citation graphs, strict Neo-Brutalist UI (`#D9C9A5`, `#EEE4D1`, `#C4452D`, `#141413`) with React Bits `DotGrid` backdrop, and Concept B Companion Panda `<Mascot />`.
-- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, centralized model registry (`backend/app/core/config.py`) defaulting to Google Gemini REST (`gemini-2.5-flash` with fallback chain `gemini-2.5-flash-lite` -> `gemini-flash-lite-latest`), and optional local PyTorch CUDA acceleration (opt out with `DISABLE_LOCAL_ML_MODELS=1`).
-- **Storage & Vector Indexing:** SQLite 3 (WAL mode) relational + binary vector store (`conversation_vectors`, `papers`, `sessions`, `messages`, `guest_quotas`) and BM25 lexical index, plus isolated per-workspace filesystem storage under `backend/data/projects/`.
+- **Frontend Client (`:3000`):** Next.js 16 (`^16.5.1`, App Router, Turbopack), React 19, TypeScript 5.7, CodeMirror 6 (`@uiw/react-codemirror ^4.25.14`), HiDPI `pdfjs-dist` (`^6.5.438`) with synced local worker (`/pdf.worker.min.mjs`) and selectable `TextLayer`, Zustand state stores (`manuscriptStore.ts`, `settingsStore.ts`), Cytoscape.js (`^3.35.0`) citation graphs with 2x PNG export, `lucide-react` (`^1.88.0`), `tailwind-merge` (`^3.7.3`), strict Neo-Brutalist UI (`#D9C9A5`, `#EEE4D1`, `#C4452D`, `#141413`) with React Bits `DotGrid` backdrop, `Ctrl+K` / `Cmd+K` `CommandPalette.tsx`, and Concept B Companion Panda `<Mascot />`.
+- **Backend Application Server (`:8000`):** FastAPI, Python 3.12, Uvicorn, `GZipMiddleware` (`minimum_size=512`), `X-Request-ID` / `X-Process-Time-Ms` rolling telemetry (`GET /api/health/metrics`), 300s `AcademicScraperService` TTL search memoization, centralized model registry (`backend/app/core/config.py`) defaulting to Google Gemini REST (`gemini-2.5-flash` with fallback chain `gemini-2.5-flash-lite` -> `gemini-flash-lite-latest`), and optional local PyTorch CUDA acceleration (opt out with `DISABLE_LOCAL_ML_MODELS=1`).
+- **Storage & Vector Indexing:** SQLite 3 (WAL mode with `temp_store = MEMORY`, `cache_size = -16000`, `mmap_size = 67108864`, `wal_autocheckpoint = 1000`) relational + binary vector store (`conversation_vectors`, `papers`, `sessions`, `messages`, `guest_quotas`, `user_settings`) and BM25 lexical index, plus isolated per-workspace filesystem storage under `backend/data/projects/`.
 - **Parsing & Compilation Subsystems:** OpenDataLoader-PDF (multi-column text/tables), MinerU (formulas and graphics when installed), PyPDF (fallback parser), and Tectonic (standalone IEEEtran LaTeX compiler).
 
 ---
@@ -118,19 +118,22 @@ flowchart TD
 - **Measured Evaluation (`backend/eval/results/classifier.json`):** Across 94 open-access arXiv `cs.CL` papers split strictly by paper (`n_train = 4,004` / 70 papers, `n_test = 1,351` / 24 papers) on `NVIDIA GeForce RTX 4050 Laptop GPU`, the 30-sentence demo checkpoint (`backend/saved_classifier/`) scored `0.2642` accuracy (`0.0697` macro-F1), while 6-epoch class-weighted `adamw_bnb_8bit` fine-tuning reached **`0.5914` accuracy**, **`0.5264` macro-F1**, and **`0.5922` weighted-F1**.
 - **Section-Aware Retrieval Impact (`backend/eval/results/retrieval.json`):** Tagging chunks by IMRaD class allows `hybrid_rrf_section_filter` (`MiniLM-L12-v2` + `BM25Okapi`) to achieve **`0.8841` Overall R@5** (`0.9420` R@10, `0.8344` MRR@10) and **`0.8222` Section-Targeted R@5** (`0.9111` R@10, `0.7461` MRR@10) at `0.979 ms` mean latency vs. `0.5362` Overall / `0.2889` Targeted R@5 for `bm25_only`.
 
-### 3.5 Split-Pane Overleaf-Style IDE (`/split-academic-workspace`)
-- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor (`\documentclass[conference]{IEEEtran}`), HiDPI `PDF.js` Preview Canvas (`outputScale <= 2.5`, selectable `TextLayer`), Annotated NLP Pipeline Modal, and Docked Resizable AI Copilot with persisted chat history across tabs.
+### 3.5 Split-Pane Overleaf-Style IDE (`/split-academic-workspace`) & Productivity UI
+- **Four-Column Ergonomics:** Collapsible Project File Tree, CodeMirror 6 Source Editor (`\documentclass[conference]{IEEEtran}`) wired to live `useSettingsStore` preferences (`editorFontSize`, `editorWordWrap`, `editorLineNumbers`, `editorTabSize`) and a live LaTeX statistics footer (prose words, characters, sections, unique citations), HiDPI `PDF.js` Preview Canvas (`outputScale <= 2.5`, selectable `TextLayer`), Annotated NLP Pipeline Modal, and Docked Resizable AI Copilot with persisted chat history across tabs.
+- **Zen Focus Mode & Shortcuts:** Collapse file tree and Copilot in one click via **Zen Focus Mode** (`Ctrl+Shift+F`), inspect workspace hotkeys in the **Keyboard Shortcuts** modal (`?`), and launch the **`Ctrl+K` / `Cmd+K` Command Palette** (`CommandPalette.tsx`) for instant route navigation and actions.
+- **Discovery Canvas Controls:** Client-side sorting (`Relevance`, `Most Cited`, `Newest First`, `Oldest First`) + compact card density in `CandidateListColumn.tsx`, and 2x resolution **Citation Graph PNG Export** (`cy.png`) in `CytoscapeGraph.tsx`.
 - **Dual-Buffer Editing:** Live switching and editing between `main.tex` and auto-synchronized `refs.bib`, plus automatic BibTeX entry injection during compilation.
 - **Deterministic Two-Way Sync:** Bidirectional synchronizer (`sectionsToLatex` <-> `latexToSections`) keeping extracted document sections and `.tex` source aligned.
 - **Resilient Compilation Pipeline:** Tectonic LaTeX compilation with per-project compile locks, atomic `output.pdf` publish, automated `\write18`/`\openout`/`\catcode` pre-checks, and pure-Python multi-page fallback rendering (`build_pure_python_pdf`) on engine unavailability.
 - **Keyboard Shortcuts:** `Ctrl+S` / `Cmd+S` persists buffers and recompiles (safely ignored inside modals/form inputs); `Ctrl+Enter` / `Cmd+Enter` triggers compilation.
 - **Single Working Manuscript Constraint:** Enforces one active manuscript per workspace with per-user `default`/`manuscript` namespacing, fail-closed `owner.json` isolation, and optimistic locking (`409 Conflict`).
 
-### 3.6 Direct-Authoring AI Copilot & Anti-Hallucination Pipeline
+### 3.6 Direct-Authoring AI Copilot & Unified 5-Tab Settings Center (`/settings`)
 - **Strict Grounding:** Copilot Q&A, literature review synthesis, and full paper generation anchor claims directly to indexed SQLite/hybrid retrieval chunks and project reference PDFs via Gemini REST (`gemini-2.5-flash` + fallback chain, cached via SHA-256).
 - **Citation Sanitization:** Deterministic verification binds `\cite{...}` tags against indexed `refs.bib` keys and repairs unbalanced LaTeX braces/environments before compilation.
 - **Context-Aware & Natural Edits:** Accepts natural-language instructions, prior summary/draft follow-ups, cursor selections, and slash commands (`/Summarize`, `/Scrape Papers`, `/Write Paper`, `/Upload Reference PDF`, `/rewrite`, `/expand`, `/cite`, `/generate-report`).
 - **EditOp Diffs:** Emits structured diff patches (`replace_section`, `insert_after_section`, `replace_document`, dynamic `header` rewrites) with an in-editor review banner and apply lock once merged into `.tex`.
+- **5-Tab Settings Center (`SettingsModal.tsx`, `/settings`, `IconRail.tsx`):** Accessible from the navigation rail or modal, organizing **Search & Graph**, **Editor & LaTeX**, **AI & NLP**, **Account & Data** (JSON backup export/import/reset), and **System & Zotero** (live `/api/health/metrics`, server cache clear, and session-scoped Zotero credentials), synchronized with SQLite via `GET/PUT/DELETE /api/settings` and supporting `[data-reduced-motion="true"]`.
 
 ### 3.7 Runtime & Measured Benchmark Matrix (`NVIDIA RTX 4050 6 GB`)
 
@@ -267,10 +270,11 @@ $env:ENVIRONMENT="development"; $env:TESTING="1"; $env:DEV_ALLOW_UNVERIFIED_JWT=
 # Observed latest pass count (with DISABLE_LOCAL_ML_MODELS=1): 91 passed, 0 failed
 ```
 
-### 7.2 Frontend Typecheck, Unit/E2E Suites & Playwright
+### 7.2 Frontend Typecheck, Lint, Contract Suites & Playwright
 ```powershell
-# TypeScript check and Next.js production build (24/24 routes, 0 ESLint warnings)
+# TypeScript check, ESLint (`eslint .`), and Next.js production build
 npm --prefix apps/web run typecheck
+npm --prefix apps/web run lint
 npm run build
 
 # Frontend regression & settings/UI contract checks (127 + 16 passed, 0 failed)
@@ -297,7 +301,9 @@ npx playwright test
 ## 9. Documentation Index
 
 * **[One-Page Project Write-Up](docs/PROJECT_WRITEUP.md)**
+* **[Multilingual NLP Contribution Summary](docs/NLP_CONTRIBUTION.md)**
 * **[System Architecture](docs/ARCHITECTURE.md)**
+* **[Evaluation & Benchmark Guide](backend/eval/README.md)**
 * **[API Reference](docs/API.md)**
 * **[Security Threat Model](docs/SECURITY.md)**
 * **[Testing Strategy](docs/TESTING.md)**
