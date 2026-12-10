@@ -721,9 +721,9 @@ export function buildTier1Suite() {
     t.assert(cytoscape.includes("cytoscape.use(cola)"), "Expected cytoscape.use(cola)");
   });
 
-  suite.test("F25.3 Network Cluster — Registers coseBilkent layout extension", (t) => {
+  suite.test("F25.3 Network Cluster — Provides built-in cose layout fallback", (t) => {
     const cytoscape = fs.readFileSync(path.join(WEB_ROOT, "src", "components", "graph", "CytoscapeGraph.tsx"), "utf-8");
-    t.assert(cytoscape.includes("cytoscape.use(coseBilkent)"), "Expected cytoscape.use(coseBilkent)");
+    t.assert(cytoscape.includes('name: "cose"'), 'Expected built-in cose fallback layout');
   });
 
   suite.test("F25.4 Network Cluster — Node color maps seeds to Neo-Brutalist crimson #C4452D", (t) => {
