@@ -307,3 +307,59 @@ export interface ParserHealth {
   latex: { ok: boolean; engine: string; detail: string };
   llm: { ok: boolean; backend: string; detail: string };
 }
+
+export interface UserSettings {
+  minCitations: number;
+  openAccessOnly: boolean;
+  defaultGraphLayout: "network" | "timeline";
+  compactListDensity: boolean;
+  reducedMotion: boolean;
+  editorFontSize: number;
+  editorWordWrap: boolean;
+  editorLineNumbers: boolean;
+  editorTabSize: 2 | 4;
+  autoCompile: boolean;
+  defaultCitationStyle: "ieee" | "apa7" | "acm" | "bibtex";
+  defaultTargetLanguage: "EN" | "FR" | "DE" | "ES" | "ZH" | "HI" | "JA";
+  sectionAwareRetrieval: boolean;
+  showNliBadges: boolean;
+  citationFormatOnCopy: "cite" | "bibtex" | "apa";
+  zoteroUserId: string;
+}
+
+export interface CacheStatsInfo {
+  hits?: number;
+  misses?: number;
+  hit_rate?: number;
+  memory_entries?: number;
+  max_memory_entries?: number;
+  entries?: number;
+  ttl_seconds?: number;
+}
+
+export interface RuntimeMetricsResponse {
+  uptime_seconds: number;
+  total_requests: number;
+  error_requests: number;
+  error_rate: number;
+  latency_ms: {
+    avg: number;
+    p50: number;
+    p95: number;
+    sample_size: number;
+  };
+  caches: {
+    ast?: CacheStatsInfo;
+    embeddings?: CacheStatsInfo;
+    scraper?: CacheStatsInfo;
+  };
+  corpus: {
+    total_chunks?: number;
+    unique_documents?: number;
+    indexed_papers_count?: number;
+    sections?: Record<string, number>;
+    languages?: Record<string, number>;
+    has_dense_embeddings?: boolean;
+    has_bm25_index?: boolean;
+  };
+}

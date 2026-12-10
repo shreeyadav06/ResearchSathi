@@ -14,7 +14,9 @@ import {
   ScrapedPaper,
   InlineReferencePayload,
   CopilotMessage,
-  ClassifyResponse
+  ClassifyResponse,
+  UserSettings,
+  RuntimeMetricsResponse
 } from "../types/project";
 import { parsePdfClientSide } from "./pdfExtractor";
 import { compileLatexToBlobUrl } from "./latexPdfGenerator";
@@ -1114,6 +1116,72 @@ class ProjectApiService {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ text }),
     });
+  }
+
+  async getUserSettings(): Promise<Partial<UserSettings> | null> {
+    try {
+      const data = await this.request<{ success: boolean; settings: Partial<UserSettings> }>("/settings");
+      return data?.settings || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async saveUserSettings(patch: Partial<UserSettings>): Promise<Partial<UserSettings> | null> {
+    try {
+      const data = await this.request<{ success: boolean; settings: Partial<UserSettings> }>("/settings", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(patch),
+      });
+      return data?.settings || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async resetUserSettings(): Promise<Partial<UserSettings> | null> {
+    try {
+      const data = await this.request<{ success: boolean; settings: Partial<UserSettings> }>("/settings", {
+        method: "DELETE",
+      });
+      return data?.settings || null;
+    } catch {
+      return null;
+    }
+  }
+
+  async getRuntimeMetrics(): Promise<RuntimeMetricsResponse | null> {
+    try {
+      const res = await fetch(`${this.baseUrl}/health/metrics`, {
+        method: "GET",
+        credentials: "include",
+      });
+      if (!res.ok) return null;
+      return (await res.json()) as RuntimeMetricsResponse;
+    } catch {
+      return null;
+    }
+  }
+
+  async clearBackendCache(): Promise<{
+    ast_memory_entries: number;
+    embedding_memory_entries: number;
+    scraper_cache_entries: number;
+  } | null> {
+    try {
+      const data = await this.request<{
+        success: boolean;
+        cleared: {
+          ast_memory_entries: number;
+          embedding_memory_entries: number;
+          scraper_cache_entries: number;
+        };
+      }>("/settings/cache/clear", { method: "POST" });
+      return data?.cleared || null;
+    } catch {
+      return null;
+    }
   }
 }
 
