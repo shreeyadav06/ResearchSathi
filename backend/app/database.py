@@ -40,6 +40,10 @@ def get_db_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA synchronous = NORMAL;")
     conn.execute("PRAGMA foreign_keys = ON;")
     conn.execute("PRAGMA busy_timeout = 5000;")
+    conn.execute("PRAGMA temp_store = MEMORY;")
+    conn.execute("PRAGMA cache_size = -16000;")
+    conn.execute("PRAGMA mmap_size = 67108864;")
+    conn.execute("PRAGMA wal_autocheckpoint = 1000;")
     return conn
 
 
@@ -130,6 +134,14 @@ def init_db():
         guest_uid TEXT NOT NULL,
         window_start REAL NOT NULL,
         expires_at REAL NOT NULL,
+        updated_at TEXT NOT NULL
+    )
+    """)
+
+    cursor.execute("""
+    CREATE TABLE IF NOT EXISTS user_settings (
+        user_id TEXT PRIMARY KEY,
+        settings_json TEXT NOT NULL,
         updated_at TEXT NOT NULL
     )
     """)
@@ -744,5 +756,95 @@ def get_or_start_guest_quota(keys: List[str], now: Optional[float] = None) -> Di
             "remainingMinutes": rem_mins,
             "resetHours": reset_hrs,
         }
+    finally:
+        conn.close()
+
+
+# ---------------------------------------------------------------------------
+# USER SETTINGS PERSISTENCE
+# ---------------------------------------------------------------------------
+
+DEFAULT_USER_SETTINGS: Dict[str, Any] = {
+    "minCitations": 0,
+    "openAccessOnly": False,
+    "defaultGraphLayout": "network",
+    "compactListDensity": False,
+    "reducedMotion": False,
+    "editorFontSize": 13,
+    "editorWordWrap": True,
+    "editorLineNumbers": True,
+    "editorTabSize": 2,
+    "autoCompile": True,
+    "defaultCitationStyle": "ieee",
+    "defaultTargetLanguage": "EN",
+    "sectionAwareRetrieval": True,
+    "showNliBadges": True,
+    "citationFormatOnCopy": "cite",
+    "zoteroUserId": "",
+}
+
+
+def get_user_settings(user_id: str) -> Dict[str, Any]:
+    """Returns persisted preferences for user_id merged with defaults."""
+    uid = (user_id or "").strip()
+    if not uid:
+        return dict(DEFAULT_USER_SETTINGS)
+    conn = get_db_connection()
+    try:
+        row = conn.execute(
+            "SELECT settings_json, updated_at FROM user_settings WHERE user_id = ?",
+            (uid,),
+        ).fetchone()
+        merged = dict(DEFAULT_USER_SETTINGS)
+        if row and row["settings_json"]:
+            try:
+                parsed = json.loads(row["settings_json"])
+                if isinstance(parsed, dict):
+                    merged.update({k: v for k, v in parsed.items() if k in DEFAULT_USER_SETTINGS})
+            except json.JSONDecodeError:
+                logger.warning("Corrupt settings_json ignored for user %s", uid)
+        return merged
+    finally:
+        conn.close()
+
+
+def upsert_user_settings(user_id: str, patch: Dict[str, Any]) -> Dict[str, Any]:
+    """Merges validated preference patch for user_id and persists atomically."""
+    uid = (user_id or "").strip()
+    if not uid:
+        raise ValueError("user_id is required")
+    current = get_user_settings(uid)
+    for k, v in (patch or {}).items():
+        if k in DEFAULT_USER_SETTINGS and v is not None:
+            current[k] = v
+    now = _utc_now_iso()
+    conn = get_db_connection()
+    try:
+        conn.execute(
+            """
+            INSERT INTO user_settings (user_id, settings_json, updated_at)
+            VALUES (?, ?, ?)
+            ON CONFLICT(user_id) DO UPDATE SET
+                settings_json = excluded.settings_json,
+                updated_at = excluded.updated_at
+            """,
+            (uid, json.dumps(current, ensure_ascii=False), now),
+        )
+        conn.commit()
+        return current
+    finally:
+        conn.close()
+
+
+def delete_user_settings(user_id: str) -> bool:
+    """Resets user_id settings back to defaults by removing persisted row."""
+    uid = (user_id or "").strip()
+    if not uid:
+        return False
+    conn = get_db_connection()
+    try:
+        cur = conn.execute("DELETE FROM user_settings WHERE user_id = ?", (uid,))
+        conn.commit()
+        return cur.rowcount > 0
     finally:
         conn.close()

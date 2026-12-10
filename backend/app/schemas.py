@@ -4,7 +4,7 @@ Enforces strict boundary checks, regex validation, and length constraints
 across all API endpoints.
 """
 
-from typing import List, Optional, Dict, Any
+from typing import List, Optional, Dict, Any, Literal
 from pydantic import BaseModel, Field, field_validator, model_validator
 
 
@@ -208,3 +208,29 @@ class ReferenceQueryRequest(BaseModel):
 
 class ReferenceOrderRequest(BaseModel):
     referenceIds: List[str] = Field(..., max_length=200)
+
+
+class UserSettingsPayload(BaseModel):
+    minCitations: Optional[int] = Field(None, ge=0, le=10000)
+    openAccessOnly: Optional[bool] = None
+    defaultGraphLayout: Optional[Literal["network", "timeline"]] = None
+    compactListDensity: Optional[bool] = None
+    reducedMotion: Optional[bool] = None
+    editorFontSize: Optional[int] = Field(None, ge=12, le=18)
+    editorWordWrap: Optional[bool] = None
+    editorLineNumbers: Optional[bool] = None
+    editorTabSize: Optional[Literal[2, 4]] = None
+    autoCompile: Optional[bool] = None
+    defaultCitationStyle: Optional[Literal["ieee", "apa7", "acm", "bibtex"]] = None
+    defaultTargetLanguage: Optional[Literal["EN", "FR", "DE", "ES", "ZH", "HI", "JA"]] = None
+    sectionAwareRetrieval: Optional[bool] = None
+    showNliBadges: Optional[bool] = None
+    citationFormatOnCopy: Optional[Literal["cite", "bibtex", "apa"]] = None
+    zoteroUserId: Optional[str] = Field(None, max_length=64)
+
+    @field_validator("zoteroUserId")
+    @classmethod
+    def strip_zotero_uid(cls, v: Optional[str]) -> Optional[str]:
+        if v is None:
+            return v
+        return v.strip()

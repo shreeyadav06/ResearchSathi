@@ -35,7 +35,8 @@ from app.routers import (
     authoring,
     verification,
     workspace,
-    scraper
+    scraper,
+    settings as settings_router,
 )
 
 settings = get_settings()
@@ -285,6 +286,7 @@ app.include_router(authoring.router)
 app.include_router(verification.router)
 app.include_router(workspace.router)
 app.include_router(scraper.router)
+app.include_router(settings_router.router)
 
 
 if __name__ == "__main__":
