@@ -1,0 +1,8 @@
+flowchart TD
+    Query["User Query (QA or Authoring Mode)"] --> Embed["Encode 384-d Dense Vector (MiniLM-L12-v2)"]
+    Embed --> MemoryRecall["SQLite Dual-Vector Memory (4-Turn Window + Top-3 Cosine >= 0.30)"]
+    Embed --> CorpusSearch["Hybrid Corpus RAG (0.65 Dense + 0.35 NFC BM25 + Section Filter)"]
+    MemoryRecall --> ContextPack["Grounded Context Assembly (Citation Keys + Page Provenance)"]
+    CorpusSearch --> ContextPack
+    ContextPack --> Gemini["Google Gemini REST (gemini-2.5-flash; Qwen Disabled)"]
+    Gemini --> Output["Grounded Response / Draft Manuscript"]

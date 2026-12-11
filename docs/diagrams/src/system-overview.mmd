@@ -1,0 +1,37 @@
+flowchart TD
+    subgraph Client ["1. Client Workspace (:3000)"]
+        Discovery["Discovery Canvas & Cytoscape Graph"]
+        IDE["Overleaf CodeMirror 6 + FileTree"]
+        Preview["HiDPI PDF.js + Grounded Copilot"]
+    end
+
+    subgraph Gateway ["2. API Gateway & Ingestion (:8000)"]
+        FastAPI["FastAPI Core Routers + Auth"]
+        Scraper["Scholarly Scraper (arXiv / S2 / OpenAlex)"]
+        Parsers["ODL-PDF / MinerU / PyPDF (NFC)"]
+    end
+
+    subgraph NLP ["3. Multilingual NLP & AI"]
+        XLMR["XLM-RoBERTa 6-Class IMRaD + Fusion"]
+        Retriever["Hybrid MiniLM-L12 + NFC BM25"]
+        GenNLI["Gemini 2.5 Flash + DeBERTa NLI"]
+    end
+
+    subgraph Store ["4. Persistence & Typesetting"]
+        SQLite[("SQLite 3 WAL + Vectors")]
+        Tectonic["Tectonic IEEEtran LaTeX Compiler"]
+    end
+
+    Discovery --> FastAPI
+    IDE --> FastAPI
+    Preview --> FastAPI
+    FastAPI --> Scraper
+    Scraper -->|SSRF-safe PDF| Parsers
+    FastAPI --> Parsers
+    Parsers --> XLMR
+    XLMR --> Retriever
+    Retriever --> GenNLI
+    Retriever --> SQLite
+    GenNLI --> IDE
+    FastAPI --> Tectonic
+    Tectonic --> Preview

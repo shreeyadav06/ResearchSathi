@@ -1,176 +1,116 @@
-# ResearchSathi — Developer Guide & Local Environment Specification
+<a id="readme-top"></a>
 
-This document details local full-stack setup, GPU vs. CPU execution modes, SQLite database inspection, PDF ingestion fixtures, testing commands, and code quality standards for **ResearchSathi**.
+# ResearchSathi — Developer Setup & Local Environment Guide
+
+This guide covers prerequisites, dual-server orchestration (`dev.js`), GPU vs. zero-GPU execution modes, SQLite inspection, and local code quality commands.
+
+<details open>
+<summary><b>📑 Table of Contents</b></summary>
+
+- [System Requirements](#system-requirements)
+- [Workspace Initialization](#workspace-initialization)
+- [Execution Modes](#execution-modes)
+- [SQLite Database & Paper Corpus](#sqlite-database--paper-corpus)
+- [Linting, Typechecking & Tests](#linting-typechecking--tests)
+
+</details>
 
 ---
 
-## 1. Local Developer Environment Setup
+## System Requirements
 
-### 1.1 System Requirements
+| Requirement | Supported Version / Target | Notes |
+| :--- | :--- | :--- |
+| **Operating System** | Windows 10/11, Ubuntu 22.04+, macOS 13+ | Windows commands assume PowerShell 5.1+ |
+| **Node.js & npm** | Node `22.x+`, npm `10+` | Matches [CI](../.github/workflows/ci.yml) (`node-version: 22`) |
+| **Python** | `3.12+` | Isolated inside `backend/venv` |
+| **AI & Typesetting** | `GEMINI_API_KEY` + optional `tectonic` binary | Gemini (`gemini-2.5-flash` + fallbacks); pure-Python PDF fallback if Tectonic is absent |
+| **GPU (Optional)** | NVIDIA CUDA `12.1+` (`>= 6 GB VRAM`) | Enforces `<= 2,176 MB` hard ceiling; CPU fallback supported |
 
-- **Node.js**: `v20.0.0+` and `npm v10+`
-- **Python**: `v3.12+`
-- **Operating Systems**: Windows 10/11 (PowerShell 5.1/7+), Linux, macOS
-- **Gemini API & Optional GPU Acceleration**: Set `GEMINI_API_KEY` in `.env` (or `backend/.env`) for cloud synthesis (`gemini-flash-lite-latest`), plus an optional NVIDIA GPU with CUDA `12.1+` (>= `6 GB VRAM`) for local FP16/NF4 models when `DISABLE_LOCAL_ML_MODELS=0`.
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>
 
-### 1.2 Step-by-Step Workspace Initialization
+## Workspace Initialization
 
 ```powershell
-
-# 1. Install root dependencies (dev.js orchestrator + Playwright)
-npm install
-
-# 2. Install Next.js 15 web client dependencies (and sync /pdf.worker.min.mjs via postinstall)
-npm --prefix apps/web install
-
-# 3. Create & populate Python virtual environment inside backend/venv
-cd backend
-python -m venv venv
-.\venv\Scripts\Activate.ps1
-pip install --upgrade pip
-pip install -r requirements.txt
-cd ..
-
-# 4. Initialize .env from template (and configure GEMINI_API_KEY)
+# 1. Copy environment template and add your GEMINI_API_KEY
 Copy-Item .env.example .env
 
-```
+# 2. Install root tooling (dev.js + Playwright) and Next.js 16 web packages
+npm install
+npm --prefix apps/web install
 
----
-
-## 2. Execution Modes & Process Supervision (`dev.js`)
-
-Root `npm run dev` runs `node dev.js`, which launches the FastAPI backend (`:8000`) and Next.js Turbopack dev server (`:3000`) together and terminates all child processes synchronously on `Ctrl+C`, `SIGINT`, `SIGTERM`, `SIGBREAK`, or child exit:
-
-```powershell
-# Launch both FastAPI (:8000) and Next.js (:3000)
-npm run dev
-
-# FastAPI-only or Next.js-only development
-npm run dev:backend
-npm run dev:web
-```
-
-### Mode A: Full Local ML + Gemini Mode (`DISABLE_LOCAL_ML_MODELS=0`)
-
-When `DISABLE_LOCAL_ML_MODELS` is unset or `0` and CUDA is available:
-- `SectionClassifier` loads `./saved_classifier` or `xlm-roberta-base` in FP16.
-- `SemanticRetriever` loads `sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2` (384-d) alongside `BM25Okapi`.
-- `ClaimVerifier` loads `cross-encoder/nli-deberta-v3-base` in FP16.
-- `CitationIntentClassifier` loads SciCite intent weights, while `GeminiAssistant` handles generative Q&A, literature synthesis, and LaTeX drafting.
-
-### Mode B: Lightweight Gemini / CPU Mode (`DISABLE_LOCAL_ML_MODELS=1`)
-
-When developing UI components, LaTeX workflows, or running CI without local PyTorch/HuggingFace downloads:
-
-```powershell
-$env:DISABLE_LOCAL_ML_MODELS="1"
-npm run dev
-```
-
-- FastAPI boots without loading multi-hundred-MB local transformer checkpoints.
-- Gemini REST (`backend/app/gemini_client.py`), OpenDataLoader/PyPDF parsing, Tectonic LaTeX compilation, SQLite persistence, and Crossref verification remain active.
-
----
-
-## 3. Database Schema, Seeding & Fixture Management
-
-### 3.1 Automatic SQLite Schema Provisioning
-
-On import of `backend/app/database.py`, `init_db()` automatically creates `backend/data/researchsathi.db` and provisions three tables (`sessions`, `messages`, `conversation_vectors`) plus two B-tree indexes (`idx_messages_session`, `idx_vectors_session`). No manual migration runner is required.
-
-### 3.2 Inspecting or Resetting the Local SQLite Database
-
-```powershell
-
-# Inspect session count and vector chunk count via Python CLI
-
-.\backend\venv\Scripts\python.exe -c "import sqlite3; conn = sqlite3.connect('backend/data/researchsathi.db'); print('Sessions:', conn.execute('SELECT COUNT(*) FROM sessions').fetchone()[0]); print('Messages:', conn.execute('SELECT COUNT(*) FROM messages').fetchone()[0]); print('Vectors:', conn.execute('SELECT COUNT(*) FROM conversation_vectors').fetchone()[0])"
-
-# Reset local conversation database cleanly
-
-Remove-Item backend\data\researchsathi.db -ErrorAction SilentlyContinue
-
-```
-
-### 3.3 Local Reference PDF Corpus Sync (`./data/papers`)
-
-Place any academic `.pdf` files into `backend/data/papers/` (or `./papers/`). On backend startup—or when triggering `POST /api/papers/sync`—`scan_and_ingest_local_papers()` in `backend/app/paper_ingestion.py` automatically:
-1. Parses metadata, sections, layout tables, and embedded images via `extract_metadata_and_text()`.
-2. Translates non-English passages while masking LaTeX equations via `AcademicTranslator`.
-3. Indexes all chunks into `PAPER_DATABASE` and `SemanticRetriever`.
-
----
-
-## 4. Testing Suite & Verification Commands
-
-### 4.1 Backend Unit & End-to-End Pipeline Tests (`pytest`)
-
-The backend test suite in `backend/tests/` covers PDF layout sanitization, table extraction, multipart upload indexing, hybrid RAG, NLI claim verification, and multi-format manuscript export:
-
-| Test File | Scope & Assertions |
-| :--- | :--- |
-| `backend/tests/test_pdf_parser.py` | Verifies `clean_scholarly_text()` NFC normalization, `%PDF` stream stripping, hyphenated line-break repair, `extract_tables_from_layout()`, and `extract_metadata_and_text()` section extraction. |
-| `backend/tests/test_upload_endpoint.py` | Tests `POST /api/documents/upload` via FastAPI `TestClient`, validating PDF validation (`400` on non-PDF/empty bytes) and indexed section structures. |
-| `backend/tests/test_pipeline_e2e.py` | End-to-end integration tests for session lifecycle (`/api/chat/sessions`), grounded Q&A (`/api/chat/query`), draft synchronization (`/api/draft/sync`), NLI claim verification (`/api/verify/claim`), and `.docx`/`.tex`/`.md` exports (`/api/export/paper`). |
-
-Run all backend tests via `pytest`:
-
-```powershell
+# 3. Provision Python 3.12 virtual environment and backend dependencies
 cd backend
-.\venv\Scripts\pytest.exe tests/ -v
-
+python -m venv venv
+.\venv\Scripts\python.exe -m pip install --upgrade pip
+.\venv\Scripts\python.exe -m pip install -r requirements.txt
+cd ..
 ```
 
-Or run individual test modules directly:
-
-```powershell
-.\backend\venv\Scripts\python.exe backend/tests/test_pdf_parser.py
-.\backend\venv\Scripts\python.exe backend/tests/test_upload_endpoint.py
-.\backend\venv\Scripts\python.exe backend/tests/test_pipeline_e2e.py
-
-```
-
-### 4.2 Standalone Subsystem Verification Harnesses
-
-Each NLP module in `backend/app/` includes an executable `__main__` verification block:
-
-```powershell
-
-# Test DeBERTa-v3 NLI claim verification (Entailment vs. Contradiction)
-
-.\backend\venv\Scripts\python.exe backend/app/verifier.py
-
-```
-
-### 4.3 Frontend Type-Checking, Production Bundle & Playwright Verification
+<details>
+<summary><b>Linux / macOS Initialization Commands</b></summary>
 
 ```bash
-# TypeScript strict check
-npm --prefix apps/web run typecheck
-
-# Next.js 15 production build & Module 1 bundle verification
-npm run build
-npm --prefix apps/web run test:m1
-
-# Frontend UI regression & 4-tier E2E suite
-node apps/web/tests/debug-ui-fixes.test.mjs
-node apps/web/scripts/run-e2e-suite.js
-
-# Chromium E2E tests and full-stack runner
-npx playwright test
-npm run test:all
+cp .env.example .env
+npm install && npm --prefix apps/web install
+python3.12 -m venv backend/venv
+source backend/venv/bin/activate
+pip install --upgrade pip && pip install -r backend/requirements.txt
 ```
 
----
+</details>
 
-## 5. Code Formatting & Linting Standards
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>
+
+## Execution Modes
+
+Root `npm run dev` executes [dev.js](../dev.js), launching FastAPI (`:8000`) and Next.js (`:3000`) together and cleaning up all child processes on exit.
+
+### Mode A: Full Local ML + Gemini (`DISABLE_LOCAL_ML_MODELS=0`)
+
+- Loads `SectionClassifier` (`./saved_classifier` or `xlm-roberta-base`), `SemanticRetriever` (`paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi`), and optionally `cross-encoder/nli-deberta-v3-base` (`ENABLE_HEAVY_MODELS=1`).
+- Routes generative Q&A, synthesis, and Copilot diffs to Google Gemini (`backend/app/core/config.py`).
+
+### Mode B: Lightweight Gemini / CPU UI Mode (`DISABLE_LOCAL_ML_MODELS=1`)
+
+> [!TIP]
+> Use `DISABLE_LOCAL_ML_MODELS=1` during UI work, LaTeX development, or CI parity runs to boot in seconds without loading transformer checkpoints.
 
 ```powershell
-# Python linting/formatting checks (Ruff, when installed)
-.\backend\venv\Scripts\python.exe -m ruff check backend/app backend/tests
+$env:DISABLE_LOCAL_ML_MODELS="1"; npm run dev
+```
 
-# TypeScript strict check & Next.js ESLint
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>
+
+## SQLite Database & Paper Corpus
+
+Importing `backend/app/database.py` automatically initializes `backend/data/researchsathi.db` in WAL mode (`sessions`, `messages`, `conversation_vectors`, `papers`, `guest_quotas`, `user_settings`).
+
+```powershell
+# Inspect row counts across SQLite tables
+.\backend\venv\Scripts\python.exe -c "import sqlite3; c=sqlite3.connect('backend/data/researchsathi.db'); print({t: c.execute(f'SELECT COUNT(*) FROM {t}').fetchone()[0] for t in ('sessions','messages','conversation_vectors','papers')})"
+
+# Reset local SQLite database
+Remove-Item backend\data\researchsathi.db -ErrorAction SilentlyContinue
+```
+
+Place reference `.pdf` files in `backend/data/papers/` and restart (or call `POST /api/papers/sync`) to normalize via Unicode **NFC**, tag IMRaD sections, mask math, and populate hybrid indexes automatically.
+
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>
+
+## Linting, Typechecking & Tests
+
+```powershell
+# Frontend strict typecheck, ESLint, Next.js 16 build & UI checks
 npm --prefix apps/web run typecheck
 npm --prefix apps/web run lint
+npm run build
+npm run test:settings
+
+# Python syntax / linting (Ruff if installed)
+.\backend\venv\Scripts\python.exe -m ruff check backend/app backend/tests
 ```
+
+See [TESTING.md](TESTING.md) for full `pytest`, Hypothesis fuzz, red-team security, and Playwright test commands.
+
+<p align="right"><a href="#readme-top">↑ Back to top</a></p>

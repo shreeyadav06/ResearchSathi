@@ -1,0 +1,114 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 240" width="100%" role="img" aria-label="ResearchSathi — Multilingual Academic Research Workspace">
+  <title>ResearchSathi</title>
+  <desc>Multilingual academic research workspace with hybrid RAG, NLI verification, and an Overleaf-style LaTeX IDE.</desc>
+  <style>
+    @keyframes fadeSlideIn {
+      0% { opacity: 0; transform: translateY(8px); }
+      100% { opacity: 1; transform: translateY(0); }
+    }
+    @keyframes accentSweep {
+      0% { transform: scaleX(0); }
+      100% { transform: scaleX(1); }
+    }
+    @keyframes tasselSway {
+      0%, 100% { transform: rotate(0deg); }
+      50% { transform: rotate(-4deg); }
+    }
+    .hero-enter {
+      animation: fadeSlideIn 0.75s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+    }
+    .accent-bar {
+      transform-origin: 248px 146px;
+      animation: accentSweep 0.9s cubic-bezier(0.22, 1, 0.36, 1) 0.15s both;
+    }
+    .panda-tassel {
+      transform-origin: 122px 67px;
+      animation: tasselSway 3.2s ease-in-out 1;
+    }
+    .title-text {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+      font-weight: 800;
+      letter-spacing: -0.02em;
+    }
+    .body-text {
+      font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif;
+    }
+    .mono-text {
+      font-family: ui-monospace, 'Cascadia Code', Consolas, 'Liberation Mono', Menlo, monospace;
+      font-weight: 600;
+    }
+    @media (prefers-reduced-motion: reduce) {
+      .hero-enter, .accent-bar, .panda-tassel {
+        animation: none !important;
+        transform: none !important;
+        opacity: 1 !important;
+      }
+    }
+  </style>
+
+  <defs>
+    <pattern id="dotGridLight" width="24" height="24" patternUnits="userSpaceOnUse">
+      <circle cx="12" cy="12" r="1.5" fill="#141413" fill-opacity="0.12"/>
+    </pattern>
+  </defs>
+
+  <!-- Outer Canvas & Neo-Brutalist Card -->
+  <rect width="1200" height="240" rx="16" fill="#D9C9A5"/>
+  <rect width="1200" height="240" rx="16" fill="url(#dotGridLight)"/>
+  <rect x="28" y="24" width="1152" height="196" rx="14" fill="#141413"/>
+  <rect x="20" y="16" width="1152" height="196" rx="14" fill="#EEE4D1" stroke="#141413" stroke-width="3.5"/>
+
+  <!-- Left Mascot Badge -->
+  <g class="hero-enter">
+    <rect x="52" y="42" width="144" height="144" rx="16" fill="#141413"/>
+    <rect x="46" y="36" width="144" height="144" rx="16" fill="#FFFFFF" stroke="#141413" stroke-width="3"/>
+
+    <!-- Exact Companion Panda Vector Geometry (scaled cleanly into badge) -->
+    <g transform="translate(54, 46) scale(2.0)">
+      <circle cx="15" cy="21" r="8.5" fill="#141413"/>
+      <circle cx="49" cy="21" r="8.5" fill="#141413"/>
+      <ellipse cx="32" cy="38" rx="21.5" ry="18.5" fill="#FFFFFF" stroke="#141413" stroke-width="3.2"/>
+      <g transform="rotate(-6 32 14)">
+        <polygon points="32,5 52,13 32,20 12,13" fill="#141413" stroke="#141413" stroke-width="2" stroke-linejoin="round"/>
+        <path d="M21 16 L21 20.5 Q32 24 43 20.5 L43 16" fill="#141413"/>
+        <g class="panda-tassel">
+          <path d="M47 14 Q51 18 50 24" stroke="#C4452D" stroke-width="2.6" stroke-linecap="round"/>
+          <circle cx="50" cy="25" r="2.6" fill="#C4452D" stroke="#141413" stroke-width="1.2"/>
+        </g>
+      </g>
+      <ellipse cx="22.5" cy="37" rx="7" ry="8" transform="rotate(-12 22.5 37)" fill="#141413"/>
+      <ellipse cx="41.5" cy="37" rx="7" ry="8" transform="rotate(12 41.5 37)" fill="#141413"/>
+      <circle cx="24" cy="35.5" r="2.6" fill="#FFFFFF"/>
+      <circle cx="40" cy="35.5" r="2.6" fill="#FFFFFF"/>
+      <circle cx="24.6" cy="35.8" r="1.2" fill="#141413"/>
+      <circle cx="39.4" cy="35.8" r="1.2" fill="#141413"/>
+      <ellipse cx="32" cy="44" rx="3.5" ry="2.3" fill="#141413"/>
+      <path d="M28 48.5 Q32 51.8 36 48.5" stroke="#141413" stroke-width="2.4" stroke-linecap="round"/>
+    </g>
+
+    <!-- Title & Tagline -->
+    <text x="232" y="84" font-size="48" fill="#141413" class="title-text">ResearchSathi</text>
+    <rect x="232" y="98" width="96" height="5" rx="2.5" fill="#C4452D" class="accent-bar"/>
+    <text x="232" y="130" font-size="19" fill="#2E2D2A" class="body-text">
+      Multilingual academic research workspace with hybrid RAG, NLI verification, and an Overleaf-style LaTeX IDE.
+    </text>
+
+    <!-- Crisp Stack Pills -->
+    <g transform="translate(232, 150)">
+      <rect x="0" y="0" width="118" height="30" rx="7" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+      <text x="59" y="20" text-anchor="middle" font-size="13" fill="#141413" class="mono-text">Next.js 16</text>
+
+      <rect x="130" y="0" width="102" height="30" rx="7" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+      <text x="181" y="20" text-anchor="middle" font-size="13" fill="#141413" class="mono-text">FastAPI</text>
+
+      <rect x="244" y="0" width="134" height="30" rx="7" fill="#FFFFFF" stroke="#141413" stroke-width="2"/>
+      <text x="311" y="20" text-anchor="middle" font-size="13" fill="#141413" class="mono-text">XLM-RoBERTa</text>
+
+      <rect x="390" y="0" width="142" height="30" rx="7" fill="#C4452D" stroke="#141413" stroke-width="2"/>
+      <text x="461" y="20" text-anchor="middle" font-size="13" fill="#FFFFFF" class="mono-text">Tectonic LaTeX</text>
+
+      <rect x="544" y="0" width="140" height="30" rx="7" fill="#141413" stroke="#141413" stroke-width="2"/>
+      <text x="614" y="20" text-anchor="middle" font-size="13" fill="#EEE4D1" class="mono-text">SQLite 3 WAL</text>
+    </g>
+  </g>
+</svg>

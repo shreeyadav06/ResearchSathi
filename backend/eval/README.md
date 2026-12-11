@@ -1,56 +1,64 @@
-# ResearchSathi Real Empirical Evaluation (`backend/eval/`)
+# ResearchSathi Empirical Evaluation (`backend/eval/`)
 
 Reproducible evaluation scripts for the 6-class IMRaD section classifier (`xlm-roberta-base`), CUDA quantization tradeoffs (`Qwen/Qwen2.5-1.5B-Instruct`), section-aware hybrid retrieval, and deterministic NLP subsystems.
 
-All reported numbers and figures in `docs/figures/`, `docs/ARCHITECTURE.md`, `docs/NLP_CONTRIBUTION.md`, `docs/PROJECT_WRITEUP.md`, `README.md`, `GET /api/eval/results`, and `/cross-lingual-model-evaluation` are read strictly from `backend/eval/results/*.json`.
+> [!IMPORTANT]
+> Every metric in `docs/figures/`, [ARCHITECTURE.md](../../docs/ARCHITECTURE.md), [README.md](../../README.md), and `GET /api/eval/results` reads strictly from `backend/eval/results/*.json`.
 
-## Latest Verified Results (`backend/eval/results/*.json`)
+## Latest Measured Results (`NVIDIA GeForce RTX 4050`)
 
-| Evaluation Artifact | Hardware / Scope | Key Measured Outcomes |
+| Artifact | Scope & Hardware | Key Measured Outcomes |
 | :--- | :--- | :--- |
-| `results/classifier.json` | RTX 4050 (`n_train = 4,004` / 70 papers, `n_test = 1,351` / 24 papers) | Baseline `saved_classifier`: Acc `0.2642`, Macro-F1 `0.0697`; Fine-tuned `xlm-roberta-base`: Acc `0.5914`, Macro-F1 `0.5264`, Weighted-F1 `0.5922` |
-| `results/quant.json` | `Qwen/Qwen2.5-1.5B-Instruct` on RTX 4050 (`sample.txt`, `1,235` tokens) | `FP16`: `3,331.22 MB` peak / `22.2942` PPL / `14.58 tok/s`; `INT8`: `2,084.32 MB` / `22.3973` PPL / `0.206240` RMSE; `NF4`: `1,487.12 MB` / `23.9564` PPL / `0.648632` RMSE / `9.61 tok/s` |
-| `results/retrieval.json` | 24 held-out papers (`1,275` chunks, `69` total / `45` section-targeted queries) | `hybrid_rrf_section_filter`: Overall R@5 `0.8841`, R@10 `0.9420`, MRR@10 `0.8344`; Section-Targeted R@5 `0.8222`, MRR@10 `0.7461` (`0.979 ms`) vs. `bm25_only` Overall R@5 `0.5362` |
-| `results/subsystems.json` | Deterministic math masking (`n = 80`) & heuristic NLI (`n = 36`) | Math masking: `1.0` (`100%`) lossless restoration across `106` entities (`1.4043 ms`); Heuristic NLI: `1.0` accuracy, macro-F1, and probability invariant (`0.0327 ms`) |
+| `results/classifier.json` | 94 arXiv `cs.CL` papers (`4,004` train / `1,351` test) | Baseline `saved_classifier`: `0.2642` Acc, `0.0697` Macro-F1 · Fine-tuned `xlm-roberta-base`: **`0.5914` Acc**, **`0.5264` Macro-F1**, **`0.5922` Weighted-F1** |
+| `results/quant.json` | `Qwen2.5-1.5B-Instruct` (`sample.txt`, `1,235` tokens) | `FP16`: `3,331.22 MB` / `22.2942` PPL · `INT8`: `2,084.32 MB` / `22.3973` PPL · `NF4`: **`1,487.12 MB`** / `23.9564` PPL (`9.61 tok/s`) |
+| `results/retrieval.json` | 24 held-out papers (`1,275` chunks, `69` / `45` queries) | `hybrid_rrf_section_filter`: **`0.8841` Overall R@5**, **`0.9420` R@10**, **`0.8344` MRR@10**, **`0.8222` Targeted R@5** (`0.979 ms`) |
+| `results/subsystems.json` | Math masking (`n=80`) & heuristic NLI (`n=36`) | Math masking: **`100.0%` lossless** (`106` entities, `1.4043 ms`) · Heuristic NLI: **`1.0` Acc/F1/invariant** (`0.0327 ms`) |
 
 ## Canonical 6-Class IMRaD Taxonomy
 
-`ABSTRACT`, `INTRODUCTION`, `METHODOLOGY`, `RESULTS`, `DISCUSSION`, `LIMITATIONS`
+`ABSTRACT` · `INTRODUCTION` · `METHODOLOGY` · `RESULTS` · `DISCUSSION` · `LIMITATIONS`
 
-## Commands to Rebuild Everything (Windows PowerShell)
+## Evaluation Metrics Formulations
 
-From the repository root:
+```math
+\begin{aligned}
+\operatorname{Macro-F1} &= \frac{1}{|C|} \sum_{c \in C} \frac{2 \cdot \operatorname{P}_c \cdot \operatorname{R}_c}{\operatorname{P}_c + \operatorname{R}_c} \\
+\operatorname{MRR@10} &= \frac{1}{|Q|} \sum_{i=1}^{|Q|} \frac{1}{\operatorname{rank}_i} \\
+\operatorname{PPL}(X) &= \exp\left( -\frac{1}{T} \sum_{t=1}^{T} \log P_{\theta}(x_t \mid x_{<t}) \right) \\
+\operatorname{RMSE}_{\text{logits}} &= \sqrt{\frac{1}{N} \sum_{j=1}^{N} \left( z_j^{\text{quant}} - z_j^{\text{fp16}} \right)^2}
+\end{aligned}
+```
+
+where:
+- $|C| = 6$ canonical IMRaD section classes with per-class precision $\operatorname{P}_c$ and recall $\operatorname{R}_c$.
+- $|Q|$ is the query count and $\operatorname{rank}_i \le 10$ is the rank of the first relevant chunk (or $\infty$ if absent from top 10).
+- $z_j^{\text{quant}}, z_j^{\text{fp16}}$ are next-token logits under quantized vs. reference `FP16` execution over $T$ sliding-window tokens.
+
+## Reproducing All Measurements & Figures
+
+Run from the repository root:
 
 ```powershell
-# 1. Cache open-access cs.CL arXiv papers (LaTeXML HTML when available, plain-mode PDF
-#    fallback otherwise) into backend/eval/papers/, build backend/eval/data.csv with
-#    chunk position metadata (chunk_idx, total_chunks, rel_pos), split ~75/25 by paper
-#    into train.csv and test.csv, and create sample.txt if missing:
+# 1. Build 75/25 paper-split dataset (cached arXiv cs.CL corpus -> data.csv, train.csv, test.csv)
 .\backend\venv\Scripts\python.exe -u backend\eval\build_dataset.py
 
-# 2. Evaluate baseline backend/saved_classifier/ on test.csv, fine-tune
-#    xlm-roberta-base + paper-ordered calibration/fusion (backend/app/section_fusion.py)
-#    on train.csv into backend/eval/checkpoints/xlmr_imrad_6class/, and write
-#    results/classifier.json + results/classification_report.txt:
+# 2. Evaluate baseline saved_classifier & fine-tune 6-class xlm-roberta-base
 .\backend\venv\Scripts\python.exe -u backend\eval\eval_classifier.py
 
-# 3. Benchmark Qwen/Qwen2.5-1.5B-Instruct (fp16, int8, nf4) on CUDA against
-#    backend/eval/sample.txt and write results/quant.json:
+# 3. Benchmark FP16, INT8, and NF4 quantization on CUDA
 .\backend\venv\Scripts\python.exe -u backend\eval\bench_quant.py
 
-# 4. Benchmark BM25-only, dense-only, hybrid RRF, and section-filtered hybrid RRF
-#    retrieval on the held-out test papers and write results/retrieval.json:
+# 4. Benchmark BM25, dense, hybrid RRF, and section-filtered retrieval
 .\backend\venv\Scripts\python.exe -u backend\eval\bench_retrieval.py
 
-# 5. Benchmark multilingual math masking lossless restoration and NLI verifier bounds
-#    and write results/subsystems.json:
+# 5. Verify math masking roundtrips & NLI probability invariants
 .\backend\venv\Scripts\python.exe -u backend\eval\bench_subsystems.py
 
-# 6. Regenerate docs/figures/*.png strictly from backend/eval/results/*.json:
+# 6. Regenerate docs/figures/*.png strictly from results/*.json
 .\backend\venv\Scripts\python.exe scripts\generate_paper_figures.py
 ```
 
 ## Tracked vs. Ignored Artifacts
 
-- **Gitignored (never committed):** `backend/eval/papers/` (cached PDFs and HTML sidecars), `backend/eval/checkpoints/` (fine-tuned model weights), `backend/saved_classifier/` (existing demo checkpoint).
-- **Tracked outputs:** `backend/eval/data.csv`, `backend/eval/train.csv`, `backend/eval/test.csv`, `backend/eval/sample.txt`, `backend/eval/results/classifier.json`, `backend/eval/results/classification_report.txt`, `backend/eval/results/quant.json`, `backend/eval/results/retrieval.json`, `backend/eval/results/subsystems.json`.
+- **Gitignored (never committed):** `backend/eval/papers/` (raw PDFs/HTML), `backend/eval/checkpoints/` (fine-tuned weights), `backend/saved_classifier/` (demo checkpoint).
+- **Tracked outputs:** `data.csv`, `train.csv`, `test.csv`, `sample.txt`, and `results/{classifier,quant,retrieval,subsystems}.json`, plus `results/classification_report.txt`.

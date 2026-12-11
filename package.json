@@ -15,7 +15,8 @@
     "test:e2e": "playwright test",
     "test:backend": "powershell -ExecutionPolicy Bypass -Command \"Set-Location backend; .\\venv\\Scripts\\python.exe -m pytest tests\"",
     "test:settings": "node apps/web/tests/settings-and-ui.test.mjs",
-    "test:web": "npm --prefix apps/web run test:m1"
+    "test:web": "npm --prefix apps/web run test:m1",
+    "docs:diagrams": "node scripts/render-diagrams.mjs"
   },
   "keywords": [
     "academic",

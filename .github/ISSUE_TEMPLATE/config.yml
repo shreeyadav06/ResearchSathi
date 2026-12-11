@@ -1,8 +1,8 @@
 blank_issues_enabled: false
 contact_links:
   - name: Architecture & Multilingual NLP Pipeline Docs
-    url: https://github.com/shetty/ResearchSathi/blob/main/docs/ARCHITECTURE.md
+    url: https://github.com/shreeyadav06/ResearchSathi/blob/main/docs/ARCHITECTURE.md
     about: Review system design, XLM-RoBERTa 6-class routing, and Gemini REST generation details.
   - name: Security Policy & Vulnerability Reporting
-    url: https://github.com/shetty/ResearchSathi/blob/main/docs/SECURITY.md
+    url: https://github.com/shreeyadav06/ResearchSathi/blob/main/SECURITY.md
     about: Guidelines for reporting SSRF, IDOR, auth, or LaTeX sandboxing vulnerabilities.

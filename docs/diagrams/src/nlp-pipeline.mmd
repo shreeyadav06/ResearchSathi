@@ -1,0 +1,8 @@
+flowchart LR
+    Upload["1. PDF Upload (EN / FR / DE / ZH / ES)"] --> Extract["2. Unicode NFC Parser (pdf_parser.py)"]
+    Extract --> Lang["3. Language Detection"]
+    Lang --> Classify["4. Heading Rules + XLM-RoBERTa (6 IMRaD Classes)"]
+    Classify --> Mask["5. Math Masking (__MATH_ENTITY_N__) & Translation"]
+    Mask --> Retrieve["6. Section-Aware Hybrid Retrieval (MiniLM + BM25)"]
+    Retrieve --> Generate["7. Gemini 2.5 Flash Generation"]
+    Generate --> Verify["8. DeBERTa-v3 NLI Verification"]

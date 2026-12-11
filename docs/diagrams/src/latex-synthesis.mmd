@@ -1,0 +1,8 @@
+sequenceDiagram
+    Researcher->>Overleaf Studio: Trigger /synthesize
+    Overleaf Studio->>FastAPI Gateway: POST /ai/chat (intent=synthesize)
+    FastAPI Gateway->>Vector & Bib Store: Gather section evidence + validate refs.bib
+    FastAPI Gateway-->>Overleaf Studio: Return Markdown review + LaTeX diff (main.tex untouched)
+    Researcher->>Overleaf Studio: Click [Apply Update] and Ctrl+S
+    Overleaf Studio->>Tectonic LaTeX Engine: POST /compile (sandboxed --untrusted)
+    Tectonic LaTeX Engine-->>Researcher: Sync compiled Page 1 IEEEtran PDF preview

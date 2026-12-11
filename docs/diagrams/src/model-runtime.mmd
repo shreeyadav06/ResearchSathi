@@ -1,0 +1,4 @@
+flowchart TD
+    Detect["1. Hardware Capability Detection (CUDA / MPS / CPU)"] --> Quant["2. Adaptive Quantization (NF4 Double-Quant / FP16 / CPU Dynamic INT8)"]
+    Quant --> Kernel["3. Kernel Acceleration (PyTorch SDPA / KV-Cache / Warmup)"]
+    Kernel --> Registry["4. ModelRuntimeRegistry (Hard VRAM Cap <= 2,176 MB)"]
