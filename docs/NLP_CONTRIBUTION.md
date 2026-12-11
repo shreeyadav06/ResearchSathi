@@ -39,11 +39,11 @@ Academic workflows break down when papers span multiple languages (`EN`, `FR`, `
 5. **Section-Aware Hybrid Retrieval (`backend/app/retriever.py`):** Fuses 384-d `paraphrase-multilingual-MiniLM-L12-v2` embeddings with NFC `BM25Okapi` via weighted linear fusion ($\alpha = 0.65$) and Reciprocal Rank Fusion (`section_filter`):
 
 ```math
-\operatorname{Score}(q, c_i) = \alpha \cdot \operatorname{sim}_{\text{dense}}(q, c_i) + \left( 1 - \alpha \right) \cdot \widehat{\operatorname{BM25}}(q, c_i)
+\mathrm{Score}(q, c_i) = \alpha \cdot \mathrm{sim}_{\text{dense}}(q, c_i) + \left( 1 - \alpha \right) \cdot \widehat{\mathrm{BM25}}(q, c_i)
 ```
 
 where:
-- $\alpha = 0.65$ prioritizes multilingual dense semantics while preserving exact token recall via normalized $\widehat{\operatorname{BM25}}$.
+- $\alpha = 0.65$ prioritizes multilingual dense semantics while preserving exact token recall via normalized $\widehat{\mathrm{BM25}}$.
 
 6. **Grounded Generation (`backend/app/gemini_client.py`):** Passes retrieved IMRaD-tagged chunks into Gemini (`gemini-2.5-flash` with fallback chain) to cite exact `\cite{key}` references and sections.
 7. **NLI Claim Verification (`backend/app/verifier.py`):** Computes calibrated $[0, 1]$ sum-to-1 entailment probabilities across `CONTRADICTION`, `NEUTRAL`, and `ENTAILED` while surfacing `source_section` and `source_section_origin`.
