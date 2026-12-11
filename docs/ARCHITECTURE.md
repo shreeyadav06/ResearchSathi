@@ -74,7 +74,7 @@ Uploaded PDFs pass sequentially from Unicode **NFC** extraction and language det
 | **Workspace State** | Zustand (`manuscriptStore.ts`, `settingsStore.ts`) + `WorkspaceContext.tsx` | Decouples `.tex` compilation/undo state from citation collections without full-pane re-renders. |
 | **LaTeX IDE & Viewer** | CodeMirror 6 + `pdfjs-dist` (`^6.5.438`) | Syntax-highlighted LaTeX editing alongside crisp HiDPI canvas rendering (`outputScale <= 2.5`) and selectable `TextLayer`. |
 | **PDF Normalization** | `OpenDataLoader-PDF` / `MinerU` / `pypdf` + **NFC** | Sanitizes binary PDF markers and normalizes with Unicode `NFC` so mathematical superscripts and subscripts stay intact. |
-| **Hybrid Retrieval** | `paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi` | Pairs cross-lingual semantic recall with exact lexical matching (`\alpha = 0.65`) for technical identifiers and equations. |
+| **Hybrid Retrieval** | `paraphrase-multilingual-MiniLM-L12-v2` + `BM25Okapi` | Pairs cross-lingual semantic recall with exact lexical matching ($\alpha = 0.65$) for technical identifiers and equations. |
 | **Generation & Authorship** | Google Gemini REST (`gemini-2.5-flash` + fallback chain) | Grounded synthesis bound to indexed `refs.bib` keys; local `Qwen2.5-1.5B` is disabled in the live server build. |
 | **Vector Memory** | SQLite 3 WAL + `numpy.float32` BLOBs | Sub-millisecond exact cosine search without an external vector DB sidecar process. |
 | **Verification** | `cross-encoder/nli-deberta-v3-base` + Crossref REST | Loads DeBERTa on CUDA (`ENABLE_HEAVY_MODELS=1`) with deterministic lexical fallback on CPU, plus DOI metadata checks. |
@@ -157,10 +157,10 @@ Ingestion splits text cleanly into sections via `pdf_parser.py`, repairs hyphena
   </picture>
 </p>
 
-User queries simultaneously probe the 4-turn recent SQLite dialogue window plus older cosine-matched dialogue chunks ($\text{cos\_sim} \ge 0.30$) alongside the corpus hybrid index (`SemanticRetriever`):
+User queries simultaneously probe the 4-turn recent SQLite dialogue window plus older cosine-matched dialogue chunks ($\text{cosine similarity} \ge 0.30$) alongside the corpus hybrid index (`SemanticRetriever`):
 
 ```math
-\operatorname{Score}(q, c_i) = \alpha \cdot \operatorname{sim}_{\text{dense}}(q, c_i) + \left( 1 - \alpha \right) \cdot \frac{\operatorname{BM25}(q, c_i)}{\max_{j} \operatorname{BM25}(q, c_j)}
+\mathrm{Score}(q, c_i) = \alpha \cdot \mathrm{sim}_{\text{dense}}(q, c_i) + \left( 1 - \alpha \right) \cdot \frac{\mathrm{BM25}(q, c_i)}{\max_{j} \mathrm{BM25}(q, c_j)}
 ```
 
 where:
@@ -170,10 +170,10 @@ where:
 
 ### Claim Verification & Multi-Format Export
 
-`ClaimVerifier` (`backend/app/verifier.py`) evaluates hypothesis $H$ against top-$k$ candidate premises $\{P_1, \dots, P_k\}$ with `cross-encoder/nli-deberta-v3-base` when CUDA or `ENABLE_HEAVY_MODELS=1` is active (falling back to a calibrated lexical heuristic on CPU):
+`ClaimVerifier` (`backend/app/verifier.py`) evaluates hypothesis $H$ against the top $k$ candidate premises $\lbrace P_1, \dots, P_k \rbrace$ with `cross-encoder/nli-deberta-v3-base` when CUDA or `ENABLE_HEAVY_MODELS=1` is active (falling back to a calibrated lexical heuristic on CPU):
 
 ```math
-\mathbf{p}_i = \operatorname{Softmax}\left( \operatorname{DeBERTa}(P_i, H) \right) = \left[ P(\text{CONTRADICTION}),\; P(\text{NEUTRAL}),\; P(\text{ENTAILED}) \right]
+\mathbf{p}_i = \mathrm{Softmax}\left( \mathrm{DeBERTa}(P_i, H) \right) = \left[ P(\text{CONTRADICTION}),\; P(\text{NEUTRAL}),\; P(\text{ENTAILED}) \right]
 ```
 
 where:

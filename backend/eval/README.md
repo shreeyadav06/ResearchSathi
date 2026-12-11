@@ -22,16 +22,16 @@ Reproducible evaluation scripts for the 6-class IMRaD section classifier (`xlm-r
 
 ```math
 \begin{aligned}
-\operatorname{Macro-F1} &= \frac{1}{|C|} \sum_{c \in C} \frac{2 \cdot \operatorname{P}_c \cdot \operatorname{R}_c}{\operatorname{P}_c + \operatorname{R}_c} \\
-\operatorname{MRR@10} &= \frac{1}{|Q|} \sum_{i=1}^{|Q|} \frac{1}{\operatorname{rank}_i} \\
-\operatorname{PPL}(X) &= \exp\left( -\frac{1}{T} \sum_{t=1}^{T} \log P_{\theta}(x_t \mid x_{<t}) \right) \\
-\operatorname{RMSE}_{\text{logits}} &= \sqrt{\frac{1}{N} \sum_{j=1}^{N} \left( z_j^{\text{quant}} - z_j^{\text{fp16}} \right)^2}
+\text{Macro-F1} &= \frac{1}{|C|} \sum_{c \in C} \frac{2 \cdot \mathrm{P}_c \cdot \mathrm{R}_c}{\mathrm{P}_c + \mathrm{R}_c} \\
+\text{MRR@10} &= \frac{1}{|Q|} \sum_{i=1}^{|Q|} \frac{1}{\mathrm{rank}_i} \\
+\mathrm{PPL}(X) &= \exp\left( -\frac{1}{T} \sum_{t=1}^{T} \log P_{\theta}(x_t \mid x_{<t}) \right) \\
+\mathrm{RMSE}_{\text{logits}} &= \sqrt{\frac{1}{N} \sum_{j=1}^{N} \left( z_j^{\text{quant}} - z_j^{\text{fp16}} \right)^2}
 \end{aligned}
 ```
 
 where:
-- $|C| = 6$ canonical IMRaD section classes with per-class precision $\operatorname{P}_c$ and recall $\operatorname{R}_c$.
-- $|Q|$ is the query count and $\operatorname{rank}_i \le 10$ is the rank of the first relevant chunk (or $\infty$ if absent from top 10).
+- $|C| = 6$ canonical IMRaD section classes with per-class precision $\mathrm{P}_c$ and recall $\mathrm{R}_c$.
+- $|Q|$ is the query count and $\mathrm{rank}_i \le 10$ is the rank of the first relevant chunk (or $\infty$ if absent from top 10).
 - $z_j^{\text{quant}}, z_j^{\text{fp16}}$ are next-token logits under quantized vs. reference `FP16` execution over $T$ sliding-window tokens.
 
 ## Reproducing All Measurements & Figures
