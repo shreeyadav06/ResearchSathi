@@ -28,11 +28,11 @@
   "author": "ResearchSathi Team",
   "license": "MIT",
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
+    "@playwright/test": "^1.66.0",
     "concurrently": "^10.1.0"
   },
   "dependencies": {
-    "firebase": "^13.4.0"
+    "firebase": "^13.5.0"
   },
   "overrides": {
     "@grpc/grpc-js": "^1.14.7"
