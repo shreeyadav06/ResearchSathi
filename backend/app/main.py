@@ -65,10 +65,15 @@ async def lifespan(_app: FastAPI):
         state.web_verifier_engine.close()
 
 
+_ENABLE_API_DOCS = os.getenv("ENABLE_API_DOCS", "").strip() == "1" or os.getenv("TESTING") == "1"
+
 app = FastAPI(
     title=settings.PROJECT_NAME,
     description="High-performance multilingual academic research assistant & synthesis pipeline.",
     version=settings.VERSION,
+    docs_url="/docs" if _ENABLE_API_DOCS else None,
+    redoc_url="/redoc" if _ENABLE_API_DOCS else None,
+    openapi_url="/openapi.json" if _ENABLE_API_DOCS else None,
     lifespan=lifespan,
 )
 
@@ -96,7 +101,11 @@ app.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
 # ---------------------------------------------------------------------------
 _RATE_LIMIT_LOCK = threading.Lock()
 _CLIENT_REQUEST_LOGS: Dict[str, List[float]] = defaultdict(list)
+_GUEST_REQUEST_LOGS: Dict[str, List[float]] = defaultdict(list)
+_GUEST_AUTH_LOGS: Dict[str, List[float]] = defaultdict(list)
 _RATE_LIMIT_MAX = int(os.getenv("RATE_LIMIT_PER_MINUTE", str(settings.RATE_LIMIT_PER_MINUTE)))
+_GUEST_RATE_LIMIT_MAX = int(os.getenv("GUEST_RATE_LIMIT_PER_MINUTE", "30"))
+_GUEST_AUTH_LIMIT_MAX = int(os.getenv("GUEST_AUTH_LIMIT_PER_MINUTE", "10"))
 _RATE_LIMIT_WINDOW = 60.0  # seconds
 
 _METRICS_LOCK = threading.Lock()
@@ -215,6 +224,57 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
                 )
             timestamps.append(now)
             _CLIENT_REQUEST_LOGS[client_ip] = timestamps
+
+            # Stricter rate limits for temporary guest sessions and guest minting
+            auth_hdr = (request.headers.get("authorization") or "").strip()
+            guest_cookie = (request.cookies.get("rs_guest_token") or "").strip()
+            is_guest_req = auth_hdr.startswith("Bearer rsg.") or guest_cookie.startswith("rsg.")
+
+            if path == "/api/auth/guest" and request.method.upper() == "POST" and _GUEST_AUTH_LIMIT_MAX > 0:
+                if len(_GUEST_AUTH_LOGS) >= 5000:
+                    stale_auth_ips = [ip for ip, ts_list in _GUEST_AUTH_LOGS.items() if not ts_list or now - ts_list[-1] >= _RATE_LIMIT_WINDOW]
+                    for ip in stale_auth_ips:
+                        del _GUEST_AUTH_LOGS[ip]
+                auth_ts = [ts for ts in _GUEST_AUTH_LOGS[client_ip] if now - ts < _RATE_LIMIT_WINDOW]
+                if len(auth_ts) >= _GUEST_AUTH_LIMIT_MAX:
+                    _GUEST_AUTH_LOGS[client_ip] = auth_ts
+                    retry_after = int(_RATE_LIMIT_WINDOW - (now - auth_ts[0])) + 1
+                    elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                    _record_request_metric(elapsed_ms, status.HTTP_429_TOO_MANY_REQUESTS)
+                    return JSONResponse(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        headers={
+                            "Retry-After": str(max(1, retry_after)),
+                            "X-Request-ID": req_id,
+                            "X-Process-Time-Ms": f"{elapsed_ms:.2f}",
+                        },
+                        content={"detail": "Too many temporary guest session requests. Please wait or sign in."}
+                    )
+                auth_ts.append(now)
+                _GUEST_AUTH_LOGS[client_ip] = auth_ts
+
+            if is_guest_req and _GUEST_RATE_LIMIT_MAX > 0:
+                if len(_GUEST_REQUEST_LOGS) >= 5000:
+                    stale_g_ips = [ip for ip, ts_list in _GUEST_REQUEST_LOGS.items() if not ts_list or now - ts_list[-1] >= _RATE_LIMIT_WINDOW]
+                    for ip in stale_g_ips:
+                        del _GUEST_REQUEST_LOGS[ip]
+                g_ts = [ts for ts in _GUEST_REQUEST_LOGS[client_ip] if now - ts < _RATE_LIMIT_WINDOW]
+                if len(g_ts) >= _GUEST_RATE_LIMIT_MAX:
+                    _GUEST_REQUEST_LOGS[client_ip] = g_ts
+                    retry_after = int(_RATE_LIMIT_WINDOW - (now - g_ts[0])) + 1
+                    elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                    _record_request_metric(elapsed_ms, status.HTTP_429_TOO_MANY_REQUESTS)
+                    return JSONResponse(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        headers={
+                            "Retry-After": str(max(1, retry_after)),
+                            "X-Request-ID": req_id,
+                            "X-Process-Time-Ms": f"{elapsed_ms:.2f}",
+                        },
+                        content={"detail": "Guest API rate limit exceeded. Sign in with a verified account for higher throughput."}
+                    )
+                g_ts.append(now)
+                _GUEST_REQUEST_LOGS[client_ip] = g_ts
 
     response = await call_next(request)
     elapsed_ms = (time.perf_counter() - req_start) * 1000.0

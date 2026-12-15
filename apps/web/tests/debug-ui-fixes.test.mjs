@@ -634,5 +634,18 @@ check(
   "Next.js compile/route.ts auto-injects bibliography refs when citations exist without explicit \\bibliography{refs}"
 );
 
+check(
+  authTsSrc.includes("inMemoryApiToken") &&
+    authTsSrc.includes("const { apiToken: _omitToken, ...safeUser } = user") &&
+    authTsSrc.includes('fetch("/api/auth/logout"'),
+  "auth.ts keeps tokens out of localStorage and invalidates HttpOnly cookie on logout"
+);
+check(
+  compileRouteSrc.includes("verifyNextRequestUser") &&
+    compileRouteSrc.includes("resolveOwnedLocalProjectDir") &&
+    pdfRouteSrc.includes("verifyNextRequestUser"),
+  "Next.js compile and output.pdf routes enforce authenticated user and workspace ownership"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

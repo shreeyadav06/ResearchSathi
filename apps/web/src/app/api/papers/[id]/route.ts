@@ -19,6 +19,9 @@ export async function GET(
   { params }: { params: Promise<{ id: string }> }
 ) {
   const { id } = await params;
+  if (!id || !/^[a-zA-Z0-9_.:\/-]{1,120}$/.test(id) || id.includes("..")) {
+    return NextResponse.json({ error: "Invalid paper identifier" }, { status: 400 });
+  }
   const paper = getPaperById(id);
 
   if (paper) {

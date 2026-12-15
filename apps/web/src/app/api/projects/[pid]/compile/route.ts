@@ -3,6 +3,7 @@ import { execFile } from "child_process";
 import fs from "fs";
 import path from "path";
 import crypto from "crypto";
+import { verifyNextRequestUser, resolveOwnedLocalProjectDir } from "@/lib/serverAuth";
 
 function getSourceHash(source: string): string {
   return crypto.createHash("sha1").update(source).digest("hex").slice(0, 12);
@@ -119,6 +120,18 @@ function resolveTectonicBinary(): string | null {
   return null;
 }
 
+function sanitizeCompileLog(logText: string, projectsRoot: string): string {
+  if (!logText) return "";
+  let out = logText;
+  const prefixes = [process.cwd(), projectsRoot, process.cwd().replace(/\\/g, "/"), projectsRoot.replace(/\\/g, "/")];
+  for (const prefix of prefixes.sort((a, b) => b.length - a.length)) {
+    if (prefix) {
+      out = out.split(prefix).join("<workspace>");
+    }
+  }
+  return out;
+}
+
 export async function POST(
   request: NextRequest,
   context: { params: Promise<{ pid: string }> }
@@ -128,6 +141,14 @@ export async function POST(
   const projectId = pid || "default";
   if (!SAFE_PID_RE.test(projectId)) {
     return NextResponse.json({ ok: false, message: "Invalid project identifier." }, { status: 400 });
+  }
+
+  const verified = await verifyNextRequestUser(request);
+  if (!verified) {
+    return NextResponse.json(
+      { ok: false, message: "Authentication or an active guest session is required." },
+      { status: 401 }
+    );
   }
 
   try {
@@ -140,6 +161,34 @@ export async function POST(
         { ok: false, message: "LaTeX source text must not be empty" },
         { status: 400 }
       );
+    }
+
+    // Prefer FastAPI backend compiler (enforces persistent SQLite/owner.json & locks)
+    const backendUrl = process.env.BACKEND_API_URL || "http://127.0.0.1:8000";
+    try {
+      const fwdHeaders: Record<string, string> = { "Content-Type": "application/json" };
+      const authHdr = request.headers.get("authorization");
+      const cookieHdr = request.headers.get("cookie");
+      const devHdr = request.headers.get("x-device-id");
+      if (authHdr) fwdHeaders["Authorization"] = authHdr;
+      if (cookieHdr) fwdHeaders["Cookie"] = cookieHdr;
+      if (devHdr) fwdHeaders["X-Device-Id"] = devHdr;
+
+      const controller = new AbortController();
+      const timer = setTimeout(() => controller.abort(), 50000);
+      const pyRes = await fetch(`${backendUrl}/api/projects/${encodeURIComponent(projectId)}/compile`, {
+        method: "POST",
+        headers: fwdHeaders,
+        body: JSON.stringify({ source, bib }),
+        signal: controller.signal,
+      });
+      clearTimeout(timer);
+      const pyJson = await pyRes.json().catch(() => null);
+      if (pyJson && (pyRes.ok || pyRes.status === 400 || pyRes.status === 401 || pyRes.status === 403 || pyRes.status === 429)) {
+        return NextResponse.json(pyJson, { status: pyRes.status });
+      }
+    } catch {
+      // Backend offline — fall through to authenticated & owner-checked local compiler
     }
 
     const violation = findDangerousTexViolation(source);
@@ -163,9 +212,13 @@ export async function POST(
 
     const sourceHash = getSourceHash(source);
 
-    // Build directory inside data/projects/{pid}/build
+    // Build directory inside data/projects/{owned_pid}/build
     const projectsRoot = path.resolve(process.cwd(), "data", "projects");
-    const projectBuildDir = resolveContainedPath(projectsRoot, projectId, "build");
+    const owned = resolveOwnedLocalProjectDir(projectsRoot, projectId, verified.uid, true);
+    if ("error" in owned) {
+      return NextResponse.json({ ok: false, message: owned.error }, { status: owned.status });
+    }
+    const projectBuildDir = resolveContainedPath(owned.projectDir, "build");
     if (!projectBuildDir) {
       return NextResponse.json({ ok: false, message: "Invalid project build path." }, { status: 400 });
     }
@@ -224,8 +277,8 @@ export async function POST(
       );
     }
 
-    // Auto-provision placeholder assets on the fly for any referenced figures
-    const imageMatches = Array.from(source.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g));
+    // Auto-provision bounded placeholder assets for referenced figures (max 5 unique)
+    const imageMatches = Array.from(source.matchAll(/\\includegraphics(?:\[[^\]]*\])?\{([^}]+)\}/g)).slice(0, 5);
     for (const m of imageMatches) {
       let rawPath = m[1].trim();
       if (!rawPath.endsWith(".pdf") && !rawPath.endsWith(".png") && !rawPath.endsWith(".jpg")) {
@@ -248,7 +301,7 @@ export async function POST(
           "utf-8"
         );
         await new Promise<void>((res) => {
-          execFile(tectonicBin, ["--untrusted", "--outdir", imgDir, dummyTex], () => {
+          execFile(tectonicBin, ["--untrusted", "--outdir", imgDir, dummyTex], { timeout: 10000 }, () => {
             const compiledDummy = path.join(imgDir, "_placeholder.pdf");
             if (fs.existsSync(compiledDummy)) {
               fs.copyFileSync(compiledDummy, fullImgPath);
@@ -283,7 +336,8 @@ export async function POST(
       );
     });
 
-    const combinedLog = `${compileResult.stdout}\n${compileResult.stderr}`.trim();
+    const rawCombinedLog = `${compileResult.stdout}\n${compileResult.stderr}`.trim();
+    const combinedLog = sanitizeCompileLog(rawCombinedLog, projectsRoot);
     let diagnostics = parseDiagnostics(combinedLog);
     const durationMs = Date.now() - startTime;
 
@@ -323,13 +377,13 @@ export async function POST(
       engine: "tectonic",
       durationMs,
     });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
       {
         ok: false,
         sourceHash: "",
-        log: err?.message || "Unexpected internal error during compilation.",
-        diagnostics: [{ line: null, severity: "error", message: err?.message || "Internal error" }],
+        log: "Unexpected internal error during compilation.",
+        diagnostics: [{ line: null, severity: "error", message: "Compilation error" }],
         engine: "tectonic",
         durationMs: Date.now() - startTime,
       },

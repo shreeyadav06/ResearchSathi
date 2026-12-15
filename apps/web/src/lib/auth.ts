@@ -29,6 +29,10 @@ const GUEST_DEVICE_KEY = "rs_device_id";
 const ONE_HOUR_MS = 60 * 60 * 1000;
 const ONE_DAY_MS = 24 * 60 * 60 * 1000;
 
+// Ephemeral in-memory token store for verified Firebase users (never written to localStorage).
+// Guest sessions authenticate strictly via HttpOnly rs_guest_token cookies.
+let inMemoryApiToken: string | null = null;
+
 export interface GuestUsageStatus {
   allowed: boolean;
   remainingMinutes: number;
@@ -144,15 +148,10 @@ export function getAuthHeaders(): Record<string, string> {
   const headers: Record<string, string> = {
     "X-Device-Id": getOrCreateDeviceId(),
   };
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (raw) {
-      const user = JSON.parse(raw) as User;
-      if (user?.apiToken) {
-        headers["Authorization"] = `Bearer ${user.apiToken}`;
-      }
-    }
-  } catch {}
+  const user = getStoredUser();
+  if (user && !user.isGuest && user.authProvider !== "guest" && inMemoryApiToken) {
+    headers["Authorization"] = `Bearer ${inMemoryApiToken}`;
+  }
   return headers;
 }
 
@@ -176,12 +175,9 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
   const headers: Record<string, string> = deviceId ? { "X-Device-Id": deviceId } : {};
   const user = getStoredUser();
 
-  if (!forceRefresh && user?.apiToken) {
-    const isGuestUser = Boolean(user.isGuest || user.authProvider === "guest");
-    if (isGuestUser || isTokenFresh(user.apiToken)) {
-      headers["Authorization"] = `Bearer ${user.apiToken}`;
-      return headers;
-    }
+  if (!forceRefresh && user && !user.isGuest && user.authProvider !== "guest" && inMemoryApiToken && isTokenFresh(inMemoryApiToken)) {
+    headers["Authorization"] = `Bearer ${inMemoryApiToken}`;
+    return headers;
   }
 
   if (!forceRefresh && inFlightAuthSync) {
@@ -194,17 +190,18 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
     if (!forceRefresh || isNonGuestUser) {
       const fbToken = await getCurrentFirebaseToken(forceRefresh);
       if (fbToken) {
+        inMemoryApiToken = fbToken;
         if (activeUser) setStoredUser({ ...activeUser, apiToken: fbToken });
         headers["Authorization"] = `Bearer ${fbToken}`;
         return headers;
       }
     }
-    if (!forceRefresh && activeUser?.apiToken) {
-      headers["Authorization"] = `Bearer ${activeUser.apiToken}`;
+    if (!forceRefresh && isNonGuestUser && inMemoryApiToken) {
+      headers["Authorization"] = `Bearer ${inMemoryApiToken}`;
       return headers;
     }
     if (!(user && !user.isGuest && user.authProvider !== "guest") && !isNonGuestUser) {
-      // Only guests or unauthenticated sessions should mint a guest token
+      // Only guests or unauthenticated sessions should mint a guest session cookie
     } else {
       return headers;
     }
@@ -232,7 +229,7 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
       res = null;
     }
 
-    if (!res || (!res.ok && res.status !== 403)) {
+    if (!res || (!res.ok && res.status !== 403 && res.status !== 429)) {
       const apiBase = (process.env.NEXT_PUBLIC_API_URL || "http://127.0.0.1:8000/api").replace(/\/+$/, "");
       try {
         res = await fetchGuestToken(`${apiBase}/auth/guest`);
@@ -243,21 +240,20 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
 
     if (res && res.ok) {
       const data = await res.json();
-      if (data.token) {
-        const now = Date.now();
-        const expiresAtMs = data.expiresAt
-          ? (data.expiresAt < 1e12 ? Math.round(data.expiresAt * 1000) : data.expiresAt)
-          : now + ONE_HOUR_MS;
-        if (typeof window !== "undefined") {
-          localStorage.setItem(
-            GUEST_WINDOW_KEY,
-            JSON.stringify({ windowStart: expiresAtMs - ONE_HOUR_MS, expiresAt: expiresAtMs })
-          );
-        }
+      const now = Date.now();
+      const expiresAtMs = data.expiresAt
+        ? (data.expiresAt < 1e12 ? Math.round(data.expiresAt * 1000) : data.expiresAt)
+        : now + ONE_HOUR_MS;
+      if (typeof window !== "undefined") {
+        localStorage.setItem(
+          GUEST_WINDOW_KEY,
+          JSON.stringify({ windowStart: expiresAtMs - ONE_HOUR_MS, expiresAt: expiresAtMs })
+        );
+      }
+      if (data.uid || data.expiresAt) {
         const updated: User = user
           ? {
               ...user,
-              apiToken: data.token,
               guestExpiresAt: user.isGuest ? expiresAtMs : user.guestExpiresAt,
             }
           : {
@@ -268,12 +264,11 @@ export async function syncAuthHeadersAsync(forceRefresh: boolean = false): Promi
               createdAt: new Date().toISOString(),
               isGuest: true,
               guestExpiresAt: expiresAtMs,
-              apiToken: data.token,
               authProvider: "guest",
             };
         setStoredUser(updated);
-        headers["Authorization"] = `Bearer ${data.token}`;
       }
+      // Browser authenticates via HttpOnly rs_guest_token cookie; never expose token in storage.
     } else if (res && res.status === 403 && activeUser?.isGuest) {
       logoutUser();
     }
@@ -297,7 +292,7 @@ export function getStoredUser(): User | null {
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const user = JSON.parse(raw) as User;
+      let user = JSON.parse(raw) as User;
 
       // Purge legacy mock data if present
       if (
@@ -308,6 +303,13 @@ export function getStoredUser(): User | null {
         localStorage.removeItem(STORAGE_KEY);
         document.cookie = `rr_session=; path=/; max-age=0; SameSite=Lax`;
         return null;
+      }
+
+      // Strip any legacy plaintext apiToken persisted in localStorage
+      if ("apiToken" in user) {
+        const { apiToken: _omit, ...sanitized } = user;
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(sanitized));
+        user = sanitized as User;
       }
 
       // Auto-expire guest if 1 hour limit reached
@@ -337,14 +339,22 @@ export function setStoredUser(user: User | null): void {
       }
     } catch {}
     if (!user || (prevId && prevId !== user.id)) {
+      inMemoryApiToken = null;
       try {
         sessionStorage.removeItem("rs_active_project_id");
       } catch {}
     }
     if (user) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(user));
+      if (user.isGuest || user.authProvider === "guest") {
+        inMemoryApiToken = null;
+      } else if (user.apiToken) {
+        inMemoryApiToken = user.apiToken;
+      }
+      const { apiToken: _omitToken, ...safeUser } = user;
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(safeUser));
       document.cookie = `rr_session=1; path=/; max-age=2592000; SameSite=Lax`;
     } else {
+      inMemoryApiToken = null;
       localStorage.removeItem(STORAGE_KEY);
       document.cookie = `rr_session=; path=/; max-age=0; SameSite=Lax`;
     }
@@ -395,17 +405,7 @@ export async function loginUser(email: string, password: string): Promise<User> 
     setStoredUser(user);
     return user;
   }
-  const user: User = {
-    id: `usr_${Date.now()}`,
-    email,
-    fullName: email.split("@")[0].replace(/[._]/g, " ").replace(/\b\w/g, (c) => c.toUpperCase()),
-    institution: "Independent Researcher",
-    createdAt: new Date().toISOString(),
-    isGuest: false,
-    authProvider: "email",
-  };
-  setStoredUser(user);
-  return user;
+  throw new Error("Email/password authentication requires Firebase configuration. Please use Guest mode or configure Firebase.");
 }
 
 export async function signupUser(
@@ -434,17 +434,7 @@ export async function signupUser(
     setStoredUser(null);
     return user;
   }
-  const user: User = {
-    id: `usr_${Date.now()}`,
-    email,
-    fullName: fullName || email.split("@")[0],
-    institution: institution || "Academic Institution",
-    createdAt: new Date().toISOString(),
-    isGuest: false,
-    authProvider: "email",
-  };
-  setStoredUser(null);
-  return user;
+  throw new Error("Account registration requires Firebase configuration. Please use Guest mode or configure Firebase.");
 }
 
 export async function resetUserPassword(email: string): Promise<void> {
@@ -500,7 +490,6 @@ export async function loginAsGuest(): Promise<User> {
         createdAt: new Date().toISOString(),
         isGuest: true,
         guestExpiresAt: expiresAtMs,
-        apiToken: data.token,
         authProvider: "guest",
       };
       setStoredUser(guestUser);
@@ -548,11 +537,16 @@ export async function loginAsGuest(): Promise<User> {
 
 export function logoutUser(): void {
   const prev = getStoredUser();
+  inMemoryApiToken = null;
   logoutFirebase().catch(() => {});
   setStoredUser(null);
   if (typeof window !== "undefined") {
     try {
+      fetch("/api/auth/logout", { method: "POST", credentials: "include" }).catch(() => {});
+    } catch {}
+    try {
       sessionStorage.removeItem("rs_active_project_id");
+      sessionStorage.removeItem("rs_zotero_api_key");
       // Purge legacy unscoped keys and temporary guest data so registered data never leaks
       localStorage.removeItem("rs_user_projects");
       localStorage.removeItem("rr_collections");

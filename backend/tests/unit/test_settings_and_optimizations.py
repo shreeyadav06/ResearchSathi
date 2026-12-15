@@ -28,12 +28,19 @@ def _auth_headers(uid: str) -> dict:
     return {"Authorization": f"Bearer {tok}"}
 
 
+def _verified_user_headers(uid: str) -> dict:
+    import jwt as pyjwt
+    tok = pyjwt.encode({"user_id": uid, "sub": uid, "email": f"{uid}@example.com", "exp": int(time.time()) + 3600}, "dev", algorithm="HS256")
+    return {"Authorization": f"Bearer {tok}"}
+
+
 def test_gzip_compression_and_request_timing_headers():
     client = TestClient(app)
+    auth_hdr = _verified_user_headers("user_metrics_1")
 
     res = client.get(
         "/api/health/metrics",
-        headers={"Accept-Encoding": "gzip", "X-Request-ID": "trace-abc123"},
+        headers={"Accept-Encoding": "gzip", "X-Request-ID": "trace-abc123", **auth_hdr},
     )
     assert res.status_code == 200
     assert res.headers.get("X-Request-ID") == "trace-abc123"
@@ -49,8 +56,10 @@ def test_gzip_compression_and_request_timing_headers():
 
 def test_health_metrics_endpoint_schema_and_tracking():
     client = TestClient(app)
+    auth_hdr = _verified_user_headers("user_metrics_2")
     client.get("/api/health")
-    res = client.get("/api/health/metrics")
+    assert client.get("/api/health/metrics").status_code == 401
+    res = client.get("/api/health/metrics", headers=auth_hdr)
     assert res.status_code == 200
     data = res.json()
     assert data["uptime_seconds"] >= 0
@@ -134,7 +143,8 @@ def test_settings_clear_cache_and_content_cache_stats(tmp_path):
 
     client = TestClient(app)
     uid = f"guest_{uuid.uuid4().hex[:10]}"
-    res = client.post("/api/settings/cache/clear", headers=_auth_headers(uid))
+    assert client.post("/api/settings/cache/clear", headers=_auth_headers(uid)).status_code == 401
+    res = client.post("/api/settings/cache/clear", headers=_verified_user_headers("user_cache_1"))
     assert res.status_code == 200
     assert res.json()["success"] is True
     assert set(res.json()["cleared"].keys()) == {

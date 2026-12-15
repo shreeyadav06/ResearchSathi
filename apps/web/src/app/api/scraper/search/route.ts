@@ -34,6 +34,10 @@ export async function POST(request: NextRequest) {
         signal: controller.signal,
       });
       clearTimeout(timer);
+      if (pyRes.status === 401 || pyRes.status === 403 || pyRes.status === 429) {
+        const errPayload = await pyRes.json().catch(() => ({ detail: "Unauthorized" }));
+        return NextResponse.json(errPayload, { status: pyRes.status });
+      }
       if (pyRes.ok) {
         const pyJson = await pyRes.json();
         if (Array.isArray(pyJson?.data) && pyJson.data.length > 0) {
@@ -70,8 +74,8 @@ export async function POST(request: NextRequest) {
         data: results,
       });
     }
-  } catch (e: any) {
-    return NextResponse.json({ success: false, error: e.message, data: [] }, { status: 500 });
+  } catch {
+    return NextResponse.json({ success: false, error: "Search service failed.", data: [] }, { status: 500 });
   }
 
   return NextResponse.json({ success: true, count: 0, data: [] });

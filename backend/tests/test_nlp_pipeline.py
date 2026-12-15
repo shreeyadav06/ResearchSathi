@@ -184,7 +184,7 @@ def test_classify_endpoint_real_output_and_pipeline_status(monkeypatch, active_c
     assert data["detected_language"] == "FR"
     assert isinstance(data["model"], str) and "xlm-roberta" in data["model"].lower()
 
-    st_res = client.get("/api/pipeline/status")
+    st_res = client.get("/api/pipeline/status", headers=hdrs)
     assert st_res.status_code == 200
     st = st_res.json()
     assert st["xlm_roberta"]["loaded"] is True

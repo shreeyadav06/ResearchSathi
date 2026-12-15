@@ -10,7 +10,7 @@ from pathlib import Path
 from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 
-from app.auth import get_current_user, issue_guest_token
+from app.auth import get_current_user, require_authenticated_user, require_workspace_user, issue_guest_token
 from app.database import get_or_start_guest_quota, get_guest_quota_status
 from app.latex_compiler import resolve_tectonic_bin
 from app.gemini_client import get_gemini_model
@@ -27,12 +27,6 @@ def root():
         "status": "online",
         "service": "ResearchSathi NLP Engine",
         "device": getattr(state.classifier_service, "device", "cpu") if state.classifier_service else "cpu",
-        "indexed_papers_count": len(state.PAPER_DATABASE),
-        "microservices": [
-            "PdfParser", "SectionClassifier", "HybridRetrieverBM25",
-            "LiteratureAssistant", "ClaimVerifier", "CitationIntentClassifier",
-            "ConversationMemory", "WebVerifier", "AcademicExporter", "AcademicScraperBot"
-        ]
     }
 
 
@@ -43,7 +37,6 @@ def health():
         "status": "online",
         "service": "ResearchSathi NLP Engine",
         "device": getattr(state.classifier_service, "device", "cpu") if state.classifier_service else "cpu",
-        "papers_indexed": len(state.PAPER_DATABASE)
     }
 
 
@@ -67,6 +60,8 @@ def _guest_quota_keys(request: Request) -> List[str]:
         keys.append("dev:" + hashlib.sha256(device_id.encode("utf-8")).hexdigest())
     ipua_hash = hashlib.sha256(f"{client_ip}|{ua}".encode("utf-8")).hexdigest()
     keys.append("ipua:" + ipua_hash)
+    if os.getenv("TESTING") != "1":
+        keys.append("ip:" + hashlib.sha256(client_ip.encode("utf-8")).hexdigest())
     return keys
 
 
@@ -115,25 +110,39 @@ def start_guest_session(request: Request, response: Response):
         window_start=quota["windowStart"],
         expires_at=quota["expiresAt"],
     )
+    is_secure_cookie = (
+        os.getenv("ENVIRONMENT", "development").lower() == "production"
+        or request.url.scheme == "https"
+    )
     response.set_cookie(
         key="rs_guest_token",
         value=token,
         max_age=3600,
+        path="/",
         httponly=True,
         samesite="lax",
+        secure=is_secure_cookie,
     )
-    return {
+    payload: Dict[str, Any] = {
         "success": True,
         "uid": quota["guestUid"],
-        "token": token,
         "expiresAt": int(quota["expiresAt"] * 1000),
         "remainingMinutes": quota["remainingMinutes"],
         "resetHours": quota["resetHours"],
     }
+    if os.getenv("TESTING") == "1":
+        payload["token"] = token
+    return payload
+
+
+@router.post("/api/auth/logout")
+def logout_session(response: Response):
+    response.delete_cookie(key="rs_guest_token", path="/", httponly=True, samesite="lax")
+    return {"success": True}
 
 
 @router.get("/api/health/runtime")
-def get_runtime_health():
+def get_runtime_health(_current_user: Dict[str, Any] = Depends(require_authenticated_user)):
     """
     Returns local model quantization, hardware acceleration routing,
     resident footprints, and runtime metrics.
@@ -142,7 +151,7 @@ def get_runtime_health():
 
 
 @router.get("/api/pipeline/status")
-def get_pipeline_status():
+def get_pipeline_status(_current_user: Dict[str, Any] = Depends(require_workspace_user)):
     """
     Returns honest runtime status of every NLP subsystem (loaded vs fallback/unavailable)
     along with any real empirical evaluation metrics from backend/eval/results/classifier.json.
@@ -163,6 +172,9 @@ def get_pipeline_status():
         except Exception:
             classifier_eval = None
 
+    raw_ckpt = getattr(clf, "model_path", None) if clf else None
+    safe_ckpt = Path(str(raw_ckpt)).name if raw_ckpt else None
+
     return {
         "xlm_roberta": {
             "loaded": clf is not None,
@@ -170,7 +182,7 @@ def get_pipeline_status():
             "device": getattr(clf, "device", None) if clf else None,
             "quant": getattr(clf, "quant", None) if clf else None,
             "model": getattr(clf, "model_label", None) if clf else None,
-            "checkpoint": getattr(clf, "model_path", None) if clf else None,
+            "checkpoint": safe_ckpt,
         },
         "deberta_nli": {
             "loaded": ver_ready,
@@ -225,7 +237,7 @@ def get_eval_results():
 
 
 @router.get("/api/health/metrics")
-def get_health_metrics():
+def get_health_metrics(_current_user: Dict[str, Any] = Depends(require_authenticated_user)):
     """
     Returns live backend performance telemetry: uptime, latency percentiles,
     in-memory cache statistics, and indexed retriever corpus counts.
@@ -275,10 +287,11 @@ def get_health_metrics():
 @router.get("/api/auth/me")
 def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
     """
-    Returns current authenticated Firebase user or guest profile.
+    Returns current authenticated Firebase user or guest profile without exposing raw JWT claims.
     """
+    safe_user = {k: v for k, v in current_user.items() if k != "claims"}
     return {
         "success": True,
-        "authenticated": not current_user.get("is_guest", False),
-        "data": current_user
+        "authenticated": not safe_user.get("is_guest", False),
+        "data": safe_user
     }

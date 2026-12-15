@@ -60,6 +60,13 @@ router = APIRouter(tags=["workspace"])
 def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool = True) -> str:
     clean_pid = sanitize_identifier(pid)
     uid = str(user.get("uid") or "")
+    if (
+        clean_pid.startswith("ws_")
+        and clean_pid.endswith(("_default", "_manuscript"))
+        and uid
+        and not clean_pid.startswith(f"ws_{uid}_")
+    ):
+        raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this project workspace.")
     if clean_pid in ("default", "manuscript") and uid:
         clean_pid = sanitize_identifier(f"ws_{uid}_{clean_pid}")
     proj_dir = get_project_dir(clean_pid)

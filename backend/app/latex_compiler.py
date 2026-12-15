@@ -182,6 +182,21 @@ def _prepare_compile_source(source: str, bib: str) -> str:
     )
 
 
+def _sanitize_compiler_log(log_text: str, project_root: str) -> str:
+    if not log_text:
+        return ""
+    cleaned = log_text
+    try:
+        root_norm = os.path.abspath(project_root)
+        repo_root = str(Path(__file__).resolve().parents[2])
+        for prefix in sorted({root_norm, root_norm.replace("\\", "/"), repo_root, repo_root.replace("\\", "/")}, key=len, reverse=True):
+            if prefix:
+                cleaned = cleaned.replace(prefix, "<workspace>")
+    except Exception:
+        pass
+    return cleaned
+
+
 def compile_manuscript(
     project_id: str,
     source: str,
@@ -265,7 +280,7 @@ def _compile_manuscript_inner(
             timeout=60,
             cwd=build_dir
         )
-        combined_log = (proc.stdout or "") + "\n" + (proc.stderr or "")
+        combined_log = _sanitize_compiler_log((proc.stdout or "") + "\n" + (proc.stderr or ""), project_root)
         diagnostics = parse_diagnostics(combined_log)
         duration = int((time.time() - start_time) * 1000)
 

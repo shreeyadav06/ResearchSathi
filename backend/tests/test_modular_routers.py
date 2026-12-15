@@ -38,7 +38,11 @@ def test_health_endpoints():
     diag_data = res_diag.json()
     assert "opendataloader" in diag_data
 
-    res_runtime = client.get("/api/health/runtime")
+    res_runtime_unauth = client.get("/api/health/runtime")
+    assert res_runtime_unauth.status_code == 401
+    import time, jwt as pyjwt
+    auth_tok = pyjwt.encode({"user_id": "modular-auth-user", "sub": "modular-auth-user", "exp": int(time.time()) + 3600}, "dev", algorithm="HS256")
+    res_runtime = client.get("/api/health/runtime", headers={"Authorization": f"Bearer {auth_tok}"})
     assert res_runtime.status_code == 200
     runtime_data = res_runtime.json()
     assert "device" in runtime_data

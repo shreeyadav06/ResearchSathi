@@ -744,6 +744,7 @@ class ProjectApiService {
           "Content-Type": "application/json",
           ...authHeaders,
         },
+        credentials: "include",
         body: JSON.stringify({ source, bib }),
       });
       const data = (await res.json().catch(() => ({}))) as Partial<CompileResult>;

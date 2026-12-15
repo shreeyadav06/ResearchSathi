@@ -5,7 +5,7 @@ ResearchSathi - User Preferences & Runtime Cache Management Router.
 from typing import Dict, Any
 from fastapi import APIRouter, Depends
 
-from app.auth import require_workspace_user
+from app.auth import require_workspace_user, require_authenticated_user
 from app.database import get_user_settings, upsert_user_settings, delete_user_settings
 from app.schemas import UserSettingsPayload
 
@@ -46,7 +46,7 @@ def reset_user_settings(current_user: Dict[str, Any] = Depends(require_workspace
 
 
 @router.post("/api/settings/cache/clear")
-def clear_runtime_caches(_current_user: Dict[str, Any] = Depends(require_workspace_user)):
+def clear_runtime_caches(_current_user: Dict[str, Any] = Depends(require_authenticated_user)):
     """Clears in-memory LRU and TTL caches without deleting persisted workspace files."""
     from app.core.cache import ast_cache, embedding_cache
 

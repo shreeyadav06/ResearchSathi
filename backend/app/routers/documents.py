@@ -14,7 +14,7 @@ from fastapi.concurrency import run_in_threadpool
 from pydantic import BaseModel, Field
 
 from app.database import delete_paper_record, save_paper_record
-from app.auth import require_workspace_user
+from app.auth import require_workspace_user, require_authenticated_user
 from app.pdf_parser import extract_metadata_and_text
 from app.paper_ingestion import scan_and_ingest_local_papers, enrich_multilingual_paper, ensure_local_papers_dir
 from app.security_utils import read_bounded_upload, sanitize_identifier
@@ -37,7 +37,7 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
     uid = str(user.get("uid") or "")
     doc_logger = logging.getLogger("researchsathi.documents")
     if payload.clearExisting:
-        to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
+        to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") == uid]
         for k in to_remove:
             state.PAPER_DATABASE.pop(k, None)
             try:
@@ -72,19 +72,20 @@ def sync_client_documents(payload: DocumentSyncRequest, user: Dict[str, Any] = D
             except Exception as exc:
                 doc_logger.warning("[DocumentSync] Indexing warning for %s: %s", doc_id, exc)
 
+    owned_total = sum(1 for v in state.PAPER_DATABASE.values() if v.get("owner_id") == uid)
     return {
         "success": True,
         "syncedCount": synced_count,
-        "totalDocuments": len(state.PAPER_DATABASE)
+        "totalDocuments": owned_total
     }
 
 
 @router.delete("/api/documents")
 def clear_documents(user: Dict[str, Any] = Depends(require_workspace_user)):
-    """Flushes documents owned by the caller from PAPER_DATABASE, SQLite, and retriever index."""
+    """Flushes documents owned strictly by the caller from PAPER_DATABASE, SQLite, and retriever index."""
     uid = str(user.get("uid") or "")
     doc_logger = logging.getLogger("researchsathi.documents")
-    to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") in (None, "", uid)]
+    to_remove = [k for k, v in state.PAPER_DATABASE.items() if v.get("owner_id") == uid]
     for k in to_remove:
         state.PAPER_DATABASE.pop(k, None)
         try:
@@ -102,19 +103,24 @@ def clear_documents(user: Dict[str, Any] = Depends(require_workspace_user)):
 
 
 @router.post("/api/papers/sync")
-def sync_papers(user: Dict[str, Any] = Depends(require_workspace_user)):
-    """Scans ./data/papers/ and ./papers/, parses PDFs, and embeds them."""
+def sync_papers(user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """Scans ./data/papers/ and ./papers/, parses PDFs, and embeds them (authenticated users only)."""
+    uid = str(user.get("uid") or "")
     ingested = scan_and_ingest_local_papers(
         paper_database=state.PAPER_DATABASE,
         retriever_service=state.retriever_service,
         translator=state.translator_service,
         classifier=state.classifier_service,
     )
+    owned_keys = [
+        k for k, v in state.PAPER_DATABASE.items()
+        if not v.get("owner_id") or v.get("owner_id") == uid
+    ]
     return {
         "success": True,
         "syncedCount": len(ingested),
-        "totalPapers": len(state.PAPER_DATABASE),
-        "papers": list(state.PAPER_DATABASE.keys())
+        "totalPapers": len(owned_keys),
+        "papers": owned_keys
     }
 
 

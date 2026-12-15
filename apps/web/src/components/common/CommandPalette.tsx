@@ -3,6 +3,7 @@
 import React, { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { Search, ArrowRight, Command, X } from "lucide-react";
+import { getStoredUser, type User } from "@/lib/auth";
 
 export interface CommandPaletteAction {
   id: string;
@@ -20,6 +21,7 @@ interface CommandPaletteProps {
 export function CommandPalette({ extraActions = [] }: CommandPaletteProps) {
   const router = useRouter();
   const [open, setOpen] = useState(false);
+  const [activeUser, setActiveUser] = useState<User | null>(null);
   const [query, setQuery] = useState("");
   const [activeIndex, setActiveIndex] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
@@ -45,6 +47,7 @@ export function CommandPalette({ extraActions = [] }: CommandPaletteProps) {
 
   useEffect(() => {
     if (open) {
+      setActiveUser(getStoredUser());
       setQuery("");
       setActiveIndex(0);
       requestAnimationFrame(() => inputRef.current?.focus());
@@ -52,6 +55,7 @@ export function CommandPalette({ extraActions = [] }: CommandPaletteProps) {
   }, [open]);
 
   const allActions = useMemo<CommandPaletteAction[]>(() => {
+    const isGuestUser = Boolean(activeUser?.isGuest || activeUser?.authProvider === "guest");
     const builtIn: CommandPaletteAction[] = [
       {
         id: "nav-app",
@@ -110,8 +114,29 @@ export function CommandPalette({ extraActions = [] }: CommandPaletteProps) {
         onRun: () => router.push("/extracted-prisma-tasks"),
       },
     ];
-    return [...extraActions, ...builtIn];
-  }, [extraActions, router]);
+    if (!activeUser) {
+      return [
+        {
+          id: "nav-login",
+          label: "Sign In or Start Guest Session",
+          category: "Account",
+          keywords: "login signin auth guest",
+          onRun: () => router.push("/login"),
+        },
+        {
+          id: "nav-home",
+          label: "Return to Home",
+          category: "Navigation",
+          keywords: "home landing",
+          onRun: () => router.push("/"),
+        },
+      ];
+    }
+    const scopedBuiltIn = isGuestUser
+      ? builtIn.filter((a) => a.id !== "nav-eval")
+      : builtIn;
+    return [...extraActions, ...scopedBuiltIn];
+  }, [extraActions, router, activeUser]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();

@@ -109,7 +109,22 @@ export function SettingsPanel({
     statusTimerRef.current = setTimeout(() => setStatusBanner(null), 2600);
   }, []);
 
+  const guestStatus = getGuestUsageStatus();
+  const isGuest = Boolean(
+    user?.isGuest ||
+      user?.id?.startsWith("guest_") ||
+      user?.authProvider === "guest" ||
+      user?.fullName === "Guest" ||
+      user?.fullName === "Guest Researcher"
+  );
+  const isGoogle = user?.authProvider === "google" || Boolean(user?.avatarUrl && !isGuest);
+
   const loadTelemetry = useCallback(async () => {
+    if (isGuest) {
+      setMetrics(null);
+      setPipelineStatus(null);
+      return;
+    }
     setTelemetryLoading(true);
     try {
       const [m, p] = await Promise.all([
@@ -121,23 +136,13 @@ export function SettingsPanel({
     } finally {
       setTelemetryLoading(false);
     }
-  }, []);
+  }, [isGuest]);
 
   useEffect(() => {
     if (activeTab === "system") {
       void loadTelemetry();
     }
   }, [activeTab, loadTelemetry]);
-
-  const guestStatus = getGuestUsageStatus();
-  const isGuest = Boolean(
-    user?.isGuest ||
-      user?.id?.startsWith("guest_") ||
-      user?.authProvider === "guest" ||
-      user?.fullName === "Guest" ||
-      user?.fullName === "Guest Researcher"
-  );
-  const isGoogle = user?.authProvider === "google" || Boolean(user?.avatarUrl && !isGuest);
 
   const handleSaveAllPreferences = async () => {
     onUpdateFilters(draft.minCitations, draft.openAccessOnly);
@@ -173,8 +178,18 @@ export function SettingsPanel({
   };
 
   const handleExportAll = () => {
+    const safeUser = user
+      ? {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          institution: user.institution,
+          isGuest: Boolean(user.isGuest),
+          authProvider: user.authProvider,
+        }
+      : null;
     const data = {
-      user,
+      user: safeUser,
       settings: draft,
       collections: typeof window !== "undefined" ? localStorage.getItem("rr_collections") : null,
       readingList: typeof window !== "undefined" ? localStorage.getItem("rr_reading_list") : null,
@@ -701,21 +716,39 @@ export function SettingsPanel({
 
         {activeTab === "system" && (
           <div className="flex flex-col gap-4">
+            {isGuest && (
+              <div className="p-3.5 bg-[#EEE4D1] border-2 border-[#141413] rounded-[6px] text-xs font-semibold text-[#141413] flex items-center justify-between gap-3">
+                <span>
+                  Sign in with a verified researcher account to view server telemetry, clear server caches, or link Zotero.
+                </span>
+                <Link
+                  href="/login"
+                  onClick={onClose}
+                  className="nb-btn nb-btn-primary py-1.5 px-3 text-[11px] shrink-0"
+                >
+                  Sign In
+                </Link>
+              </div>
+            )}
             <div className="p-4 bg-[#FFFFFF] border-2 border-[#141413] rounded-[6px] shadow-[3px_3px_0_#141413]">
               <div className="flex items-center justify-between gap-2 mb-3">
                 <div className="text-xs font-bold text-[#141413]">Backend Telemetry & Cache Health</div>
                 <button
                   type="button"
                   onClick={() => void loadTelemetry()}
-                  disabled={telemetryLoading}
-                  className="nb-btn bg-[#EEE4D1] hover:bg-[#FFFFFF] text-[#141413] py-1 px-2 text-[11px]"
+                  disabled={telemetryLoading || isGuest}
+                  className="nb-btn bg-[#EEE4D1] hover:bg-[#FFFFFF] text-[#141413] py-1 px-2 text-[11px] disabled:opacity-50"
                 >
                   <RefreshCw className={`w-3 h-3 ${telemetryLoading ? "animate-spin" : ""}`} />
                   <span>{telemetryLoading ? "Loading" : "Refresh"}</span>
                 </button>
               </div>
 
-              {metrics ? (
+              {isGuest ? (
+                <div className="text-[11px] font-medium text-[#4A443A]">
+                  Server telemetry is restricted to authenticated researcher accounts.
+                </div>
+              ) : metrics ? (
                 <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 text-[11px] tabular-nums">
                   <div className="p-2 bg-[#EEE4D1] border border-[#141413] rounded-[4px]">
                     <div className="text-[#4A443A]">p50 / p95</div>
@@ -755,9 +788,9 @@ export function SettingsPanel({
               <div className="mt-3 flex flex-wrap gap-2">
                 <button
                   type="button"
-                  disabled={cacheClearing}
+                  disabled={cacheClearing || isGuest}
                   onClick={() => void handleClearCaches()}
-                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] py-1.5 px-3 text-[11px]"
+                  className="nb-btn bg-[#FFFFFF] hover:bg-[#EEE4D1] text-[#141413] py-1.5 px-3 text-[11px] disabled:opacity-50"
                 >
                   <Trash2 className="w-3.5 h-3.5" />
                   <span>{cacheClearing ? "Clearing..." : "Clear Server Memory Cache"}</span>
@@ -777,10 +810,11 @@ export function SettingsPanel({
                 <input
                   id="settings-zotero-uid"
                   type="text"
+                  disabled={isGuest}
                   value={draft.zoteroUserId}
                   onChange={(e) => setDraft((d) => ({ ...d, zoteroUserId: e.target.value }))}
                   placeholder="e.g. 1234567"
-                  className="nb-input w-full p-2 text-xs"
+                  className="nb-input w-full p-2 text-xs disabled:opacity-50"
                 />
               </div>
               <div>
@@ -790,16 +824,18 @@ export function SettingsPanel({
                 <input
                   id="settings-zotero-key"
                   type="password"
+                  disabled={isGuest}
                   value={zoteroKey}
                   onChange={(e) => setZoteroKey(e.target.value)}
                   placeholder="Session-scoped private key"
-                  className="nb-input w-full p-2 text-xs"
+                  className="nb-input w-full p-2 text-xs disabled:opacity-50"
                 />
               </div>
               {zoteroStatus && <div className="text-[11px] font-bold text-[#15803D]">{zoteroStatus}</div>}
               <div className="flex items-center gap-2">
                 <button
                   type="button"
+                  disabled={isGuest}
                   onClick={async () => {
                     await updateSettings({ zoteroUserId: draft.zoteroUserId });
                     try {

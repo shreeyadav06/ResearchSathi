@@ -20,18 +20,22 @@ export async function POST(request: NextRequest) {
 }`;
     }).join("\n\n");
 
-    const header = `% ResearchRabbit BibTeX Export: ${collectionName || "Collection"}\n% Exported on ${new Date().toISOString()}\n\n`;
+    const header = `% ResearchSathi BibTeX Export: ${String(collectionName || "Collection").replace(/[\r\n]+/g, " ")}\n% Exported on ${new Date().toISOString()}\n\n`;
     const fullContent = header + bibtexEntries;
+    const safeFilename =
+      String(collectionName || "researchsathi_papers")
+        .replace(/[^a-zA-Z0-9_-]/g, "_")
+        .slice(0, 64) || "researchsathi_papers";
 
     return new NextResponse(fullContent, {
       status: 200,
       headers: {
         "Content-Type": "application/x-bibtex",
-        "Content-Disposition": `attachment; filename="${(collectionName || "researchrabbit_papers").replace(/\s+/g, "_")}.bib"`,
+        "Content-Disposition": `attachment; filename="${safeFilename}.bib"`,
       },
     });
-  } catch (e: any) {
-    return NextResponse.json({ error: e.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Failed to generate BibTeX export." }, { status: 500 });
   }
 }
 

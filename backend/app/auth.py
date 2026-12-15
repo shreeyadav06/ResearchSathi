@@ -205,13 +205,14 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
             from firebase_admin import auth as fb_auth
             decoded = fb_auth.verify_id_token(token, check_revoked=False)
             email = decoded.get("email")
-            name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
+            is_anon = ((decoded.get("firebase") or {}).get("sign_in_provider") == "anonymous")
+            name = decoded.get("name") or (email.split("@")[0] if email else ("Guest Scholar" if is_anon else "Scholar"))
             return {
                 "uid": decoded.get("uid"),
                 "email": email,
                 "name": name,
                 "picture": decoded.get("picture"),
-                "is_guest": False,
+                "is_guest": is_anon,
                 "claims": decoded
             }
         except Exception as fb_exc:
@@ -232,13 +233,14 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                 audience=FIREBASE_PROJECT_ID,
             )
             email = decoded.get("email")
-            name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
+            is_anon = ((decoded.get("firebase") or {}).get("sign_in_provider") == "anonymous")
+            name = decoded.get("name") or (email.split("@")[0] if email else ("Guest Scholar" if is_anon else "Scholar"))
             return {
                 "uid": decoded.get("user_id") or decoded.get("sub") or decoded.get("uid"),
                 "email": email,
                 "name": name,
                 "picture": decoded.get("picture"),
-                "is_guest": False,
+                "is_guest": is_anon,
                 "claims": decoded,
             }
         except Exception as g_exc:
@@ -296,17 +298,18 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                     matched = next((u for u in users if u.get("localId") == uid_claim), None)
                     if matched and not matched.get("disabled"):
                         email = matched.get("email") or unverified.get("email")
+                        is_anon = ((unverified.get("firebase") or {}).get("sign_in_provider") == "anonymous")
                         name = (
                             matched.get("displayName")
                             or unverified.get("name")
-                            or (email.split("@")[0] if email else "Scholar")
+                            or (email.split("@")[0] if email else ("Guest Scholar" if is_anon else "Scholar"))
                         )
                         verified_user = {
                             "uid": uid_claim,
                             "email": email,
                             "name": name,
                             "picture": matched.get("photoUrl") or unverified.get("picture"),
-                            "is_guest": False,
+                            "is_guest": is_anon,
                             "claims": unverified,
                         }
                         with _ID_TOKEN_CACHE_LOCK:
@@ -363,13 +366,14 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
                     detail="Token payload missing user identifier."
                 )
             email = decoded.get("email")
-            name = decoded.get("name") or (email.split("@")[0] if email else "Scholar")
+            is_anon = ((decoded.get("firebase") or {}).get("sign_in_provider") == "anonymous")
+            name = decoded.get("name") or (email.split("@")[0] if email else ("Guest Scholar" if is_anon else "Scholar"))
             return {
                 "uid": uid,
                 "email": email,
                 "name": name,
                 "picture": decoded.get("picture"),
-                "is_guest": False,
+                "is_guest": is_anon,
                 "claims": decoded
             }
         except HTTPException:
@@ -387,24 +391,31 @@ def verify_firebase_token(token: str) -> Dict[str, Any]:
     )
 
 
-async def get_current_user(authorization: Optional[str] = Header(None)) -> Dict[str, Any]:
+async def get_current_user(
+    authorization: Optional[str] = Header(None),
+    rs_guest_token: Optional[str] = Cookie(None),
+) -> Dict[str, Any]:
     """
-    FastAPI dependency that extracts the user from the Authorization header.
-    If no header is present or if the header is empty, falls back to a Guest user.
+    FastAPI dependency that extracts the user from the Authorization header or HttpOnly guest cookie.
+    If neither is present, falls back to an anonymous guest stub.
     If an invalid token is explicitly supplied, raises 401 Unauthorized.
     """
-    if not authorization or authorization.strip() in ("", "Bearer", "Bearer null", "Bearer undefined"):
-        return {
-            "uid": "guest-user",
-            "email": None,
-            "name": "Guest Scholar",
-            "picture": None,
-            "is_guest": True,
-            "claims": {}
-        }
+    raw = (authorization or "").strip()
+    if raw and raw not in ("Bearer", "Bearer null", "Bearer undefined"):
+        token = raw[7:].strip() if raw.startswith("Bearer ") else raw
+        return await run_in_threadpool(verify_firebase_token, token)
 
-    token = authorization.replace("Bearer ", "").strip()
-    return await run_in_threadpool(verify_firebase_token, token)
+    if isinstance(rs_guest_token, str) and rs_guest_token.startswith("rsg."):
+        return verify_guest_token(rs_guest_token)
+
+    return {
+        "uid": "guest-user",
+        "email": None,
+        "name": "Guest Scholar",
+        "picture": None,
+        "is_guest": True,
+        "claims": {}
+    }
 
 
 async def require_authenticated_user(
@@ -434,7 +445,7 @@ async def require_workspace_user(
     if raw and raw not in ("Bearer", "Bearer null", "Bearer undefined"):
         token = raw[7:].strip() if raw.startswith("Bearer ") else raw
         return await run_in_threadpool(verify_firebase_token, token)
-    if rs_guest_token and rs_guest_token.startswith("rsg."):
+    if isinstance(rs_guest_token, str) and rs_guest_token.startswith("rsg."):
         return verify_guest_token(rs_guest_token)
     raise HTTPException(
         status_code=status.HTTP_401_UNAUTHORIZED,

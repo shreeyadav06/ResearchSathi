@@ -302,7 +302,7 @@ export async function POST(request: NextRequest) {
       references,
       citations,
     });
-  } catch (error: any) {
-    return NextResponse.json({ error: error.message }, { status: 500 });
+  } catch {
+    return NextResponse.json({ error: "Failed to build paper recommendations." }, { status: 500 });
   }
 }

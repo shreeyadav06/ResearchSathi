@@ -1,0 +1,161 @@
+"""
+Regression security tests preventing guest/temporary-account & DevTools Inspect
+privilege escalation, token exposure, quota bypass, and cross-workspace squatting.
+"""
+
+from __future__ import annotations
+
+import os
+import time
+import uuid
+
+import jwt as pyjwt
+import pytest
+from fastapi.testclient import TestClient
+
+os.environ["ENVIRONMENT"] = "development"
+os.environ["TESTING"] = "1"
+os.environ["DEV_ALLOW_UNVERIFIED_JWT"] = "1"
+
+from app.main import app  # noqa: E402
+import app.state as state  # noqa: E402
+from app.routers.health import _guest_quota_keys  # noqa: E402
+
+
+client = TestClient(app)
+
+
+def _dev_user_headers(uid: str, sign_in_provider: str = "google.com") -> dict:
+    payload = {
+        "user_id": uid,
+        "sub": uid,
+        "email": f"{uid}@example.com",
+        "firebase": {"sign_in_provider": sign_in_provider},
+        "exp": int(time.time()) + 3600,
+    }
+    tok = pyjwt.encode(payload, "dev-test-secret", algorithm="HS256")
+    return {"Authorization": f"Bearer {tok}"}
+
+
+def test_guest_mint_omits_token_outside_testing_and_uses_httponly_cookie(monkeypatch):
+    monkeypatch.setenv("TESTING", "0")
+    local_client = TestClient(app)
+    res = local_client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"cookie-only-{uuid.uuid4().hex[:8]}", "User-Agent": "ua-cookie-test"},
+    )
+    assert res.status_code == 200, res.text
+    body = res.json()
+    assert "token" not in body
+    assert body["uid"].startswith("guest_")
+
+    set_cookie = res.headers.get("set-cookie", "")
+    assert "rs_guest_token=" in set_cookie
+    assert "httponly" in set_cookie.lower()
+
+    # HttpOnly cookie authenticates workspace endpoints and /api/auth/me without Bearer header
+    me_res = local_client.get("/api/auth/me")
+    assert me_res.status_code == 200
+    me_data = me_res.json()
+    assert me_data["authenticated"] is False
+    assert me_data["data"]["is_guest"] is True
+    assert "claims" not in me_data["data"]
+
+    ms_res = local_client.get(f"/api/projects/cookie-proj-{uuid.uuid4().hex[:6]}/manuscript")
+    assert ms_res.status_code == 200
+
+    # Logout clears cookie and subsequent workspace calls are rejected
+    out_res = local_client.post("/api/auth/logout")
+    assert out_res.status_code == 200
+    assert client.get(f"/api/projects/cookie-proj-{uuid.uuid4().hex[:6]}/manuscript").status_code == 401
+
+
+def test_guest_and_anonymous_cannot_access_privileged_endpoints():
+    g_client = TestClient(app)
+    g_res = g_client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"priv-guest-{uuid.uuid4().hex[:8]}", "User-Agent": "ua-priv"},
+    )
+    assert g_res.status_code == 200
+    g_hdrs = {"Authorization": f"Bearer {g_res.json()['token']}"}
+
+    # Guests blocked from clearing global caches, syncing server corpus directory, or reading server metrics/runtime
+    assert client.post("/api/settings/cache/clear", headers=g_hdrs).status_code == 401
+    assert client.post("/api/papers/sync", headers=g_hdrs).status_code == 401
+    assert client.get("/api/health/metrics", headers=g_hdrs).status_code == 401
+    assert client.get("/api/health/runtime", headers=g_hdrs).status_code == 401
+
+    # Unauthenticated requests blocked from pipeline telemetry too
+    anon_client = TestClient(app)
+    assert anon_client.get("/api/pipeline/status").status_code == 401
+    assert anon_client.get("/api/health/metrics").status_code == 401
+    assert anon_client.get("/api/health/runtime").status_code == 401
+
+    # Firebase anonymous sign-in provider token must also be treated as guest (401 on authenticated-only routes)
+    anon_fb_hdrs = _dev_user_headers(f"anon_{uuid.uuid4().hex[:8]}", sign_in_provider="anonymous")
+    assert client.post("/api/settings/cache/clear", headers=anon_fb_hdrs).status_code == 401
+    assert client.get("/api/health/metrics", headers=anon_fb_hdrs).status_code == 401
+
+
+def test_pipeline_status_redacts_filesystem_checkpoint_path():
+    hdrs = _dev_user_headers(f"user_{uuid.uuid4().hex[:8]}")
+    res = client.get("/api/pipeline/status", headers=hdrs)
+    assert res.status_code == 200
+    ckpt = res.json().get("xlm_roberta", {}).get("checkpoint")
+    if ckpt:
+        assert "/" not in ckpt and "\\" not in ckpt
+
+
+def test_guest_cannot_delete_unowned_or_other_users_documents():
+    guest_res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"del-guest-{uuid.uuid4().hex[:8]}", "User-Agent": "ua-del"},
+    )
+    client.cookies.clear()
+    g_hdrs = {"Authorization": f"Bearer {guest_res.json()['token']}"}
+
+    unowned_id = f"shared-doc-{uuid.uuid4().hex[:8]}"
+    other_id = f"other-doc-{uuid.uuid4().hex[:8]}"
+    state.PAPER_DATABASE[unowned_id] = {"id": unowned_id, "title": "System Ref"}
+    state.PAPER_DATABASE[other_id] = {"id": other_id, "owner_id": "victim_uid_123", "title": "Victim Ref"}
+    try:
+        del_res = client.delete("/api/documents", headers=g_hdrs)
+        assert del_res.status_code == 200
+        assert unowned_id in state.PAPER_DATABASE
+        assert other_id in state.PAPER_DATABASE
+    finally:
+        state.PAPER_DATABASE.pop(unowned_id, None)
+        state.PAPER_DATABASE.pop(other_id, None)
+
+
+def test_guest_cannot_squat_another_users_ws_namespace():
+    guest_res = client.post(
+        "/api/auth/guest",
+        headers={"X-Device-Id": f"squat-guest-{uuid.uuid4().hex[:8]}", "User-Agent": "ua-squat"},
+    )
+    client.cookies.clear()
+    g_hdrs = {"Authorization": f"Bearer {guest_res.json()['token']}"}
+
+    victim_ws = f"ws_victim_{uuid.uuid4().hex[:6]}_default"
+    res = client.get(f"/api/projects/{victim_ws}/manuscript", headers=g_hdrs)
+    assert res.status_code == 403
+
+
+def test_guest_quota_keys_include_ip_outside_testing(monkeypatch):
+    monkeypatch.setenv("TESTING", "0")
+
+    class _DummyClient:
+        host = "203.0.113.42"
+
+    class _DummyRequest:
+        def __init__(self, ua: str, dev: str):
+            self.client = _DummyClient()
+            self.headers = {"user-agent": ua, "x-device-id": dev}
+            self.cookies = {}
+
+    k1 = _guest_quota_keys(_DummyRequest("Mozilla/5.0", "dev-a"))
+    k2 = _guest_quota_keys(_DummyRequest("CustomSpoofUA/1.0", "dev-b"))
+    ip_keys_1 = [k for k in k1 if k.startswith("ip:")]
+    ip_keys_2 = [k for k in k2 if k.startswith("ip:")]
+    assert len(ip_keys_1) == 1
+    assert ip_keys_1 == ip_keys_2

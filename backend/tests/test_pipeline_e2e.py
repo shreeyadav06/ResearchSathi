@@ -296,7 +296,9 @@ def test_fastapi_rest_endpoints():
     assert "text" in chat_data
     assert isinstance(chat_data["citations"], list)
 
-    r_sync = client.post("/api/papers/sync", headers=hdrs)
+    import time, jwt as pyjwt
+    auth_tok = pyjwt.encode({"user_id": "e2e-auth-user", "sub": "e2e-auth-user", "exp": int(time.time()) + 3600}, "dev", algorithm="HS256")
+    r_sync = client.post("/api/papers/sync", headers={"Authorization": f"Bearer {auth_tok}"})
     assert r_sync.status_code == 200
     assert r_sync.json()["totalPapers"] >= 0
 

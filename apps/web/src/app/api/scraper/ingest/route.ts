@@ -22,9 +22,9 @@ export async function POST(req: NextRequest) {
 
     const data = await backendRes.json();
     return NextResponse.json(data, { status: backendRes.status });
-  } catch (err: any) {
+  } catch {
     return NextResponse.json(
-      { success: false, error: err?.message || "Failed to contact scraper ingestion service" },
+      { success: false, error: "Failed to contact scraper ingestion service." },
       { status: 500 }
     );
   }
