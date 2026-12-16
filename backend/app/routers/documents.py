@@ -112,6 +112,13 @@ def sync_papers(user: Dict[str, Any] = Depends(require_authenticated_user)):
         translator=state.translator_service,
         classifier=state.classifier_service,
     )
+    for paper in ingested:
+        if not paper.get("owner_id"):
+            paper["owner_id"] = uid
+            try:
+                save_paper_record(paper)
+            except (sqlite3.Error, OSError):
+                pass
     owned_keys = [
         k for k, v in state.PAPER_DATABASE.items()
         if not v.get("owner_id") or v.get("owner_id") == uid
@@ -133,9 +140,10 @@ def _process_uploaded_pdf_sync(contents: bytes, filename: str, technique: str, u
     )
 
     doc_id = f"doc-upload-{int(time.time() * 1000)}-{uuid.uuid4().hex[:6]}"
-    save_dir = ensure_local_papers_dir()
+    owner_dir = os.path.join(ensure_local_papers_dir(), sanitize_identifier(uid, default="anon"))
+    os.makedirs(owner_dir, exist_ok=True)
     safe_fname = re.sub(r'[^a-zA-Z0-9_\.-]', '_', filename)
-    save_path = os.path.join(save_dir, f"{doc_id}_{safe_fname}")
+    save_path = os.path.join(owner_dir, f"{doc_id}_{safe_fname}")
     try:
         with open(save_path, "wb") as pf:
             pf.write(contents)
@@ -161,6 +169,7 @@ def _process_uploaded_pdf_sync(contents: bytes, filename: str, technique: str, u
         "orientation": parsed.get("orientation", "portrait"),
         "aspectRatio": parsed.get("aspectRatio", 0.77),
         "dimensions": parsed.get("dimensions", {"width": 612, "height": 792}),
+        "localFilePath": save_path,
     }
 
     state.PAPER_DATABASE[doc_id] = paper_data

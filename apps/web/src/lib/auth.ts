@@ -553,21 +553,31 @@ export function logoutUser(): void {
     try {
       sessionStorage.removeItem("rs_active_project_id");
       sessionStorage.removeItem("rs_zotero_api_key");
-      // Purge legacy unscoped keys and temporary guest data so registered data never leaks
+      // Purge scoped client caches and temporary session keys on logout to prevent shared-device data leaks
+      const prevScope = prev?.id ? prev.id.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) : "";
       localStorage.removeItem("rs_user_projects");
       localStorage.removeItem("rr_collections");
       localStorage.removeItem("rr_reading_list");
       localStorage.removeItem("rr_saved_papers");
-      if (prev?.isGuest) {
-        const toDelete: string[] = [];
-        for (let i = 0; i < localStorage.length; i++) {
-          const k = localStorage.key(i);
-          if (k && (k.includes("__guest") || k.startsWith("rs_refs_guest") || k.startsWith("rs_manuscript_guest"))) {
-            toDelete.push(k);
-          }
+      const toDelete: string[] = [];
+      for (let i = 0; i < localStorage.length; i++) {
+        const k = localStorage.key(i);
+        if (!k) continue;
+        const isPrevScoped =
+          Boolean(prevScope) &&
+          (k.startsWith(`rs_refs_${prevScope}_`) ||
+            k.startsWith(`rs_ref_detail_${prevScope}_`) ||
+            k.startsWith(`rs_manuscript_${prevScope}_`) ||
+            k.startsWith(`rs_copilot_msgs_${prevScope}_`) ||
+            k.includes(`__${prevScope}`));
+        const isGuestArtifact =
+          Boolean(prev?.isGuest) &&
+          (k.includes("__guest") || k.startsWith("rs_refs_guest") || k.startsWith("rs_manuscript_guest"));
+        if (isPrevScoped || isGuestArtifact) {
+          toDelete.push(k);
         }
-        toDelete.forEach((k) => localStorage.removeItem(k));
       }
+      toDelete.forEach((k) => localStorage.removeItem(k));
     } catch {}
   }
 }

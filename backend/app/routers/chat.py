@@ -165,14 +165,24 @@ def _gather_unified_references(
     # 1. Project references on disk (uploaded PDFs & saved scraped references)
     if project_id:
         clean_pid = sanitize_identifier(project_id)
+        if (
+            clean_pid.startswith("ws_")
+            and clean_pid.endswith(("_default", "_manuscript"))
+            and user_uid
+            and not clean_pid.startswith(f"ws_{user_uid}_")
+        ):
+            raise HTTPException(
+                status_code=403,
+                detail="Forbidden: You do not have access to this project workspace.",
+            )
         if clean_pid in ("default", "manuscript") and user_uid:
             clean_pid = sanitize_identifier(f"ws_{user_uid}_{clean_pid}")
         owner_file = os.path.join(get_project_dir(clean_pid), "owner.json")
         if os.path.exists(owner_file):
             try:
                 with open(owner_file, "r", encoding="utf-8") as f:
-                    owner_id = (json.load(f) or {}).get("owner")
-                if owner_id and owner_id != user_uid:
+                    owner_id = str((json.load(f) or {}).get("owner") or "").strip()
+                if not owner_id or owner_id != user_uid:
                     raise HTTPException(
                         status_code=403,
                         detail="Forbidden: You do not have access to this project workspace.",

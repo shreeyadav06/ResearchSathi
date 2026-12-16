@@ -86,7 +86,7 @@ def ingest_scraped_papers(payload: ScraperIngestRequest, user: Dict[str, Any] = 
 @router.get("/api/scraper/pdf/{doc_id}")
 def get_scraped_pdf(doc_id: str, user: Dict[str, Any] = Depends(require_workspace_user)):
     """
-    Streams a downloaded/scraped PDF file directly to an authorized workspace user.
+    Streams a downloaded/scraped PDF file directly to an authorized workspace owner.
     """
     if not re.fullmatch(r"[A-Za-z0-9_-]{1,100}", doc_id or ""):
         raise HTTPException(status_code=400, detail="Invalid document identifier.")
@@ -95,27 +95,22 @@ def get_scraped_pdf(doc_id: str, user: Dict[str, Any] = Depends(require_workspac
     doc = state.PAPER_DATABASE.get(clean_id)
     if not doc:
         raise HTTPException(status_code=404, detail="PDF file not found for this document.")
-    owner = doc.get("owner_id") or doc.get("user_id")
-    if owner and owner != user.get("uid"):
+    uid = str(user.get("uid") or "").strip()
+    owner = str(doc.get("owner_id") or doc.get("user_id") or "").strip()
+    if not owner or owner != uid:
         raise HTTPException(status_code=403, detail="Forbidden: Access denied.")
+
     local_path = doc.get("localFilePath")
-
-    if not local_path or not os.path.exists(local_path):
-        papers_dir = os.path.realpath(ensure_local_papers_dir())
-        if os.path.exists(papers_dir):
-            prefix = clean_id.replace("doc-scraped-", "")[:18].lower()
-            for fname in os.listdir(papers_dir):
-                if fname.lower().endswith(".pdf") and (prefix in fname.lower() or fname.lower().startswith(prefix[:8])):
-                    candidate = os.path.realpath(os.path.join(papers_dir, fname))
-                    if candidate.startswith(papers_dir + os.sep) and os.path.exists(candidate) and os.path.getsize(candidate) > 1024:
-                        local_path = candidate
-                        break
-
     if not local_path or not os.path.exists(local_path):
         raise HTTPException(status_code=404, detail="PDF file not found for this document.")
 
+    papers_root = os.path.normcase(os.path.realpath(ensure_local_papers_dir()))
+    resolved_path = os.path.normcase(os.path.realpath(local_path))
+    if os.path.commonpath([papers_root, resolved_path]) != papers_root:
+        raise HTTPException(status_code=403, detail="Forbidden: Access denied.")
+
     return FileResponse(
-        local_path,
+        os.path.realpath(local_path),
         media_type="application/pdf",
         filename=os.path.basename(local_path)
     )

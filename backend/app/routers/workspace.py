@@ -22,7 +22,8 @@ from app.ingestion.storage import (
     save_reference_order,
     get_ref_pdf_path,
     get_ref_assets_dir,
-    get_project_dir
+    get_project_dir,
+    assert_path_within,
 )
 from app.ingestion.jobs import create_job, get_job, get_job_owner, update_job, run_async_job
 from app.latex_compiler import compile_manuscript
@@ -75,8 +76,8 @@ def _resolve_owned_project_id(pid: str, user: Dict[str, Any], allow_claim: bool 
         try:
             with open(owner_file, "r", encoding="utf-8") as f:
                 data = json.load(f)
-            owner_id = (data or {}).get("owner")
-            if owner_id and owner_id != uid:
+            owner_id = str((data or {}).get("owner") or "").strip()
+            if not owner_id or owner_id != uid:
                 raise HTTPException(status_code=403, detail="Forbidden: You do not have access to this project workspace.")
         except HTTPException:
             raise
@@ -350,9 +351,13 @@ def get_project_reference_file(pid: str, rid: str, user: Dict[str, Any] = Depend
     clean_pid = _resolve_owned_project_id(pid, user)
     clean_rid = sanitize_identifier(rid)
     pdf_path = get_ref_pdf_path(clean_pid, clean_rid)
-    if not os.path.exists(pdf_path):
+    try:
+        resolved = assert_path_within(get_project_dir(clean_pid), pdf_path)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
+    if not os.path.exists(resolved):
         raise HTTPException(status_code=404, detail="Reference PDF file not found.")
-    return FileResponse(pdf_path, media_type="application/pdf", filename=f"{clean_rid}.pdf")
+    return FileResponse(resolved, media_type="application/pdf", filename=f"{clean_rid}.pdf")
 
 
 @router.get("/api/projects/{pid}/references/{rid}/assets/{name}")
@@ -368,17 +373,18 @@ def get_project_reference_asset(
     if safe_name != name or ".." in name or "/" in name or "\\" in name:
         raise HTTPException(status_code=400, detail="Invalid asset name.")
 
-    assets_dir = os.path.abspath(get_ref_assets_dir(clean_pid, clean_rid))
-    asset_path = os.path.abspath(os.path.join(assets_dir, safe_name))
-
-    if os.path.commonpath([assets_dir, asset_path]) != assets_dir:
+    assets_dir = get_ref_assets_dir(clean_pid, clean_rid)
+    asset_path = os.path.join(assets_dir, safe_name)
+    try:
+        resolved = assert_path_within(assets_dir, asset_path)
+    except PermissionError:
         raise HTTPException(status_code=403, detail="Access denied.")
-    if not os.path.exists(asset_path):
+    if not os.path.exists(resolved):
         raise HTTPException(status_code=404, detail="Asset not found.")
 
     ext = safe_name.split(".")[-1].lower()
     media_type = "image/png" if ext == "png" else ("image/jpeg" if ext in ["jpg", "jpeg"] else "application/octet-stream")
-    return FileResponse(asset_path, media_type=media_type)
+    return FileResponse(resolved, media_type=media_type)
 
 
 @router.delete("/api/projects/{pid}/references/{rid}")
@@ -450,17 +456,16 @@ def get_compiled_pdf(pid: str, user: Dict[str, Any] = Depends(require_workspace_
     pdf_path = os.path.join(project_root, "build", "output.pdf")
     if not os.path.exists(pdf_path):
         pdf_path = os.path.join(project_root, "build", "main.pdf")
-    if not os.path.exists(pdf_path):
-        alt_root = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects", clean_pid))
-        alt_pdf = os.path.join(alt_root, "build", "output.pdf")
-        if os.path.exists(alt_pdf):
-            pdf_path = alt_pdf
+    try:
+        resolved = assert_path_within(project_root, pdf_path)
+    except PermissionError:
+        raise HTTPException(status_code=403, detail="Access denied.")
 
-    if not os.path.exists(pdf_path):
+    if not os.path.exists(resolved):
         raise HTTPException(status_code=404, detail="Compiled PDF not found. Click 'Recompile' first.")
 
     return FileResponse(
-        pdf_path,
+        resolved,
         media_type="application/pdf",
         filename="manuscript.pdf",
         headers={"Content-Disposition": "inline; filename=manuscript.pdf"}

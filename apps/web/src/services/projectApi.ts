@@ -1,5 +1,5 @@
 // Auth integration via ResearchSathi unified auth helper
-import { syncAuthHeadersAsync } from "../lib/auth";
+import { getStoredUser, syncAuthHeadersAsync } from "../lib/auth";
 import {
   ParserHealth,
   ReferenceSummary,
@@ -113,6 +113,26 @@ class ProjectApiService {
   private clientCopilotMsgs: Record<string, CopilotMessage[]> = {};
   private inFlightHealthCheck: Promise<boolean> | null = null;
   private inFlightRefs: Record<string, Promise<ReferenceSummary[]> | undefined> = {};
+
+  private getStorageScope(): string {
+    const uid = getStoredUser()?.id || "anon";
+    return uid.replace(/[^a-zA-Z0-9_-]/g, "_").slice(0, 48) || "anon";
+  }
+
+  private memKey(id: string): string {
+    return `${this.getStorageScope()}:${id}`;
+  }
+
+  private scopedKey(prefix: string, id: string): string {
+    return `${prefix}${this.getStorageScope()}_${id}`;
+  }
+
+  public clearMemoryCaches(): void {
+    this.clientRefs = {};
+    this.clientRefDetails = {};
+    this.detailCache = {};
+    this.clientCopilotMsgs = {};
+  }
 
   async checkBackendOnline(forceRefresh: boolean = false): Promise<boolean> {
     const now = Date.now();
@@ -235,44 +255,48 @@ class ProjectApiService {
   }
 
   private saveClientReference(projectId: string, summary: ReferenceSummary, detail: ReferenceDetail) {
-    if (!this.clientRefs[projectId]) {
-      this.clientRefs[projectId] = this.getClientReferences(projectId);
+    const mk = this.memKey(projectId);
+    const dk = this.memKey(summary.id);
+    if (!this.clientRefs[mk]) {
+      this.clientRefs[mk] = this.getClientReferences(projectId);
     }
     // Remove if exists, then prepend
-    this.clientRefs[projectId] = [summary, ...this.clientRefs[projectId].filter((r) => r.id !== summary.id)];
-    this.clientRefDetails[summary.id] = detail;
+    this.clientRefs[mk] = [summary, ...this.clientRefs[mk].filter((r) => r.id !== summary.id)];
+    this.clientRefDetails[dk] = detail;
 
     try {
-      localStorage.setItem(`rs_refs_${projectId}`, JSON.stringify(this.clientRefs[projectId]));
-      localStorage.setItem(`rs_ref_detail_${summary.id}`, JSON.stringify(detail));
+      localStorage.setItem(this.scopedKey("rs_refs_", projectId), JSON.stringify(this.clientRefs[mk]));
+      localStorage.setItem(this.scopedKey("rs_ref_detail_", summary.id), JSON.stringify(detail));
     } catch (err) {
       console.warn("[ProjectAPI] Failed to save ref to localStorage:", err);
     }
   }
 
   private getClientReferences(projectId: string): ReferenceSummary[] {
-    if (this.clientRefs[projectId] && this.clientRefs[projectId].length > 0) {
-      return this.clientRefs[projectId];
+    const mk = this.memKey(projectId);
+    if (this.clientRefs[mk] && this.clientRefs[mk].length > 0) {
+      return this.clientRefs[mk];
     }
     try {
-      const stored = localStorage.getItem(`rs_refs_${projectId}`);
+      const stored = localStorage.getItem(this.scopedKey("rs_refs_", projectId));
       if (stored) {
-        this.clientRefs[projectId] = JSON.parse(stored);
-        return this.clientRefs[projectId];
+        this.clientRefs[mk] = JSON.parse(stored);
+        return this.clientRefs[mk];
       }
     } catch {}
     return [];
   }
 
   private getClientReferenceDetail(projectId: string, refId: string): ReferenceDetail | null {
-    if (this.clientRefDetails[refId]) {
-      return this.clientRefDetails[refId];
+    const dk = this.memKey(refId);
+    if (this.clientRefDetails[dk]) {
+      return this.clientRefDetails[dk];
     }
     try {
-      const stored = localStorage.getItem(`rs_ref_detail_${refId}`);
+      const stored = localStorage.getItem(this.scopedKey("rs_ref_detail_", refId));
       if (stored) {
-        this.clientRefDetails[refId] = JSON.parse(stored);
-        return this.clientRefDetails[refId];
+        this.clientRefDetails[dk] = JSON.parse(stored);
+        return this.clientRefDetails[dk];
       }
     } catch {}
     const ref = this.getClientReferences(projectId).find((r) => r.id === refId);
@@ -301,7 +325,7 @@ class ProjectApiService {
    */
   public getInlineReferenceDetails(projectId: string, refs: ReferenceSummary[]): InlineReferencePayload[] {
     return (refs || []).map((ref) => {
-      const cached = this.getClientReferenceDetail(projectId, ref.id) || this.detailCache[ref.id];
+      const cached = this.getClientReferenceDetail(projectId, ref.id) || this.detailCache[this.memKey(ref.id)];
       const rawSections = Array.isArray(cached?.sections) ? cached.sections : [];
       const compactSections = rawSections
         .filter((s) => (s?.content || "").trim().length > 0)
@@ -336,9 +360,11 @@ class ProjectApiService {
   }
 
   private removeClientReference(projectId: string, refId: string) {
+    const mk = this.memKey(projectId);
+    const dk = this.memKey(refId);
     const existingList = this.getClientReferences(projectId);
     const target = existingList.find((r) => r.id === refId);
-    const cachedDetail = this.detailCache[refId] || this.clientRefDetails[refId];
+    const cachedDetail = this.detailCache[dk] || this.clientRefDetails[dk];
     for (const url of [target?.fileUrl, cachedDetail?.fileUrl]) {
       if (typeof url === "string" && url.startsWith("blob:") && typeof URL !== "undefined") {
         try {
@@ -347,18 +373,18 @@ class ProjectApiService {
       }
     }
     const list = existingList.filter((r) => r.id !== refId);
-    this.clientRefs[projectId] = list;
-    delete this.clientRefDetails[refId];
-    delete this.detailCache[refId];
+    this.clientRefs[mk] = list;
+    delete this.clientRefDetails[dk];
+    delete this.detailCache[dk];
     try {
-      localStorage.setItem(`rs_refs_${projectId}`, JSON.stringify(list));
-      localStorage.removeItem(`rs_ref_detail_${refId}`);
+      localStorage.setItem(this.scopedKey("rs_refs_", projectId), JSON.stringify(list));
+      localStorage.removeItem(this.scopedKey("rs_ref_detail_", refId));
     } catch {}
   }
 
   private getClientManuscript(projectId: string): Manuscript {
     try {
-      const stored = localStorage.getItem(`rs_manuscript_${projectId}`);
+      const stored = localStorage.getItem(this.scopedKey("rs_manuscript_", projectId));
       if (stored) {
         return JSON.parse(stored);
       }
@@ -386,7 +412,7 @@ class ProjectApiService {
       updatedAt: new Date().toISOString()
     };
     try {
-      localStorage.setItem(`rs_manuscript_${projectId}`, JSON.stringify(manuscript));
+      localStorage.setItem(this.scopedKey("rs_manuscript_", projectId), JSON.stringify(manuscript));
     } catch {}
     return manuscript;
   }
@@ -396,7 +422,7 @@ class ProjectApiService {
       const current = this.getClientManuscript(projectId);
       if (!current.bib.includes(bibEntry.trim())) {
         current.bib = (current.bib || "").trim() + "\n\n" + bibEntry.trim();
-        localStorage.setItem(`rs_manuscript_${projectId}`, JSON.stringify(current));
+        localStorage.setItem(this.scopedKey("rs_manuscript_", projectId), JSON.stringify(current));
       }
     } catch {}
   }
@@ -649,10 +675,11 @@ class ProjectApiService {
     } catch {
       // Backend offline fallback: persist order locally
     }
+    const mk = this.memKey(projectId);
     const ordered = orderItemsByIds(this.getClientReferences(projectId), referenceIds);
-    this.clientRefs[projectId] = ordered;
+    this.clientRefs[mk] = ordered;
     try {
-      localStorage.setItem(`rs_refs_${projectId}`, JSON.stringify(ordered));
+      localStorage.setItem(this.scopedKey("rs_refs_", projectId), JSON.stringify(ordered));
     } catch {}
     return { references: ordered, bib: this.getClientManuscript(projectId).bib || "" };
   }
@@ -663,7 +690,7 @@ class ProjectApiService {
         `/projects/${encodeURIComponent(projectId)}/references/${encodeURIComponent(refId)}`
       );
       if (detail) {
-        this.detailCache[refId] = detail;
+        this.detailCache[this.memKey(refId)] = detail;
       }
       return detail;
     } catch {
@@ -985,16 +1012,17 @@ class ProjectApiService {
   }
 
   public getClientCopilotMessages(projectId: string): CopilotMessage[] {
-    if (this.clientCopilotMsgs[projectId] && this.clientCopilotMsgs[projectId].length > 0) {
-      return this.clientCopilotMsgs[projectId];
+    const mk = this.memKey(projectId);
+    if (this.clientCopilotMsgs[mk] && this.clientCopilotMsgs[mk].length > 0) {
+      return this.clientCopilotMsgs[mk];
     }
     try {
-      const stored = localStorage.getItem(`rs_copilot_msgs_${projectId}`);
+      const stored = localStorage.getItem(this.scopedKey("rs_copilot_msgs_", projectId));
       if (stored) {
         const parsed = JSON.parse(stored);
         if (Array.isArray(parsed)) {
-          this.clientCopilotMsgs[projectId] = parsed as CopilotMessage[];
-          return this.clientCopilotMsgs[projectId];
+          this.clientCopilotMsgs[mk] = parsed as CopilotMessage[];
+          return this.clientCopilotMsgs[mk];
         }
       }
     } catch {}
@@ -1002,13 +1030,14 @@ class ProjectApiService {
   }
 
   public saveClientCopilotMessages(projectId: string, messages: CopilotMessage[]): void {
+    const mk = this.memKey(projectId);
     const bounded = Array.isArray(messages) ? messages.slice(-60) : [];
-    this.clientCopilotMsgs[projectId] = bounded;
+    this.clientCopilotMsgs[mk] = bounded;
     try {
       if (bounded.length === 0) {
-        localStorage.removeItem(`rs_copilot_msgs_${projectId}`);
+        localStorage.removeItem(this.scopedKey("rs_copilot_msgs_", projectId));
       } else {
-        localStorage.setItem(`rs_copilot_msgs_${projectId}`, JSON.stringify(bounded));
+        localStorage.setItem(this.scopedKey("rs_copilot_msgs_", projectId), JSON.stringify(bounded));
       }
     } catch (err) {
       console.warn("[ProjectAPI] Failed to persist copilot messages:", err);
@@ -1030,9 +1059,9 @@ class ProjectApiService {
   }
 
   public async clearCopilotHistory(projectId: string): Promise<void> {
-    this.clientCopilotMsgs[projectId] = [];
+    this.clientCopilotMsgs[this.memKey(projectId)] = [];
     try {
-      localStorage.removeItem(`rs_copilot_msgs_${projectId}`);
+      localStorage.removeItem(this.scopedKey("rs_copilot_msgs_", projectId));
     } catch {}
     try {
       await this.request<{ ok: boolean }>(

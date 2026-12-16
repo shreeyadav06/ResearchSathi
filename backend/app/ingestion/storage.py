@@ -14,6 +14,18 @@ from app.security_utils import atomic_write_bytes, atomic_write_text, safe_resol
 DATA_ROOT = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "..", "data", "projects"))
 
 
+def assert_path_within(root_dir: str, target_path: str) -> str:
+    """
+    Resolves symlinks and normalizes drive casing, raising PermissionError
+    if target_path escapes root_dir.
+    """
+    real_root = os.path.normcase(os.path.realpath(root_dir))
+    real_target = os.path.normcase(os.path.realpath(target_path))
+    if os.path.commonpath([real_root, real_target]) != real_root:
+        raise PermissionError(f"Path traversal or symlink escape blocked: {target_path}")
+    return os.path.realpath(target_path)
+
+
 def get_project_dir(project_id: str) -> str:
     safe_pid = re.sub(r'[^a-zA-Z0-9_\-]', '_', project_id or "default")
     pdir = safe_resolve_path(DATA_ROOT, safe_pid)
