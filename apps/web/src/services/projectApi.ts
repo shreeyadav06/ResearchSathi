@@ -16,7 +16,8 @@ import {
   CopilotMessage,
   ClassifyResponse,
   UserSettings,
-  RuntimeMetricsResponse
+  RuntimeMetricsResponse,
+  StorageUsageResponse,
 } from "../types/project";
 import { parsePdfClientSide } from "./pdfExtractor";
 import { compileLatexToBlobUrl } from "./latexPdfGenerator";
@@ -1211,6 +1212,26 @@ class ProjectApiService {
       return data?.cleared || null;
     } catch {
       return null;
+    }
+  }
+
+  async getStorageUsage(): Promise<StorageUsageResponse | null> {
+    try {
+      return await this.request<StorageUsageResponse>("/storage/usage");
+    } catch {
+      return null;
+    }
+  }
+
+  async eraseAccountData(): Promise<boolean> {
+    try {
+      const data = await this.request<{ success: boolean }>("/auth/account/data", {
+        method: "DELETE",
+      });
+      this.clearMemoryCaches();
+      return Boolean(data?.success);
+    } catch {
+      return false;
     }
   }
 }

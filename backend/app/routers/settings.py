@@ -6,7 +6,8 @@ from typing import Dict, Any
 from fastapi import APIRouter, Depends
 
 from app.auth import require_workspace_user, require_authenticated_user
-from app.database import get_user_settings, upsert_user_settings, delete_user_settings
+from app.database import get_user_settings, upsert_user_settings, delete_user_settings, get_user_storage_stats
+from app.ingestion.storage import get_user_disk_usage
 from app.schemas import UserSettingsPayload
 
 router = APIRouter(tags=["settings"])
@@ -77,4 +78,18 @@ def clear_runtime_caches(_current_user: Dict[str, Any] = Depends(require_authent
             "embedding_memory_entries": emb_cleared,
             "scraper_cache_entries": scraper_cleared,
         },
+    }
+
+
+@router.get("/api/storage/usage")
+def get_caller_storage_usage(current_user: Dict[str, Any] = Depends(require_workspace_user)):
+    """Returns SQLite and on-disk storage footprint strictly scoped to the caller."""
+    uid = str(current_user.get("uid") or "")
+    is_guest = bool(current_user.get("is_guest"))
+    return {
+        "success": True,
+        "uid": uid,
+        "is_guest": is_guest,
+        "sqlite": get_user_storage_stats(uid),
+        "disk": get_user_disk_usage(uid, is_guest=is_guest),
     }

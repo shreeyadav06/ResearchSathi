@@ -13,8 +13,9 @@ import hashlib
 import logging
 import sqlite3
 import numpy as np
+from contextlib import contextmanager
 from datetime import datetime, timezone
-from typing import List, Dict, Any, Optional
+from typing import List, Dict, Any, Optional, Iterator
 from app.core.config import get_settings
 
 logger = logging.getLogger("researchsathi.db")
@@ -29,8 +30,19 @@ def _utc_now_iso() -> str:
     return datetime.now(timezone.utc).isoformat()
 
 
+def _safe_json_loads(raw: Optional[str], default: Any, field: str, doc_id: str) -> Any:
+    if not raw:
+        return default
+    try:
+        parsed = json.loads(raw)
+        return parsed if isinstance(parsed, type(default)) else default
+    except (json.JSONDecodeError, TypeError) as exc:
+        logger.warning("Corrupt %s JSON for paper '%s': %s", field, doc_id, exc)
+        return default
+
+
 def get_db_connection() -> sqlite3.Connection:
-    """Provides a thread-safe connection with dictionary row factory and WAL mode."""
+    """Provides a thread-safe connection with dictionary row factory, WAL mode, and secure_delete."""
     db_dir = os.path.dirname(DB_PATH)
     if db_dir:
         os.makedirs(db_dir, exist_ok=True)
@@ -39,12 +51,27 @@ def get_db_connection() -> sqlite3.Connection:
     conn.execute("PRAGMA journal_mode = WAL;")
     conn.execute("PRAGMA synchronous = NORMAL;")
     conn.execute("PRAGMA foreign_keys = ON;")
+    conn.execute("PRAGMA secure_delete = ON;")
     conn.execute("PRAGMA busy_timeout = 5000;")
     conn.execute("PRAGMA temp_store = MEMORY;")
     conn.execute("PRAGMA cache_size = -16000;")
     conn.execute("PRAGMA mmap_size = 67108864;")
     conn.execute("PRAGMA wal_autocheckpoint = 1000;")
     return conn
+
+
+@contextmanager
+def db_session() -> Iterator[sqlite3.Connection]:
+    """Context manager wrapping SQLite connection commit/rollback and cleanup."""
+    conn = get_db_connection()
+    try:
+        yield conn
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
 
 
 def init_db():
@@ -111,6 +138,7 @@ def init_db():
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS papers (
         id TEXT PRIMARY KEY,
+        owner_id TEXT DEFAULT '',
         title TEXT NOT NULL,
         author TEXT DEFAULT '',
         year INTEGER DEFAULT 2026,
@@ -126,7 +154,18 @@ def init_db():
         updated_at TEXT NOT NULL
     )
     """)
+    cursor.execute("PRAGMA table_info(papers)")
+    paper_cols = [col[1] for col in cursor.fetchall()]
+    if "owner_id" not in paper_cols:
+        cursor.execute("ALTER TABLE papers ADD COLUMN owner_id TEXT DEFAULT ''")
+        # Backfill owner_id from legacy metadata_json for fast indexed lookups and erasure
+        for row in cursor.execute("SELECT id, metadata_json FROM papers").fetchall():
+            meta = _safe_json_loads(row[1], {}, "metadata_json", str(row[0]))
+            backfill_owner = str(meta.get("owner_id") or meta.get("user_id") or "").strip()
+            if backfill_owner:
+                cursor.execute("UPDATE papers SET owner_id = ? WHERE id = ?", (backfill_owner, row[0]))
     cursor.execute("CREATE INDEX IF NOT EXISTS idx_papers_draft ON papers(is_draft)")
+    cursor.execute("CREATE INDEX IF NOT EXISTS idx_papers_owner_updated ON papers(owner_id, updated_at DESC)")
 
     cursor.execute("""
     CREATE TABLE IF NOT EXISTS guest_quotas (
@@ -532,15 +571,17 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
         languages = paper.get("languages") or ["EN"]
         orientation = paper.get("orientation") or "portrait"
         is_draft = 1 if paper.get("isDraft") or doc_id == "doc-draft" else 0
+        owner_id = str(paper.get("owner_id") or paper.get("user_id") or "").strip()
 
         conn.execute(
             """
             INSERT INTO papers (
-                id, title, author, year, doi, abstract, translated_abstract,
+                id, owner_id, title, author, year, doi, abstract, translated_abstract,
                 sections_json, languages_json, orientation, is_draft, metadata_json,
                 created_at, updated_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(id) DO UPDATE SET
+                owner_id = excluded.owner_id,
                 title = excluded.title,
                 author = excluded.author,
                 year = excluded.year,
@@ -555,7 +596,7 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
                 updated_at = excluded.updated_at
             """,
             (
-                doc_id, title, author, year, doi, abstract, translated_abstract,
+                doc_id, owner_id, title, author, year, doi, abstract, translated_abstract,
                 json.dumps(sections, ensure_ascii=False),
                 json.dumps(languages, ensure_ascii=False),
                 orientation, is_draft,
@@ -571,21 +612,15 @@ def save_paper_record(paper: Dict[str, Any]) -> None:
         conn.close()
 
 
-def _safe_json_loads(raw: Optional[str], default: Any, field: str, doc_id: str) -> Any:
-    if not raw:
-        return default
-    try:
-        parsed = json.loads(raw)
-        return parsed if isinstance(parsed, type(default)) else default
-    except (json.JSONDecodeError, TypeError) as exc:
-        logger.warning("Corrupt %s JSON for paper '%s': %s", field, doc_id, exc)
-        return default
-
-
 def _row_to_paper_dict(row: sqlite3.Row) -> Dict[str, Any]:
     doc_id = str(row["id"])
     meta = _safe_json_loads(row["metadata_json"], {}, "metadata_json", doc_id)
-    return {
+    row_owner = ""
+    try:
+        row_owner = str(row["owner_id"] or "").strip()
+    except (KeyError, IndexError):
+        row_owner = ""
+    out = {
         "id": row["id"],
         "title": row["title"],
         "author": row["author"],
@@ -599,6 +634,9 @@ def _row_to_paper_dict(row: sqlite3.Row) -> Dict[str, Any]:
         "isDraft": bool(row["is_draft"]),
         **meta,
     }
+    if row_owner and not out.get("owner_id"):
+        out["owner_id"] = row_owner
+    return out
 
 
 def get_paper_record(doc_id: str) -> Optional[Dict[str, Any]]:
@@ -614,11 +652,18 @@ def get_paper_record(doc_id: str) -> Optional[Dict[str, Any]]:
         conn.close()
 
 
-def list_paper_records() -> List[Dict[str, Any]]:
-    """Returns all persisted papers from SQLite."""
+def list_paper_records(owner_id: Optional[str] = None) -> List[Dict[str, Any]]:
+    """Returns persisted papers from SQLite, optionally scoped by indexed owner_id."""
     conn = get_db_connection()
     try:
-        cur = conn.execute("SELECT * FROM papers ORDER BY updated_at DESC")
+        if owner_id is not None:
+            clean_owner = str(owner_id).strip()
+            cur = conn.execute(
+                "SELECT * FROM papers WHERE owner_id = ? ORDER BY updated_at DESC",
+                (clean_owner,),
+            )
+        else:
+            cur = conn.execute("SELECT * FROM papers ORDER BY updated_at DESC")
         return [_row_to_paper_dict(row) for row in cur.fetchall()]
     finally:
         conn.close()
@@ -694,6 +739,15 @@ def get_guest_quota_status(keys: List[str], now: Optional[float] = None) -> Dict
         conn.close()
 
 
+def prune_expired_guest_quotas(now: Optional[float] = None, max_age_seconds: int = 172800) -> int:
+    """Deletes expired guest_quotas rows older than max_age_seconds (default 48h)."""
+    current_ts = float(now if now is not None else time.time())
+    cutoff = current_ts - float(max_age_seconds)
+    with db_session() as conn:
+        cur = conn.execute("DELETE FROM guest_quotas WHERE window_start < ?", (cutoff,))
+        return int(cur.rowcount or 0)
+
+
 def get_or_start_guest_quota(keys: List[str], now: Optional[float] = None) -> Dict[str, Any]:
     """Starts or resumes a 1-hour-per-24-hour guest session window bound to all keys."""
     current_ts = float(now if now is not None else time.time())
@@ -701,6 +755,7 @@ def get_or_start_guest_quota(keys: List[str], now: Optional[float] = None) -> Di
     if not clean_keys:
         raise ValueError("At least one device or client key is required.")
 
+    prune_expired_guest_quotas(now=current_ts)
     now_iso = _utc_now_iso()
     conn = get_db_connection()
     try:
@@ -874,17 +929,19 @@ def delete_all_user_data(user_id: str) -> Dict[str, int]:
             cur_s = conn.execute(f"DELETE FROM sessions WHERE id IN ({placeholders})", sids)
             sess_count = int(cur_s.rowcount or 0)
 
-        paper_rows = conn.execute("SELECT id, metadata_json FROM papers").fetchall()
-        owned_paper_ids: List[str] = []
-        for row in paper_rows:
+        cur_p = conn.execute("DELETE FROM papers WHERE owner_id = ?", (uid,))
+        paper_count = int(cur_p.rowcount or 0)
+        # Defensive pass for any legacy rows whose owner_id column was empty
+        legacy_rows = conn.execute("SELECT id, metadata_json FROM papers WHERE owner_id = ''").fetchall()
+        legacy_ids: List[str] = []
+        for row in legacy_rows:
             meta = _safe_json_loads(row["metadata_json"], {}, "metadata_json", str(row["id"]))
             if meta.get("owner_id") == uid or meta.get("user_id") == uid:
-                owned_paper_ids.append(str(row["id"]))
-        paper_count = 0
-        if owned_paper_ids:
-            p_ph = ",".join("?" for _ in owned_paper_ids)
-            cur_p = conn.execute(f"DELETE FROM papers WHERE id IN ({p_ph})", owned_paper_ids)
-            paper_count = int(cur_p.rowcount or 0)
+                legacy_ids.append(str(row["id"]))
+        if legacy_ids:
+            p_ph = ",".join("?" for _ in legacy_ids)
+            cur_legacy = conn.execute(f"DELETE FROM papers WHERE id IN ({p_ph})", legacy_ids)
+            paper_count += int(cur_legacy.rowcount or 0)
 
         cur_set = conn.execute("DELETE FROM user_settings WHERE user_id = ?", (uid,))
         set_count = int(cur_set.rowcount or 0)
@@ -898,3 +955,32 @@ def delete_all_user_data(user_id: str) -> Dict[str, int]:
         }
     finally:
         conn.close()
+
+
+def get_user_storage_stats(user_id: str) -> Dict[str, int]:
+    """Returns SQLite record counts owned strictly by user_id."""
+    uid = (user_id or "").strip()
+    if not uid:
+        return {"sessions": 0, "messages": 0, "vectors": 0, "papers": 0}
+    with db_session() as conn:
+        sess_rows = conn.execute("SELECT id FROM sessions WHERE user_id = ?", (uid,)).fetchall()
+        sids = [str(r["id"]) for r in sess_rows]
+        msg_count = 0
+        vec_count = 0
+        if sids:
+            placeholders = ",".join("?" for _ in sids)
+            msg_count = int(
+                conn.execute(f"SELECT COUNT(*) FROM messages WHERE session_id IN ({placeholders})", sids).fetchone()[0]
+            )
+            vec_count = int(
+                conn.execute(
+                    f"SELECT COUNT(*) FROM conversation_vectors WHERE session_id IN ({placeholders})", sids
+                ).fetchone()[0]
+            )
+        paper_count = int(conn.execute("SELECT COUNT(*) FROM papers WHERE owner_id = ?", (uid,)).fetchone()[0])
+        return {
+            "sessions": len(sids),
+            "messages": msg_count,
+            "vectors": vec_count,
+            "papers": paper_count,
+        }

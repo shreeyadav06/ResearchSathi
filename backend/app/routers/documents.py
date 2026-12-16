@@ -206,12 +206,23 @@ async def upload_document(
         if len(contents) < 50 or not contents.startswith(b"%PDF-"):
             raise HTTPException(status_code=400, detail="Uploaded file must be a valid PDF starting with %PDF-.")
 
+        from app.ingestion.storage import get_user_disk_usage
+        uid = str(user.get("uid") or "")
+        is_guest = bool(user.get("is_guest"))
+        usage = get_user_disk_usage(uid, is_guest=is_guest)
+        if usage["total_bytes"] + len(contents) > usage["quota_bytes"]:
+            quota_mb = round(usage["quota_bytes"] / (1024 * 1024), 1)
+            raise HTTPException(
+                status_code=413,
+                detail=f"Account storage quota exceeded ({quota_mb} MB limit).",
+            )
+
         paper_data = await run_in_threadpool(
             _process_uploaded_pdf_sync,
             contents,
             filename,
             technique,
-            str(user.get("uid") or ""),
+            uid,
         )
         return {"success": True, "data": paper_data}
     except HTTPException:

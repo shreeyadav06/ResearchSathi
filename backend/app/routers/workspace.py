@@ -24,6 +24,7 @@ from app.ingestion.storage import (
     get_ref_assets_dir,
     get_project_dir,
     assert_path_within,
+    check_project_storage_quota,
 )
 from app.ingestion.jobs import create_job, get_job, get_job_owner, update_job, run_async_job
 from app.latex_compiler import compile_manuscript
@@ -117,6 +118,15 @@ async def upload_project_references(
         contents = await read_bounded_upload(f)
         if len(contents) < 50 or not contents.startswith(b"%PDF-"):
             continue
+
+        quota_ok, quota_msg = check_project_storage_quota(
+            clean_pid,
+            len(contents),
+            is_guest=bool(user.get("is_guest")),
+            incoming_ref_count=1 + len(summaries),
+        )
+        if not quota_ok:
+            raise HTTPException(status_code=413, detail=quota_msg)
 
         ref_id = f"ref-{int(time.time()*1000)}-{idx+1}"
         job = create_job("parse", stage=f"Queued parsing for {filename}", owner_id=str(user.get("uid") or ""))

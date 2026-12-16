@@ -363,3 +363,23 @@ export interface RuntimeMetricsResponse {
     has_bm25_index?: boolean;
   };
 }
+
+export interface StorageUsageResponse {
+  success: boolean;
+  uid: string;
+  is_guest: boolean;
+  sqlite: {
+    sessions: number;
+    messages: number;
+    vectors: number;
+    papers: number;
+  };
+  disk: {
+    project_count: number;
+    uploads_bytes: number;
+    total_bytes: number;
+    quota_bytes: number;
+    percent_used: number;
+    projects: Array<{ id: string; bytes: number }>;
+  };
+}

@@ -25,7 +25,7 @@ import { User as UserType, getGuestUsageStatus } from "@/lib/auth";
 import { projectApi } from "@/services/projectApi";
 import { useSettingsStore } from "@/store/settingsStore";
 import { useManuscriptStore } from "@/store/manuscriptStore";
-import type { PipelineStatusResponse, RuntimeMetricsResponse, UserSettings } from "@/types/project";
+import type { PipelineStatusResponse, RuntimeMetricsResponse, StorageUsageResponse, UserSettings } from "@/types/project";
 
 export type SettingsTabId = "preferences" | "editor" | "nlp" | "account" | "system";
 
@@ -80,6 +80,10 @@ export function SettingsPanel({
   const [pipelineStatus, setPipelineStatus] = useState<PipelineStatusResponse | null>(null);
   const [telemetryLoading, setTelemetryLoading] = useState(false);
   const [cacheClearing, setCacheClearing] = useState(false);
+  const [storageUsage, setStorageUsage] = useState<StorageUsageResponse | null>(null);
+  const [storageLoading, setStorageLoading] = useState(false);
+  const [eraseConfirmOpen, setEraseConfirmOpen] = useState(false);
+  const [erasingData, setErasingData] = useState(false);
   const importInputRef = useRef<HTMLInputElement>(null);
   const statusTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
@@ -138,11 +142,27 @@ export function SettingsPanel({
     }
   }, [isGuest]);
 
+  const loadStorageUsage = useCallback(async () => {
+    if (isGuest) {
+      setStorageUsage(null);
+      return;
+    }
+    setStorageLoading(true);
+    try {
+      const usage = await projectApi.getStorageUsage();
+      setStorageUsage(usage);
+    } finally {
+      setStorageLoading(false);
+    }
+  }, [isGuest]);
+
   useEffect(() => {
     if (activeTab === "system") {
       void loadTelemetry();
+    } else if (activeTab === "account") {
+      void loadStorageUsage();
     }
-  }, [activeTab, loadTelemetry]);
+  }, [activeTab, loadTelemetry, loadStorageUsage]);
 
   const handleSaveAllPreferences = async () => {
     onUpdateFilters(draft.minCitations, draft.openAccessOnly);
@@ -648,6 +668,114 @@ export function SettingsPanel({
                   {user?.institution && (
                     <div className="text-[11px] font-semibold text-[#4A443A] mt-0.5 truncate">
                       {user.institution}
+                    </div>
+                  )}
+                </div>
+              </div>
+            )}
+
+            {!isGuest && (
+              <div className="p-4 rounded-[6px] bg-[#FFFFFF] border-2 border-[#141413] shadow-[3px_3px_0_#141413] flex flex-col gap-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <div className="text-xs font-bold text-[#141413]">Server Storage & Quota</div>
+                  <button
+                    type="button"
+                    onClick={() => void loadStorageUsage()}
+                    disabled={storageLoading}
+                    className="nb-btn bg-[#EEE4D1] hover:bg-[#FFFFFF] text-[#141413] py-1 px-2 text-[11px] disabled:opacity-50"
+                  >
+                    <RefreshCw className={`w-3 h-3 ${storageLoading ? "animate-spin" : ""}`} />
+                    <span>{storageLoading ? "Checking" : "Refresh"}</span>
+                  </button>
+                </div>
+
+                {storageUsage ? (
+                  <>
+                    <div className="flex items-center justify-between text-[11px] font-bold text-[#141413] tabular-nums">
+                      <span>
+                        {(storageUsage.disk.total_bytes / (1024 * 1024)).toFixed(2)} MB used
+                      </span>
+                      <span className="text-[#4A443A]">
+                        {(storageUsage.disk.quota_bytes / (1024 * 1024)).toFixed(0)} MB limit (
+                        {storageUsage.disk.percent_used.toFixed(1)}%)
+                      </span>
+                    </div>
+                    <div className="w-full h-2.5 bg-[#EEE4D1] border-2 border-[#141413] rounded-[3px] overflow-hidden">
+                      <div
+                        className="h-full bg-[#C4452D]"
+                        style={{ width: `${Math.min(100, Math.max(2, storageUsage.disk.percent_used))}%` }}
+                      />
+                    </div>
+                    <div className="grid grid-cols-4 gap-1.5 text-[10px] font-bold text-[#141413] tabular-nums">
+                      <div className="p-1.5 bg-[#EEE4D1] border border-[#141413] rounded-[4px] text-center">
+                        <div className="text-[#4A443A]">Workspaces</div>
+                        <div>{storageUsage.disk.project_count}</div>
+                      </div>
+                      <div className="p-1.5 bg-[#EEE4D1] border border-[#141413] rounded-[4px] text-center">
+                        <div className="text-[#4A443A]">Papers</div>
+                        <div>{storageUsage.sqlite.papers}</div>
+                      </div>
+                      <div className="p-1.5 bg-[#EEE4D1] border border-[#141413] rounded-[4px] text-center">
+                        <div className="text-[#4A443A]">Sessions</div>
+                        <div>{storageUsage.sqlite.sessions}</div>
+                      </div>
+                      <div className="p-1.5 bg-[#EEE4D1] border border-[#141413] rounded-[4px] text-center">
+                        <div className="text-[#4A443A]">Messages</div>
+                        <div>{storageUsage.sqlite.messages}</div>
+                      </div>
+                    </div>
+                  </>
+                ) : (
+                  <div className="text-[11px] font-medium text-[#4A443A]">
+                    {storageLoading ? "Calculating server storage usage..." : "Server storage metrics unavailable offline."}
+                  </div>
+                )}
+
+                <div className="pt-1 border-t border-[#141413]/20 flex flex-wrap items-center justify-between gap-2">
+                  {!eraseConfirmOpen ? (
+                    <button
+                      type="button"
+                      onClick={() => setEraseConfirmOpen(true)}
+                      className="nb-btn bg-[#FFFFFF] hover:bg-[#C4452D] text-[#C4452D] hover:text-[#FFFFFF] py-1.5 px-3 text-[11px]"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                      <span>Erase All Server Data</span>
+                    </button>
+                  ) : (
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="text-[11px] font-bold text-[#C4452D]">
+                        Permanently delete SQLite records and PDFs?
+                      </span>
+                      <button
+                        type="button"
+                        disabled={erasingData}
+                        onClick={async () => {
+                          setErasingData(true);
+                          try {
+                            const ok = await projectApi.eraseAccountData();
+                            setEraseConfirmOpen(false);
+                            if (ok) {
+                              showBanner("Erased all server records and workspace PDFs.");
+                              await loadStorageUsage();
+                            } else {
+                              showBanner("Could not erase server data (backend offline or unauthorized).");
+                            }
+                          } finally {
+                            setErasingData(false);
+                          }
+                        }}
+                        className="nb-btn bg-[#C4452D] text-[#FFFFFF] py-1 px-2.5 text-[11px] disabled:opacity-50"
+                      >
+                        {erasingData ? "Erasing..." : "Confirm Permanent Erasure"}
+                      </button>
+                      <button
+                        type="button"
+                        disabled={erasingData}
+                        onClick={() => setEraseConfirmOpen(false)}
+                        className="nb-btn bg-[#EEE4D1] text-[#141413] py-1 px-2.5 text-[11px]"
+                      >
+                        Cancel
+                      </button>
                     </div>
                   )}
                 </div>
