@@ -848,3 +848,53 @@ def delete_user_settings(user_id: str) -> bool:
         return cur.rowcount > 0
     finally:
         conn.close()
+
+
+def delete_all_user_data(user_id: str) -> Dict[str, int]:
+    """
+    GDPR / account erasure: permanently removes all SQLite records owned by user_id
+    across sessions, messages, conversation_vectors, papers, and user_settings.
+    """
+    uid = (user_id or "").strip()
+    if not uid:
+        return {"sessions": 0, "messages": 0, "vectors": 0, "papers": 0, "settings": 0}
+    conn = get_db_connection()
+    try:
+        sess_rows = conn.execute("SELECT id FROM sessions WHERE user_id = ?", (uid,)).fetchall()
+        sids = [str(r["id"]) for r in sess_rows]
+        vec_count = 0
+        msg_count = 0
+        sess_count = 0
+        if sids:
+            placeholders = ",".join("?" for _ in sids)
+            cur_v = conn.execute(f"DELETE FROM conversation_vectors WHERE session_id IN ({placeholders})", sids)
+            vec_count = int(cur_v.rowcount or 0)
+            cur_m = conn.execute(f"DELETE FROM messages WHERE session_id IN ({placeholders})", sids)
+            msg_count = int(cur_m.rowcount or 0)
+            cur_s = conn.execute(f"DELETE FROM sessions WHERE id IN ({placeholders})", sids)
+            sess_count = int(cur_s.rowcount or 0)
+
+        paper_rows = conn.execute("SELECT id, metadata_json FROM papers").fetchall()
+        owned_paper_ids: List[str] = []
+        for row in paper_rows:
+            meta = _safe_json_loads(row["metadata_json"], {}, "metadata_json", str(row["id"]))
+            if meta.get("owner_id") == uid or meta.get("user_id") == uid:
+                owned_paper_ids.append(str(row["id"]))
+        paper_count = 0
+        if owned_paper_ids:
+            p_ph = ",".join("?" for _ in owned_paper_ids)
+            cur_p = conn.execute(f"DELETE FROM papers WHERE id IN ({p_ph})", owned_paper_ids)
+            paper_count = int(cur_p.rowcount or 0)
+
+        cur_set = conn.execute("DELETE FROM user_settings WHERE user_id = ?", (uid,))
+        set_count = int(cur_set.rowcount or 0)
+        conn.commit()
+        return {
+            "sessions": sess_count,
+            "messages": msg_count,
+            "vectors": vec_count,
+            "papers": paper_count,
+            "settings": set_count,
+        }
+    finally:
+        conn.close()

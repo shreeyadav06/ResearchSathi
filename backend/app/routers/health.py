@@ -11,7 +11,7 @@ from typing import Dict, Any, List
 from fastapi import APIRouter, Depends, Request, Response, HTTPException
 
 from app.auth import get_current_user, require_authenticated_user, require_workspace_user, issue_guest_token
-from app.database import get_or_start_guest_quota, get_guest_quota_status
+from app.database import get_or_start_guest_quota, get_guest_quota_status, delete_all_user_data
 from app.latex_compiler import resolve_tectonic_bin
 from app.gemini_client import get_gemini_model
 from app.ingestion.odl_adapter import HAS_ODL
@@ -294,4 +294,30 @@ def get_auth_me(current_user: Dict[str, Any] = Depends(get_current_user)):
         "success": True,
         "authenticated": not safe_user.get("is_guest", False),
         "data": safe_user
+    }
+
+
+@router.delete("/api/auth/account/data")
+def erase_authenticated_account_data(current_user: Dict[str, Any] = Depends(require_authenticated_user)):
+    """
+    GDPR / right-to-erasure endpoint: deletes all persisted sessions, messages,
+    conversation vectors, settings, and owned indexed papers for the authenticated caller.
+    """
+    uid = str(current_user.get("uid") or "")
+    deleted_counts = delete_all_user_data(uid)
+    owned_ids = [
+        k for k, v in list(state.PAPER_DATABASE.items())
+        if v.get("owner_id") == uid
+    ]
+    for doc_id in owned_ids:
+        state.PAPER_DATABASE.pop(doc_id, None)
+        if state.retriever_service is not None:
+            try:
+                state.retriever_service.remove_paper(doc_id)
+            except Exception:
+                pass
+    return {
+        "success": True,
+        "uid": uid,
+        "deleted": deleted_counts,
     }

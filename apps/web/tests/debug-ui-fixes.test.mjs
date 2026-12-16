@@ -647,5 +647,25 @@ check(
   "Next.js compile and output.pdf routes enforce authenticated user and workspace ownership"
 );
 
+const safeUrlPath = path.join(WEB_ROOT, "src/lib/safeUrl.ts");
+check(fs.existsSync(safeUrlPath), "safeUrl.ts helper exists for strict URL protocol sanitization");
+const safeUrlSrc = fs.readFileSync(safeUrlPath, "utf-8");
+const candidateLinkSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/candidates/CandidateListColumn.tsx"), "utf-8");
+const detailLinkSrc = fs.readFileSync(path.join(WEB_ROOT, "src/components/panels/PaperDetailPanel.tsx"), "utf-8");
+const firestoreRulesSrc = fs.readFileSync(path.resolve(WEB_ROOT, "../../firestore.rules"), "utf-8");
+check(
+  safeUrlSrc.includes("getSafeExternalHref") &&
+    safeUrlSrc.includes("getSafeDoiHref") &&
+    candidateLinkSrc.includes("getSafeExternalHref(") &&
+    detailLinkSrc.includes("getSafeExternalHref(") &&
+    detailLinkSrc.includes("getSafeDoiHref("),
+  "Frontend PDF and DOI links sanitize external URLs against javascript:/data: schemes"
+);
+check(
+  firestoreRulesSrc.includes("sign_in_provider != 'anonymous'") &&
+    firestoreRulesSrc.includes("allow read, write: if false;"),
+  "firestore.rules blocks anonymous auth providers and sets explicit default deny"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

@@ -167,17 +167,26 @@ def atomic_write_text(path: str, text: str, encoding: str = "utf-8") -> None:
     atomic_write_bytes(path, text.encode(encoding))
 
 
-def sanitize_genai_prompt(prompt: str) -> str:
+_BIDI_AND_INVISIBLE_RE = re.compile(
+    r"[\u200b-\u200f\u202a-\u202e\u2066-\u2069\ufeff\U000e0000-\U000e007f]"
+)
+_XML_BOUNDARY_RE = re.compile(r"</?\s*untrusted_(?:context|query)\s*>", re.IGNORECASE)
+
+
+def sanitize_genai_prompt(prompt: str, max_length: int = 8000) -> str:
     """
-    Wraps and cleans user input before feeding it into LLM prompt templates
-    to prevent prompt injection and system instruction overriding.
+    Wraps and cleans user/paper input before feeding it into LLM prompt templates
+    to prevent prompt injection, Trojan Source bidi attacks, and XML boundary escapes.
     """
     if not prompt:
         return ""
-    # Strip potential control sequence exploit attempts
-    sanitized = prompt.replace("```system", "'''system")
+    sanitized = _BIDI_AND_INVISIBLE_RE.sub("", str(prompt))
+    sanitized = _XML_BOUNDARY_RE.sub("", sanitized)
+    sanitized = sanitized.replace("```system", "'''system")
     sanitized = sanitized.replace("<|im_start|>", "").replace("<|im_end|>", "")
     sanitized = sanitized.replace("<|endoftext|>", "")
+    if max_length > 0 and len(sanitized) > max_length:
+        sanitized = sanitized[:max_length]
     return sanitized.strip()
 
 

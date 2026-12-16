@@ -23,7 +23,7 @@ from app.gemini_client import NO_GEMINI_API_MESSAGE
 from app.ingestion.storage import get_reference_detail, list_project_references
 from app.manuscript_manager import bib_keys, ensure_reference_entries, get_or_create_manuscript
 from app.scraper_service import AcademicScraperService
-from app.security_utils import strip_emojis
+from app.security_utils import sanitize_genai_prompt, strip_emojis
 from app.synthesis import (
     CITE_MARKER,
     _tokens,
@@ -57,7 +57,7 @@ class AiEditResponse(BaseModel):
 
 
 def get_source_hash(source: str) -> str:
-    return hashlib.sha1(source.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()[:12]
 
 
 # ---------------------------------------------------------------------------
@@ -877,9 +877,20 @@ def _safe_llm_chat(
     messages: List[Dict[str, str]],
     max_new_tokens: int,
 ) -> Tuple[Optional[str], Optional[str]]:
-    """Executes llm.chat safely, returning (text, error_message) so API routes never emit opaque HTTP 500s."""
+    """Executes llm.chat safely, sanitizing non-system messages and preventing opaque HTTP 500s."""
     try:
-        return llm.chat(messages, max_new_tokens=max_new_tokens, temperature=LLM_TEMPERATURE), None
+        sanitized_messages = [
+            {
+                "role": m.get("role", "user"),
+                "content": (
+                    m.get("content", "")
+                    if m.get("role") == "system"
+                    else sanitize_genai_prompt(m.get("content", ""), max_length=16000)
+                ),
+            }
+            for m in messages
+        ]
+        return llm.chat(sanitized_messages, max_new_tokens=max_new_tokens, temperature=LLM_TEMPERATURE), None
     except Exception as exc:
         return None, str(exc) or type(exc).__name__
 

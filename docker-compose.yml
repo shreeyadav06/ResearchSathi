@@ -12,6 +12,8 @@ services:
       - PORT=8000
       - PYTHONUNBUFFERED=1
       - RESEARCHSATHI_DB_PATH=/app/data/researchsathi.db
+      - ENVIRONMENT=production
+      - ENABLE_API_DOCS=0
       - DEV_ALLOW_UNVERIFIED_JWT=0
       - MAX_UPLOAD_SIZE=104857600
       - RATE_LIMIT_MAX=120

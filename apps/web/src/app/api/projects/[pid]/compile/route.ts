@@ -6,7 +6,7 @@ import crypto from "crypto";
 import { verifyNextRequestUser, resolveOwnedLocalProjectDir } from "@/lib/serverAuth";
 
 function getSourceHash(source: string): string {
-  return crypto.createHash("sha1").update(source).digest("hex").slice(0, 12);
+  return crypto.createHash("sha256").update(source).digest("hex").slice(0, 12);
 }
 
 const SAFE_PID_RE = /^[a-zA-Z0-9_-]+$/;

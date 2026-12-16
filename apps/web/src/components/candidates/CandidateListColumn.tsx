@@ -24,6 +24,7 @@ import {
   GitGraph,
 } from "lucide-react";
 import { openPaperPdf } from "@/lib/apiAdapter";
+import { getSafeExternalHref } from "@/lib/safeUrl";
 import { Mascot } from "@/components/mascot/Mascot";
 import { useSettingsStore } from "@/store/settingsStore";
 
@@ -132,6 +133,7 @@ export function CandidateCard({
     paper.citationCount === undefined;
 
   const firstAuthor = paper.authors?.[0]?.name?.split(" ").pop() || "Author";
+  const safePdfHref = getSafeExternalHref(paper.pdfUrl);
 
   return (
     <div
@@ -157,16 +159,16 @@ export function CandidateCard({
               Selected
             </span>
           )}
-          {paper.pdfUrl && (
+          {safePdfHref && (
             <a
-              href={paper.pdfUrl}
+              href={safePdfHref}
               target="_blank"
               rel="noopener noreferrer"
               onClick={(e) => {
                 e.stopPropagation();
-                if (paper.pdfUrl?.startsWith("/api/scraper/pdf/")) {
+                if (safePdfHref.startsWith("/api/scraper/pdf/")) {
                   e.preventDefault();
-                  void openPaperPdf(paper.pdfUrl);
+                  void openPaperPdf(safePdfHref);
                 }
               }}
               className="px-1.5 py-0.5 rounded-[4px] text-[10px] font-extrabold bg-[#FFFFFF] text-[#141413] border border-[#141413] hover:bg-[#C4452D] hover:text-[#FFFFFF] transition-colors inline-flex items-center gap-1 shadow-[1px_1px_0_#141413]"

@@ -49,10 +49,16 @@ export function getOrCreateDeviceId(): string {
       if (m?.[1]) existing = decodeURIComponent(m[1]);
     }
     if (!existing) {
-      const rnd =
-        typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
-          ? crypto.randomUUID()
-          : `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      let rnd: string;
+      if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
+        rnd = crypto.randomUUID();
+      } else if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+        const bytes = new Uint8Array(16);
+        crypto.getRandomValues(bytes);
+        rnd = Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("");
+      } else {
+        rnd = `${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 10)}`;
+      }
       existing = `dev_${rnd}`;
     }
     localStorage.setItem(GUEST_DEVICE_KEY, existing);

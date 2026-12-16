@@ -185,7 +185,12 @@ function generateWorkspaceId(): string {
   if (typeof crypto !== "undefined" && typeof crypto.randomUUID === "function") {
     return `ws_${crypto.randomUUID().replace(/-/g, "").slice(0, 12)}`;
   }
-  return `ws_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 7)}`;
+  if (typeof crypto !== "undefined" && typeof crypto.getRandomValues === "function") {
+    const bytes = new Uint8Array(6);
+    crypto.getRandomValues(bytes);
+    return `ws_${Array.from(bytes, (b) => b.toString(16).padStart(2, "0")).join("")}`;
+  }
+  return `ws_${Date.now().toString(36)}`;
 }
 
 export function subscribeWorkspaces(

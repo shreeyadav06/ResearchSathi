@@ -2,7 +2,7 @@
 # ResearchSathi Production Container Configuration
 # Multistage build for backend API and frontend Next.js workspace
 
-FROM node:20-bookworm-slim AS frontend-builder
+FROM node:22-bookworm-slim AS frontend-builder
 WORKDIR /workspace
 
 # Install frontend dependencies
@@ -61,6 +61,8 @@ EXPOSE 8000 3000
 ENV PORT=8000 \
     PYTHONUNBUFFERED=1 \
     NODE_ENV=production \
+    ENVIRONMENT=production \
+    ENABLE_API_DOCS=0 \
     RESEARCHSATHI_DB_PATH=/app/data/researchsathi.db
 
 # Health check probe against backend

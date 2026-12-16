@@ -92,7 +92,7 @@ class CompileResult(BaseModel):
 
 
 def get_source_hash(source: str) -> str:
-    return hashlib.sha1(source.encode("utf-8")).hexdigest()[:12]
+    return hashlib.sha256(source.encode("utf-8")).hexdigest()[:12]
 
 
 def parse_diagnostics(log_text: str) -> List[CompileDiagnostic]:

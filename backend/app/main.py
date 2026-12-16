@@ -15,6 +15,7 @@ load_dotenv(_BASE_DIR / ".env", override=False)
 load_dotenv(override=False)
 import time
 import uuid
+from urllib.parse import urlparse
 from contextlib import asynccontextmanager
 from typing import List, Dict, Any
 import threading
@@ -92,7 +93,7 @@ app.add_middleware(
     allow_origins=allowed_origins,
     allow_credentials=True,
     allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE", "OPTIONS"],
-    allow_headers=["*"],
+    allow_headers=["Authorization", "Content-Type", "X-Device-Id", "X-Request-ID", "Accept"],
 )
 app.add_middleware(GZipMiddleware, minimum_size=512, compresslevel=5)
 
@@ -186,9 +187,38 @@ async def security_and_rate_limiting_middleware(request: Request, call_next):
                 content={"detail": "Malformed Content-Length header."},
             )
 
+    # 1.5 Cross-site CSRF Origin guard for cookie-authenticated state-changing requests
+    path = request.url.path
+    if (
+        os.getenv("TESTING") != "1"
+        and request.method.upper() in ("POST", "PUT", "PATCH", "DELETE")
+        and (request.cookies.get("rs_guest_token") or "").startswith("rsg.")
+        and not (request.headers.get("authorization") or "").strip()
+    ):
+        origin_hdr = (request.headers.get("origin") or "").strip()
+        referer_hdr = (request.headers.get("referer") or "").strip()
+        req_origin = origin_hdr
+        if not req_origin and referer_hdr:
+            parsed_ref = urlparse(referer_hdr)
+            if parsed_ref.scheme and parsed_ref.netloc:
+                req_origin = f"{parsed_ref.scheme}://{parsed_ref.netloc}"
+        if req_origin:
+            host_hdr = (request.headers.get("host") or "").strip()
+            same_host_origin = f"{request.url.scheme}://{host_hdr}" if host_hdr else ""
+            trusted = set(allowed_origins)
+            if same_host_origin:
+                trusted.add(same_host_origin)
+            if req_origin not in trusted:
+                elapsed_ms = (time.perf_counter() - req_start) * 1000.0
+                _record_request_metric(elapsed_ms, status.HTTP_403_FORBIDDEN)
+                return JSONResponse(
+                    status_code=status.HTTP_403_FORBIDDEN,
+                    headers={"X-Request-ID": req_id, "X-Process-Time-Ms": f"{elapsed_ms:.2f}"},
+                    content={"detail": "Cross-site request blocked (CSRF protection)."},
+                )
+
     # 2. Sliding-Window Rate Limiting
     client_ip = request.client.host if request.client else "127.0.0.1"
-    path = request.url.path
     is_exempt = (
         path in ("/api/health", "/health", "/", "/docs", "/openapi.json", "/redoc")
         or path.startswith("/assets")
