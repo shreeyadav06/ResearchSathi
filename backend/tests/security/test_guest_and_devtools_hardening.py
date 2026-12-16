@@ -219,7 +219,96 @@ def test_gdpr_account_data_erasure_deletes_only_caller_data():
     del_res = client.delete("/api/auth/account/data", headers=h1)
     assert del_res.status_code == 200
     assert del_res.json()["deleted"]["sessions"] >= 1
+    assert "disk_deleted" in del_res.json()
     assert client.get(f"/api/chat/sessions/{s1}", headers=h1).status_code == 404
     assert client.get(f"/api/chat/sessions/{s2}", headers=h2).status_code == 200
     assert client.get("/api/settings", headers=h2).json()["settings"]["editorFontSize"] == 15
+
+
+def test_scraper_pdf_requires_owner_and_blocks_cross_user_prefix_scan(tmp_path, monkeypatch):
+    from app import paper_ingestion
+    monkeypatch.setattr(paper_ingestion, "LOCAL_PAPERS_DIRS", [str(tmp_path)])
+    monkeypatch.setattr("app.routers.scraper.ensure_local_papers_dir", lambda: str(tmp_path))
+
+    victim_pdf = tmp_path / "doc_abcd1234_victim.pdf"
+    victim_pdf.write_bytes(b"%PDF-1.4\n" + b"0" * 2048)
+
+    unowned_id = f"doc-scraped-abcd1234-{uuid.uuid4().hex[:6]}"
+    other_id = f"doc-scraped-other-{uuid.uuid4().hex[:6]}"
+    state.PAPER_DATABASE[unowned_id] = {"id": unowned_id, "title": "Unowned Scraped Paper"}
+    state.PAPER_DATABASE[other_id] = {
+        "id": other_id,
+        "owner_id": "victim_owner",
+        "title": "Victim Owned Paper",
+        "localFilePath": str(victim_pdf),
+    }
+    try:
+        attacker_hdrs = _dev_user_headers("attacker_uid")
+        assert client.get(f"/api/scraper/pdf/{unowned_id}", headers=attacker_hdrs).status_code == 403
+        assert client.get(f"/api/scraper/pdf/{other_id}", headers=attacker_hdrs).status_code == 403
+    finally:
+        state.PAPER_DATABASE.pop(unowned_id, None)
+        state.PAPER_DATABASE.pop(other_id, None)
+
+
+def test_chat_references_blocks_ws_squatting_and_blank_owner_file(tmp_path, monkeypatch):
+    from app.ingestion import storage
+    monkeypatch.setattr(storage, "DATA_ROOT", str(tmp_path / "projects"))
+    os.makedirs(storage.DATA_ROOT, exist_ok=True)
+
+    blank_proj = f"blank_owner_{uuid.uuid4().hex[:6]}"
+    pdir = storage.get_project_dir(blank_proj)
+    with open(os.path.join(pdir, "owner.json"), "w", encoding="utf-8") as f:
+        f.write("{}")
+
+    hdrs = _dev_user_headers("caller_uid")
+    # Blank owner.json must fail closed (403)
+    res_blank = client.get(f"/api/projects/{blank_proj}/manuscript", headers=hdrs)
+    assert res_blank.status_code == 403
+
+    # Chat query referencing another user's ws_<victim>_default must fail closed (403)
+    res_chat = client.post(
+        "/api/chat/query",
+        json={"query": "summarize", "projectId": "ws_victim_xyz_default", "mode": "qa"},
+        headers=hdrs,
+    )
+    assert res_chat.status_code == 403
+
+
+def test_storage_usage_endpoint_auth_and_isolation(tmp_path, monkeypatch):
+    from app.ingestion import storage
+    monkeypatch.setattr(storage, "DATA_ROOT", str(tmp_path / "projects"))
+    monkeypatch.setattr("app.paper_ingestion.ensure_local_papers_dir", lambda: str(tmp_path / "papers"))
+    os.makedirs(storage.DATA_ROOT, exist_ok=True)
+
+    assert client.get("/api/storage/usage").status_code == 401
+
+    uid_a = f"stor_a_{uuid.uuid4().hex[:6]}"
+    uid_b = f"stor_b_{uuid.uuid4().hex[:6]}"
+    pa = storage.get_project_dir(f"ws_{uid_a}_default")
+    with open(os.path.join(pa, "owner.json"), "w", encoding="utf-8") as f:
+        f.write(f'{{"owner": "{uid_a}"}}')
+    with open(os.path.join(pa, "sample.bin"), "wb") as f:
+        f.write(b"a" * 2048)
+
+    pb = storage.get_project_dir(f"ws_{uid_b}_default")
+    with open(os.path.join(pb, "owner.json"), "w", encoding="utf-8") as f:
+        f.write(f'{{"owner": "{uid_b}"}}')
+    with open(os.path.join(pb, "sample.bin"), "wb") as f:
+        f.write(b"b" * 8192)
+
+    res_a = client.get("/api/storage/usage", headers=_dev_user_headers(uid_a))
+    assert res_a.status_code == 200
+    body_a = res_a.json()
+    assert body_a["uid"] == uid_a
+    assert body_a["disk"]["project_count"] == 1
+    assert 2048 <= body_a["disk"]["total_bytes"] < 8192
+
+    # Deleting uid_a wipes pa but leaves pb intact
+    del_a = client.delete("/api/auth/account/data", headers=_dev_user_headers(uid_a))
+    assert del_a.status_code == 200
+    assert del_a.json()["disk_deleted"]["projects_removed"] == 1
+    assert not os.path.exists(pa)
+    assert os.path.exists(pb)
+
 

@@ -667,5 +667,20 @@ check(
   "firestore.rules blocks anonymous auth providers and sets explicit default deny"
 );
 
+const settingsModalStorageSrc = fs.readFileSync(
+  path.join(WEB_ROOT, "src/components/panels/SettingsModal.tsx"),
+  "utf-8"
+);
+check(
+  projectApiSrc.includes("getStorageScope") &&
+    projectApiSrc.includes("scopedKey(") &&
+    projectApiSrc.includes("getStorageUsage") &&
+    projectApiSrc.includes("eraseAccountData") &&
+    authTsSrc.includes("isPrevScoped") &&
+    settingsModalStorageSrc.includes("Server Storage & Quota") &&
+    settingsModalStorageSrc.includes("Erase All Server Data"),
+  "Client caches are user-scoped, purged on logout, and Settings UI exposes Storage Usage + GDPR Erasure"
+);
+
 console.log(`\nSummary: ${passed} passed, ${failed} failed`);
 if (failed > 0) process.exit(1);

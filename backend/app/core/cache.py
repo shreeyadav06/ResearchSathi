@@ -32,6 +32,9 @@ class ContentAddressedCache:
 
     _hits: int = 0
     _misses: int = 0
+    _write_ops: int = 0
+    max_disk_bytes: int = 128 * 1024 * 1024
+    ttl_seconds: int = 7 * 86400
 
     def __init__(
         self,

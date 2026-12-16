@@ -61,7 +61,7 @@ Uploaded PDFs pass sequentially from Unicode **NFC** extraction and language det
 | **1. Client Workspace (`:3000`)** | `OverleafWorkspace.tsx`, `OverleafEditor.tsx`, `OverleafPreview.tsx`, `CytoscapeGraph.tsx`, `manuscriptStore.ts` | Next.js 16 App Router UI, CodeMirror 6 `.tex`/`.bib` authoring, `pdfjs-dist` (`^6.5.438`) preview, citation graphs, and 5-tab Settings Center. |
 | **2. API Gateway (`:8000`)** | `dev.js`, `backend/app/main.py`, `backend/app/auth.py`, `routers/*.py` | HTTP proxy routing, Firebase JWT & 1h/24h guest session enforcement, `owner.json` isolation, rate limiting, and GZip telemetry. |
 | **3. NLP & Authoring Engines** | `pdf_parser.py`, `classifier.py`, `section_fusion.py`, `translator.py`, `retriever.py`, `verifier.py`, `gemini_client.py` | Layout extraction, 6-class IMRaD tagging, math masking, hybrid RAG, DeBERTa NLI verification, and Gemini REST synthesis. |
-| **4. Persistence & Compilation** | `database.py` (`researchsathi.db`), `latex_compiler.py`, `tectonic` | SQLite 3 WAL relational + `float32` binary vector storage, atomic file writes, and sandboxed `--untrusted` Tectonic compilation. |
+| **4. Persistence & Compilation** | `database.py` (`researchsathi.db`), `ingestion/storage.py`, `core/cache.py`, `latex_compiler.py` | SQLite 3 WAL (`PRAGMA secure_delete = ON`) + indexed `papers.owner_id`, bounded disk LRU/TTL caches, per-workspace quotas (`250 MB`/`50 refs` verified; `50 MB`/`10 refs` guest), symlink containment, and sandboxed `--untrusted` Tectonic compilation. |
 
 <p align="right"><a href="#readme-top">↑ Back to top</a></p>
 

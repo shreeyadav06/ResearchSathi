@@ -43,6 +43,8 @@ Interactive OpenAPI schemas are exposed at **`http://127.0.0.1:8000/docs`** (Swa
 | `/api/eval/results` | `GET` | `{ classifier, quant, retrieval, subsystems }` | Verified JSONs from `backend/eval/results/` |
 | `/api/classify` | `POST` | 6 IMRaD probabilities + language + model | Live `xlm-roberta-base` prediction (`503` if unloaded) |
 | `/api/settings` | `GET/PUT/DELETE` | Synchronized user settings envelope | 5-tab Settings CRUD in SQLite |
+| `/api/storage/usage` | `GET` | `{ uid, is_guest, sqlite, disk }` | Caller-scoped SQLite + disk quota usage |
+| `/api/auth/account/data` | `DELETE` | `{ success, deleted, disk_deleted }` | GDPR erasure across SQLite & owned files |
 | `/api/settings/cache/clear` | `POST` | `{ success, cleared }` | Flush AST, embedding, and scraper caches |
 | `/api/scraper/search` | `POST` | Deduplicated arXiv/S2/Scholar papers | Live scholarly search with 300s TTL memoization |
 | `/api/scraper/ingest` | `POST` | `{ ingested, failed, results }` | Download & index SSRF-checked PDFs or metadata |
@@ -69,6 +71,10 @@ Interactive OpenAPI schemas are exposed at **`http://127.0.0.1:8000/docs`** (Swa
 | **Eval Telemetry** | `GET /api/eval/results` | Parsed JSONs from `backend/eval/results/` | `curl -s http://127.0.0.1:8000/api/eval/results` |
 | **Metrics Snapshot** | `GET /api/health/metrics` | Request latency p50/p95 and SQLite/LRU stats | `curl -s http://127.0.0.1:8000/api/health/metrics` |
 
+- **`POST /api/settings/cache/clear`** clears in-memory LRU/TTL caches (verified accounts only).
+- **`GET /api/storage/usage`** reports SQLite record counts and per-user disk footprint vs quota (`250 MB` verified / `50 MB` guest).
+- **`DELETE /api/auth/account/data`** permanently removes the caller's SQLite sessions/messages/vectors/papers/settings and owned on-disk workspaces/uploads (`HTTP 401` for guests).
+
 ```bash
 # Acquire a signed guest session token for local API testing
 curl -s -X POST http://127.0.0.1:8000/api/auth/guest \
@@ -81,6 +87,10 @@ curl -s -X POST http://127.0.0.1:8000/api/auth/guest \
 - **`POST /api/scraper/ingest`:** Validates `pdf_url` via `is_ssrf_safe_url`, downloads PDFs, runs Unicode **NFC** extraction + `xlm-roberta-base` tagging, and indexes chunks into `PAPER_DATABASE`.
 
 ### Document Ingestion, Classification & RAG
+
+- **`POST /api/settings/cache/clear`** clears in-memory LRU/TTL caches (verified accounts only).
+- **`GET /api/storage/usage`** reports SQLite record counts and per-user disk footprint vs quota (`250 MB` verified / `50 MB` guest).
+- **`DELETE /api/auth/account/data`** permanently removes the caller's SQLite sessions/messages/vectors/papers/settings and owned on-disk workspaces/uploads (`HTTP 401` for guests).
 
 ```bash
 # Upload a scholarly PDF document into a workspace
